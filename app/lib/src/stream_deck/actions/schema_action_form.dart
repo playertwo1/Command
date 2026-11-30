@@ -3,6 +3,7 @@ import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Formulário montado a partir do [ActionSchema]. Avisa o painel a cada mudança com
 /// os parâmetros dos campos visíveis (os escondidos não vão para o botão).
@@ -126,6 +127,13 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
   }
 
   Widget _field(ActionField f) {
+    if (widget.schema.type == 'installed_app' && f.key == 'appId') {
+      final url = _resolve(f.optionsSource ?? '/api/installed-apps');
+      if (url != null && !_options.containsKey(url)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _fetch(url));
+      }
+      return _installedAppPicker(f, url ?? '/api/installed-apps');
+    }
     switch (f.kind) {
       case 'select':
         return f.optionsSource != null ? _dynamicSelect(f) : _select(f, f.options);
@@ -144,6 +152,94 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
       default:
         return _text(f);
     }
+  }
+
+  Widget _installedAppPicker(ActionField f, String url) {
+    final apps = _options[url] ?? const <FieldOption>[];
+    final selected = _values[f.key];
+    final selectedMatches = apps.where((a) => a.value == selected);
+    final selectedLabel = selectedMatches.isEmpty ? null : selectedMatches.first.label;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      OutlinedButton.icon(
+        icon: const Icon(Icons.apps),
+        label: Text(selectedLabel ?? (selected == null ? tr('Selecionar aplicativo') : tr('App não encontrado')),
+            overflow: TextOverflow.ellipsis),
+        onPressed: _loading.contains(url) ? null : () => _chooseInstalledApp(f, url),
+      ),
+      if (selected != null && selectedLabel == null)
+        TextButton(onPressed: () => _chooseInstalledApp(f, url), child: Text(tr('Trocar aplicativo'))),
+      if (_loading.contains(url)) const LinearProgressIndicator(),
+      if (_errors[url] != null) Text(_errors[url]!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      TextButton.icon(onPressed: _loading.contains(url) ? null : () => _fetch(url, force: true),
+        icon: const Icon(Icons.refresh), label: Text(tr('Atualizar aplicativos'))),
+    ]);
+  }
+
+  Future<void> _chooseInstalledApp(ActionField field, String url) async {
+    final prefs = await SharedPreferences.getInstance();
+    final favorites = (prefs.getStringList('deck.installedApps.favorites') ?? <String>[]).toSet();
+    final recent = prefs.getStringList('deck.installedApps.recent') ?? <String>[];
+    final options = List<FieldOption>.from(_options[url] ?? const []);
+    if (!mounted) return;
+    final query = TextEditingController();
+    var cursor = 0;
+    final chosen = await showDialog<FieldOption>(context: context, builder: (dialogContext) {
+      return StatefulBuilder(builder: (context, refresh) {
+        String norm(String s) => s.toLowerCase().replaceAll(RegExp('[àáâãäå]'), 'a').replaceAll(RegExp('[èéêë]'), 'e').replaceAll(RegExp('[ìíîï]'), 'i').replaceAll(RegExp('[òóôõö]'), 'o').replaceAll(RegExp('[ùúûü]'), 'u').replaceAll('ç', 'c');
+        final q = norm(query.text.trim());
+        final results = options.where((o) => norm(o.label).contains(q)).toList()
+          ..sort((a, b) {
+            final aa = norm(a.label), bb = norm(b.label);
+            int rank(String s) => s == q ? 0 : (q.isNotEmpty && s.startsWith(q) ? 1 : 2);
+            final priority = rank(aa).compareTo(rank(bb));
+            return priority != 0 ? priority : (aa.compareTo(bb) != 0 ? aa.compareTo(bb) : a.value.compareTo(b.value));
+          });
+        if (cursor >= results.length) cursor = results.isEmpty ? 0 : results.length - 1;
+        final grouped = <String, List<FieldOption>>{};
+        final fav = results.where((o) => favorites.contains(o.value)).toList();
+        final rec = results.where((o) => recent.contains(o.value) && !favorites.contains(o.value)).toList();
+        final all = results.where((o) => !favorites.contains(o.value) && !recent.contains(o.value)).toList();
+        if (fav.isNotEmpty) grouped[tr('Favoritos')] = fav;
+        if (rec.isNotEmpty) grouped[tr('Recentes')] = rec;
+        if (all.isNotEmpty) grouped[tr('Todos')] = all;
+        final flat = grouped.values.expand((v) => v).toList();
+        KeyEventResult onPickerKey(FocusNode _, KeyEvent event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          if (event.logicalKey == LogicalKeyboardKey.escape) { Navigator.pop(dialogContext); return KeyEventResult.handled; }
+          if (flat.isEmpty) return KeyEventResult.ignored;
+          if (event.logicalKey == LogicalKeyboardKey.arrowDown) { refresh(() => cursor = (cursor + 1).clamp(0, flat.length - 1).toInt()); return KeyEventResult.handled; }
+          if (event.logicalKey == LogicalKeyboardKey.arrowUp) { refresh(() => cursor = (cursor - 1).clamp(0, flat.length - 1).toInt()); return KeyEventResult.handled; }
+          if (event.logicalKey == LogicalKeyboardKey.enter) { Navigator.pop(dialogContext, flat[cursor]); return KeyEventResult.handled; }
+          return KeyEventResult.ignored;
+        }
+        return AlertDialog(
+          title: Text(tr('Abrir app')),
+          content: SizedBox(width: 440, height: 440, child: Column(children: [
+            Focus(autofocus: true, onKeyEvent: onPickerKey, child: TextField(controller: query, autofocus: true, decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr('Pesquisar apps')),
+              onChanged: (_) => refresh(() => cursor = 0),
+              onSubmitted: (_) { if (flat.isNotEmpty) Navigator.pop(dialogContext, flat[cursor]); })),
+            const SizedBox(height: 8),
+            Expanded(child: flat.isEmpty ? Center(child: Text(tr('Nenhum aplicativo encontrado'))) :
+              ListView(children: [for (final group in grouped.entries) ...[
+                Padding(padding: const EdgeInsets.only(top: 8), child: Align(alignment: Alignment.centerLeft, child: Text(group.key, style: Theme.of(context).textTheme.labelLarge))),
+                for (final app in group.value) ListTile(selected: flat.indexOf(app) == cursor, leading: const Icon(Icons.apps), title: Text(app.label),
+                  trailing: IconButton(tooltip: favorites.contains(app.value) ? tr('Remover dos favoritos') : tr('Adicionar aos favoritos'),
+                    icon: Icon(favorites.contains(app.value) ? Icons.star : Icons.star_border), onPressed: () => refresh(() {
+                      if (!favorites.add(app.value)) { favorites.remove(app.value); }
+                      prefs.setStringList('deck.installedApps.favorites', favorites.toList());
+                    })), onTap: () => Navigator.pop(dialogContext, app)),
+              ]])),
+          ])),
+          actions: [TextButton(onPressed: () { prefs.setStringList('deck.installedApps.recent', []); refresh(() {}); }, child: Text(tr('Limpar recentes'))),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('Fechar')))],
+        );
+      });
+    });
+    query.dispose();
+    if (chosen == null || !mounted) return;
+    _set(field.key, chosen.value);
+    final updated = [chosen.value, ...recent.where((id) => id != chosen.value)].take(20).toList();
+    await prefs.setStringList('deck.installedApps.recent', updated);
   }
 
   InputDecoration _decoration(ActionField f, {String? helper, Widget? suffix}) =>

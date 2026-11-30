@@ -2,6 +2,10 @@
 
 **Atualizado:** 2026-11-07 · **Marco ativo:** Onda v1.6 (release 1.6.2) · **Estado:** IN_PROGRESS
 
+## Trabalho nesta branch (PR #2)
+- Seletor local para “Abrir app” adicionado com descoberta por App Paths do Registro e atalhos do Menu Iniciar; preferências de favoritos e recentes ficam no armazenamento local do configurador. A seleção grava ID derivado do destino, e o acionamento reenumera os registros antes de abrir; o endpoint e o schema do seletor ficam restritos a loopback.
+- Evidência parcial: build .NET Release PASS; testes focados `InstalledAppPickerTests` 3/3 PASS; `git diff --check` PASS. Flutter tests/analyze e validação manual do configurador, Store app real e acionamento de botão pareado: NOT_RUN (Flutter SDK local indicado no AGENTS.md indisponível neste PC/worktree). A enumeração real no teste não falhou, mas não comprova que foram descobertos aplicativos Win32 e Store.
+
 ## CI
 - O push da 1.6.1 falhou no analyzer (`223e2e1`). O CI seguinte passou no analyzer e falhou em `screenshot_editor_test`: o arrasto no centro do canvas não acertava o detector. O canvas de anotação agora preenche a área e recebe o gesto.
 

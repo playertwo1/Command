@@ -21,6 +21,8 @@ namespace Command.Controllers
         public ActionResult<List<ActionSchema>> Schema()
         {
             var schemas = _executor.DescribeAll();
+            if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress))
+                schemas.RemoveAll(s => s.Type == "installed_app");
             return Ok(L.English ? schemas.Select(Translated).ToList() : schemas);
         }
 
@@ -60,5 +62,22 @@ namespace Command.Controllers
         [HttpGet("windows/audio-devices")]
         public IActionResult AudioDevices([FromQuery] string? kind, [FromQuery] bool optional = false) =>
             Ok(Actions.Providers.WindowsProvider.AudioDevices(kind == "input", optional));
+
+        [HttpGet("/api/installed-apps")]
+        public IActionResult InstalledApps([FromServices] InstalledAppDiscoveryService apps)
+        {
+            if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress)) return Forbid();
+            var inventory = apps.Refresh();
+            var duplicateNames = inventory.GroupBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+            var result = inventory.Select(a => new
+            {
+                value = a.Id,
+                label = duplicateNames.Contains(a.Name)
+                    ? $"{a.Name} — {a.Kind} — {a.Target} {a.Arguments}".Trim()
+                    : a.Name + " — " + a.Kind
+            }).ToList();
+            return Ok(result);
+        }
     }
 }

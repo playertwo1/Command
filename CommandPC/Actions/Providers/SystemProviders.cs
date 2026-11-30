@@ -2,9 +2,34 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Command.Lib.Input;
 using Command.Services;
+using System.Diagnostics;
+using System.Linq;
 
 namespace Command.Actions.Providers
 {
+    public sealed class InstalledAppProvider : IActionProvider
+    {
+        private readonly IInstalledAppDiscoveryService _apps;
+        public InstalledAppProvider(IInstalledAppDiscoveryService apps) => _apps = apps;
+        public string Type => "installed_app";
+        public ActionSchema Describe() => new()
+        {
+            Type = Type, Title = "Abrir app", Icon = "launch", Category = "Sistema",
+            Description = "Abre um aplicativo instalado neste PC.",
+            Fields = { ActionField.Dynamic("appId", "Aplicativo", "/api/installed-apps") },
+        };
+        public Task ExecuteAsync(ActionContext c)
+        {
+            // Re-enumerate at press time so a removed registration never falls through to a
+            // same-name replacement or a stale AppsFolder shortcut.
+            var app = _apps.Refresh().FirstOrDefault(x => x.Id == c.Get("appId"));
+            if (app == null) return Task.CompletedTask;
+            var start = new ProcessStartInfo { FileName = app.Target, Arguments = app.Arguments ?? "", UseShellExecute = true };
+            Process.Start(start);
+            return Task.CompletedTask;
+        }
+    }
+
     /// <summary>Abre um programa, arquivo ou URL. Privilegiada: so nasce no configurador.</summary>
     public class LaunchAppProvider : IActionProvider
     {
