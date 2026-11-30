@@ -224,6 +224,23 @@ public sealed class InstalledAppPickerTests
     [InlineData("regedit.exe", null)]
     [InlineData("wsl.exe", null)]
     [InlineData("bash.exe", null)]
+    [InlineData("wt", null)]
+    [InlineData(@"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.0\wt.exe", null)]
+    [InlineData("Git-Bash.EXE", null)]
+    [InlineData(@"C:\Program Files\Git\git-bash.exe", "--cd-to-home")]
+    [InlineData("wsl", null)]
+    [InlineData("python", "-i")]
+    [InlineData(@"C:\Python\Python312\python.exe", "-c print(1)")]
+    [InlineData("NODE.EXE", "--Interactive")]
+    [InlineData("node", null)]
+    [InlineData("editor.exe", "\"C:\\tools\\PYTHON.EXE\" -c print(1)")]
+    [InlineData("editor.exe", "--launch \"node.exe\" --Interactive")]
+    [InlineData("explorer.exe", @"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App")]
+    [InlineData("explorer.exe", @"shell:AppsFolder\mIcRoSoFt.WiNdOwStErMiNaL_8wekyb3d8bbwe!App")]
+    [InlineData("explorer.exe", @"shell:AppsFolder\CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc!ubuntu")]
+    [InlineData("explorer.exe", @"shell:AppsFolder\TheDebianProject.DebianGNULinux_abc!Debian")]
+    [InlineData("explorer.exe", @"shell:AppsFolder\PythonSoftwareFoundation.Python.3.12_qbz5n2kfra8p0!Python")]
+    [InlineData("editor.exe", "--open \"C:\\TOOLS\\Git-Bash.EXE\" --cd-to-home")]
     [InlineData("editor.exe", "powershell -c Get-Date")]
     [InlineData("editor.exe", @"C:\tools\run.bat")]
     [InlineData("editor.exe", "wscript C:\\tools\\script.vbs")]
@@ -244,6 +261,8 @@ public sealed class InstalledAppPickerTests
     [InlineData(@"C:\Apps\2.0\app.exe", null, "Win32")]
     [InlineData("explorer.exe", @"shell:AppsFolder\Editor_123!App", "Microsoft Store")]
     [InlineData("explorer.exe", @"shell:AppsFolder\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", "Microsoft Store")]
+    [InlineData("explorer.exe", @"shell:AppsFolder\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Microsoft Store")]
+    [InlineData("explorer.exe", @"shell:AppsFolder\WhatsApp.WhatsApp_8wekyb3d8bbwe!App", "Microsoft Store")]
     [InlineData("Code.exe", "https://example.com", "Win32")]
     public void LegitimateAppsAndStoreTargetsStayInTheCatalog(string target, string? args, string kind)
     {
@@ -279,6 +298,34 @@ public sealed class InstalledAppPickerTests
         Assert.Same(good, Assert.Single(launcher.Launched));
         Assert.IsType<ConflictObjectResult>(await controller.PressButton(new PressRequest { ProfileId = profile.Id, ButtonId = "evil" }));
         Assert.Same(good, Assert.Single(launcher.Launched));
+    }
+
+    [Theory]
+    [InlineData("wt.exe")]
+    [InlineData("git-bash.exe")]
+    [InlineData("wsl.exe")]
+    [InlineData("python.exe")]
+    [InlineData("node.exe")]
+    public async Task PairedPressRejectsInjectedShellHostEvenIfInventoryContainsIt(string target)
+    {
+        var evil = new InstalledApp("evil", "Apparently harmless", target, null, "Win32");
+        var inventory = new FakeInventory(evil);
+        var launcher = new FakeLauncher();
+        var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, new IActionProvider[] { Provider(inventory, launcher) });
+        var config = new StreamDeckConfigService(NullLogger<StreamDeckConfigService>.Instance);
+        var profile = new DeckProfile { Id = "paired-host-filter", Buttons = { new DeckButton
+        {
+            Id = "evil", Action = new DeckAction { Type = "catalog_app", Parameters = new() { ["appId"] = InstalledAppIds.Encode("evil") } }
+        } } };
+        typeof(StreamDeckConfigService).GetField("_cache", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(config, new List<DeckProfile> { profile });
+        var controller = new StreamDeckController(config, executor,
+            NullLogger<StreamDeckController>.Instance, Mock.Of<IHubContext<DeckHub>>(),
+            new ButtonToggleService(NullLogger<ButtonToggleService>.Instance), inventory)
+        { ControllerContext = ContextFor(IPAddress.Parse("192.168.1.42")) };
+
+        Assert.IsType<ConflictObjectResult>(await controller.PressButton(new PressRequest { ProfileId = profile.Id, ButtonId = "evil" }));
+        Assert.Empty(launcher.Launched);
     }
 
     private static ControllerContext ContextFor(IPAddress address) => new()

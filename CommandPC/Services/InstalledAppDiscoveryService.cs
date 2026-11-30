@@ -44,12 +44,23 @@ public static class InstalledAppLaunchPolicy
 {
     private static readonly HashSet<string> HostFiles = new(StringComparer.OrdinalIgnoreCase)
     {
-        "cmd.exe", "command.com", "git-cmd.exe",
+        "cmd.exe", "command.com", "git-cmd.exe", "git-bash.exe",
         "powershell.exe", "powershell_ise.exe", "pwsh.exe",
         "wscript.exe", "cscript.exe", "mshta.exe",
         "hh.exe", "control.exe", "rundll32.exe", "mmc.exe", "msiexec.exe",
         "reg.exe", "regedit.exe", "wmic.exe", "conhost.exe", "bash.exe", "wsl.exe",
-        "iediagcmd.exe",
+        "iediagcmd.exe", "wt.exe", "windowsterminal.exe",
+        "python.exe", "pythonw.exe", "python3.exe", "node.exe",
+        "ubuntu.exe", "debian.exe", "kali.exe", "opensuse.exe",
+    };
+
+    private static readonly string[] BlockedAumidMarkers =
+    {
+        "Microsoft.WindowsTerminal_", "CanonicalGroupLimited.Ubuntu_",
+        "CanonicalGroupLimited.Ubuntu", "PythonSoftwareFoundation.Python.",
+        "OpenJS.NodeJS_", "Node.js Foundation.Node.js_",
+        "TheDebianProject.DebianGNULinux_", "KaliLinux.KaliLinux_",
+        "46932SUSE.openSUSELeap15.1_", "SUSE.openSUSELeap_",
     };
 
     private static readonly string[] ScriptExtensions =
@@ -73,7 +84,7 @@ public static class InstalledAppLaunchPolicy
         if (leaf.Contains("iediagcmd", StringComparison.OrdinalIgnoreCase)) return true;
         if (path.Contains("uninstall", StringComparison.OrdinalIgnoreCase)) return true;
         if (leaf.StartsWith("unins", StringComparison.OrdinalIgnoreCase)) return true;
-        if (HostFiles.Contains(leaf)) return true;
+        if (IsHostName(leaf) || ContainsBlockedAumid(path)) return true;
         return HasScriptExtension(leaf);
     }
 
@@ -87,6 +98,7 @@ public static class InstalledAppLaunchPolicy
         {
             var cleaned = token.Trim().Trim('"');
             if (cleaned.Length == 0) continue;
+            if (ContainsBlockedAumid(cleaned)) return true;
             if (cleaned.Contains("://", StringComparison.Ordinal))
             {
                 var pathOnly = cleaned.Split('?', '#')[0].TrimEnd('/');
@@ -95,13 +107,26 @@ public static class InstalledAppLaunchPolicy
             }
             if (cleaned.Contains("iediagcmd", StringComparison.OrdinalIgnoreCase)) return true;
             var leaf = Path.GetFileName(cleaned.TrimEnd('\\', '/'));
-            if (HostFiles.Contains(leaf)) return true;
-            if (HostFiles.Contains(leaf + ".exe")) return true;
+            if (IsHostName(leaf)) return true;
             if (leaf.StartsWith("unins", StringComparison.OrdinalIgnoreCase)) return true;
             if (HasScriptExtension(leaf)) return true;
         }
         return false;
     }
+
+    private static bool IsHostName(string leaf)
+    {
+        var normalized = leaf.Trim().Trim('"');
+        if (HostFiles.Contains(normalized)) return true;
+        var extension = Path.GetExtension(normalized);
+        if (extension.Equals(".exe", StringComparison.OrdinalIgnoreCase))
+            normalized = normalized[..^extension.Length];
+        return HostFiles.Any(host => Path.GetFileNameWithoutExtension(host)
+            .Equals(normalized, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool ContainsBlockedAumid(string value) =>
+        BlockedAumidMarkers.Any(marker => value.Contains(marker, StringComparison.OrdinalIgnoreCase));
 
     private static bool HasScriptExtension(string leaf)
     {
