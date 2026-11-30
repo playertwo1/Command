@@ -28,8 +28,105 @@ public interface IInstalledAppDiscoveryService
 public interface IInstalledAppLauncher { void Launch(InstalledApp app); }
 public sealed class ProcessInstalledAppLauncher : IInstalledAppLauncher
 {
-    public void Launch(InstalledApp app) => Process.Start(new ProcessStartInfo
-    { FileName = app.Target, Arguments = app.Arguments ?? "", UseShellExecute = true });
+    public void Launch(InstalledApp app)
+    {
+        if (!InstalledAppLaunchPolicy.IsAllowed(app.Target, app.Arguments)) return;
+        Process.Start(new ProcessStartInfo
+        { FileName = app.Target, Arguments = app.Arguments ?? "", UseShellExecute = true });
+    }
+}
+
+/// <summary>
+/// A saved deck button is launchable from the paired phone. Shells, script hosts,
+/// installers and internal utilities stay out of the catalog.
+/// </summary>
+public static class InstalledAppLaunchPolicy
+{
+    private static readonly HashSet<string> HostFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "cmd.exe", "command.com", "git-cmd.exe",
+        "powershell.exe", "powershell_ise.exe", "pwsh.exe",
+        "wscript.exe", "cscript.exe", "mshta.exe",
+        "hh.exe", "control.exe", "rundll32.exe", "mmc.exe", "msiexec.exe",
+        "reg.exe", "regedit.exe", "wmic.exe", "conhost.exe", "bash.exe", "wsl.exe",
+        "iediagcmd.exe",
+    };
+
+    private static readonly string[] ScriptExtensions =
+    {
+        ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
+        ".ps1", ".psm1", ".psd1", ".psc1", ".hta", ".chm", ".msi", ".msp",
+        ".msc", ".cpl", ".scr", ".reg", ".inf",
+    };
+
+    public static bool IsAllowed(string? target, string? arguments)
+    {
+        if (string.IsNullOrWhiteSpace(target)) return false;
+        var path = Environment.ExpandEnvironmentVariables(target.Trim().Trim('"'));
+        if (IsBlockedTarget(path)) return false;
+        return string.IsNullOrWhiteSpace(arguments) || !HasBlockedArguments(arguments);
+    }
+
+    private static bool IsBlockedTarget(string path)
+    {
+        var leaf = Path.GetFileName(path.TrimEnd('\\', '/'));
+        if (leaf.Contains("iediagcmd", StringComparison.OrdinalIgnoreCase)) return true;
+        if (path.Contains("uninstall", StringComparison.OrdinalIgnoreCase)) return true;
+        if (leaf.StartsWith("unins", StringComparison.OrdinalIgnoreCase)) return true;
+        if (HostFiles.Contains(leaf)) return true;
+        return HasScriptExtension(leaf);
+    }
+
+    private static bool HasBlockedArguments(string arguments)
+    {
+        if (arguments.Contains("uninstall", StringComparison.OrdinalIgnoreCase)) return true;
+        if (arguments.Contains("iediagcmd", StringComparison.OrdinalIgnoreCase)) return true;
+        if (arguments.Contains("Microsoft.PowerShell_", StringComparison.OrdinalIgnoreCase)
+            || arguments.Contains("Microsoft.PowerShellPreview_", StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (var token in Tokens(arguments))
+        {
+            var cleaned = token.Trim().Trim('"');
+            if (cleaned.Length == 0) continue;
+            if (cleaned.Contains("://", StringComparison.Ordinal))
+            {
+                var pathOnly = cleaned.Split('?', '#')[0].TrimEnd('/');
+                if (HasScriptExtension(Path.GetFileName(pathOnly))) return true;
+                continue;
+            }
+            if (cleaned.Contains("iediagcmd", StringComparison.OrdinalIgnoreCase)) return true;
+            var leaf = Path.GetFileName(cleaned.TrimEnd('\\', '/'));
+            if (HostFiles.Contains(leaf)) return true;
+            if (HostFiles.Contains(leaf + ".exe")) return true;
+            if (leaf.StartsWith("unins", StringComparison.OrdinalIgnoreCase)) return true;
+            if (HasScriptExtension(leaf)) return true;
+        }
+        return false;
+    }
+
+    private static bool HasScriptExtension(string leaf)
+    {
+        var ext = Path.GetExtension(leaf);
+        foreach (var blocked in ScriptExtensions)
+            if (ext.Equals(blocked, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    private static IEnumerable<string> Tokens(string arguments)
+    {
+        var current = new StringBuilder();
+        var quoted = false;
+        foreach (var ch in arguments)
+        {
+            if (ch == '"') { quoted = !quoted; continue; }
+            if (!quoted && char.IsWhiteSpace(ch))
+            {
+                if (current.Length > 0) { yield return current.ToString(); current.Clear(); }
+                continue;
+            }
+            current.Append(ch);
+        }
+        if (current.Length > 0) yield return current.ToString();
+    }
 }
 
 public sealed class InstalledAppCatalogBuilder
@@ -42,7 +139,7 @@ public sealed class InstalledAppCatalogBuilder
     {
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(target)) return;
         target = Environment.ExpandEnvironmentVariables(target.Trim().Trim('"'));
-        if (target.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || target.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) || target.Contains("uninstall", StringComparison.OrdinalIgnoreCase)) return;
+        if (!InstalledAppLaunchPolicy.IsAllowed(target, args)) return;
         if (Path.IsPathRooted(target) && !_fileExists(target)) return;
         var destination = target + "\0" + (args ?? "");
         if (!_destinations.Add(destination)) return;
@@ -152,7 +249,7 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
     public InstalledApp? Find(string id)
     {
         var app = GetAll().FirstOrDefault(a => string.Equals(a.Id, id, StringComparison.Ordinal));
-        return app != null && IsDestinationPresent(app) ? app : null;
+        return app != null && IsDestinationPresent(app) && InstalledAppLaunchPolicy.IsAllowed(app.Target, app.Arguments) ? app : null;
     }
     public bool IsLaunchable(string id) => Find(id) != null;
     private static bool IsDestinationPresent(InstalledApp app) =>

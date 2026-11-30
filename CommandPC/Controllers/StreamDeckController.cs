@@ -100,13 +100,20 @@ namespace Command.Controllers
             var tap = string.IsNullOrEmpty(request.Gesture) || request.Gesture.Equals("tap", System.StringComparison.OrdinalIgnoreCase);
             var action = button.Toggle && tap ? _toggles.Press(button) : button.ActionFor(request.Gesture);
             if (action?.Type == "catalog_app" && action.Parameters.TryGetValue("appId", out var appId) &&
-                InstalledAppIds.TryParse(appId, out var installedId) && !_installedApps.IsLaunchable(installedId))
+                InstalledAppIds.TryParse(appId, out var installedId) && !PairedLaunchAllowed(installedId))
                 return Conflict(new { errorCode = "APP_NOT_FOUND", error = L.T("App não encontrado. Edite o botão para escolher outro aplicativo.") });
             if (WindowsProvider.NeedsConfirmation(action) && request.Confirmed != true)
                 return StatusCode(409, new { errorCode = "CONFIRMATION_REQUIRED", error = L.T("Confirmação explícita obrigatória.") });
             if (action != null)
                 await _executorService.ExecuteActionAsync(action, button.Id, request.Confirmed);
             return Ok();
+        }
+
+        private bool PairedLaunchAllowed(string installedId)
+        {
+            var app = _installedApps.Find(installedId);
+            return app != null && _installedApps.IsLaunchable(installedId)
+                && InstalledAppLaunchPolicy.IsAllowed(app.Target, app.Arguments);
         }
 
         /// <summary>

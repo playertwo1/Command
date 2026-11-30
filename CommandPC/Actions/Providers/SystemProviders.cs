@@ -125,7 +125,7 @@ namespace Command.Actions.Providers
             if (InstalledAppIds.TryParse(id, out var installedId))
             {
                 var app = _installed.Find(installedId);
-                if (app != null) _launcher.Launch(app);
+                if (app != null && InstalledAppLaunchPolicy.IsAllowed(app.Target, app.Arguments)) _launcher.Launch(app);
                 return Task.CompletedTask;
             }
             return id.Length == 0 ? Task.CompletedTask : _catalog.LaunchAsync(id);

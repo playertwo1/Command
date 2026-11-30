@@ -187,6 +187,100 @@ public sealed class InstalledAppPickerTests
         Assert.IsType<ConflictObjectResult>(response);
     }
 
+    [Theory]
+    [InlineData(@"C:\Windows\System32\cmd.exe", null)]
+    [InlineData("cmd.exe", "/c calc")]
+    [InlineData(@"C:\Program Files\Git\git-cmd.exe", null)]
+    [InlineData("cmd.exe", "/k \"C:\\tools\\run.bat\"")]
+    [InlineData("command.com", null)]
+    [InlineData(@"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", "-c Get-Date")]
+    [InlineData("powershell.exe", "-Command Get-Date")]
+    [InlineData("powershell_ise.exe", null)]
+    [InlineData(@"C:\Program Files\PowerShell\7\pwsh.exe", "-File script.ps1")]
+    [InlineData("pwsh.exe", "-c Get-Date")]
+    [InlineData("explorer.exe", @"shell:AppsFolder\Microsoft.PowerShell_8wekyb3d8bbwe!App")]
+    [InlineData("explorer.exe", @"shell:AppsFolder\Microsoft.PowerShellPreview_8wekyb3d8bbwe!App")]
+    [InlineData("wscript.exe", "script.vbs")]
+    [InlineData("cscript.exe", "//nologo script.vbs")]
+    [InlineData("mshta.exe", "page.hta")]
+    [InlineData(@"C:\tools\run.bat", null)]
+    [InlineData(@"C:\tools\run.cmd", null)]
+    [InlineData(@"C:\tools\run.vbs", null)]
+    [InlineData(@"C:\tools\run.ps1", null)]
+    [InlineData(@"C:\tools\page.hta", null)]
+    [InlineData(@"C:\tools\run.js", null)]
+    [InlineData("control.exe", null)]
+    [InlineData("rundll32.exe", "shell32.dll,Control_RunDLL")]
+    [InlineData("hh.exe", @"C:\help\app.chm")]
+    [InlineData(@"C:\help\app.chm", null)]
+    [InlineData(@"C:\Windows\System32\iediagcmd.exe", null)]
+    [InlineData("IEDIAGCMD", null)]
+    [InlineData(@"C:\Apps\Foo\unins000.exe", null)]
+    [InlineData(@"C:\Apps\Foo\Uninstall.exe", null)]
+    [InlineData(@"C:\Apps\Foo\app.exe", "/uninstall")]
+    [InlineData("msiexec.exe", "/x {GUID}")]
+    [InlineData("mmc.exe", "services.msc")]
+    [InlineData(@"C:\Windows\System32\services.msc", null)]
+    [InlineData("regedit.exe", null)]
+    [InlineData("wsl.exe", null)]
+    [InlineData("bash.exe", null)]
+    [InlineData("editor.exe", "powershell -c Get-Date")]
+    [InlineData("editor.exe", @"C:\tools\run.bat")]
+    [InlineData("editor.exe", "wscript C:\\tools\\script.vbs")]
+    [InlineData("editor.exe", "https://cdn.example.com/setup.bat")]
+    public void UnsafeTargetsStayOutOfTheCatalog(string target, string? args)
+    {
+        var builder = new InstalledAppCatalogBuilder(_ => true);
+        builder.Add("Dangerous", target, args, "Win32", "fixture:" + target + (args ?? ""));
+        Assert.Empty(builder.Build());
+    }
+
+    [Theory]
+    [InlineData("notepad.exe", null, "Win32")]
+    [InlineData(@"C:\Program Files\VideoLAN\VLC\vlc.exe", null, "Win32")]
+    [InlineData("editor.exe", "--new-window", "Win32")]
+    [InlineData("editor.exe", "-c", "Win32")]
+    [InlineData("editor.exe", "/k", "Win32")]
+    [InlineData(@"C:\Apps\2.0\app.exe", null, "Win32")]
+    [InlineData("explorer.exe", @"shell:AppsFolder\Editor_123!App", "Microsoft Store")]
+    [InlineData("explorer.exe", @"shell:AppsFolder\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", "Microsoft Store")]
+    [InlineData("Code.exe", "https://example.com", "Win32")]
+    public void LegitimateAppsAndStoreTargetsStayInTheCatalog(string target, string? args, string kind)
+    {
+        var builder = new InstalledAppCatalogBuilder(_ => true);
+        builder.Add("App", target, args, kind, "fixture:" + target);
+        var item = Assert.Single(builder.Build());
+        Assert.Equal(kind, item.Kind);
+        Assert.Equal("App", item.Name);
+    }
+
+    [Fact]
+    public async Task PairedPressLaunchesLegitimateApp_AndRefusesShellShortcut()
+    {
+        var good = new InstalledApp("good", "Editor", "editor.exe", null, "Win32");
+        var evil = new InstalledApp("evil", "Prompt", @"C:\Windows\System32\cmd.exe", "/k C:\\tools\\run.bat", "Win32");
+        var inventory = new FakeInventory(good, evil);
+        var launcher = new FakeLauncher();
+        var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, new IActionProvider[] { Provider(inventory, launcher) });
+        var config = new StreamDeckConfigService(NullLogger<StreamDeckConfigService>.Instance);
+        var profile = new DeckProfile { Id = "paired-filter", Buttons =
+        {
+            new DeckButton { Id = "good", Action = new DeckAction { Type = "catalog_app", Parameters = new() { ["appId"] = InstalledAppIds.Encode("good") } } },
+            new DeckButton { Id = "evil", Action = new DeckAction { Type = "catalog_app", Parameters = new() { ["appId"] = InstalledAppIds.Encode("evil") } } },
+        } };
+        typeof(StreamDeckConfigService).GetField("_cache", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(config, new List<DeckProfile> { profile });
+        var controller = new StreamDeckController(config, executor,
+            NullLogger<StreamDeckController>.Instance, Mock.Of<IHubContext<DeckHub>>(),
+            new ButtonToggleService(NullLogger<ButtonToggleService>.Instance), inventory)
+        { ControllerContext = ContextFor(IPAddress.Parse("192.168.1.42")) };
+
+        Assert.IsType<OkResult>(await controller.PressButton(new PressRequest { ProfileId = profile.Id, ButtonId = "good" }));
+        Assert.Same(good, Assert.Single(launcher.Launched));
+        Assert.IsType<ConflictObjectResult>(await controller.PressButton(new PressRequest { ProfileId = profile.Id, ButtonId = "evil" }));
+        Assert.Same(good, Assert.Single(launcher.Launched));
+    }
+
     private static ControllerContext ContextFor(IPAddress address) => new()
     {
         HttpContext = new DefaultHttpContext { Connection = { RemoteIpAddress = address } }
