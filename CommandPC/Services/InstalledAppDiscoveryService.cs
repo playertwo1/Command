@@ -2,15 +2,56 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32;
+using Microsoft.Extensions.Logging;
 
 namespace Command.Services;
 
 public sealed record InstalledApp(string Id, string Name, string Target, string? Arguments, string Kind);
+public static class InstalledAppIds
+{
+    public const string Prefix = "installed:";
+    public static string Encode(string id) => Prefix + id;
+    public static bool TryParse(string? value, out string id)
+    {
+        if (value?.StartsWith(Prefix, StringComparison.Ordinal) == true) { id = value[Prefix.Length..]; return id.Length > 0; }
+        id = ""; return false;
+    }
+}
 public interface IInstalledAppDiscoveryService
 {
     IReadOnlyList<InstalledApp> Refresh();
     IReadOnlyList<InstalledApp> GetAll();
     InstalledApp? Find(string id);
+    bool IsLaunchable(string id);
+}
+
+public interface IInstalledAppLauncher { void Launch(InstalledApp app); }
+public sealed class ProcessInstalledAppLauncher : IInstalledAppLauncher
+{
+    public void Launch(InstalledApp app) => Process.Start(new ProcessStartInfo
+    { FileName = app.Target, Arguments = app.Arguments ?? "", UseShellExecute = true });
+}
+
+public sealed class InstalledAppCatalogBuilder
+{
+    private readonly Func<string, bool> _fileExists;
+    public InstalledAppCatalogBuilder(Func<string, bool>? fileExists = null) => _fileExists = fileExists ?? File.Exists;
+    private readonly Dictionary<string, InstalledApp> _byId = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _destinations = new(StringComparer.OrdinalIgnoreCase);
+    public void Add(string name, string? target, string? args, string kind, string sourceIdentity)
+    {
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(target)) return;
+        target = Environment.ExpandEnvironmentVariables(target.Trim().Trim('"'));
+        if (target.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || target.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) || target.Contains("uninstall", StringComparison.OrdinalIgnoreCase)) return;
+        if (Path.IsPathRooted(target) && !_fileExists(target)) return;
+        var destination = target + "\0" + (args ?? "");
+        if (!_destinations.Add(destination)) return;
+        // Source identity survives versioned executable path changes. A Windows registration
+        // rename changes this identity; that migration case is surfaced as unavailable.
+        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sourceIdentity.ToUpperInvariant()))).ToLowerInvariant();
+        _byId[id] = new InstalledApp(id, name, target, args, kind);
+    }
+    public IReadOnlyList<InstalledApp> Build() => _byId.Values.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
 }
 
 /// <summary>Local-only inventory. Reads registered application launch points; never starts them.</summary>
@@ -18,10 +59,11 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
 {
     private readonly object _gate = new();
     private List<InstalledApp> _cache = new();
+    private bool _initialized;
 
     public IReadOnlyList<InstalledApp> Refresh()
     {
-        var found = new Dictionary<string, InstalledApp>(StringComparer.OrdinalIgnoreCase);
+        var found = new InstalledAppCatalogBuilder();
         foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
         foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
         {
@@ -36,7 +78,7 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
                     {
                         using var app = key.OpenSubKey(name);
                         var path = app?.GetValue(null) as string;
-                        Add(found, Path.GetFileNameWithoutExtension(name), path, null, "Win32");
+                        Add(found, Path.GetFileNameWithoutExtension(name), path, null, "Win32", "app-paths:" + name);
                     }
                     catch { }
                 }
@@ -63,7 +105,8 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
                     string args = shortcut.Arguments;
                     MarshalFinalRelease(instance);
                     var isStore = args.Contains("AppsFolder", StringComparison.OrdinalIgnoreCase) || target.Contains("AppsFolder", StringComparison.OrdinalIgnoreCase);
-                    Add(found, Path.GetFileNameWithoutExtension(link), target, args, isStore ? "Microsoft Store" : "Win32");
+                    var source = isStore ? "aumid:" + args : "start-menu:" + Path.GetRelativePath(folder, link);
+                    Add(found, Path.GetFileNameWithoutExtension(link), target, args, isStore ? "Microsoft Store" : "Win32", source);
                 }
                 catch { }
             }
@@ -87,7 +130,7 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
                         string aumid = item.Path;
                         string name = item.Name;
                         if (string.IsNullOrWhiteSpace(aumid) || string.IsNullOrWhiteSpace(name) || !aumid.Contains('!')) continue;
-                        Add(found, name, "explorer.exe", "shell:AppsFolder\\" + aumid, "Microsoft Store");
+                        Add(found, name, "explorer.exe", "shell:AppsFolder\\" + aumid, "Microsoft Store", "aumid:" + aumid);
                     }
                     catch { }
                 }
@@ -97,12 +140,23 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
             }
         }
         catch { }
-        lock (_gate) _cache = found.Values.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        lock (_gate) { _cache = found.Build().ToList(); _initialized = true; }
         return GetAll();
     }
 
-    public IReadOnlyList<InstalledApp> GetAll() { lock (_gate) return _cache.ToArray(); }
-    public InstalledApp? Find(string id) { lock (_gate) return _cache.FirstOrDefault(a => a.Id == id); }
+    public IReadOnlyList<InstalledApp> GetAll()
+    {
+        lock (_gate) if (_initialized) return _cache.ToArray();
+        return Refresh();
+    }
+    public InstalledApp? Find(string id)
+    {
+        var app = GetAll().FirstOrDefault(a => string.Equals(a.Id, id, StringComparison.Ordinal));
+        return app != null && IsDestinationPresent(app) ? app : null;
+    }
+    public bool IsLaunchable(string id) => Find(id) != null;
+    private static bool IsDestinationPresent(InstalledApp app) =>
+        !Path.IsPathRooted(app.Target) || File.Exists(app.Target);
     private static void MarshalFinalRelease(object value) { if (System.Runtime.InteropServices.Marshal.IsComObject(value)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(value); }
     private static IEnumerable<string> EnumerateLinks(string folder)
     {
@@ -115,14 +169,26 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
         foreach (var dir in dirs)
             foreach (var link in EnumerateLinks(dir)) yield return link;
     }
-    private static void Add(Dictionary<string, InstalledApp> found, string name, string? target, string? args, string kind)
+    private static void Add(InstalledAppCatalogBuilder found, string name, string? target, string? args, string kind, string sourceIdentity) =>
+        found.Add(name, target, args, kind, sourceIdentity);
+}
+
+public sealed class InstalledAppInventoryRefreshWorker : Microsoft.Extensions.Hosting.BackgroundService
+{
+    private readonly IInstalledAppDiscoveryService _apps;
+    private readonly Microsoft.Extensions.Logging.ILogger<InstalledAppInventoryRefreshWorker> _logger;
+    public InstalledAppInventoryRefreshWorker(IInstalledAppDiscoveryService apps,
+        Microsoft.Extensions.Logging.ILogger<InstalledAppInventoryRefreshWorker> logger)
+    { _apps = apps; _logger = logger; }
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(target)) return;
-        target = Environment.ExpandEnvironmentVariables(target.Trim().Trim('"'));
-        if (target.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || target.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) || target.Contains("uninstall", StringComparison.OrdinalIgnoreCase)) return;
-        if (Path.IsPathRooted(target) && !File.Exists(target)) return;
-        var canonical = target + "\0" + (args ?? "");
-        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
-        found.TryAdd(id, new InstalledApp(id, name, target, args, kind));
+        // Keep COM/registry enumeration out of button presses and application startup.
+        await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try { _apps.Refresh(); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Installed app inventory refresh failed"); }
+            await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+        }
     }
 }

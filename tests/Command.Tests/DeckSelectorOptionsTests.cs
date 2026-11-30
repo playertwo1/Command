@@ -48,7 +48,7 @@ namespace Command.Tests
         public void CatalogApp_IsSelectableWithoutFreePath()
         {
             var catalog = new AppCatalogService(NullLogger<AppCatalogService>.Instance);
-            var provider = new CatalogAppProvider(catalog);
+            var provider = new CatalogAppProvider(catalog, new InstalledAppDiscoveryService(), new ProcessInstalledAppLauncher());
             var field = provider.Describe().Fields.Single();
 
             Assert.Equal("appId", field.Key);

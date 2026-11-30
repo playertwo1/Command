@@ -1,10 +1,11 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-11-07 · **Marco ativo:** Onda v1.6 (release 1.6.2) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-11-30 · **Marco ativo:** Onda v1.6 (release 1.6.2) · **Estado:** IN_PROGRESS
 
 ## Trabalho nesta branch (PR #2)
-- Seletor local para “Abrir app” adicionado com descoberta por App Paths do Registro e atalhos do Menu Iniciar; preferências de favoritos e recentes ficam no armazenamento local do configurador. A seleção grava ID derivado do destino, e o acionamento reenumera os registros antes de abrir; o endpoint e o schema do seletor ficam restritos a loopback.
-- Evidência parcial: build .NET Release PASS; testes focados `InstalledAppPickerTests` 3/3 PASS; `git diff --check` PASS. Flutter tests/analyze e validação manual do configurador, Store app real e acionamento de botão pareado: NOT_RUN (Flutter SDK local indicado no AGENTS.md indisponível neste PC/worktree). A enumeração real no teste não falhou, mas não comprova que foram descobertos aplicativos Win32 e Store.
+- O seletor agora substitui o campo de `catalog_app` apenas no configurador local, sem criar outra ação “Abrir app”; `/api/apps` e IDs antigos continuam ativos para clientes remotos. Descoberta lê App Paths, atalhos Start Menu e AppsFolder; snapshot é atualizado manualmente ou a cada minuto em worker, e botão valida o destino no cache. IDs usam identidade de registro/AUMID, não caminho versionado; IDs removidos exibem feedback de troca ao editar e ao pressionar no Deck.
+- Evidência: `dotnet build CommandPC/CommandPC.csproj -c Release --no-restore` PASS; `dotnet test tests/Command.Tests/Command.Tests.csproj -c Release --no-build` 425/425 PASS (uma rodada anterior teve 1 falha transitória em `ScreenStreamTests.WriteStreamAsync_OutputsInfoFrame_WhenSessionLocked`, repetida verde); Flutter `test --no-pub` 269/269 PASS, incluindo 5 regressões do picker; `flutter analyze --no-pub --no-fatal-infos` PASS com 77 infos.
+- Validação manual visual do configurador, descoberta/abertura de Win32 e Store reais, e acionamento pelo telefone: NOT_RUN. Os testes usam catálogos e lançadores falsos e confirmam que leitura/seleção não executam app; o ambiente do teste anterior negou acesso a parte do Start Menu.
 
 ## CI
 - O push da 1.6.1 falhou no analyzer (`223e2e1`). O CI seguinte passou no analyzer e falhou em `screenshot_editor_test`: o arrasto no centro do canvas não acertava o detector. O canvas de anotação agora preenche a área e recebe o gesto.

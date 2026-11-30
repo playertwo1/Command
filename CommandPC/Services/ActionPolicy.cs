@@ -27,7 +27,7 @@ namespace Command.Services
     public static class ActionPolicy
     {
         private static readonly HashSet<string> PrivilegedTypes =
-            new(StringComparer.OrdinalIgnoreCase) { "launchapp", "launch_app", "installed_app", "activatewindow", "hotkey", "http" };
+            new(StringComparer.OrdinalIgnoreCase) { "launchapp", "launch_app", "activatewindow", "hotkey", "http" };
 
         private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
@@ -56,6 +56,8 @@ namespace Command.Services
         {
             if (action == null) return false;
             if (IsAllowlistedHotkey(action)) return false;
+            if (string.Equals(action.Type, "catalog_app", StringComparison.OrdinalIgnoreCase) &&
+                action.Parameters.TryGetValue("appId", out var appId) && InstalledAppIds.TryParse(appId, out _)) return true;
             if (PrivilegedTypes.Contains(action.Type ?? "")) return true;
             if (!string.Equals(action.Type, "multi", StringComparison.OrdinalIgnoreCase)) return false;
 

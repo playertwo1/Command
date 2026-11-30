@@ -223,7 +223,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         return;
       }
       controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
-        if (!ok && mounted) _offlineNotice(messenger);
+        if (!ok && mounted) _actionFailureNotice(messenger);
       });
       return;
     }
@@ -233,7 +233,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       return;
     }
     controller.executeButtonAction(b, gesture: gesture).then((ok) {
-      if (!ok) _offlineNotice(messenger);
+      if (!ok) _actionFailureNotice(messenger);
     });
   }
 
@@ -272,6 +272,14 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
           duration: const Duration(seconds: 3),
         ),
       );
+  }
+
+  void _actionFailureNotice(ScaffoldMessengerState messenger) {
+    final message = controller.actionFailure.value;
+    if (message == null) { _offlineNotice(messenger); return; }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 5)));
   }
 
   void _goBack(List<DeckProfile> profiles) {

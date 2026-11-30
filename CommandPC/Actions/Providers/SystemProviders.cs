@@ -2,34 +2,9 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Command.Lib.Input;
 using Command.Services;
-using System.Diagnostics;
-using System.Linq;
 
 namespace Command.Actions.Providers
 {
-    public sealed class InstalledAppProvider : IActionProvider
-    {
-        private readonly IInstalledAppDiscoveryService _apps;
-        public InstalledAppProvider(IInstalledAppDiscoveryService apps) => _apps = apps;
-        public string Type => "installed_app";
-        public ActionSchema Describe() => new()
-        {
-            Type = Type, Title = "Abrir app", Icon = "launch", Category = "Sistema",
-            Description = "Abre um aplicativo instalado neste PC.",
-            Fields = { ActionField.Dynamic("appId", "Aplicativo", "/api/installed-apps") },
-        };
-        public Task ExecuteAsync(ActionContext c)
-        {
-            // Re-enumerate at press time so a removed registration never falls through to a
-            // same-name replacement or a stale AppsFolder shortcut.
-            var app = _apps.Refresh().FirstOrDefault(x => x.Id == c.Get("appId"));
-            if (app == null) return Task.CompletedTask;
-            var start = new ProcessStartInfo { FileName = app.Target, Arguments = app.Arguments ?? "", UseShellExecute = true };
-            Process.Start(start);
-            return Task.CompletedTask;
-        }
-    }
-
     /// <summary>Abre um programa, arquivo ou URL. Privilegiada: so nasce no configurador.</summary>
     public class LaunchAppProvider : IActionProvider
     {
@@ -126,8 +101,11 @@ namespace Command.Actions.Providers
     public class CatalogAppProvider : IActionProvider
     {
         private readonly IAppCatalogService _catalog;
+        private readonly IInstalledAppDiscoveryService _installed;
+        private readonly IInstalledAppLauncher _launcher;
 
-        public CatalogAppProvider(IAppCatalogService catalog) => _catalog = catalog;
+        public CatalogAppProvider(IAppCatalogService catalog, IInstalledAppDiscoveryService installed, IInstalledAppLauncher launcher)
+        { _catalog = catalog; _installed = installed; _launcher = launcher; }
 
         public string Type => "catalog_app";
 
@@ -144,6 +122,12 @@ namespace Command.Actions.Providers
         public Task ExecuteAsync(ActionContext c)
         {
             var id = c.Get("appId");
+            if (InstalledAppIds.TryParse(id, out var installedId))
+            {
+                var app = _installed.Find(installedId);
+                if (app != null) _launcher.Launch(app);
+                return Task.CompletedTask;
+            }
             return id.Length == 0 ? Task.CompletedTask : _catalog.LaunchAsync(id);
         }
     }

@@ -21,8 +21,14 @@ namespace Command.Controllers
         public ActionResult<List<ActionSchema>> Schema()
         {
             var schemas = _executor.DescribeAll();
-            if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress))
-                schemas.RemoveAll(s => s.Type == "installed_app");
+            if (ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress))
+            {
+                var appPicker = schemas.FirstOrDefault(s => s.Type == "catalog_app");
+                var field = appPicker?.Fields.FirstOrDefault(f => f.Key == "appId");
+                if (field != null) field.OptionsSource = "/api/installed-apps";
+                if (appPicker != null)
+                    appPicker.Description = L.T("Selecione um app instalado neste PC; o app só abre quando você pressionar o botão.");
+            }
             return Ok(L.English ? schemas.Select(Translated).ToList() : schemas);
         }
 
@@ -64,20 +70,26 @@ namespace Command.Controllers
             Ok(Actions.Providers.WindowsProvider.AudioDevices(kind == "input", optional));
 
         [HttpGet("/api/installed-apps")]
-        public IActionResult InstalledApps([FromServices] InstalledAppDiscoveryService apps)
+        public IActionResult InstalledApps([FromServices] IInstalledAppDiscoveryService apps)
         {
             if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress)) return Forbid();
-            var inventory = apps.Refresh();
+            return Ok(InstalledAppOptions(apps.GetAll()));
+        }
+
+        [HttpPost("/api/installed-apps/refresh")]
+        public IActionResult RefreshInstalledApps([FromServices] IInstalledAppDiscoveryService apps)
+        {
+            if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress)) return Forbid();
+            return Ok(InstalledAppOptions(apps.Refresh()));
+        }
+
+        private static List<FieldOption> InstalledAppOptions(IReadOnlyList<InstalledApp> inventory)
+        {
             var duplicateNames = inventory.GroupBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
-            var result = inventory.Select(a => new
-            {
-                value = a.Id,
-                label = duplicateNames.Contains(a.Name)
-                    ? $"{a.Name} — {a.Kind} — {a.Target} {a.Arguments}".Trim()
-                    : a.Name + " — " + a.Kind
-            }).ToList();
-            return Ok(result);
+            return inventory.Select(a => new FieldOption(InstalledAppIds.Encode(a.Id), duplicateNames.Contains(a.Name)
+                ? $"{a.Name} — {a.Kind} — {a.Target} {a.Arguments}".Trim()
+                : a.Name + " — " + a.Kind)).ToList();
         }
     }
 }

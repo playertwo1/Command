@@ -20,19 +20,22 @@ namespace Command.Controllers
         private readonly ILogger<StreamDeckController> _logger;
         private readonly IHubContext<DeckHub> _hubContext;
         private readonly ButtonToggleService _toggles;
+        private readonly IInstalledAppDiscoveryService _installedApps;
 
         public StreamDeckController(
             StreamDeckConfigService configService,
             ActionExecutorService executorService,
             ILogger<StreamDeckController> logger,
             IHubContext<DeckHub> hubContext,
-            ButtonToggleService toggles)
+            ButtonToggleService toggles,
+            IInstalledAppDiscoveryService installedApps)
         {
             _configService = configService;
             _executorService = executorService;
             _logger = logger;
             _hubContext = hubContext;
             _toggles = toggles;
+            _installedApps = installedApps;
         }
 
         [HttpGet("profiles")]
@@ -96,6 +99,9 @@ namespace Command.Controllers
             // Botao de dois estados: o toque alterna e escolhe a acao do estado.
             var tap = string.IsNullOrEmpty(request.Gesture) || request.Gesture.Equals("tap", System.StringComparison.OrdinalIgnoreCase);
             var action = button.Toggle && tap ? _toggles.Press(button) : button.ActionFor(request.Gesture);
+            if (action?.Type == "catalog_app" && action.Parameters.TryGetValue("appId", out var appId) &&
+                InstalledAppIds.TryParse(appId, out var installedId) && !_installedApps.IsLaunchable(installedId))
+                return Conflict(new { errorCode = "APP_NOT_FOUND", error = L.T("App não encontrado. Edite o botão para escolher outro aplicativo.") });
             if (WindowsProvider.NeedsConfirmation(action) && request.Confirmed != true)
                 return StatusCode(409, new { errorCode = "CONFIRMATION_REQUIRED", error = L.T("Confirmação explícita obrigatória.") });
             if (action != null)
