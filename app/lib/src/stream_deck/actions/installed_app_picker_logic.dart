@@ -32,24 +32,50 @@ class InstalledAppPickerLogic {
   };
   static final _accentPattern = RegExp('[${_accentMap.keys.join()}]');
 
-  static String normalize(String value) => value.toLowerCase().replaceAllMapped(
-    _accentPattern,
-    (match) => _accentMap[match.group(0)]!,
-  );
+  static final _combiningMarks = RegExp(r'[\u0300-\u036f]');
+
+  static String normalize(String value) => value
+      .toLowerCase()
+      .replaceAllMapped(_accentPattern, (match) => _accentMap[match.group(0)]!)
+      .replaceAll(_combiningMarks, '');
+
+  static String displayName(String label) {
+    final sep = label.indexOf(' — ');
+    return sep > 0 ? label.substring(0, sep) : label;
+  }
 
   static List<FieldOption> search(Iterable<FieldOption> apps, String query) {
+    final unique = <String, FieldOption>{};
+    for (final app in apps) {
+      unique.putIfAbsent(app.value, () => app);
+    }
     final q = normalize(query.trim());
-    final matches = apps
-        .where((app) => normalize(app.label).contains(q))
-        .toList();
-    int rank(String value) =>
-        value == q ? 0 : (q.isNotEmpty && value.startsWith(q) ? 1 : 2);
+    final matches = q.isEmpty
+        ? unique.values.toList()
+        : unique.values
+            .where((app) => normalize(app.label).contains(q))
+            .toList();
+    int rank(FieldOption app) {
+      if (q.isEmpty) return 0;
+      final primary = normalize(displayName(app.label));
+      if (primary == q) return 0;
+      if (primary.startsWith(q)) return 1;
+      if (primary.contains(q)) return 2;
+      return 3;
+    }
+
     matches.sort((a, b) {
-      final aa = normalize(a.label), bb = normalize(b.label);
-      final byRank = rank(aa).compareTo(rank(bb));
+      final byRank = rank(a).compareTo(rank(b));
       if (byRank != 0) return byRank;
-      final byName = aa.compareTo(bb);
-      return byName != 0 ? byName : a.value.compareTo(b.value);
+      final pa = normalize(displayName(a.label));
+      final pb = normalize(displayName(b.label));
+      final byPrimary = pa.compareTo(pb);
+      if (byPrimary != 0) return byPrimary;
+      final fa = normalize(a.label), fb = normalize(b.label);
+      final byFull = fa.compareTo(fb);
+      if (byFull != 0) return byFull;
+      final byCase = a.label.toLowerCase().compareTo(b.label.toLowerCase());
+      return byCase != 0 ? byCase : a.value.compareTo(b.value);
     });
     return matches;
   }
@@ -70,12 +96,16 @@ class InstalledAppPickerLogic {
     final favoriteApps = apps
         .where((a) => favorites.contains(a.value))
         .toList();
-    final recentApps = apps
-        .where((a) => recents.contains(a.value) && !favorites.contains(a.value))
-        .toList();
+    final recentApps = <FieldOption>[];
+    final seenRecents = <String>{};
+    for (final id in recents) {
+      if (favorites.contains(id) || !seenRecents.add(id)) continue;
+      final match = unique[id];
+      if (match != null) recentApps.add(match);
+    }
     final otherApps = apps
         .where(
-          (a) => !favorites.contains(a.value) && !recents.contains(a.value),
+          (a) => !favorites.contains(a.value) && !seenRecents.contains(a.value),
         )
         .toList();
     return {

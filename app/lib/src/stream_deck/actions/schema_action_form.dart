@@ -2,6 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_dialog.dart';
+import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:flutter/material.dart';
 
@@ -11,12 +12,18 @@ class SchemaActionForm extends StatefulWidget {
   final ActionSchema schema;
   final Map<String, String> initial;
   final ValueChanged<Map<String, String>> onChanged;
+  final ValueChanged<String>? suggestLabel;
+  final ValueChanged<String>? suggestIcon;
+  final CommandClient? client;
 
   const SchemaActionForm({
     super.key,
     required this.schema,
     required this.initial,
     required this.onChanged,
+    this.suggestLabel,
+    this.suggestIcon,
+    this.client,
   });
 
   @override
@@ -72,7 +79,7 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
       _errors.remove(url);
     });
     try {
-      final client = Injector.get<CommandClient>();
+      final client = widget.client ?? Injector.get<CommandClient>();
       final data = force && url == '/api/installed-apps'
           ? await client.postJson('/api/installed-apps/refresh')
           : await client.getJson(url);
@@ -159,34 +166,70 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
 
   Widget _installedAppPicker(ActionField f, String url) {
     final apps = _options[url] ?? const <FieldOption>[];
+    final loading = _loading.contains(url);
+    final loaded = _options.containsKey(url) && !loading && _errors[url] == null;
     final selected = _values[f.key];
-    final matches = apps.where((a) => a.value == selected);
-    final selectedLabel = matches.isEmpty ? null : matches.first.label;
-    final missing = selected?.startsWith('installed:') == true && selectedLabel == null;
-    final savedLegacy = selected != null && !selected.startsWith('installed:') && selectedLabel == null;
+    final hasSelection = selected != null && selected.isNotEmpty;
+    final matches = hasSelection
+        ? apps.where((a) => a.value == selected)
+        : const Iterable<FieldOption>.empty();
+    final selectedOption = matches.isEmpty ? null : matches.first;
+    final missing = loaded &&
+        hasSelection &&
+        selected.startsWith('installed:') &&
+        selectedOption == null;
+    final savedLegacy =
+        hasSelection && !selected.startsWith('installed:') && selectedOption == null;
+    final label = selectedOption?.label ??
+        (loading && hasSelection && !_options.containsKey(url)
+            ? tr('Carregando aplicativos...')
+            : missing
+                ? tr('App não encontrado')
+                : savedLegacy
+                    ? tr('App autorizado salvo: {id}', {'id': selected})
+                    : tr('Selecionar aplicativo'));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       OutlinedButton.icon(
-        icon: const Icon(Icons.apps),
-        label: Text(selectedLabel ?? (missing ? tr('App não encontrado') : savedLegacy ? tr('App autorizado salvo: {id}', {'id': selected}) : tr('Selecionar aplicativo')),
-            overflow: TextOverflow.ellipsis),
-        onPressed: _loading.contains(url) ? null : () => _chooseInstalledApp(f, url),
+        icon: InstalledAppIcon(iconBase64: selectedOption?.iconBase64, size: 20),
+        label: Text(label, overflow: TextOverflow.ellipsis),
+        onPressed: loading ? null : () => _chooseInstalledApp(f, url),
       ),
       if (missing || savedLegacy)
-        TextButton(onPressed: () => _chooseInstalledApp(f, url), child: Text(tr('Trocar aplicativo'))),
-      if (_loading.contains(url)) const LinearProgressIndicator(),
-      if (_errors[url] != null) Text(_errors[url]!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-      TextButton.icon(onPressed: _loading.contains(url) ? null : () => _fetch(url, force: true),
-        icon: const Icon(Icons.refresh), label: Text(tr('Atualizar aplicativos'))),
+        TextButton(
+          onPressed: loading ? null : () => _chooseInstalledApp(f, url),
+          child: Text(tr('Trocar aplicativo')),
+        ),
+      if (loading) const LinearProgressIndicator(),
+      if (_errors[url] != null)
+        Text(_errors[url]!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      TextButton.icon(
+        onPressed: loading ? null : () => _fetch(url, force: true),
+        icon: const Icon(Icons.refresh),
+        label: Text(tr('Atualizar aplicativos')),
+      ),
     ]);
   }
 
   Future<void> _chooseInstalledApp(ActionField field, String url) async {
     final options = List<FieldOption>.from(_options[url] ?? const []);
     if (!mounted) return;
-    final chosen = await showDialog<FieldOption>(context: context, builder: (_) =>
-        InstalledAppPickerDialog(apps: options, translate: (key) => tr(key)));
+    final chosen = await showDialog<FieldOption>(
+      context: context,
+      builder: (_) => InstalledAppPickerDialog(
+        apps: options,
+        translate: (key) => tr(key),
+        onRefresh: () async {
+          await _fetch(url, force: true);
+          return List<FieldOption>.from(_options[url] ?? const []);
+        },
+      ),
+    );
     if (chosen == null || !mounted) return;
     _set(field.key, chosen.value);
+    widget.suggestLabel?.call(InstalledAppPickerLogic.displayName(chosen.label));
+    if (chosen.iconBase64 != null) {
+      widget.suggestIcon?.call(chosen.iconBase64!);
+    }
   }
   InputDecoration _decoration(ActionField f, {String? helper, Widget? suffix}) =>
       InputDecoration(

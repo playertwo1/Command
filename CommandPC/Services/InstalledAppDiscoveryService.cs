@@ -1,4 +1,8 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32;
@@ -6,7 +10,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Command.Services;
 
-public sealed record InstalledApp(string Id, string Name, string Target, string? Arguments, string Kind);
+public sealed record InstalledApp(
+    string Id,
+    string Name,
+    string Target,
+    string? Arguments,
+    string Kind,
+    string? IconBase64 = null);
 public static class InstalledAppIds
 {
     public const string Prefix = "installed:";
@@ -67,7 +77,7 @@ public static class InstalledAppLaunchPolicy
     {
         ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
         ".ps1", ".psm1", ".psd1", ".psc1", ".hta", ".chm", ".msi", ".msp",
-        ".msc", ".cpl", ".scr", ".reg", ".inf",
+        ".msc", ".cpl", ".scr", ".reg", ".inf", ".dll",
     };
 
     public static bool IsAllowed(string? target, string? arguments)
@@ -157,7 +167,12 @@ public static class InstalledAppLaunchPolicy
 public sealed class InstalledAppCatalogBuilder
 {
     private readonly Func<string, bool> _fileExists;
-    public InstalledAppCatalogBuilder(Func<string, bool>? fileExists = null) => _fileExists = fileExists ?? File.Exists;
+    private readonly Func<string, string?, string?>? _iconExtractor;
+    public InstalledAppCatalogBuilder(Func<string, bool>? fileExists = null, Func<string, string?, string?>? iconExtractor = null)
+    {
+        _fileExists = fileExists ?? File.Exists;
+        _iconExtractor = iconExtractor;
+    }
     private readonly Dictionary<string, InstalledApp> _byId = new(StringComparer.Ordinal);
     private readonly HashSet<string> _destinations = new(StringComparer.OrdinalIgnoreCase);
     public void Add(string name, string? target, string? args, string kind, string sourceIdentity)
@@ -171,7 +186,8 @@ public sealed class InstalledAppCatalogBuilder
         // Source identity survives versioned executable path changes. A Windows registration
         // rename changes this identity; that migration case is surfaced as unavailable.
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sourceIdentity.ToUpperInvariant()))).ToLowerInvariant();
-        _byId[id] = new InstalledApp(id, name, target, args, kind);
+        var icon = _iconExtractor?.Invoke(target, args);
+        _byId[id] = new InstalledApp(id, name, target, args, kind, icon);
     }
     public IReadOnlyList<InstalledApp> Build() => _byId.Values.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
 }
@@ -180,12 +196,55 @@ public sealed class InstalledAppCatalogBuilder
 public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
 {
     private readonly object _gate = new();
+    private readonly ConcurrentDictionary<string, string?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
     private List<InstalledApp> _cache = new();
     private bool _initialized;
 
     public IReadOnlyList<InstalledApp> Refresh()
     {
-        var found = new InstalledAppCatalogBuilder();
+        var found = new InstalledAppCatalogBuilder(iconExtractor: ExtractIconCached);
+
+        // Start Menu shortcuts first so friendly localized names win over raw App Paths exe names.
+        var folders = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)
+        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
+        var shellTypeWsh = Type.GetTypeFromProgID("WScript.Shell");
+        dynamic? wshInstance = shellTypeWsh != null ? Activator.CreateInstance(shellTypeWsh) : null;
+        try
+        {
+            if (wshInstance != null)
+            {
+                foreach (var folder in folders)
+                {
+                    foreach (var link in EnumerateLinks(folder))
+                    {
+                        dynamic? shortcut = null;
+                        try
+                        {
+                            shortcut = wshInstance.CreateShortcut(link);
+                            string target = shortcut.TargetPath;
+                            string args = shortcut.Arguments;
+                            var isStore = args.Contains("AppsFolder", StringComparison.OrdinalIgnoreCase)
+                                || target.Contains("AppsFolder", StringComparison.OrdinalIgnoreCase);
+                            var source = isStore ? "aumid:" + args : "start-menu:" + Path.GetRelativePath(folder, link);
+                            Add(found, Path.GetFileNameWithoutExtension(link), target, args, isStore ? "Microsoft Store" : "Win32", source);
+                        }
+                        catch { }
+                        finally
+                        {
+                            if (shortcut != null) MarshalFinalRelease(shortcut);
+                        }
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (wshInstance != null) MarshalFinalRelease(wshInstance);
+        }
+
         foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
         foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
         {
@@ -208,32 +267,6 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
             catch { }
         }
 
-        var folders = new[]
-        {
-            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)
-        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
-        foreach (var folder in folders)
-        {
-            foreach (var link in EnumerateLinks(folder))
-            {
-                try
-                {
-                    var shell = Type.GetTypeFromProgID("WScript.Shell");
-                    if (shell == null) continue;
-                    dynamic instance = Activator.CreateInstance(shell)!;
-                    dynamic shortcut = instance.CreateShortcut(link);
-                    string target = shortcut.TargetPath;
-                    string args = shortcut.Arguments;
-                    MarshalFinalRelease(instance);
-                    var isStore = args.Contains("AppsFolder", StringComparison.OrdinalIgnoreCase) || target.Contains("AppsFolder", StringComparison.OrdinalIgnoreCase);
-                    var source = isStore ? "aumid:" + args : "start-menu:" + Path.GetRelativePath(folder, link);
-                    Add(found, Path.GetFileNameWithoutExtension(link), target, args, isStore ? "Microsoft Store" : "Win32", source);
-                }
-                catch { }
-            }
-        }
-
         // AppsFolder is Windows' registered launch surface for packaged (Store/MSIX) apps.
         // Reading item metadata does not activate the item; activation is deferred to the
         // saved button's provider.
@@ -242,29 +275,144 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
             var shellType = Type.GetTypeFromProgID("Shell.Application");
             if (shellType != null)
             {
-                dynamic shell = Activator.CreateInstance(shellType)!;
-                dynamic folder = shell.Namespace("shell:AppsFolder");
-                dynamic items = folder.Items();
-                foreach (dynamic item in items)
+                dynamic? shell = null;
+                dynamic? folder = null;
+                dynamic? items = null;
+                try
                 {
-                    try
+                    shell = Activator.CreateInstance(shellType);
+                    folder = shell?.Namespace("shell:AppsFolder");
+                    items = folder?.Items();
+                    if (items != null)
                     {
-                        string aumid = item.Path;
-                        string name = item.Name;
-                        if (string.IsNullOrWhiteSpace(aumid) || string.IsNullOrWhiteSpace(name) || !aumid.Contains('!')) continue;
-                        Add(found, name, "explorer.exe", "shell:AppsFolder\\" + aumid, "Microsoft Store", "aumid:" + aumid);
+                        foreach (dynamic item in items)
+                        {
+                            try
+                            {
+                                string aumid = item.Path;
+                                string name = item.Name;
+                                if (string.IsNullOrWhiteSpace(aumid) || string.IsNullOrWhiteSpace(name) || !aumid.Contains('!')) continue;
+                                Add(found, name, "explorer.exe", "shell:AppsFolder\\" + aumid, "Microsoft Store", "aumid:" + aumid);
+                            }
+                            catch { }
+                            finally
+                            {
+                                MarshalFinalRelease(item);
+                            }
+                        }
                     }
-                    catch { }
                 }
-                MarshalFinalRelease(items);
-                MarshalFinalRelease(folder);
-                MarshalFinalRelease(shell);
+                finally
+                {
+                    if (items != null) MarshalFinalRelease(items);
+                    if (folder != null) MarshalFinalRelease(folder);
+                    if (shell != null) MarshalFinalRelease(shell);
+                }
             }
         }
         catch { }
         lock (_gate) { _cache = found.Build().ToList(); _initialized = true; }
         return GetAll();
     }
+
+    private string? ExtractIconCached(string target, string? args)
+    {
+        var key = target + "\0" + (args ?? "");
+        return _iconCache.GetOrAdd(key, _ => TryExtractNativeIconDataUri(target, args));
+    }
+
+    internal static string? TryExtractNativeIconDataUri(string target, string? args)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(args))
+            {
+                var idx = args.IndexOf("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0)
+                {
+                    var parsingPath = args[idx..].Trim().Trim('"');
+                    return TryExtractShellImageDataUri(parsingPath);
+                }
+            }
+
+            if (Path.IsPathRooted(target) && File.Exists(target))
+            {
+                using var icon = Icon.ExtractAssociatedIcon(target);
+                if (icon != null)
+                {
+                    using var bmp = icon.ToBitmap();
+                    return EncodePngDataUri(bmp);
+                }
+                return TryExtractShellImageDataUri(target);
+            }
+        }
+        catch
+        {
+            // Best-effort icon extraction; callers fall back to a default icon.
+        }
+        return null;
+    }
+
+    private static string? TryExtractShellImageDataUri(string parsingPath)
+    {
+        var iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+        IShellItemImageFactory? factory = null;
+        var hBitmap = IntPtr.Zero;
+        try
+        {
+            var hr = SHCreateItemFromParsingName(parsingPath, IntPtr.Zero, ref iid, out factory);
+            if (hr != 0 || factory == null) return null;
+            // SIIGBF_RESIZETOFIT (0x00) extracts packaged Store/MSIX and Win32 shell icons cleanly.
+            hr = factory.GetImage(new NativeSize(32, 32), 0x00, out hBitmap);
+            if (hr != 0 || hBitmap == IntPtr.Zero) return null;
+            using var bmp = Image.FromHbitmap(hBitmap);
+            return EncodePngDataUri(bmp);
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
+            if (factory != null) MarshalFinalRelease(factory);
+        }
+    }
+
+    private static string EncodePngDataUri(Image image)
+    {
+        using var ms = new MemoryStream();
+        image.Save(ms, ImageFormat.Png);
+        return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+    }
+
+    [ComImport]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+    private interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(NativeSize size, int flags, out IntPtr phbm);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeSize
+    {
+        public int cx;
+        public int cy;
+        public NativeSize(int cx, int cy) { this.cx = cx; this.cy = cy; }
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    private static extern int SHCreateItemFromParsingName(
+        string pszPath,
+        IntPtr pbc,
+        ref Guid riid,
+        out IShellItemImageFactory? ppv);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeleteObject(IntPtr hObject);
 
     public IReadOnlyList<InstalledApp> GetAll()
     {
@@ -279,7 +427,10 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
     public bool IsLaunchable(string id) => Find(id) != null;
     private static bool IsDestinationPresent(InstalledApp app) =>
         !Path.IsPathRooted(app.Target) || File.Exists(app.Target);
-    private static void MarshalFinalRelease(object value) { if (System.Runtime.InteropServices.Marshal.IsComObject(value)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(value); }
+    private static void MarshalFinalRelease(object? value)
+    {
+        if (value != null && Marshal.IsComObject(value)) Marshal.FinalReleaseComObject(value);
+    }
     private static IEnumerable<string> EnumerateLinks(string folder)
     {
         string[] links;

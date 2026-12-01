@@ -245,6 +245,8 @@ public sealed class InstalledAppPickerTests
     [InlineData("editor.exe", @"C:\tools\run.bat")]
     [InlineData("editor.exe", "wscript C:\\tools\\script.vbs")]
     [InlineData("editor.exe", "https://cdn.example.com/setup.bat")]
+    [InlineData("dfshim.dll", null)]
+    [InlineData(@"C:\Windows\System32\dfshim.dll", null)]
     public void UnsafeTargetsStayOutOfTheCatalog(string target, string? args)
     {
         var builder = new InstalledAppCatalogBuilder(_ => true);
@@ -326,6 +328,41 @@ public sealed class InstalledAppPickerTests
 
         Assert.IsType<ConflictObjectResult>(await controller.PressButton(new PressRequest { ProfileId = profile.Id, ButtonId = "evil" }));
         Assert.Empty(launcher.Launched);
+    }
+
+    [Fact]
+    public void CatalogBuilderIncludesNativeIconWhenAvailableAndFallsBackToNull()
+    {
+        var builder = new InstalledAppCatalogBuilder(
+            _ => true,
+            (target, _) => target.EndsWith("editor.exe", StringComparison.OrdinalIgnoreCase)
+                ? "data:image/png;base64,iVBORw0KGgo="
+                : null);
+        builder.Add("Editor", @"C:\Apps\editor.exe", null, "Win32", "app-paths:editor.exe");
+        builder.Add("Store App", "explorer.exe", @"shell:AppsFolder\Store_123!App", "Microsoft Store", "aumid:Store_123!App");
+        var built = builder.Build();
+        var inventory = new FakeInventory(built.ToArray());
+        var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, Array.Empty<IActionProvider>());
+        var controller = new ActionsController(executor)
+        {
+            ControllerContext = ContextFor(IPAddress.Loopback)
+        };
+
+        var options = Assert.IsType<List<FieldOption>>(Assert.IsType<OkObjectResult>(controller.InstalledApps(inventory)).Value);
+        Assert.Equal("data:image/png;base64,iVBORw0KGgo=", Assert.Single(options, o => o.Label.StartsWith("Editor")).IconBase64);
+        Assert.Null(Assert.Single(options, o => o.Label.StartsWith("Store App")).IconBase64);
+    }
+
+    [Fact]
+    public void NativeIconExtractorReturnsNullForMissingFileAndExtractsExistingBinaryOnWindows()
+    {
+        Assert.Null(InstalledAppDiscoveryService.TryExtractNativeIconDataUri(@"C:\nonexistent\missing_app_12345.exe", null));
+        if (OperatingSystem.IsWindows() && !string.IsNullOrEmpty(Environment.ProcessPath))
+        {
+            var uri = InstalledAppDiscoveryService.TryExtractNativeIconDataUri(Environment.ProcessPath, null);
+            Assert.NotNull(uri);
+            Assert.StartsWith("data:image/png;base64,", uri);
+        }
     }
 
     private static ControllerContext ContextFor(IPAddress address) => new()

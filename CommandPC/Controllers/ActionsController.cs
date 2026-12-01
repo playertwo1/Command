@@ -87,9 +87,12 @@ namespace Command.Controllers
         {
             var duplicateNames = inventory.GroupBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
-            return inventory.Select(a => new FieldOption(InstalledAppIds.Encode(a.Id), duplicateNames.Contains(a.Name)
-                ? $"{a.Name} — {a.Kind} — {a.Target} {a.Arguments}".Trim()
-                : a.Name + " — " + a.Kind)).ToList();
+            return inventory.Select(a => new FieldOption(
+                InstalledAppIds.Encode(a.Id),
+                duplicateNames.Contains(a.Name)
+                    ? $"{a.Name} — {a.Kind} — {a.Target} {a.Arguments}".Trim()
+                    : a.Name + " — " + a.Kind,
+                a.IconBase64)).ToList();
         }
     }
 }
