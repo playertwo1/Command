@@ -17,6 +17,15 @@ class StreamDeckController {
 
   /// Mostrando o último deck salvo no aparelho porque o PC não respondeu.
   final offline = signal(false);
+  final actionFailure = signal<String?>(null);
+
+  static String? notFoundAppFeedback(Object error) {
+    if (error is! DioException || error.response?.data is! Map) return null;
+    final payload = error.response!.data as Map;
+    return payload['errorCode'] == 'APP_NOT_FOUND'
+        ? tr('App não encontrado. Edite o botão para escolher outro aplicativo.')
+        : null;
+  }
 
   // Cada PC pareado tem o seu deck guardado.
   static String get _cacheKey => PcStore.scoped('deck_cache');
@@ -117,11 +126,17 @@ class StreamDeckController {
     if (owner == null) return true;
 
     try {
+      actionFailure.value = null;
       await _client.pressButton(owner.id, button.id, gesture: gesture, confirmed: confirmed);
       return true;
     } catch (e) {
       debugPrint('Error executing action: $e');
       if (e is DioException && e.response != null) {
+        final message = notFoundAppFeedback(e);
+        if (message != null) {
+          actionFailure.value = message;
+          return false;
+        }
         // O PC respondeu, mas o botão não existe mais lá: o deck daqui está velho.
         if (e.response!.statusCode == 404) loadProfiles();
         return true;

@@ -101,8 +101,11 @@ namespace Command.Actions.Providers
     public class CatalogAppProvider : IActionProvider
     {
         private readonly IAppCatalogService _catalog;
+        private readonly IInstalledAppDiscoveryService _installed;
+        private readonly IInstalledAppLauncher _launcher;
 
-        public CatalogAppProvider(IAppCatalogService catalog) => _catalog = catalog;
+        public CatalogAppProvider(IAppCatalogService catalog, IInstalledAppDiscoveryService installed, IInstalledAppLauncher launcher)
+        { _catalog = catalog; _installed = installed; _launcher = launcher; }
 
         public string Type => "catalog_app";
 
@@ -119,6 +122,12 @@ namespace Command.Actions.Providers
         public Task ExecuteAsync(ActionContext c)
         {
             var id = c.Get("appId");
+            if (InstalledAppIds.TryParse(id, out var installedId))
+            {
+                var app = _installed.Find(installedId);
+                if (app != null && InstalledAppLaunchPolicy.IsAllowed(app.Target, app.Arguments)) _launcher.Launch(app);
+                return Task.CompletedTask;
+            }
             return id.Length == 0 ? Task.CompletedTask : _catalog.LaunchAsync(id);
         }
     }

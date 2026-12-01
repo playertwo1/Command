@@ -119,14 +119,20 @@ class ActionField {
 class FieldOption {
   final String value;
   final String label;
+  final String? iconBase64;
 
-  const FieldOption(this.value, this.label);
+  const FieldOption(this.value, this.label, {this.iconBase64});
 
   /// Aceita string, {value, label} ou {name} (o formato das listas do OBS).
   factory FieldOption.fromJson(dynamic o) {
     if (o is Map) {
       final value = '${o['value'] ?? o['id'] ?? o['name'] ?? ''}';
-      return FieldOption(value, '${o['label'] ?? o['name'] ?? value}');
+      final icon = o['iconBase64'];
+      return FieldOption(
+        value,
+        '${o['label'] ?? o['name'] ?? value}',
+        iconBase64: icon is String && icon.isNotEmpty ? icon : null,
+      );
     }
     return FieldOption('$o', '$o');
   }

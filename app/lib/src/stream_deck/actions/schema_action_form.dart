@@ -1,6 +1,8 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
+import 'package:command/src/stream_deck/actions/installed_app_picker_dialog.dart';
+import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:flutter/material.dart';
 
@@ -10,12 +12,18 @@ class SchemaActionForm extends StatefulWidget {
   final ActionSchema schema;
   final Map<String, String> initial;
   final ValueChanged<Map<String, String>> onChanged;
+  final ValueChanged<String>? suggestLabel;
+  final ValueChanged<String>? suggestIcon;
+  final CommandClient? client;
 
   const SchemaActionForm({
     super.key,
     required this.schema,
     required this.initial,
     required this.onChanged,
+    this.suggestLabel,
+    this.suggestIcon,
+    this.client,
   });
 
   @override
@@ -71,7 +79,10 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
       _errors.remove(url);
     });
     try {
-      final data = await Injector.get<CommandClient>().getJson(url);
+      final client = widget.client ?? Injector.get<CommandClient>();
+      final data = force && url == '/api/installed-apps'
+          ? await client.postJson('/api/installed-apps/refresh')
+          : await client.getJson(url);
       final list = (data is List ? data : const [])
           .map(FieldOption.fromJson)
           .where((o) => o.value.isNotEmpty)
@@ -126,6 +137,13 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
   }
 
   Widget _field(ActionField f) {
+    if (widget.schema.type == 'catalog_app' && f.key == 'appId' && f.optionsSource == '/api/installed-apps') {
+      final url = _resolve(f.optionsSource ?? '/api/installed-apps');
+      if (url != null && !_options.containsKey(url)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _fetch(url));
+      }
+      return _installedAppPicker(f, url ?? '/api/installed-apps');
+    }
     switch (f.kind) {
       case 'select':
         return f.optionsSource != null ? _dynamicSelect(f) : _select(f, f.options);
@@ -146,6 +164,73 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
     }
   }
 
+  Widget _installedAppPicker(ActionField f, String url) {
+    final apps = _options[url] ?? const <FieldOption>[];
+    final loading = _loading.contains(url);
+    final loaded = _options.containsKey(url) && !loading && _errors[url] == null;
+    final selected = _values[f.key];
+    final hasSelection = selected != null && selected.isNotEmpty;
+    final matches = hasSelection
+        ? apps.where((a) => a.value == selected)
+        : const Iterable<FieldOption>.empty();
+    final selectedOption = matches.isEmpty ? null : matches.first;
+    final missing = loaded &&
+        hasSelection &&
+        selected.startsWith('installed:') &&
+        selectedOption == null;
+    final savedLegacy =
+        hasSelection && !selected.startsWith('installed:') && selectedOption == null;
+    final label = selectedOption?.label ??
+        (loading && hasSelection && !_options.containsKey(url)
+            ? tr('Carregando aplicativos...')
+            : missing
+                ? tr('App não encontrado')
+                : savedLegacy
+                    ? tr('App autorizado salvo: {id}', {'id': selected})
+                    : tr('Selecionar aplicativo'));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      OutlinedButton.icon(
+        icon: InstalledAppIcon(iconBase64: selectedOption?.iconBase64, size: 20),
+        label: Text(label, overflow: TextOverflow.ellipsis),
+        onPressed: loading ? null : () => _chooseInstalledApp(f, url),
+      ),
+      if (missing || savedLegacy)
+        TextButton(
+          onPressed: loading ? null : () => _chooseInstalledApp(f, url),
+          child: Text(tr('Trocar aplicativo')),
+        ),
+      if (loading) const LinearProgressIndicator(),
+      if (_errors[url] != null)
+        Text(_errors[url]!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      TextButton.icon(
+        onPressed: loading ? null : () => _fetch(url, force: true),
+        icon: const Icon(Icons.refresh),
+        label: Text(tr('Atualizar aplicativos')),
+      ),
+    ]);
+  }
+
+  Future<void> _chooseInstalledApp(ActionField field, String url) async {
+    final options = List<FieldOption>.from(_options[url] ?? const []);
+    if (!mounted) return;
+    final chosen = await showDialog<FieldOption>(
+      context: context,
+      builder: (_) => InstalledAppPickerDialog(
+        apps: options,
+        translate: (key) => tr(key),
+        onRefresh: () async {
+          await _fetch(url, force: true);
+          return List<FieldOption>.from(_options[url] ?? const []);
+        },
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    _set(field.key, chosen.value);
+    widget.suggestLabel?.call(InstalledAppPickerLogic.displayName(chosen.label));
+    if (chosen.iconBase64 != null) {
+      widget.suggestIcon?.call(chosen.iconBase64!);
+    }
+  }
   InputDecoration _decoration(ActionField f, {String? helper, Widget? suffix}) =>
       InputDecoration(
         labelText: f.label,
@@ -211,7 +296,7 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
     final known = options.any((o) => o.value == value);
     return DropdownButtonFormField<String>(
       key: ValueKey('f_${f.key}_${options.length}'),
-      value: (value != null && value.isNotEmpty) ? value : null,
+      initialValue: (value != null && value.isNotEmpty) ? value : null,
       isExpanded: true,
       decoration: _decoration(f, helper: helper, suffix: suffix),
       items: [

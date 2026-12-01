@@ -56,6 +56,10 @@ class ActionPicker extends StatefulWidget {
 
   static bool isPrivileged(DeckAction? action) {
     if (action == null) return false;
+    if (action.type == 'catalog_app' &&
+        (action.parameters['appId'] ?? '').startsWith('installed:')) {
+      return true;
+    }
     if (isPrivilegedType(action.type)) return true;
     if (action.type != 'multi') return false;
     try {
@@ -230,6 +234,8 @@ class _ActionPickerState extends State<ActionPicker> {
       schema: schema,
       initial: _params,
       onChanged: _setParams,
+      suggestLabel: widget.suggestLabel,
+      suggestIcon: widget.suggestIcon,
     );
   }
 
@@ -238,6 +244,8 @@ class _ActionPickerState extends State<ActionPicker> {
     final a = widget.initial!;
     final String summary;
     switch (a.type) {
+      case 'catalog_app':
+        summary = tr('Abrir app instalado neste PC');
       case 'hotkey':
         summary = tr('Atalho: {keys}', {'keys': a.parameters['keys'] ?? ''});
       case 'launch_app':

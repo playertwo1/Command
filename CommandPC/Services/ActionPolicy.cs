@@ -56,6 +56,8 @@ namespace Command.Services
         {
             if (action == null) return false;
             if (IsAllowlistedHotkey(action)) return false;
+            if (string.Equals(action.Type, "catalog_app", StringComparison.OrdinalIgnoreCase) &&
+                action.Parameters.TryGetValue("appId", out var appId) && InstalledAppIds.TryParse(appId, out _)) return true;
             if (PrivilegedTypes.Contains(action.Type ?? "")) return true;
             if (!string.Equals(action.Type, "multi", StringComparison.OrdinalIgnoreCase)) return false;
 

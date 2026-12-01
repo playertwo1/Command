@@ -129,13 +129,17 @@ namespace Command.Actions
     {
         public FieldOption() { }
 
-        public FieldOption(string value, string label)
+        public FieldOption(string value, string label, string? iconBase64 = null)
         {
             Value = value;
             Label = label;
+            IconBase64 = iconBase64;
         }
 
         public string Value { get; set; } = "";
         public string Label { get; set; } = "";
+
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? IconBase64 { get; set; }
     }
 }

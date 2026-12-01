@@ -27,6 +27,10 @@ namespace Command
             services.AddSingleton<Lib.Input.MacroRecorder>();
             services.AddSingleton<IJobHistoryService, JobHistoryService>();
             services.AddSingleton<IAppCatalogService, AppCatalogService>();
+            services.AddSingleton<InstalledAppDiscoveryService>();
+            services.AddSingleton<IInstalledAppDiscoveryService>(sp => sp.GetRequiredService<InstalledAppDiscoveryService>());
+            services.AddSingleton<IInstalledAppLauncher, ProcessInstalledAppLauncher>();
+            services.AddHostedSingleton<InstalledAppInventoryRefreshWorker>();
             services.AddSingleton<IDesktopCaptureProvider, WindowsDesktopCaptureProvider>();
             services.AddSingleton<IScreenshotService, ScreenshotService>();
             services.AddSingleton<IScreenStreamService, ScreenStreamService>();
