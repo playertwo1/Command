@@ -175,6 +175,18 @@ class PcDashboardCard extends StatelessWidget {
                       ),
                     ),
                 ],
+                const SizedBox(height: 4),
+                Text(
+                  pc.hasWakeOnLan ? 'WoL configurado' : 'WoL não configurado',
+                  key: ValueKey('pc-wol-status-${pc.id}'),
+                  style: TextStyle(
+                    color: pc.hasWakeOnLan
+                        ? const Color(0xFF34D5A0)
+                        : theme.colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
                 if (selected)
                   const Text(
                     'Alvo',

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net.NetworkInformation;
 using Command.Controllers;
 using Command.Models;
 using Command.Services;
@@ -292,6 +293,165 @@ namespace Command.Tests
             Assert.True(restartDto.Success);
             Assert.Equal("restart", restartDto.Action);
             Assert.Equal(new[] { false, true }, nativeCalls);
+        }
+
+        [Fact]
+        public void NormalizeAndValidateMacAddress_HandlesValidAndInvalidCases()
+        {
+            var service = new PowerControlService();
+
+            Assert.True(service.IsValidMacAddress("02:1A:2B:3C:4D:5E"));
+            Assert.Equal("02:1A:2B:3C:4D:5E", service.NormalizeMacAddress("02-1a-2b-3c-4d-5e"));
+
+            Assert.False(service.IsValidMacAddress(null));
+            Assert.False(service.IsValidMacAddress(""));
+            Assert.False(service.IsValidMacAddress("00:00:00:00:00:00"));
+            Assert.False(service.IsValidMacAddress("FF:FF:FF:FF:FF:FF"));
+            Assert.False(service.IsValidMacAddress("02:1A:2B:3C:4D"));
+            Assert.False(service.IsValidMacAddress("GG:1A:2B:3C:4D:5E"));
+        }
+
+        [Fact]
+        public void CalculateBroadcastIp_ComputesDirectedBroadcastOrFallback()
+        {
+            Assert.Equal("192.168.1.255", PowerControlService.CalculateBroadcastIp("192.168.1.42", "255.255.255.0"));
+            Assert.Equal("10.0.255.255", PowerControlService.CalculateBroadcastIp("10.0.5.10", "255.255.0.0"));
+            Assert.Equal("255.255.255.255", PowerControlService.CalculateBroadcastIp("192.168.1.42", null));
+            Assert.Equal("255.255.255.255", PowerControlService.CalculateBroadcastIp("invalid", "255.255.255.0"));
+        }
+
+        [Fact]
+        public void GetWakeInfo_PrefersEthernetOverWifiAndVirtualInterfaces()
+        {
+            var snapshots = new[]
+            {
+                new WakeInterfaceSnapshot(
+                    Name: "Tailscale",
+                    Description: "Tailscale Tunnel",
+                    InterfaceType: NetworkInterfaceType.Tunnel,
+                    OperationalStatus: OperationalStatus.Up,
+                    PhysicalAddressBytes: new byte[] { 0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0x01 },
+                    Ipv4Address: "100.88.10.2",
+                    SubnetMask: "255.255.255.255"),
+                new WakeInterfaceSnapshot(
+                    Name: "Wi-Fi",
+                    Description: "Intel Wi-Fi 6",
+                    InterfaceType: NetworkInterfaceType.Wireless80211,
+                    OperationalStatus: OperationalStatus.Up,
+                    PhysicalAddressBytes: new byte[] { 0x02, 0x11, 0x22, 0x33, 0x44, 0x55 },
+                    Ipv4Address: "192.168.1.80",
+                    SubnetMask: "255.255.255.0"),
+                new WakeInterfaceSnapshot(
+                    Name: "Ethernet",
+                    Description: "Realtek PCIe GbE",
+                    InterfaceType: NetworkInterfaceType.Ethernet,
+                    OperationalStatus: OperationalStatus.Up,
+                    PhysicalAddressBytes: new byte[] { 0x02, 0xDE, 0xAD, 0xBE, 0xEF, 0x01 },
+                    Ipv4Address: "192.168.1.50",
+                    SubnetMask: "255.255.255.0"),
+                new WakeInterfaceSnapshot(
+                    Name: "vEthernet (WSL)",
+                    Description: "Hyper-V Virtual Ethernet Adapter",
+                    InterfaceType: NetworkInterfaceType.Ethernet,
+                    OperationalStatus: OperationalStatus.Up,
+                    PhysicalAddressBytes: new byte[] { 0x02, 0x00, 0x15, 0x5D, 0x00, 0x01 },
+                    Ipv4Address: "172.25.0.1",
+                    SubnetMask: "255.255.240.0")
+            };
+
+            var service = new PowerControlService(networkInterfaceProvider: () => snapshots);
+            var info = service.GetWakeInfo();
+
+            Assert.True(info.SupportsWakeOnLan);
+            Assert.Equal("ready", info.Readiness);
+            Assert.True(info.IsEthernet);
+            Assert.False(info.IsTailscaleOrVpn);
+            Assert.Equal("Ethernet", info.InterfaceName);
+            Assert.Equal("ethernet", info.InterfaceType);
+            Assert.Equal("02:DE:AD:BE:EF:01", info.MacAddress);
+            Assert.Equal("192.168.1.50", info.LocalIp);
+            Assert.Equal("192.168.1.255", info.BroadcastIp);
+            Assert.True(info.CandidateInterfaces.Count >= 3);
+            Assert.Equal("Ethernet", info.CandidateInterfaces[0].Name);
+            Assert.True(info.CandidateInterfaces[0].Recommended);
+        }
+
+        [Fact]
+        public void GetWakeInfo_WifiOnly_ReturnsWarningWithHelpfulSteps()
+        {
+            var snapshots = new[]
+            {
+                new WakeInterfaceSnapshot(
+                    Name: "Wi-Fi",
+                    Description: "Intel Wi-Fi 6E",
+                    InterfaceType: NetworkInterfaceType.Wireless80211,
+                    OperationalStatus: OperationalStatus.Up,
+                    PhysicalAddressBytes: new byte[] { 0x02, 0x11, 0x22, 0x33, 0x44, 0x66 },
+                    Ipv4Address: "192.168.0.25",
+                    SubnetMask: "255.255.255.0")
+            };
+
+            var service = new PowerControlService(networkInterfaceProvider: () => snapshots);
+            var info = service.GetWakeInfo();
+
+            Assert.True(info.SupportsWakeOnLan);
+            Assert.Equal("warning", info.Readiness);
+            Assert.False(info.IsEthernet);
+            Assert.Equal("wifi", info.InterfaceType);
+            Assert.Equal("192.168.0.255", info.BroadcastIp);
+            Assert.Contains("Wi-Fi", info.DiagnosticMessage);
+            Assert.Contains(info.DiagnosticSteps, s => s.Contains("BIOS/UEFI", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(info.DiagnosticSteps, s => s.Contains("Ethernet", StringComparison.OrdinalIgnoreCase));
+        }
+
+        [Fact]
+        public void GetWakeInfo_TailscaleOnly_ReturnsUnsupportedAndExplainsLimitation()
+        {
+            var snapshots = new[]
+            {
+                new WakeInterfaceSnapshot(
+                    Name: "Tailscale",
+                    Description: "Tailscale Tunnel",
+                    InterfaceType: NetworkInterfaceType.Tunnel,
+                    OperationalStatus: OperationalStatus.Up,
+                    PhysicalAddressBytes: new byte[] { 0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0x09 },
+                    Ipv4Address: "100.101.102.103",
+                    SubnetMask: "255.255.255.255")
+            };
+
+            var service = new PowerControlService(networkInterfaceProvider: () => snapshots);
+            var info = service.GetWakeInfo();
+
+            Assert.False(info.SupportsWakeOnLan);
+            Assert.Equal("unsupported", info.Readiness);
+            Assert.True(info.IsTailscaleOrVpn);
+            Assert.Equal(string.Empty, info.MacAddress);
+            Assert.Contains("Tailscale", info.DiagnosticMessage);
+            Assert.Contains(info.DiagnosticSteps, s => s.Contains("Tailscale", StringComparison.OrdinalIgnoreCase));
+        }
+
+        [Fact]
+        public void GetWakeInfo_ZeroMacOrNoPhysicalInterface_ReturnsUnsupported()
+        {
+            var snapshots = new[]
+            {
+                new WakeInterfaceSnapshot(
+                    Name: "Ethernet",
+                    Description: "Invalid NIC",
+                    InterfaceType: NetworkInterfaceType.Ethernet,
+                    OperationalStatus: OperationalStatus.Up,
+                    PhysicalAddressBytes: new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
+                    Ipv4Address: "192.168.1.99",
+                    SubnetMask: "255.255.255.0")
+            };
+
+            var service = new PowerControlService(networkInterfaceProvider: () => snapshots);
+            var info = service.GetWakeInfo();
+
+            Assert.False(info.SupportsWakeOnLan);
+            Assert.Equal("unsupported", info.Readiness);
+            Assert.Equal(string.Empty, info.MacAddress);
+            Assert.NotEmpty(info.DiagnosticSteps);
         }
     }
 }

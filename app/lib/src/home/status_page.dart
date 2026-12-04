@@ -2695,8 +2695,10 @@ class _StatusPageState extends State<StatusPage> {
               // Controle de Sessão, Wake-on-LAN e Modo Dock (Onda v0.6 - W0/W1/W3)
               PowerControlCard(
                 client: _targetClient,
+                targetPc: _targetPc,
                 targetPcName: _targetPc?.name,
-                savedMacAddress: null,
+                savedMacAddress: _targetPc?.wolConfig?.macAddress,
+                onWakeConfigSaved: (_) => _loadPc(),
                 onOpenDockMode: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
