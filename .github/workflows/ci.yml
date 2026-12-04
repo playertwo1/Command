@@ -1,6 +1,6 @@
 name: CI
 
-# Testes do backend, analyzer + testes do app e build estrito da documentação, a cada push
+# Testes do backend, analyzer, testes e build APK do app, além do build estrito da documentação, a cada push
 # na main e em todo pull request. A Release continua manual (release.yml).
 on:
   push:
@@ -46,6 +46,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.8'
@@ -60,6 +65,11 @@ jobs:
 
       - name: Testes
         run: flutter test
+
+      # Exercita assembleRelease (Gradle/AGP/Kotlin), sem secrets ou publicação.
+      # Sem key.properties, o Gradle usa a assinatura de desenvolvimento.
+      - name: Validar build APK em modo release (sem publicar)
+        run: flutter build apk --release
 
   docs:
     name: Docs (mkdocs --strict)
