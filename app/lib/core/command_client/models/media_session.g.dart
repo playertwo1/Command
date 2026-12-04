@@ -18,6 +18,7 @@ MediaSession _$MediaSessionFromJson(Map<String, dynamic> json) => MediaSession(
   canGoPrevious: json['canGoPrevious'] as bool? ?? false,
   position: (json['position'] as num?)?.toDouble() ?? 0.0,
   duration: (json['duration'] as num?)?.toDouble() ?? 0.0,
+  ambiguous: json['ambiguous'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$MediaSessionToJson(MediaSession instance) =>
@@ -33,6 +34,7 @@ Map<String, dynamic> _$MediaSessionToJson(MediaSession instance) =>
       'canGoPrevious': instance.canGoPrevious,
       'position': instance.position,
       'duration': instance.duration,
+      'ambiguous': instance.ambiguous,
     };
 
 MediaCommandData _$MediaCommandDataFromJson(Map<String, dynamic> json) =>

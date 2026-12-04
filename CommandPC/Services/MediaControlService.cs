@@ -228,6 +228,8 @@ namespace Command.Services
                     _logger.LogDebug("[diag] sessao '{Id}' total {Ms}ms", session.SourceAppUserModelId, swS.ElapsedMilliseconds);
                     if (info != null) result.Add(info);
                 }
+                foreach (var dup in result.GroupBy(i => i.Id).Where(g => g.Count() > 1))
+                    foreach (var i in dup) i.Ambiguous = true;
                 return result;
             },
             new List<MediaSessionInfo>(),
@@ -240,49 +242,52 @@ namespace Command.Services
             RunAsync<MediaSessionInfo?>(async manager =>
             {
                 // Consulta por id é estrita de propósito: 404 quando o id não existe mais é a
-                // resposta certa para um GET. O fallback "usa a sessão que está tocando" vale
-                // só para COMANDO, onde não fazer nada é pior que agir na sessão ativa.
+                // resposta certa para um GET. Comando também não tem fallback (ver MediaSessionSelector).
                 var matches = manager.GetSessions()
                     .Where(x => x.SourceAppUserModelId == sessionId)
                     .ToList();
                 var session = matches.FirstOrDefault(IsPlaying) ?? matches.FirstOrDefault();
-                return session != null ? await GetSessionInfoAsync(session, true).ConfigureAwait(false) : null;
+                if (session == null) return null;
+                var info = await GetSessionInfoAsync(session, true).ConfigureAwait(false);
+                // Só leitura: mostra o estado, mas avisa que o id não identifica uma aba só.
+                if (info != null && matches.Count > 1) info.Ambiguous = true;
+                return info;
             },
             null,
             nameof(GetSessionByIdAsync),
             Origin.Interactive);
 
-        /// <summary>
-        /// Escolhe a sessão alvo. Na ordem:
-        ///
-        /// 1. Sessões cujo SourceAppUserModelId bate com o id pedido — e, entre elas, a que
-        ///    está TOCANDO. O id não é único: duas janelas do Chrome, ou dois players do
-        ///    mesmo app, compartilham o mesmo AUMID, e o FirstOrDefault antigo mandava o
-        ///    comando pra qualquer uma — às vezes uma aba parada, enquanto a que tocava
-        ///    ignorava o botão.
-        /// 2. Se o id não existe mais (app fechado e reaberto, AUMID do navegador mudou) ou
-        ///    veio vazio: a sessão corrente do sistema, depois qualquer uma tocando, depois a
-        ///    primeira. É o comportamento das teclas de mídia do teclado — antes disso o botão
-        ///    morria com "Session not found" até alguém reconfigurar.
-        /// </summary>
-        private GlobalSystemMediaTransportControlsSession? ResolveSession(
+        /// <summary>Escolha da sessão alvo: ver <see cref="MediaSessionSelector"/>. Nunca chuta —
+        /// id que sumiu ou sessões indistinguíveis viram erro, não "a que está tocando".</summary>
+        private static MediaSelection ResolveSession(
             GlobalSystemMediaTransportControlsSessionManager manager, string? sessionId)
         {
-            var sessions = manager.GetSessions();
+            var sessions = manager.GetSessions().Select(s => (IMediaSession)new GsmtcMediaSession(s)).ToList();
+            var currentRaw = manager.GetCurrentSession();
+            var current = currentRaw == null ? null : new GsmtcMediaSession(currentRaw);
+            return MediaSessionSelector.Select(sessions, current, sessionId);
+        }
 
-            if (!string.IsNullOrWhiteSpace(sessionId))
+        /// <summary>Adaptador do GSMTC para <see cref="IMediaSession"/>.</summary>
+        private sealed class GsmtcMediaSession : IMediaSession
+        {
+            private readonly GlobalSystemMediaTransportControlsSession _s;
+            public GsmtcMediaSession(GlobalSystemMediaTransportControlsSession s) => _s = s;
+
+            public GlobalSystemMediaTransportControlsSession Raw => _s;
+            public string Id => _s.SourceAppUserModelId;
+            public bool IsPlaying => MediaControlService.IsPlaying(_s);
+
+            public Task<bool> SendAsync(string command) => command switch
             {
-                var matches = sessions.Where(s => s.SourceAppUserModelId == sessionId).ToList();
-                if (matches.Count > 0)
-                    return matches.FirstOrDefault(IsPlaying) ?? matches[0];
-
-                _logger.LogWarning(
-                    "Mídia: sessão '{SessionId}' não existe mais; usando a sessão ativa do sistema.", sessionId);
-            }
-
-            return manager.GetCurrentSession()
-                ?? sessions.FirstOrDefault(IsPlaying)
-                ?? sessions.FirstOrDefault();
+                MediaCommands.Play => _s.TryPlayAsync().AsTask(),
+                MediaCommands.Pause => _s.TryPauseAsync().AsTask(),
+                MediaCommands.Toggle => _s.TryTogglePlayPauseAsync().AsTask(),
+                MediaCommands.Next => _s.TrySkipNextAsync().AsTask(),
+                MediaCommands.Previous => _s.TrySkipPreviousAsync().AsTask(),
+                MediaCommands.Stop => _s.TryStopAsync().AsTask(),
+                _ => Task.FromResult(false)
+            };
         }
 
         private const int RPC_E_WRONG_THREAD = unchecked((int)0x8001010E);
@@ -374,8 +379,11 @@ namespace Command.Services
         public Task<MediaSessionInfo?> GetNowPlayingAsync(bool includeThumbnail) =>
             RunAsync<MediaSessionInfo?>(async manager =>
             {
-                var session = ResolveSession(manager, null);
-                return session != null ? await GetSessionInfoAsync(session, includeThumbnail).ConfigureAwait(false) : null;
+                // "Tocando agora" é só leitura: se há mais de uma candidata, não mostra nenhuma
+                // em vez de exibir a faixa da fonte errada.
+                var selection = ResolveSession(manager, null);
+                return selection.Session is GsmtcMediaSession g
+                    ? await GetSessionInfoAsync(g.Raw, includeThumbnail).ConfigureAwait(false) : null;
             },
             null,
             nameof(GetNowPlayingAsync),
@@ -412,57 +420,23 @@ namespace Command.Services
         /// SendCommandAsync (portão de novo): duas disputas pelo mesmo semáforo por toque, e
         /// perder qualquer uma delas fazia o botão não fazer nada, em silêncio.
         /// </summary>
-        public Task<MediaCommandResult> SendCommandAsync(string? sessionId, string command) =>
-            RunAsync(async manager =>
+        public Task<MediaCommandResult> SendCommandAsync(string? sessionId, string command)
+        {
+            var normalized = MediaCommands.Normalize(command);
+            if (normalized == null)
             {
-                var session = ResolveSession(manager, sessionId);
-                if (session == null)
-                {
-                    _logger.LogWarning("Mídia: comando '{Command}' ignorado — nenhuma sessão de mídia ativa.", command);
-                    return new MediaCommandResult { Success = false };
-                }
+                _logger.LogWarning("Unknown command: {command}", command);
+                return Task.FromResult(new MediaCommandResult { Success = false, Error = MediaErrors.UnknownCommand });
+            }
 
-                var resolvedId = session.SourceAppUserModelId;
-
-                switch (command.ToLower())
-                {
-                    case "play":
-                        await session.TryPlayAsync();
-                        break;
-                    case "pause":
-                        await session.TryPauseAsync();
-                        break;
-                    case "playpause":
-                    case "toggle":
-                        await session.TryTogglePlayPauseAsync();
-                        break;
-                    case "next":
-                        await session.TrySkipNextAsync();
-                        break;
-                    case "previous":
-                        await session.TrySkipPreviousAsync();
-                        break;
-                    case "stop":
-                        await session.TryStopAsync();
-                        break;
-                    default:
-                        _logger.LogWarning("Unknown command: {command}", command);
-                        return new MediaCommandResult { Success = false, SessionId = resolvedId };
-                }
-
-                _logger.LogInformation("Sent command {command} to session {sessionId}", command, resolvedId);
-                return new MediaCommandResult
-                {
-                    Success = true,
-                    SessionId = resolvedId,
-                    // Estado logo depois do comando, pra o cliente corrigir o palpite otimista
-                    // sem esperar o próximo tique de 3s do poller.
-                    Playing = IsPlaying(session)
-                };
-            },
-            new MediaCommandResult { Success = false },
-            nameof(SendCommandAsync),
-            Origin.Interactive);
+            return RunAsync(
+                manager => MediaCommandRunner.RunAsync(ResolveSession(manager, sessionId), normalized, _logger),
+                // Fallback do RunAsync = broker travado/timeout; a escolha e o envio são testados
+                // à parte, sem WinRT (MediaCommandRunner).
+                new MediaCommandResult { Success = false, Error = MediaErrors.Unavailable },
+                nameof(SendCommandAsync),
+                Origin.Interactive);
+        }
     }
 
     /// <summary>Resultado de um comando de transporte: qual sessão recebeu e como ela ficou.</summary>
@@ -476,6 +450,12 @@ namespace Command.Services
 
         /// <summary>Estado de reprodução logo após o comando; null quando não deu pra ler.</summary>
         public bool? Playing { get; set; }
+
+        /// <summary>Código de <see cref="MediaErrors"/> quando Success é false.</summary>
+        public string? Error { get; set; }
+
+        /// <summary>Quantas sessões indistinguíveis impediram a escolha (erro "ambiguous").</summary>
+        public int Candidates { get; set; }
     }
 
     public class MediaSessionInfo
@@ -491,5 +471,9 @@ namespace Command.Services
         public bool CanGoPrevious { get; set; }
         public double Position { get; set; }
         public double Duration { get; set; }
+
+        /// <summary>True quando outra sessão tem o mesmo Id (ex.: duas abas do mesmo
+        /// navegador): comandos para este id são recusados em vez de adivinhar a aba.</summary>
+        public bool Ambiguous { get; set; }
     }
 }

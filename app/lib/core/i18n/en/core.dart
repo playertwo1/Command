@@ -35,6 +35,24 @@ const Map<String, String> enCore = {
   // Mídia
   'Faixa desconhecida': 'Unknown track',
   'Artista desconhecido': 'Unknown artist',
+  'Mais de uma aba ou janela usa este player e o Windows não as distingue. Os controles ficam desligados para não pausar a errada.':
+      'More than one tab or window uses this player and Windows cannot tell them apart. Controls are disabled so the wrong one is not paused.',
+  'Mais de uma fonte de mídia combina com este app. Controle pelo player para não mexer na errada.':
+      'More than one media source matches this app. Use the player itself so the wrong one is not changed.',
+  'O PC não respondeu ao comando de mídia.':
+      'The PC did not respond to the media command.',
+  'Há mais de uma aba ou janela com este player e o Windows não as distingue. Pause ou feche as outras e tente de novo.':
+      'There is more than one tab or window with this player and Windows cannot tell them apart. Pause or close the others and try again.',
+  'Este player não está mais ativo no PC. Abra-o de novo e atualize a lista.':
+      'This player is no longer active on the PC. Open it again and refresh the list.',
+  'Nenhum player de mídia ativo no PC.': 'No active media player on the PC.',
+  'O player não aceitou este comando.': 'The player did not accept this command.',
+  'O player foi fechado antes do comando chegar.':
+      'The player was closed before the command arrived.',
+  'O controle de mídia do Windows não está respondendo.':
+      'Windows media control is not responding.',
+  'Não foi possível enviar o comando de mídia.':
+      'Could not send the media command.',
   // Erros do cliente
   'Falha ao conectar — o Discord está aberto no PC?':
       'Failed to connect — is Discord open on the PC?',

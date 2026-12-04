@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+
+namespace Command.Services
+{
+    /// <summary>Uma sessão de mídia controlável. O Windows (GSMTC) implementa isto em
+    /// <see cref="MediaControlService"/>; os testes usam sessões falsas, para nunca tocar na
+    /// mídia real do PC.</summary>
+    public interface IMediaSession
+    {
+        /// <summary>AUMID da fonte (ex.: "chrome.exe", "AppleInc.AppleMusicWin_…!App").
+        /// Não é único: abas/janelas do mesmo navegador compartilham o id.</summary>
+        string Id { get; }
+
+        /// <summary>Estado real de reprodução; false se a sessão morreu na leitura.</summary>
+        bool IsPlaying { get; }
+
+        /// <summary>Envia um comando já normalizado (<see cref="MediaCommands"/>). True = o
+        /// player aceitou; false = o player recusou (comando não suportado pela fonte).
+        /// Lança se a sessão sumiu no meio do comando.</summary>
+        Task<bool> SendAsync(string command);
+    }
+
+    public static class MediaCommands
+    {
+        public const string Play = "play";
+        public const string Pause = "pause";
+        public const string Toggle = "playpause";
+        public const string Next = "next";
+        public const string Previous = "previous";
+        public const string Stop = "stop";
+
+        /// <summary>Normaliza apelidos ("toggle" → "playpause"); null se desconhecido.</summary>
+        public static string? Normalize(string? command) => command?.Trim().ToLowerInvariant() switch
+        {
+            "play" => Play,
+            "pause" => Pause,
+            "playpause" or "toggle" => Toggle,
+            "next" => Next,
+            "previous" => Previous,
+            "stop" => Stop,
+            _ => null
+        };
+    }
+
+    /// <summary>Códigos de erro estáveis do comando de mídia (viram o campo "error" do REST).</summary>
+    public static class MediaErrors
+    {
+        public const string UnknownCommand = "unknown_command";
+        /// <summary>Nenhuma sessão de mídia no PC (player fechado).</summary>
+        public const string NoSession = "no_session";
+        /// <summary>O id pedido não existe mais. Não há fallback: o usuário precisa rever.</summary>
+        public const string NotFound = "not_found";
+        /// <summary>Mais de uma sessão indistinguível (ex.: duas abas do mesmo navegador).</summary>
+        public const string Ambiguous = "ambiguous";
+        /// <summary>A fonte recusou o comando (não suporta, ou controle desabilitado agora).</summary>
+        public const string Rejected = "rejected";
+        /// <summary>A sessão sumiu entre a escolha e o envio.</summary>
+        public const string SessionGone = "session_gone";
+        /// <summary>Broker de mídia do Windows travado/sem resposta.</summary>
+        public const string Unavailable = "unavailable";
+    }
+
+    public enum MediaSelectionStatus { Selected, NoSessions, NotFound, Ambiguous }
+
+    public sealed record MediaSelection(MediaSelectionStatus Status, IMediaSession? Session, int Candidates);
+
+    /// <summary>
+    /// Escolhe a sessão alvo de um comando. Regra do produto: NUNCA chutar.
+    ///
+    /// - Com id: só sessões com esse id. Nenhuma → NotFound (sem cair "na que está tocando":
+    ///   o app foi fechado/reaberto ou o usuário trocou de player, e mandar o comando para
+    ///   outra fonte é exatamente o que a spec proíbe). Uma → ela. Várias → Ambiguous, porque
+    ///   o GSMTC não distingue abas do mesmo navegador.
+    /// - Sem id ("o que as teclas de mídia controlariam"): a sessão corrente do sistema; se
+    ///   não houver, a única tocando; se não houver nenhuma tocando, a única sessão existente.
+    ///   Qualquer outro caso é Ambiguous.
+    /// </summary>
+    public static class MediaSessionSelector
+    {
+        public static MediaSelection Select(
+            IReadOnlyList<IMediaSession> sessions, IMediaSession? current, string? requestedId)
+        {
+            if (!string.IsNullOrWhiteSpace(requestedId))
+            {
+                var matches = sessions.Where(s => s.Id == requestedId).ToList();
+                return matches.Count switch
+                {
+                    0 => new MediaSelection(MediaSelectionStatus.NotFound, null, 0),
+                    1 => new MediaSelection(MediaSelectionStatus.Selected, matches[0], 1),
+                    _ => new MediaSelection(MediaSelectionStatus.Ambiguous, null, matches.Count)
+                };
+            }
+
+            if (current != null)
+                return new MediaSelection(MediaSelectionStatus.Selected, current, 1);
+            if (sessions.Count == 0)
+                return new MediaSelection(MediaSelectionStatus.NoSessions, null, 0);
+
+            var playing = sessions.Where(s => s.IsPlaying).ToList();
+            if (playing.Count == 1)
+                return new MediaSelection(MediaSelectionStatus.Selected, playing[0], 1);
+            if (playing.Count == 0 && sessions.Count == 1)
+                return new MediaSelection(MediaSelectionStatus.Selected, sessions[0], 1);
+
+            return new MediaSelection(MediaSelectionStatus.Ambiguous, null,
+                playing.Count > 1 ? playing.Count : sessions.Count);
+        }
+    }
+
+    /// <summary>Aplica um comando a uma seleção e traduz cada desfecho em erro estável.</summary>
+    public static class MediaCommandRunner
+    {
+        private const int RPC_E_WRONG_THREAD = unchecked((int)0x8001010E);
+
+        public static async Task<MediaCommandResult> RunAsync(
+            MediaSelection selection, string command, ILogger logger)
+        {
+            switch (selection.Status)
+            {
+                case MediaSelectionStatus.NoSessions:
+                    logger.LogWarning("Mídia: comando '{Command}' ignorado — nenhuma sessão de mídia ativa.", command);
+                    return Fail(MediaErrors.NoSession);
+                case MediaSelectionStatus.NotFound:
+                    logger.LogWarning("Mídia: comando '{Command}' ignorado — a sessão pedida não existe mais; não vou escolher outra.", command);
+                    return Fail(MediaErrors.NotFound);
+                case MediaSelectionStatus.Ambiguous:
+                    logger.LogWarning("Mídia: comando '{Command}' ignorado — {N} sessões indistinguíveis; é preciso escolher.", command, selection.Candidates);
+                    return Fail(MediaErrors.Ambiguous, candidates: selection.Candidates);
+            }
+
+            var session = selection.Session!;
+            string? id = null;
+            try
+            {
+                id = session.Id;
+                if (!await session.SendAsync(command).ConfigureAwait(false))
+                {
+                    logger.LogWarning("Mídia: '{Id}' recusou o comando '{Command}'.", id, command);
+                    return Fail(MediaErrors.Rejected, id);
+                }
+
+                logger.LogInformation("Sent command {command} to session {sessionId}", command, id);
+                // Estado logo depois do comando, para o cliente corrigir o palpite otimista.
+                return new MediaCommandResult { Success = true, SessionId = id, Playing = session.IsPlaying };
+            }
+            // Proxy do manager preso a outra thread: o RunAsync do serviço precisa ver isto
+            // para recriar o manager.
+            catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Mídia: a sessão '{Id}' sumiu durante o comando '{Command}'.", id, command);
+                return Fail(MediaErrors.SessionGone, id);
+            }
+        }
+
+        private static MediaCommandResult Fail(string error, string? id = null, int candidates = 0) =>
+            new() { Success = false, SessionId = id, Error = error, Candidates = candidates };
+    }
+}
