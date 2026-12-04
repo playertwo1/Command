@@ -11,6 +11,7 @@
 - Validação manual visual do configurador no navegador, abertura real de Win32 e Store pelo botão salvo, e acionamento pelo telefone: NOT_RUN. Os testes automatizados usam fixtures/fakes e não iniciam processos reais.
 
 ## CI
+- 2026-12-04: `Command Release #10` falhou em `assembleRelease` (Gradle 8.14.0 abaixo do mínimo 9.3.1 da versão de Flutter usada naquele runner). A PR #3 fixou Flutter 3.47.8; CI #60 passou após o merge, mas não compilava APK. Esta branch roda `flutter build apk --release` no CI, com JDK 17 e assinatura de desenvolvimento, sem secrets ou publicação. Validação do novo job: `NOT_RUN` até a primeira execução. Release oficial não reexecutada.
 - O push da 1.6.1 falhou no analyzer (`223e2e1`). O CI seguinte passou no analyzer e falhou em `screenshot_editor_test`: o arrasto no centro do canvas não acertava o detector. O canvas de anotação agora preenche a área e recebe o gesto.
 
 ## O que funciona hoje (confirmado no código)
