@@ -2,6 +2,14 @@
 
 **Atualizado:** 2026-11-30 · **Marco ativo:** Onda v1.6 (release 1.6.2) · **Estado:** IN_PROGRESS
 
+## Piloto de CI com gh-aw (2026-12-04)
+
+- PR em rascunho, sem alteração no app, backend, CI ou release existentes. O piloto está desligado até que o proprietário defina explicitamente a variável Actions `GH_AW_CI_PILOT=true` e aprove a autenticação própria do motor Copilot. Sem configurar segredo ou variável nesta PR.
+- Manual pelo GitHub Actions com o campo reservado vazio; automático às segundas, 14h37 UTC, após opt-in. Para interromper, remova a variável (ou defina como `false`) e cancele manualmente eventual execução já iniciada.
+- Somente dois casos sintéticos (HTTP 504 no download e incompatibilidade Flutter/Gradle); nem código do Command nem logs reais são carregados pelo agente. O relatório público deve estar identificado como simulação. Uma issue por execução no máximo, deduplicação por título e substituição da issue anterior do mesmo piloto se houver uma nova. Não executar release, não abrir PR, não editar código e não usar dados reais.
+- Validado: `gh aw compile ci-doctor-piloto --strict --no-logo --no-check-update` com gh-aw v1.2.2 e inspeção de gatilhos, permissões e safe outputs no lock. A compilação avisa que o horário semanal é fixo. A execução do agente, credenciais, deduplicação e escrita da issue em Actions estão **NOT_RUN**. Antes de habilitar, aprove custo, confira escopo das credenciais e verifique se Issues e Actions permitem o piloto.
+
+
 ## Trabalho nesta branch (PR #2)
 - O seletor agora substitui o campo de `catalog_app` apenas no configurador local, sem criar outra ação “Abrir app”; `/api/apps` e IDs antigos continuam ativos para clientes remotos. Descoberta lê App Paths, atalhos Start Menu e AppsFolder; snapshot é atualizado manualmente ou a cada minuto em worker, e botão valida o destino no cache. IDs usam identidade de registro/AUMID, não caminho versionado; IDs removidos exibem feedback de troca ao editar e ao pressionar no Deck.
 - Shells, scripts e utilitários internos não entram no catálogo. `InstalledAppLaunchPolicy` recusa o executável, a extensão ou os argumentos antes de gravar o snapshot, e o mesmo critério vale no `Find`, no `Press` do celular e no lançador. Ficam de fora cmd/git-cmd, PowerShell/pwsh (incluindo o pacote `Microsoft.PowerShell` do AppsFolder), wscript/cscript/mshta, wsl/bash, .bat/.cmd/.vbs/.ps1/.hta e equivalentes, control.exe/rundll32, .chm, IEDIAGCMD, mmc/.msc, msiexec, regedit e desinstaladores. Apps Win32 comuns e os demais AppsFolder, como Configurações, continuam.
