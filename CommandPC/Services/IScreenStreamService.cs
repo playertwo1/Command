@@ -7,6 +7,6 @@ namespace Command.Services
     public interface IScreenStreamService
     {
         bool IsStreamingActive { get; }
-        Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken);
+        Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken, int maxShortSide = 0);
     }
 }

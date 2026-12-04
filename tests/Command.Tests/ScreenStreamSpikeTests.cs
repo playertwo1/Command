@@ -19,6 +19,7 @@ namespace Command.Tests
             _output = output;
         }
 
+        [Trait("Category", "RequiresDesktop")]
         [Fact]
         public void Benchmark_LiveDesktopCapture_PerformanceAndCompression()
         {
