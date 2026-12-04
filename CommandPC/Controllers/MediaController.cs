@@ -72,7 +72,17 @@ namespace Command.Controllers
                 return Ok(new { sessionId = result.SessionId, playing = result.Playing });
             }
 
-            return BadRequest();
+            // Erros estáveis: o app decide o texto. Nunca há redirecionamento silencioso
+            // para outra sessão.
+            var body = new { error = result.Error ?? "failed", candidates = result.Candidates };
+            return result.Error switch
+            {
+                MediaErrors.NotFound or MediaErrors.NoSession => NotFound(body),
+                MediaErrors.Ambiguous => Conflict(body),
+                MediaErrors.Rejected or MediaErrors.SessionGone => UnprocessableEntity(body),
+                MediaErrors.Unavailable => StatusCode(503, body),
+                _ => BadRequest(body)
+            };
         }
     }
 
