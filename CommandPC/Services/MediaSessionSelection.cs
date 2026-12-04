@@ -70,12 +70,13 @@ namespace Command.Services
     public sealed record MediaSelection(MediaSelectionStatus Status, IMediaSession? Session, int Candidates);
 
     /// <summary>
-    /// Escolhe a sessão alvo de um comando. Regra do produto: NUNCA chutar.
+    /// Escolhe a sessão alvo de um comando. Regra do produto: Nunca chutar; o único desempate é "exatamente uma tocando".
     ///
     /// - Com id: só sessões com esse id. Nenhuma → NotFound (sem cair "na que está tocando":
     ///   o app foi fechado/reaberto ou o usuário trocou de player, e mandar o comando para
-    ///   outra fonte é exatamente o que a spec proíbe). Uma → ela. Várias → Ambiguous, porque
-    ///   o GSMTC não distingue abas do mesmo navegador.
+    ///   outra fonte é exatamente o que a spec proíbe). Uma → ela. Várias (abas do mesmo
+    ///   navegador, que o GSMTC não distingue) → a que está tocando, se for exatamente uma;
+    ///   com zero ou 2+ tocando → Ambiguous (não chuta).
     /// - Sem id ("o que as teclas de mídia controlariam"): a sessão corrente do sistema; se
     ///   não houver, a única tocando; se não houver nenhuma tocando, a única sessão existente.
     ///   Qualquer outro caso é Ambiguous.
@@ -88,12 +89,15 @@ namespace Command.Services
             if (!string.IsNullOrWhiteSpace(requestedId))
             {
                 var matches = sessions.Where(s => s.Id == requestedId).ToList();
-                return matches.Count switch
-                {
-                    0 => new MediaSelection(MediaSelectionStatus.NotFound, null, 0),
-                    1 => new MediaSelection(MediaSelectionStatus.Selected, matches[0], 1),
-                    _ => new MediaSelection(MediaSelectionStatus.Ambiguous, null, matches.Count)
-                };
+                if (matches.Count == 0)
+                    return new MediaSelection(MediaSelectionStatus.NotFound, null, 0);
+                if (matches.Count == 1)
+                    return new MediaSelection(MediaSelectionStatus.Selected, matches[0], 1);
+                // Abas indistinguíveis: desempate só se EXATAMENTE uma estiver tocando.
+                var playingMatches = matches.Where(s => s.IsPlaying).ToList();
+                return playingMatches.Count == 1
+                    ? new MediaSelection(MediaSelectionStatus.Selected, playingMatches[0], 1)
+                    : new MediaSelection(MediaSelectionStatus.Ambiguous, null, matches.Count);
             }
 
             if (current != null)

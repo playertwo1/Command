@@ -25,6 +25,14 @@ void main() {
       expect((m as MediaSessionFound).session.id, 'chrome.exe');
     });
 
+    test('abas resolvidas pelo PC (só uma tocando) não são ambíguas', () {
+      final m = matchMediaSession(
+          'chrome.exe',
+          byId([MediaSession(id: 'chrome.exe', resolvedByPlaying: true, canPlayPause: true)]));
+      expect(m, isA<MediaSessionFound>());
+      expect((m as MediaSessionFound).session.resolvedByPlaying, isTrue);
+    });
+
     test('nome parcial com uma só candidata funciona', () {
       final m = matchMediaSession('Spotify', byId([s('chrome.exe'), s('Spotify.exe')]));
       expect((m as MediaSessionFound).session.id, 'Spotify.exe');

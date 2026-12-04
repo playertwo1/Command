@@ -42,6 +42,11 @@ class MediaSession {
   @JsonKey(name: 'ambiguous')
   final bool ambiguous;
 
+  /// True quando havia várias abas com o mesmo id mas só esta está tocando: o PC manda
+  /// os comandos para ela, então os controles ficam ligados.
+  @JsonKey(name: 'resolvedByPlaying')
+  final bool resolvedByPlaying;
+
   MediaSession({
     this.id,
     this.title,
@@ -55,6 +60,7 @@ class MediaSession {
     this.position = 0.0,
     this.duration = 0.0,
     this.ambiguous = false,
+    this.resolvedByPlaying = false,
   });
 
   factory MediaSession.fromJson(Map<String, dynamic> json) =>
@@ -77,6 +83,7 @@ class MediaSession {
     double? position,
     double? duration,
     bool? ambiguous,
+    bool? resolvedByPlaying,
   }) =>
       MediaSession(
         id: id ?? this.id,
@@ -91,6 +98,7 @@ class MediaSession {
         position: position ?? this.position,
         duration: duration ?? this.duration,
         ambiguous: ambiguous ?? this.ambiguous,
+        resolvedByPlaying: resolvedByPlaying ?? this.resolvedByPlaying,
       );
 
   bool get isPlaying => playbackStatus?.toLowerCase() == 'playing';

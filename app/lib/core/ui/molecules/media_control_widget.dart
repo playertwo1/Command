@@ -138,10 +138,17 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
                 ),
               ],
             ),
+            if (widget.session.resolvedByPlaying) ...[
+              const SizedBox(height: 8),
+              Text(
+                tr('Mais de uma aba usa este player. Os comandos vão para a que está tocando agora: {title}.', {'title': widget.session.title ?? tr('Faixa desconhecida')}),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
             if (widget.session.ambiguous) ...[
               const SizedBox(height: 8),
               Text(
-                tr('Mais de uma aba ou janela usa este player e o Windows não as distingue. Os controles ficam desligados para não pausar a errada.'),
+                tr('Mais de uma aba ou janela usa este player e o Windows não as distingue. Nenhuma (ou mais de uma) está tocando, então os controles ficam desligados para não pausar a errada.'),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

@@ -228,8 +228,18 @@ namespace Command.Services
                     _logger.LogDebug("[diag] sessao '{Id}' total {Ms}ms", session.SourceAppUserModelId, swS.ElapsedMilliseconds);
                     if (info != null) result.Add(info);
                 }
-                foreach (var dup in result.GroupBy(i => i.Id).Where(g => g.Count() > 1))
-                    foreach (var i in dup) i.Ambiguous = true;
+                // Mesmo id em várias sessões (abas): se exatamente uma toca, só ela é listada,
+                // sem Ambiguous (é a que o comando vai controlar); senão todas ficam Ambiguous.
+                foreach (var dup in result.GroupBy(i => i.Id).Where(g => g.Count() > 1).ToList())
+                {
+                    var playing = dup.Where(i => string.Equals(i.PlaybackStatus, "Playing", StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (playing.Count == 1)
+                    {
+                        playing[0].ResolvedByPlaying = true;
+                        foreach (var i in dup.Where(i => !ReferenceEquals(i, playing[0])).ToList()) result.Remove(i);
+                    }
+                    else foreach (var i in dup) i.Ambiguous = true;
+                }
                 return result;
             },
             new List<MediaSessionInfo>(),
@@ -250,7 +260,11 @@ namespace Command.Services
                 if (session == null) return null;
                 var info = await GetSessionInfoAsync(session, true).ConfigureAwait(false);
                 // Só leitura: mostra o estado, mas avisa que o id não identifica uma aba só.
-                if (info != null && matches.Count > 1) info.Ambiguous = true;
+                if (info != null && matches.Count > 1)
+                {
+                    if (matches.Count(IsPlaying) == 1) info.ResolvedByPlaying = true;
+                    else info.Ambiguous = true;
+                }
                 return info;
             },
             null,
@@ -475,5 +489,9 @@ namespace Command.Services
         /// <summary>True quando outra sessão tem o mesmo Id (ex.: duas abas do mesmo
         /// navegador): comandos para este id são recusados em vez de adivinhar a aba.</summary>
         public bool Ambiguous { get; set; }
+
+        /// <summary>True quando havia várias sessões com este Id mas só esta está tocando:
+        /// é ela que recebe os comandos (o app mostra isso em vez de desligar os controles).</summary>
+        public bool ResolvedByPlaying { get; set; }
     }
 }

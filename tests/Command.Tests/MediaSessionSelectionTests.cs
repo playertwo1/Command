@@ -46,10 +46,27 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Duas_abas_do_mesmo_navegador_sao_ambiguas_e_nada_e_enviado()
+        public void Duas_abas_com_uma_tocando_vao_para_a_que_toca()
+        {
+            var tocando = new FakeSession("chrome.exe", playing: true);
+            var parada = new FakeSession("chrome.exe", playing: false);
+            foreach (var order in new[] { new[] { tocando, parada }, new[] { parada, tocando } })
+            {
+                var sel = Select("chrome.exe", parada, order);   // a "corrente" nem importa com id
+                Assert.Equal(MediaSelectionStatus.Selected, sel.Status);
+                Assert.Same(tocando, sel.Session);
+            }
+            var r = Run(Select("chrome.exe", null, parada, tocando), "pause").Result;
+            Assert.True(r.Success);
+            Assert.Equal(new[] { "pause" }, tocando.Received);
+            Assert.Empty(parada.Received);
+        }
+
+        [Fact]
+        public void Duas_abas_tocando_sao_ambiguas_e_nada_e_enviado()
         {
             var a = new FakeSession("chrome.exe", playing: true);
-            var b = new FakeSession("chrome.exe", playing: false);
+            var b = new FakeSession("chrome.exe", playing: true);
             var sel = Select("chrome.exe", a, a, b);
             Assert.Equal(MediaSelectionStatus.Ambiguous, sel.Status);
             Assert.Equal(2, sel.Candidates);
@@ -59,6 +76,41 @@ namespace Command.Tests
             Assert.Equal(MediaErrors.Ambiguous, r.Error);
             Assert.Empty(a.Received);
             Assert.Empty(b.Received);
+        }
+
+        [Fact]
+        public void Duas_abas_nenhuma_tocando_sao_ambiguas_e_nada_e_enviado()
+        {
+            var a = new FakeSession("chrome.exe", playing: false);
+            var b = new FakeSession("chrome.exe", playing: false);
+            var sel = Select("chrome.exe", a, a, b);
+            Assert.Equal(MediaSelectionStatus.Ambiguous, sel.Status);
+
+            var r = Run(sel).Result;
+            Assert.Equal(MediaErrors.Ambiguous, r.Error);
+            Assert.Empty(a.Received);
+            Assert.Empty(b.Received);
+        }
+
+        [Fact]
+        public void Aba_que_tocava_parou_entre_listar_e_comandar_nao_manda_para_a_outra()
+        {
+            var tocando = new FakeSession("chrome.exe", playing: true);
+            var parada = new FakeSession("chrome.exe", playing: false);
+            var sel = Select("chrome.exe", null, tocando, parada);
+            Assert.Same(tocando, sel.Session);
+
+            tocando.Gone = true;   // fechou depois da escolha, antes do envio
+            var r = Run(sel).Result;
+            Assert.False(r.Success);
+            Assert.Equal(MediaErrors.SessionGone, r.Error);
+            Assert.Empty(parada.Received);
+
+            // Se só parou de tocar, uma nova escolha vira ambígua (nenhuma tocando): não chuta.
+            var a = new FakeSession("chrome.exe", playing: true);
+            var c = new FakeSession("chrome.exe", playing: false);
+            a.IsPlaying = false;
+            Assert.Equal(MediaSelectionStatus.Ambiguous, Select("chrome.exe", null, a, c).Status);
         }
 
         [Fact]

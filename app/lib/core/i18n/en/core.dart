@@ -35,8 +35,10 @@ const Map<String, String> enCore = {
   // Mídia
   'Faixa desconhecida': 'Unknown track',
   'Artista desconhecido': 'Unknown artist',
-  'Mais de uma aba ou janela usa este player e o Windows não as distingue. Os controles ficam desligados para não pausar a errada.':
-      'More than one tab or window uses this player and Windows cannot tell them apart. Controls are disabled so the wrong one is not paused.',
+  'Mais de uma aba ou janela usa este player e o Windows não as distingue. Nenhuma (ou mais de uma) está tocando, então os controles ficam desligados para não pausar a errada.':
+      'More than one tab or window uses this player and Windows cannot tell them apart. None (or more than one) is playing, so controls are disabled so the wrong one is not paused.',
+  'Mais de uma aba usa este player. Os comandos vão para a que está tocando agora: {title}.':
+      'More than one tab uses this player. Commands go to the one playing now: {title}.',
   'Mais de uma fonte de mídia combina com este app. Controle pelo player para não mexer na errada.':
       'More than one media source matches this app. Use the player itself so the wrong one is not changed.',
   'O PC não respondeu ao comando de mídia.':
