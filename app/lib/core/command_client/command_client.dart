@@ -335,11 +335,33 @@ class CommandClient {
     return DeckProfile.fromJson(response.data as Map<String, dynamic>);
   }
 
-  Future<void> saveProfile(DeckProfile profile) async {
-    await _dio.post(
+  Future<DeckProfile> saveProfile(DeckProfile profile) async {
+    final response = await _dio.post(
       '/api/StreamDeck/profiles',
       data: profile.toJson(),
     );
+    final payload = response.data;
+    return payload is Map<String, dynamic> ? DeckProfile.fromJson(payload) : profile;
+  }
+
+  Future<void> transferDeckButton({
+    required bool duplicate,
+    required DeckProfile source,
+    required DeckProfile target,
+    required String buttonId,
+    required int row,
+    required int column,
+  }) async {
+    await _dio.post('/api/StreamDeck/buttons/transfer', data: {
+      'operation': duplicate ? 'duplicate' : 'move',
+      'sourceProfileId': source.id,
+      'sourceRevision': source.revision,
+      'targetProfileId': target.id,
+      'targetRevision': target.revision,
+      'buttonId': buttonId,
+      'row': row,
+      'column': column,
+    });
   }
 
   Future<void> deleteProfile(String id) async {

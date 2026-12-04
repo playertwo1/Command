@@ -8,6 +8,7 @@ part of 'deck_profile.dart';
 
 DeckProfile _$DeckProfileFromJson(Map<String, dynamic> json) => DeckProfile(
   id: json['id'] as String,
+  revision: json['revision'] as String?,
   name: json['name'] as String? ?? 'New Profile',
   rows: (json['rows'] as num?)?.toInt() ?? 3,
   columns: (json['columns'] as num?)?.toInt() ?? 4,
@@ -31,6 +32,7 @@ DeckProfile _$DeckProfileFromJson(Map<String, dynamic> json) => DeckProfile(
 Map<String, dynamic> _$DeckProfileToJson(DeckProfile instance) =>
     <String, dynamic>{
       'id': instance.id,
+      'revision': instance.revision,
       'name': instance.name,
       'rows': instance.rows,
       'columns': instance.columns,
