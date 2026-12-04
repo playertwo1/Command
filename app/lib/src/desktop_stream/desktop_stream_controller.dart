@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:ui' as ui;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'screen_coordinate_mapper.dart';
@@ -6,7 +8,8 @@ import 'screen_coordinate_mapper.dart';
 enum StreamQualityPreset {
   low(fps: 5, quality: 50, scale: 0.5, label: 'Econômica (5 FPS)'),
   medium(fps: 10, quality: 70, scale: 0.67, label: 'Balanceada (10 FPS)'),
-  high(fps: 15, quality: 85, scale: 1.0, label: 'Alta (15 FPS)');
+  high(fps: 15, quality: 85, scale: 1.0, label: 'Alta (15 FPS)'),
+  fluid(fps: 20, quality: 70, scale: 1.0, label: 'Fluido (20 FPS)');
 
   final int fps;
   final int quality;
@@ -22,14 +25,48 @@ enum StreamQualityPreset {
 }
 
 class DesktopStreamController extends ChangeNotifier {
+  DesktopStreamController({
+    StreamQualityPreset initialPreset = StreamQualityPreset.medium,
+    this.decodePreview = false,
+  }) : _preset = initialPreset;
+
+  final bool decodePreview;
+  static const _maxFrameBytes = 16 * 1024 * 1024;
+  final _clock = Stopwatch()..start();
+  final List<int> _receivedTimesMs = [];
+  final List<int> _renderedTimesMs = [];
+  int _renderedFps = 0;
+  int _generation = 0;
+  bool _decoding = false;
+  ui.Image? _previewImage;
+  ui.Image? _lastRenderedImage;
+
+  ui.Image? get previewImage => _previewImage;
+  int get renderedFps => _renderedFps;
+
+  int _recordWindowSample(List<int> samples) {
+    final now = _clock.elapsedMilliseconds;
+    samples.add(now);
+    final cutoff = now - 1000;
+    while (samples.isNotEmpty && samples.first <= cutoff) {
+      samples.removeAt(0);
+    }
+    return samples.length;
+  }
+
+  void markRendered(ui.Image image) {
+    if (_previewImage != image || _lastRenderedImage == image) return;
+    _lastRenderedImage = image;
+    _renderedFps = _recordWindowSample(_renderedTimesMs);
+  }
+
   http.Client? _httpClient;
   StreamSubscription<List<int>>? _subscription;
   bool _isPlaying = false;
   Uint8List? _latestFrame;
   String? _errorMessage;
   int _fps = 0;
-  final List<DateTime> _frameTimestamps = [];
-  StreamQualityPreset _preset = StreamQualityPreset.medium;
+  StreamQualityPreset _preset;
   double _aspectRatio = 16.0 / 9.0;
 
   bool get isPlaying => _isPlaying;
@@ -72,19 +109,22 @@ class DesktopStreamController extends ChangeNotifier {
     String? apiKey,
     http.Client? clientOverride,
   }) async {
-    await stop();
+    final stopping = stop();
+    final generation = _generation;
+    await stopping;
+    if (_isDisposed || generation != _generation) return;
 
     _isPlaying = true;
     _errorMessage = null;
-    _frameTimestamps.clear();
     _fps = 0;
     notifyListeners();
 
     _httpClient = clientOverride ?? http.Client();
 
     final cleanBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final sizeLimit = _preset == StreamQualityPreset.fluid ? '&maxShortSide=720' : '';
     final uri = Uri.parse(
-      '$cleanBase/api/stream/desktop?fps=${_preset.fps}&quality=${_preset.quality}&scale=${_preset.scale}',
+      '$cleanBase/api/stream/desktop?fps=${_preset.fps}&quality=${_preset.quality}&scale=${_preset.scale}$sizeLimit',
     );
 
     try {
@@ -95,6 +135,10 @@ class DesktopStreamController extends ChangeNotifier {
       request.headers['Accept'] = 'multipart/x-mixed-replace';
 
       final response = await _httpClient!.send(request);
+      if (_isDisposed || generation != _generation) {
+        unawaited(response.stream.listen(null).cancel());
+        return;
+      }
 
       if (response.statusCode == 409) {
         _errorMessage = 'Ocupado: outro cliente já está conectado ao streaming.';
@@ -114,18 +158,30 @@ class DesktopStreamController extends ChangeNotifier {
 
       _subscription = response.stream.listen(
         (chunk) {
-          buffer.addAll(chunk);
-          _extractFrames(buffer);
+          if (generation != _generation) return;
+          var changed = false;
+          for (var offset = 0; offset < chunk.length; offset += 65536) {
+            final end = (offset + 65536).clamp(0, chunk.length);
+            buffer.addAll(chunk.getRange(offset, end));
+            if (_extractFrames(buffer)) changed = true;
+          }
+          if (changed) {
+            if (decodePreview) {
+              unawaited(_decodeLatest());
+            } else {
+              notifyListeners();
+            }
+          }
         },
         onError: (e) {
-          if (_isPlaying) {
+          if (generation == _generation && _isPlaying) {
             _errorMessage = 'Conexão interrompida: $e';
             _isPlaying = false;
             notifyListeners();
           }
         },
         onDone: () {
-          if (_isPlaying) {
+          if (generation == _generation && _isPlaying) {
             _isPlaying = false;
             notifyListeners();
           }
@@ -133,13 +189,15 @@ class DesktopStreamController extends ChangeNotifier {
         cancelOnError: true,
       );
     } catch (e) {
+      if (generation != _generation) return;
       _errorMessage = 'Erro de conexão: $e';
       _isPlaying = false;
       notifyListeners();
     }
   }
 
-  void _extractFrames(List<int> buffer) {
+  bool _extractFrames(List<int> buffer) {
+    var changed = false;
     // Procura por delimitações de frame JPEG: SOI (0xFF, 0xD8) e EOI (0xFF, 0xD9)
     while (buffer.length >= 4) {
       int startIndex = -1;
@@ -152,7 +210,9 @@ class DesktopStreamController extends ChangeNotifier {
 
       if (startIndex == -1) {
         // Nenhum início de JPEG encontrado, descarta bytes órfãos
+        final last = buffer.last;
         buffer.clear();
+        if (last == 0xFF) buffer.add(last);
         break;
       }
 
@@ -169,29 +229,65 @@ class DesktopStreamController extends ChangeNotifier {
         if (startIndex > 0) {
           buffer.removeRange(0, startIndex);
         }
+        if (buffer.length > _maxFrameBytes) buffer.clear();
         break;
       }
 
       // Frame JPEG completo localizado
+      if (endIndex + 1 - startIndex > _maxFrameBytes) {
+        buffer.removeRange(0, endIndex + 1);
+        continue;
+      }
       final frameBytes = Uint8List.fromList(buffer.sublist(startIndex, endIndex + 1));
       buffer.removeRange(0, endIndex + 1);
 
       _latestFrame = frameBytes;
-      final dims = ScreenCoordinateMapper.extractJpegDimensions(frameBytes);
-      if (dims != null && dims.aspectRatio > 0) {
-        _aspectRatio = dims.aspectRatio;
+      if (!decodePreview) {
+        final dims = ScreenCoordinateMapper.extractJpegDimensions(frameBytes);
+        if (dims != null && dims.aspectRatio > 0) _aspectRatio = dims.aspectRatio;
       }
-      _recordFrameForFps();
-      notifyListeners();
+      _fps = _recordWindowSample(_receivedTimesMs);
+      changed = true;
+    }
+    return changed;
+  }
+
+  Future<void> _decodeLatest() async {
+    final bytes = _latestFrame;
+    if (_decoding || bytes == null || _isDisposed) return;
+    _decoding = true;
+    final generation = _generation;
+    try {
+      final codec = await ui.instantiateImageCodec(bytes);
+      try {
+        final frame = await codec.getNextFrame();
+        if (generation != _generation || _isDisposed) {
+          frame.image.dispose();
+          return;
+        }
+
+        _replacePreview(frame.image);
+        _aspectRatio = frame.image.width / frame.image.height;
+        notifyListeners();
+      } finally {
+        codec.dispose();
+      }
+    } on Exception {
+      // A malformed JPEG must not stop the stream or displace the last good frame.
+    } finally {
+      _decoding = false;
+      // Keep one active decode and use only the newest waiting frame.
+      if (_latestFrame != bytes) unawaited(_decodeLatest());
     }
   }
 
-  void _recordFrameForFps() {
-    final now = DateTime.now();
-    _frameTimestamps.add(now);
-    final cutoff = now.subtract(const Duration(seconds: 1));
-    _frameTimestamps.removeWhere((t) => t.isBefore(cutoff));
-    _fps = _frameTimestamps.length;
+  void _replacePreview(ui.Image? image) {
+    final old = _previewImage;
+    _previewImage = image;
+    if (old != null) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
+      SchedulerBinding.instance.ensureVisualUpdate();
+    }
   }
 
   bool _isDisposed = false;
@@ -204,25 +300,30 @@ class DesktopStreamController extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _generation++;
     _isPlaying = false;
-    final sub = _subscription;
+    _latestFrame = null;
+    _lastRenderedImage = null;
+    _fps = 0;
+    _renderedFps = 0;
+    _receivedTimesMs.clear();
+    _renderedTimesMs.clear();
+    _aspectRatio = 16.0 / 9.0;
+    _replacePreview(null);
+    final subscription = _subscription;
+    final client = _httpClient;
     _subscription = null;
-    await sub?.cancel();
-    _httpClient?.close();
     _httpClient = null;
-    if (!_isDisposed) {
-      notifyListeners();
-    }
+    final cancelling = subscription?.cancel();
+    client?.close();
+    notifyListeners();
+    await cancelling;
   }
 
   @override
   void dispose() {
     _isDisposed = true;
-    _isPlaying = false;
-    _subscription?.cancel();
-    _subscription = null;
-    _httpClient?.close();
-    _httpClient = null;
+    unawaited(stop());
     super.dispose();
   }
 }
