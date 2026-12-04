@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:command/core/command_client/models/power_models.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +16,7 @@ class SavedPc {
   final String? controlCertificatePin;
   final String? controlCredential;
   final DateTime? lastConnectedAt;
+  final WakeOnLanConfig? wolConfig;
 
   const SavedPc({
     required this.id,
@@ -26,10 +28,12 @@ class SavedPc {
     this.controlCertificatePin,
     this.controlCredential,
     this.lastConnectedAt,
+    this.wolConfig,
   });
 
   String get host => ip;
   String get baseUrl => 'http://$ip:$port';
+  bool get hasWakeOnLan => wolConfig != null && wolConfig!.isConfigured;
 
   SavedPc copyWith({
     String? name,
@@ -40,6 +44,8 @@ class SavedPc {
     String? controlCertificatePin,
     String? controlCredential,
     DateTime? lastConnectedAt,
+    WakeOnLanConfig? wolConfig,
+    bool clearWolConfig = false,
   }) => SavedPc(
     id: id,
     name: name ?? this.name,
@@ -50,6 +56,7 @@ class SavedPc {
     controlCertificatePin: controlCertificatePin ?? this.controlCertificatePin,
     controlCredential: controlCredential ?? this.controlCredential,
     lastConnectedAt: lastConnectedAt ?? this.lastConnectedAt,
+    wolConfig: clearWolConfig ? null : (wolConfig ?? this.wolConfig),
   );
 
   Map<String, dynamic> toJson() => {
@@ -63,6 +70,7 @@ class SavedPc {
       'controlCertificatePin': controlCertificatePin,
     if (lastConnectedAt != null)
       'lastConnectedAt': lastConnectedAt!.toIso8601String(),
+    if (wolConfig != null) 'wolConfig': wolConfig!.toJson(),
   };
 
   factory SavedPc.fromJson(Map<String, dynamic> j) => SavedPc(
@@ -75,6 +83,11 @@ class SavedPc {
     controlCertificatePin: j['controlCertificatePin'] as String?,
     lastConnectedAt: j['lastConnectedAt'] != null
         ? DateTime.tryParse('${j['lastConnectedAt']}')
+        : null,
+    wolConfig: j['wolConfig'] is Map
+        ? WakeOnLanConfig.fromJson(
+            Map<String, dynamic>.from(j['wolConfig'] as Map),
+          )
         : null,
   );
 }
@@ -161,6 +174,7 @@ class PcStore {
         controlCertificatePin: list[index].controlCertificatePin,
         controlCredential: list[index].controlCredential,
         lastConnectedAt: DateTime.now(),
+        wolConfig: list[index].wolConfig,
       );
       list[index] = pc;
     } else {
@@ -184,6 +198,22 @@ class PcStore {
     await _save([
       for (final p in list) p.id == id ? p.copyWith(name: name) : p,
     ]);
+  }
+
+  /// Salva ou limpa os parâmetros de Wake-on-LAN exclusivamente para o PC [pcId].
+  /// Trocar entre notebook e desktop não altera o alvo ou MAC de outro dispositivo.
+  static Future<bool> setWakeOnLanConfig(
+    String pcId,
+    WakeOnLanConfig? config,
+  ) async {
+    final list = await load();
+    final index = list.indexWhere((pc) => pc.id == pcId);
+    if (index < 0) return false;
+    list[index] = config == null
+        ? list[index].copyWith(clearWolConfig: true)
+        : list[index].copyWith(wolConfig: config);
+    await _save(list);
+    return true;
   }
 
   static Future<void> remove(String id) async {

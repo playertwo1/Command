@@ -1,20 +1,35 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
 import 'package:flutter/material.dart';
 
 /// Card interativo para controle seguro de energia, sessão e Wake-on-LAN (Onda v0.6 - W0/W1).
 class PowerControlCard extends StatefulWidget {
   final CommandClient? client;
+  final SavedPc? targetPc;
   final String? targetPcName;
   final String? savedMacAddress;
   final VoidCallback? onOpenDockMode;
+  final ValueChanged<WakeOnLanConfig>? onWakeConfigSaved;
+  final WakePacketSender? wolSender;
+  final WakeConnectionProbe? wolProbe;
+  final Future<String?> Function()? localIpProvider;
+  final int wolMaxAttempts;
+  final Duration wolPollInterval;
 
   const PowerControlCard({
     super.key,
     this.client,
+    this.targetPc,
     this.targetPcName,
     this.savedMacAddress,
     this.onOpenDockMode,
+    this.onWakeConfigSaved,
+    this.wolSender,
+    this.wolProbe,
+    this.localIpProvider,
+    this.wolMaxAttempts = WakeOnLanService.defaultMaxAttempts,
+    this.wolPollInterval = WakeOnLanService.defaultPollInterval,
   });
 
   @override
@@ -23,14 +38,77 @@ class PowerControlCard extends StatefulWidget {
 
 class _PowerControlCardState extends State<PowerControlCard> {
   bool _isProcessing = false;
+  int _wakeGeneration = 0;
+
+  WakeOnLanConfig? _localSavedConfig;
+  WakeVerificationStatus _wakeStatus = WakeVerificationStatus.idle;
+  int _wakeAttempt = 0;
+  int _wakeMaxAttempts = WakeOnLanService.defaultMaxAttempts;
+  String? _wakeSummary;
+  List<String> _wakeSteps = const [];
 
   static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color cardBackground = Color(0xFF161424);
   static const Color buttonBg = Color(0xFF1E1B2E);
+  static const Color successGreen = Color(0xFF34D5A0);
+  static const Color warningAmber = Color(0xFFF59E0B);
+  static const Color errorRed = Color(0xFFF87171);
+
+  String get _effectivePcName =>
+      widget.targetPc?.name ?? widget.targetPcName ?? 'PC selecionado';
+
+  WakeOnLanConfig? get _effectiveWolConfig {
+    if (_localSavedConfig != null && _localSavedConfig!.isConfigured) {
+      return _localSavedConfig;
+    }
+    final fromPc = widget.targetPc?.wolConfig;
+    if (fromPc != null && fromPc.isConfigured) {
+      return fromPc;
+    }
+    final legacyMac = widget.savedMacAddress?.trim();
+    if (legacyMac != null && legacyMac.isNotEmpty) {
+      return WakeOnLanConfig(
+        macAddress: legacyMac,
+        expectedLocalIp: widget.targetPc?.ip,
+      );
+    }
+    return null;
+  }
+
+  bool get _isWakeActive =>
+      _wakeStatus == WakeVerificationStatus.sending ||
+      _wakeStatus == WakeVerificationStatus.sentWaiting;
+
+  @override
+  void didUpdateWidget(covariant PowerControlCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final targetChanged =
+        widget.targetPc?.id != oldWidget.targetPc?.id ||
+        widget.targetPcName != oldWidget.targetPcName;
+    if (targetChanged) {
+      // Troca de PC-alvo cancela imediatamente qualquer verificação WoL em andamento
+      // e não herda estado nem parâmetros do dispositivo anterior.
+      _wakeGeneration++;
+      _localSavedConfig = null;
+      _wakeStatus = WakeVerificationStatus.idle;
+      _wakeAttempt = 0;
+      _wakeSummary = null;
+      _wakeSteps = const [];
+    } else if (widget.targetPc?.wolConfig != oldWidget.targetPc?.wolConfig &&
+        widget.targetPc?.wolConfig != null) {
+      _localSavedConfig = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _wakeGeneration++;
+    super.dispose();
+  }
 
   Future<void> _handlePowerAction(String action, String actionName) async {
     final endsSession = action == 'shutdown' || action == 'restart';
-    final pcName = widget.targetPcName ?? 'PC selecionado';
+    final pcName = _effectivePcName;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -46,7 +124,11 @@ class _PowerControlCardState extends State<PowerControlCard> {
           children: [
             Text(
               'PC-alvo: $pcName\nDeseja realmente executar "$actionName"?',
-              style: const TextStyle(color: amethystAccent, fontWeight: FontWeight.bold, fontSize: 14),
+              style: const TextStyle(
+                color: amethystAccent,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
             ),
             const SizedBox(height: 10),
             Text(
@@ -91,10 +173,13 @@ class _PowerControlCardState extends State<PowerControlCard> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(result.success
-                  ? 'Ação "$actionName" executada com sucesso!'
-                  : 'Falha: ${result.errorMessage ?? result.status}'),
-              backgroundColor: result.success ? const Color(0xFF2E7D32) : Colors.redAccent,
+              content: Text(
+                result.success
+                    ? 'Ação "$actionName" executada com sucesso!'
+                    : 'Falha: ${result.errorMessage ?? result.status}',
+              ),
+              backgroundColor:
+                  result.success ? const Color(0xFF2E7D32) : Colors.redAccent,
             ),
           );
         }
@@ -116,71 +201,407 @@ class _PowerControlCardState extends State<PowerControlCard> {
   }
 
   Future<void> _handleWakeOnLan() async {
-    final mac = widget.savedMacAddress;
-    if (mac == null || mac.isEmpty) {
-      final macController = TextEditingController();
-      final enteredMac = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF1A1829),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Wake-on-LAN', style: TextStyle(color: Colors.white)),
-          content: TextField(
-            controller: macController,
-            style: const TextStyle(color: Colors.white),
-            decoration: const InputDecoration(
-              labelText: 'MAC Address (ex: AA:BB:CC:DD:EE:FF)',
-              labelStyle: TextStyle(color: Colors.white70),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancelar', style: TextStyle(color: Colors.white60)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: amethystAccent, foregroundColor: Colors.black),
-              onPressed: () => Navigator.of(ctx).pop(macController.text.trim()),
-              child: const Text('Enviar Pacote'),
-            ),
-          ],
-        ),
-      );
+    final config = _effectiveWolConfig;
+    if (config == null || !config.isConfigured) {
+      await _openWakeConfigDialog(sendAfterSave: true);
+      return;
+    }
 
-      if (enteredMac != null && enteredMac.isNotEmpty) {
-        await _sendWol(enteredMac);
+    await _sendWolAndVerify(config);
+  }
+
+  Future<void> _openWakeConfigDialog({required bool sendAfterSave}) async {
+    final pcName = _effectivePcName;
+    final existing = _effectiveWolConfig;
+
+    NetworkWakeInfo? inspectedInfo;
+    String? inspectError;
+    if (widget.client != null) {
+      try {
+        inspectedInfo = await widget.client!.getWakeInfo();
+      } catch (_) {
+        inspectError =
+            'PC offline ou inacessível agora. Informe manualmente o MAC salvo da placa de rede deste PC.';
       }
-    } else {
-      await _sendWol(mac);
+    }
+
+    if (!mounted) return;
+
+    final initialMac = (existing?.macAddress.isNotEmpty == true)
+        ? existing!.macAddress
+        : (inspectedInfo?.macAddress ?? '');
+    final initialBroadcast = (existing?.broadcastIp.isNotEmpty == true)
+        ? existing!.broadcastIp
+        : (inspectedInfo?.broadcastIp.isNotEmpty == true
+            ? inspectedInfo!.broadcastIp
+            : '255.255.255.255');
+    final initialPort = existing?.wolPort ?? inspectedInfo?.wolPort ?? 9;
+
+    final result = await showDialog<({WakeOnLanConfig config, bool wakeNow})>(
+      context: context,
+      builder: (_) => _WakeConfigDialog(
+        pcName: pcName,
+        initialMac: initialMac,
+        initialBroadcast: initialBroadcast,
+        initialPort: initialPort,
+        inspectedInfo: inspectedInfo,
+        inspectError: inspectError,
+        sendAfterSave: sendAfterSave,
+        validateInputs: ({
+          required String macText,
+          required String broadcastText,
+          required String portText,
+        }) =>
+            _validateConfigInputs(
+              macText: macText,
+              broadcastText: broadcastText,
+              portText: portText,
+              info: inspectedInfo,
+            ),
+      ),
+    );
+
+    if (result == null || !mounted) return;
+
+    await _persistWakeConfig(result.config);
+    if (result.wakeNow && mounted) {
+      await _sendWolAndVerify(result.config);
     }
   }
 
-  Future<void> _sendWol(String mac) async {
-    setState(() => _isProcessing = true);
-    try {
-      final success = await WakeOnLanService.sendWakeOnLan(macAddress: mac);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(success
-                ? 'Magic Packet enviado com sucesso para $mac!'
-                : 'Falha ao enviar pacote Wake-on-LAN.'),
-            backgroundColor: success ? const Color(0xFF2E7D32) : Colors.redAccent,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erro ao enviar WoL: $e'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isProcessing = false);
+  ({WakeOnLanConfig? config, String? error}) _validateConfigInputs({
+    required String macText,
+    required String broadcastText,
+    required String portText,
+    NetworkWakeInfo? info,
+  }) {
+    final trimmedMac = macText.trim();
+    if (!WakeOnLanService.isValidMacAddress(trimmedMac)) {
+      return (
+        config: null,
+        error: 'MAC inválido. Use 6 octetos hexadecimais válidos (ex.: 02:1A:2B:3C:4D:5E).',
+      );
     }
+
+    final port = int.tryParse(portText.trim());
+    if (port == null || port < 1 || port > 65535) {
+      return (config: null, error: 'Porta UDP inválida (use 1 a 65535, padrão 9).');
+    }
+
+    final broadcast = broadcastText.trim().isEmpty
+        ? '255.255.255.255'
+        : broadcastText.trim();
+
+    return (
+      config: WakeOnLanConfig(
+        macAddress: WakeOnLanService.normalizeMacAddress(trimmedMac),
+        broadcastIp: broadcast,
+        wolPort: port,
+        interfaceName: info?.interfaceName.isNotEmpty == true
+            ? info!.interfaceName
+            : _effectiveWolConfig?.interfaceName,
+        interfaceType: info?.interfaceType.isNotEmpty == true
+            ? info!.interfaceType
+            : _effectiveWolConfig?.interfaceType,
+        expectedLocalIp: info?.localIp.isNotEmpty == true
+            ? info!.localIp
+            : (widget.targetPc?.ip.isNotEmpty == true
+                ? widget.targetPc!.ip
+                : _effectiveWolConfig?.expectedLocalIp),
+        confirmedAt: DateTime.now(),
+      ),
+      error: null,
+    );
+  }
+
+  Future<void> _persistWakeConfig(WakeOnLanConfig config) async {
+    if (widget.targetPc != null) {
+      try {
+        await PcStore.setWakeOnLanConfig(widget.targetPc!.id, config);
+      } catch (_) {
+        // Testes de widget podem rodar sem SharedPreferences configurado
+      }
+    }
+    if (mounted) {
+      setState(() => _localSavedConfig = config);
+    }
+    widget.onWakeConfigSaved?.call(config);
+  }
+
+  Future<bool> _defaultPingProbe() async {
+    final client = widget.client;
+    if (client == null) return false;
+    try {
+      await client.ping();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _cancelActiveWake() {
+    _wakeGeneration++;
+    if (mounted) {
+      setState(() {
+        _wakeStatus = WakeVerificationStatus.idle;
+        _wakeAttempt = 0;
+        _wakeSummary = null;
+        _wakeSteps = const [];
+      });
+    }
+  }
+
+  Future<void> _sendWolAndVerify(WakeOnLanConfig config) async {
+    final generation = ++_wakeGeneration;
+    final pcName = _effectivePcName;
+
+    String? currentClientIp;
+    if (widget.localIpProvider != null) {
+      try {
+        currentClientIp = await widget.localIpProvider!();
+      } catch (_) {}
+    } else if (widget.wolSender == null) {
+      currentClientIp = await WakeOnLanService.detectLocalIpv4();
+    }
+
+    if (!mounted || generation != _wakeGeneration) return;
+
+    final probe = widget.wolProbe ??
+        (widget.client != null ? _defaultPingProbe : null);
+
+    setState(() {
+      _wakeStatus = WakeVerificationStatus.sending;
+      _wakeAttempt = 0;
+      _wakeMaxAttempts = widget.wolMaxAttempts;
+      _wakeSummary = 'Enviando pedido Wake-on-LAN para $pcName...';
+      _wakeSteps = const [];
+    });
+
+    final result = await WakeOnLanService.wakeAndVerify(
+      targetName: pcName,
+      macAddress: config.macAddress,
+      broadcastIp: config.broadcastIp,
+      port: config.wolPort,
+      targetIp: config.expectedLocalIp ?? widget.targetPc?.ip,
+      interfaceType: config.interfaceType,
+      currentClientIp: currentClientIp,
+      sender: widget.wolSender,
+      probeConnection: probe,
+      maxAttempts: widget.wolMaxAttempts,
+      pollInterval: widget.wolPollInterval,
+      isCancelled: () => !mounted || generation != _wakeGeneration,
+      onStatusChanged: (status, attempt, maxAttempts, message) {
+        if (!mounted || generation != _wakeGeneration) return;
+        setState(() {
+          _wakeStatus = status;
+          _wakeAttempt = attempt;
+          _wakeMaxAttempts = maxAttempts;
+          _wakeSummary = message;
+        });
+      },
+    );
+
+    if (!mounted || generation != _wakeGeneration || result.cancelled) return;
+
+    setState(() {
+      _wakeStatus = result.status;
+      _wakeAttempt = result.attemptsUsed;
+      _wakeMaxAttempts = result.maxAttempts;
+      _wakeSummary = result.summary;
+      _wakeSteps = result.troubleshootingSteps;
+    });
+  }
+
+  Widget _buildWakeConfigSummary() {
+    final config = _effectiveWolConfig;
+    final configured = config != null && config.isConfigured;
+    final ifaceSuffix = (config?.interfaceType != null &&
+            config!.interfaceType!.isNotEmpty &&
+            config.interfaceType != 'unknown')
+        ? ' · ${config.interfaceType!.toUpperCase()}'
+        : '';
+
+    return Container(
+      key: const ValueKey('wol-config-summary'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: buttonBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: configured
+              ? successGreen.withValues(alpha: 0.35)
+              : Colors.white.withValues(alpha: 0.1),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            configured ? Icons.verified_outlined : Icons.settings_ethernet,
+            size: 16,
+            color: configured ? successGreen : Colors.white60,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              configured
+                  ? 'WoL configurado: ${config.macAddress}$ifaceSuffix'
+                  : 'WoL não configurado para $_effectivePcName',
+              style: TextStyle(
+                color: configured ? Colors.white : Colors.white70,
+                fontSize: 11,
+                fontWeight: configured ? FontWeight.w600 : FontWeight.normal,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('wol-configure-icon'),
+            tooltip: 'Configurar Wake-on-LAN',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            icon: const Icon(Icons.tune, size: 16, color: amethystAccent),
+            onPressed: _isProcessing || _isWakeActive
+                ? null
+                : () => _openWakeConfigDialog(sendAfterSave: false),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWakeStatusBanner() {
+    if (_wakeStatus == WakeVerificationStatus.idle) {
+      return const SizedBox.shrink();
+    }
+
+    final (String title, Color color, IconData icon) = switch (_wakeStatus) {
+      WakeVerificationStatus.sending => (
+          'Enviando pedido',
+          amethystAccent,
+          Icons.wifi_tethering,
+        ),
+      WakeVerificationStatus.sentWaiting => (
+          'Pedido enviado',
+          amethystAccent,
+          Icons.hourglass_top,
+        ),
+      WakeVerificationStatus.confirmed => (
+          'PC voltou a responder',
+          successGreen,
+          Icons.check_circle_outline,
+        ),
+      WakeVerificationStatus.unconfirmed => (
+          'Sem confirmação',
+          warningAmber,
+          Icons.warning_amber_rounded,
+        ),
+      WakeVerificationStatus.error => (
+          'Falha no Wake-on-LAN',
+          errorRed,
+          Icons.error_outline,
+        ),
+      WakeVerificationStatus.idle => ('', Colors.transparent, Icons.info),
+    };
+
+    return Container(
+      key: ValueKey('wol-status-${_wakeStatus.name}'),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              if (_isWakeActive)
+                TextButton(
+                  key: const ValueKey('wol-cancel-button'),
+                  onPressed: _cancelActiveWake,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white70,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 28),
+                  ),
+                  child: const Text('Cancelar', style: TextStyle(fontSize: 12)),
+                ),
+            ],
+          ),
+          if (_wakeSummary != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              _wakeSummary!,
+              style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.3),
+            ),
+          ],
+          if (_wakeStatus == WakeVerificationStatus.sentWaiting &&
+              _wakeMaxAttempts > 0) ...[
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: _wakeAttempt > 0
+                  ? (_wakeAttempt / _wakeMaxAttempts).clamp(0.0, 1.0)
+                  : null,
+              backgroundColor: Colors.white12,
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ],
+          if (_wakeSteps.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Passos de verificação:',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                fontSize: 11,
+              ),
+            ),
+            const SizedBox(height: 4),
+            for (final step in _wakeSteps)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(
+                  '• $step',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 11,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+          ],
+          if (_wakeStatus == WakeVerificationStatus.unconfirmed ||
+              _wakeStatus == WakeVerificationStatus.error) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: const ValueKey('wol-retry-button'),
+                onPressed: _isProcessing ? null : _handleWakeOnLan,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('Tentar novamente'),
+                style: TextButton.styleFrom(foregroundColor: amethystAccent),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
@@ -222,7 +643,9 @@ class _PowerControlCardState extends State<PowerControlCard> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            _buildWakeConfigSummary(),
+            const SizedBox(height: 12),
 
             // Botões de Ação
             Row(
@@ -240,7 +663,9 @@ class _PowerControlCardState extends State<PowerControlCard> {
                         side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
                       ),
                     ),
-                    onPressed: _isProcessing ? null : () => _handlePowerAction('lock', 'Bloquear PC'),
+                    onPressed: _isProcessing
+                        ? null
+                        : () => _handlePowerAction('lock', 'Bloquear PC'),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -257,7 +682,9 @@ class _PowerControlCardState extends State<PowerControlCard> {
                         side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
                       ),
                     ),
-                    onPressed: _isProcessing ? null : () => _handlePowerAction('sleep', 'Suspender PC'),
+                    onPressed: _isProcessing
+                        ? null
+                        : () => _handlePowerAction('sleep', 'Suspender PC'),
                   ),
                 ),
               ],
@@ -268,7 +695,11 @@ class _PowerControlCardState extends State<PowerControlCard> {
               children: [
                 Expanded(
                   child: ElevatedButton.icon(
-                    icon: const Icon(Icons.power_settings_new, size: 18, color: amethystAccent),
+                    icon: const Icon(
+                      Icons.power_settings_new,
+                      size: 18,
+                      color: amethystAccent,
+                    ),
                     label: const Text('Desligar PC'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: buttonBg,
@@ -276,16 +707,24 @@ class _PowerControlCardState extends State<PowerControlCard> {
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(color: amethystAccent.withValues(alpha: 0.45)),
+                        side: BorderSide(
+                          color: amethystAccent.withValues(alpha: 0.45),
+                        ),
                       ),
                     ),
-                    onPressed: _isProcessing ? null : () => _handlePowerAction('shutdown', 'Desligar PC'),
+                    onPressed: _isProcessing
+                        ? null
+                        : () => _handlePowerAction('shutdown', 'Desligar PC'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: ElevatedButton.icon(
-                    icon: const Icon(Icons.restart_alt, size: 18, color: amethystAccent),
+                    icon: const Icon(
+                      Icons.restart_alt,
+                      size: 18,
+                      color: amethystAccent,
+                    ),
                     label: const Text('Reiniciar PC'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: buttonBg,
@@ -293,10 +732,14 @@ class _PowerControlCardState extends State<PowerControlCard> {
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(color: amethystAccent.withValues(alpha: 0.45)),
+                        side: BorderSide(
+                          color: amethystAccent.withValues(alpha: 0.45),
+                        ),
                       ),
                     ),
-                    onPressed: _isProcessing ? null : () => _handlePowerAction('restart', 'Reiniciar PC'),
+                    onPressed: _isProcessing
+                        ? null
+                        : () => _handlePowerAction('restart', 'Reiniciar PC'),
                   ),
                 ),
               ],
@@ -307,26 +750,47 @@ class _PowerControlCardState extends State<PowerControlCard> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    icon: const Icon(Icons.wifi_tethering, size: 18, color: amethystAccent),
-                    label: const Text('Wake-on-LAN (Ligar PC)', style: TextStyle(color: amethystAccent, fontSize: 12)),
+                    icon: const Icon(
+                      Icons.wifi_tethering,
+                      size: 18,
+                      color: amethystAccent,
+                    ),
+                    label: const Text(
+                      'Wake-on-LAN (Ligar PC)',
+                      style: TextStyle(color: amethystAccent, fontSize: 12),
+                    ),
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: amethystAccent),
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
-                    onPressed: _isProcessing ? null : _handleWakeOnLan,
+                    onPressed:
+                        (_isProcessing || _isWakeActive) ? null : _handleWakeOnLan,
                   ),
                 ),
                 if (widget.onOpenDockMode != null) ...[
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      icon: const Icon(Icons.dock_outlined, size: 18, color: amethystAccent),
-                      label: const Text('Modo Dock (Mesa)', style: TextStyle(color: amethystAccent, fontSize: 12)),
+                      icon: const Icon(
+                        Icons.dock_outlined,
+                        size: 18,
+                        color: amethystAccent,
+                      ),
+                      label: const Text(
+                        'Modo Dock (Mesa)',
+                        style: TextStyle(color: amethystAccent, fontSize: 12),
+                      ),
                       style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: amethystAccent.withValues(alpha: 0.5)),
+                        side: BorderSide(
+                          color: amethystAccent.withValues(alpha: 0.5),
+                        ),
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       onPressed: widget.onOpenDockMode,
                     ),
@@ -334,9 +798,232 @@ class _PowerControlCardState extends State<PowerControlCard> {
                 ],
               ],
             ),
+            _buildWakeStatusBanner(),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _WakeConfigDialog extends StatefulWidget {
+  const _WakeConfigDialog({
+    required this.pcName,
+    required this.initialMac,
+    required this.initialBroadcast,
+    required this.initialPort,
+    required this.inspectedInfo,
+    required this.inspectError,
+    required this.sendAfterSave,
+    required this.validateInputs,
+  });
+
+  final String pcName;
+  final String initialMac;
+  final String initialBroadcast;
+  final int initialPort;
+  final NetworkWakeInfo? inspectedInfo;
+  final String? inspectError;
+  final bool sendAfterSave;
+  final ({WakeOnLanConfig? config, String? error}) Function({
+    required String macText,
+    required String broadcastText,
+    required String portText,
+  }) validateInputs;
+
+  @override
+  State<_WakeConfigDialog> createState() => _WakeConfigDialogState();
+}
+
+class _WakeConfigDialogState extends State<_WakeConfigDialog> {
+  late final TextEditingController _macController;
+  late final TextEditingController _broadcastController;
+  late final TextEditingController _portController;
+  String? _validationError;
+
+  @override
+  void initState() {
+    super.initState();
+    _macController = TextEditingController(text: widget.initialMac);
+    _broadcastController = TextEditingController(text: widget.initialBroadcast);
+    _portController = TextEditingController(text: '${widget.initialPort}');
+  }
+
+  @override
+  void dispose() {
+    _macController.dispose();
+    _broadcastController.dispose();
+    _portController.dispose();
+    super.dispose();
+  }
+
+  void _submit({required bool wakeNow}) {
+    final validated = widget.validateInputs(
+      macText: _macController.text,
+      broadcastText: _broadcastController.text,
+      portText: _portController.text,
+    );
+    if (validated.error != null) {
+      setState(() => _validationError = validated.error);
+      return;
+    }
+    Navigator.of(context).pop((config: validated.config!, wakeNow: wakeNow));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final info = widget.inspectedInfo;
+    final diagColor = info == null
+        ? Colors.white60
+        : info.readiness == 'ready'
+            ? _PowerControlCardState.successGreen
+            : info.readiness == 'warning'
+                ? _PowerControlCardState.warningAmber
+                : _PowerControlCardState.errorRed;
+
+    return AlertDialog(
+      backgroundColor: const Color(0xFF1A1829),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text(
+        'Configurar Wake-on-LAN · ${widget.pcName}',
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+          fontSize: 16,
+        ),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Os parâmetros ficam salvos separadamente para este PC. Valide a interface e confirme o MAC antes de salvar.',
+              style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.3),
+            ),
+            const SizedBox(height: 12),
+            if (info != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: diagColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: diagColor.withValues(alpha: 0.4)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      info.interfaceName.isNotEmpty
+                          ? 'Interface: ${info.interfaceName} (${info.interfaceType.toUpperCase()})'
+                          : 'Diagnóstico da interface',
+                      style: TextStyle(
+                        color: diagColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                    if (info.diagnosticMessage.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        info.diagnosticMessage,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ] else if (widget.inspectError != null) ...[
+              Text(
+                widget.inspectError!,
+                style: const TextStyle(
+                  color: _PowerControlCardState.warningAmber,
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+            TextField(
+              key: const ValueKey('wol-mac-input'),
+              controller: _macController,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                labelText: 'MAC Address (ex.: 02:1A:2B:3C:4D:5E)',
+                labelStyle: TextStyle(color: Colors.white70),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    key: const ValueKey('wol-broadcast-input'),
+                    controller: _broadcastController,
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    decoration: const InputDecoration(
+                      labelText: 'Broadcast LAN',
+                      labelStyle: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 1,
+                  child: TextField(
+                    key: const ValueKey('wol-port-input'),
+                    controller: _portController,
+                    keyboardType: TextInputType.number,
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    decoration: const InputDecoration(
+                      labelText: 'Porta',
+                      labelStyle: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (_validationError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _validationError!,
+                style: const TextStyle(
+                  color: _PowerControlCardState.errorRed,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar', style: TextStyle(color: Colors.white60)),
+        ),
+        TextButton(
+          onPressed: () => _submit(wakeNow: false),
+          child: const Text(
+            'Confirmar MAC',
+            style: TextStyle(color: _PowerControlCardState.amethystAccent),
+          ),
+        ),
+        if (widget.sendAfterSave)
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _PowerControlCardState.amethystAccent,
+              foregroundColor: Colors.black,
+            ),
+            onPressed: () => _submit(wakeNow: true),
+            child: const Text('Salvar e Ligar'),
+          ),
+      ],
     );
   }
 }
