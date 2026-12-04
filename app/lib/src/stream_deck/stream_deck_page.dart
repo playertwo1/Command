@@ -45,6 +45,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
   /// Modo de edição: o toque abre o editor em vez de executar. Necessário para editar
   /// botões cujo toque longo já tem uma ação própria.
   bool _editMode = false;
+  bool _savingDrag = false;
 
   /// Perfil em que o usuário estava antes de o app em foco trocar de perfil sozinho.
   String? _profileBeforeAuto;
@@ -391,6 +392,34 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     });
   }
 
+  Future<void> _moveDraggedButton(
+    DeckProfile profile, DeckButton button, int row, int column,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _savingDrag = true);
+    try {
+      await controller.transferButton(
+        duplicate: false,
+        source: profile,
+        target: profile,
+        buttonId: button.id,
+        row: row,
+        column: column,
+      );
+      if (mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(tr('Botão movido.'))));
+      }
+    } catch (error) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(controller.deckEditError(error))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingDrag = false);
+    }
+  }
+
   /// Ajusta a grade ao espaço disponível sem alterar as posições persistidas.
   Widget _buildButtonGrid(
     DeckProfile profile,
@@ -430,6 +459,76 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     final cellStep = g.cell + g.spacing;
     double spanExtent(int span) => span * g.cell + (span - 1) * g.spacing;
     final showEmptySlots = _editMode || profile.buttons.isEmpty;
+    final canDrag = _editMode && !reflow && !controller.offline.value &&
+        profile.revision != null && !_savingDrag;
+    Widget emptyCell(int row, int column) {
+      final child = _buildCell(row, column, null, profiles);
+      if (!canDrag) return child;
+      return DragTarget<({DeckProfile source, DeckButton button})>(
+        onWillAcceptWithDetails: (details) {
+          final (:source, :button) = details.data;
+          return source.id == profile.id && source.revision == profile.revision &&
+              row + button.rowSpan <= g.rows && column + button.columnSpan <= columns &&
+              !profile.buttons.any((other) =>
+                  other.id != button.id &&
+                  other.row < row + button.rowSpan && other.row + other.rowSpan > row &&
+                  other.column < column + button.columnSpan && other.column + other.columnSpan > column);
+        },
+        onAcceptWithDetails: (details) =>
+            _moveDraggedButton(details.data.source, details.data.button, row, column),
+        builder: (context, candidates, _) => DecoratedBox(
+          decoration: BoxDecoration(
+            color: candidates.isEmpty ? null : Theme.of(context).colorScheme.primaryContainer,
+          ),
+          child: child,
+        ),
+      );
+    }
+
+    Widget placedCell(GridPlacement placement) {
+      final button = originalById[placement.button.id] ?? placement.button;
+      final child = _buildCell(placement.row, placement.column, button, profiles);
+      if (!canDrag) return child;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          Align(
+            alignment: AlignmentDirectional.bottomEnd,
+            child: LongPressDraggable<({DeckProfile source, DeckButton button})>(
+              data: (source: profile, button: button),
+              maxSimultaneousDrags: 1,
+              hitTestBehavior: HitTestBehavior.opaque,
+              dragAnchorStrategy: pointerDragAnchorStrategy,
+              feedback: Material(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(button.label ?? tr('Mover botão')),
+                ),
+              ),
+              child: Tooltip(
+                message: tr('Arrastar botão'),
+                triggerMode: TooltipTriggerMode.manual,
+                child: const SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Align(
+                    alignment: AlignmentDirectional.bottomEnd,
+                    child: Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Icon(Icons.drag_indicator, size: 18),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     final grid = SizedBox(
       width: spanExtent(columns),
       height: spanExtent(rows),
@@ -443,7 +542,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                   top: row * cellStep,
                   width: g.cell,
                   height: g.cell,
-                  child: _buildCell(row, col, null, profiles),
+                  child: emptyCell(row, col),
                 ),
           for (final placement in layout.placements)
             Positioned(
@@ -451,12 +550,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
               top: placement.row * cellStep,
               width: spanExtent(placement.columnSpan),
               height: spanExtent(placement.rowSpan),
-              child: _buildCell(
-                placement.row,
-                placement.column,
-                originalById[placement.button.id] ?? placement.button,
-                profiles,
-              ),
+              child: placedCell(placement),
             ),
         ],
       ),
@@ -814,7 +908,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                               vertical: 4,
                             ),
                             child: Text(
-                              tr('Modo de edição: toque num botão para editar'),
+                              _savingDrag ? tr('Salvando…') : tr('Modo de edição: toque num botão para editar'),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Theme.of(context).colorScheme.onPrimary,

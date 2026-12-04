@@ -200,16 +200,21 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                             TextButton.icon(
                               icon: Icon(duplicate ? Icons.copy_outlined : Icons.open_with),
                               label: Text(duplicate ? tr('Duplicar') : tr('Mover')),
-                              onPressed: () => _guardDirty(() {
+                              onPressed: () => _guardDirty(() async {
                                 final source = widget.controller.currentProfile.value;
                                 final selectedId = _selectedButton?.id;
                                 if (source == null || selectedId == null) return;
                                 final matches = source.buttons.where((b) => b.id == selectedId);
                                 if (matches.isEmpty) return;
-                                showButtonTransfer(
+                                await showButtonTransfer(
                                   context, controller: widget.controller, source: source,
                                   button: matches.first, duplicate: duplicate,
                                 );
+                                if (!mounted || _selectedButton?.id != selectedId) return;
+                                final updated = widget.controller.currentProfile.value;
+                                if (updated?.id != source.id) return;
+                                final selection = updated!.buttons.where((b) => b.id == selectedId);
+                                setState(() => _selectedButton = selection.firstOrNull);
                               }),
                             ),
                         ],
