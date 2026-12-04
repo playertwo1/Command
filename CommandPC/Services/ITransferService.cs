@@ -8,6 +8,8 @@ namespace Command.Services
 {
     public interface ITransferService
     {
+        Task<ChunkUploadResult> StreamUploadAsync(System.Guid id, string owner, TransferService.UploadMetadata? metadata,
+            long? offset, long? contentLength, Stream? body, bool cancel, System.Threading.CancellationToken cancellation);
         string InboundRootPath { get; }
         string OutboundRootPath { get; }
 

@@ -1,160 +1,139 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+
+import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/transfers/share_receiver_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:command/core/core.dart';
-import 'package:command/src/transfers/share_receiver_sheet.dart';
-import 'package:command/src/connection/pc_store.dart';
 
 class MockCommandClient extends Mock implements CommandClient {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final bytes = utf8.encode('arquivo fictício');
+  final openRead = (int start, int end) =>
+      Stream.value(bytes.sublist(start, end));
+  late MockCommandClient client;
 
-  late MockCommandClient mockClient;
+  setUpAll(() => registerFallbackValue(CancelToken()));
 
   setUp(() {
-    mockClient = MockCommandClient();
+    SharedPreferences.setMockInitialValues({});
+    client = MockCommandClient();
+    when(() => client.listDestinations()).thenAnswer((_) async => const []);
+    when(
+      () => client.cancelStreamUpload(any(), any()),
+    ).thenAnswer((_) async {});
   });
 
-  final testBytes = Uint8List.fromList(utf8.encode('arquivo de teste enviado do celular'));
-  final testSha = sha256.convert(testBytes).toString();
-
-  testWidgets('Renders file details and SHA-256 in ShareReceiverSheet', (tester) async {
+  Future<void> showSheet(
+    WidgetTester tester, {
+    String name = 'documento.pdf',
+    int? size,
+    SavedPc? target,
+    VoidCallback? onCompleted,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: ShareReceiverSheet(
-            fileName: 'documento.pdf',
-            fileBytes: testBytes,
-            client: mockClient,
-            targetPc: const SavedPc(
-              id: 'pc-1',
-              name: 'Meu Desktop',
-              ip: '192.168.1.50',
-              port: '5000',
-            ),
+            fileName: name,
+            fileSize: size ?? bytes.length,
+            openRead: openRead,
+            client: client,
+            targetPc: target,
+            onCompleted: onCompleted,
           ),
         ),
       ),
     );
+    await tester.pumpAndSettle();
+  }
 
-    expect(find.text('Enviar Arquivo para o PC'), findsOneWidget);
+  Future<ChunkUploadResponse> upload({
+    String root = 'inbound',
+    String? policy,
+  }) => client.uploadStream(
+    sessionId: any(named: 'sessionId'),
+    deviceId: any(named: 'deviceId'),
+    fileName: 'documento.pdf',
+    length: bytes.length,
+    openRead: openRead,
+    rootId: root,
+    cancelToken: any(named: 'cancelToken'),
+    confirmedOffset: any(named: 'confirmedOffset'),
+    onProgress: any(named: 'onProgress'),
+    conflictPolicy: policy,
+  );
+
+  testWidgets('Mostra o arquivo e o PC de destino', (tester) async {
+    await showSheet(
+      tester,
+      target: const SavedPc(
+        id: 'pc-1',
+        name: 'Meu Desktop',
+        ip: '192.0.2.10',
+        port: '5000',
+      ),
+    );
     expect(find.text('documento.pdf'), findsOneWidget);
     expect(find.text('Destino: Meu Desktop (pasta inbound)'), findsOneWidget);
-    expect(find.textContaining('SHA-256: ${testSha.substring(0, 16)}'), findsOneWidget);
-    expect(find.text('Confirmar e Enviar para o PC'), findsOneWidget);
   });
 
-  testWidgets('Blocks upload if file size exceeds 100 MiB limit', (tester) async {
-    // Simula buffer de 105 MiB
-    final largeBytes = Uint8List(105 * 1024 * 1024);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ShareReceiverSheet(
-            fileName: 'video_gigante.mp4',
-            fileBytes: largeBytes,
-            client: mockClient,
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text('Arquivo excede o limite máximo permitido de 100 MiB.'), findsOneWidget);
-    final buttonFinder = find.byType(ElevatedButton);
-    final button = tester.widget<ElevatedButton>(buttonFinder);
-    expect(button.onPressed, isNull); // Botão desabilitado
+  testWidgets('Permite preparar arquivo acima de 100 MiB sem buffer', (
+    tester,
+  ) async {
+    await showSheet(tester, size: 300 * 1024 * 1024);
+    final button = tester.widget<ElevatedButton>(find.byType(ElevatedButton));
+    expect(button.onPressed, isNotNull);
+    expect(find.text('300.0 MB'), findsOneWidget);
   });
 
-  testWidgets('Uploads file successfully to inbound root with SHA-256', (tester) async {
-    when(() => mockClient.uploadInboundFile(
-          fileName: 'foto.jpg',
-          bytes: testBytes,
-          expectedSha256: any(named: 'expectedSha256'),
-          deviceId: any(named: 'deviceId'),
-          rootId: any(named: 'rootId'),
-          conflictPolicy: any(named: 'conflictPolicy'),
-        )).thenAnswer((_) async => UploadTransferResult(
-          success: true,
-          item: TransferItem(
-            name: 'foto.jpg',
-            sizeBytes: testBytes.length,
-            sha256: testSha,
-            modifiedAtUtc: DateTime.now().toUtc(),
-          ),
-        ));
-
-    bool completedCalled = false;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ShareReceiverSheet(
-            fileName: 'foto.jpg',
-            fileBytes: testBytes,
-            client: mockClient,
-            onCompleted: () => completedCalled = true,
-          ),
-        ),
-      ),
+  testWidgets('Confirma o envio para inbound', (tester) async {
+    when(upload).thenAnswer(
+      (_) async => const ChunkUploadResponse(success: true, isComplete: true),
     );
+    var completed = false;
+    await showSheet(tester, onCompleted: () => completed = true);
 
-    // Clica para enviar
     await tester.tap(find.text('Confirmar e Enviar para o PC'));
     await tester.pumpAndSettle();
 
-    verify(() => mockClient.uploadInboundFile(
-          fileName: 'foto.jpg',
-          bytes: testBytes,
-          expectedSha256: testSha,
-          deviceId: any(named: 'deviceId'),
-          rootId: any(named: 'rootId'),
-          conflictPolicy: any(named: 'conflictPolicy'),
-        )).called(1);
-
-    expect(find.text('Arquivo enviado com sucesso para a pasta inbound do PC!'), findsOneWidget);
-    expect(find.text('Concluído'), findsOneWidget);
-    expect(completedCalled, isTrue);
+    verify(upload).called(1);
+    expect(
+      find.text('Arquivo enviado com sucesso para a pasta inbound do PC!'),
+      findsOneWidget,
+    );
+    expect(completed, isTrue);
   });
-  testWidgets('Sends to the chosen destination folder and keeps both on conflict', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    when(() => mockClient.listDestinations()).thenAnswer((_) async => const [
-          DestinationFolder(id: 'abc', name: 'Séries', icon: 'tv'),
-          DestinationFolder(id: 'def', name: 'PDFs', icon: 'doc'),
-        ]);
-    var calls = 0;
-    when(() => mockClient.uploadInboundFile(
-          fileName: 'ep.mkv',
-          bytes: testBytes,
-          expectedSha256: any(named: 'expectedSha256'),
-          deviceId: any(named: 'deviceId'),
-          rootId: any(named: 'rootId'),
-          conflictPolicy: any(named: 'conflictPolicy'),
-        )).thenAnswer((inv) async {
-      if (calls++ == 0) {
-        throw DioException(
-          requestOptions: RequestOptions(path: '/api/transfers/upload'),
-          response: Response(statusCode: 409, requestOptions: RequestOptions(path: '/api/transfers/upload')),
-        );
-      }
-      return UploadTransferResult(
-        success: true,
-        item: TransferItem(name: 'ep.mkv', sizeBytes: 1, sha256: 'x', modifiedAtUtc: DateTime.now().toUtc()),
-      );
-    });
 
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: ShareReceiverSheet(fileName: 'ep.mkv', fileBytes: testBytes, client: mockClient),
+  testWidgets('Mantém os dois arquivos só após confirmar a colisão', (
+    tester,
+  ) async {
+    when(() => client.listDestinations()).thenAnswer(
+      (_) async => const [
+        DestinationFolder(id: 'abc', name: 'Séries', icon: 'tv'),
+      ],
+    );
+    final request = RequestOptions(path: '/api/transfers/upload/session');
+    when(() => upload(root: 'abc')).thenThrow(
+      DioException(
+        requestOptions: request,
+        response: Response(
+          requestOptions: request,
+          statusCode: 409,
+          data: {'code': 'FILE_ALREADY_EXISTS'},
+        ),
       ),
-    ));
-    await tester.pumpAndSettle();
+    );
+    when(() => upload(root: 'abc', policy: 'keepBoth')).thenAnswer(
+      (_) async => const ChunkUploadResponse(success: true, isComplete: true),
+    );
 
+    await showSheet(tester);
     await tester.tap(find.text('Séries'));
     await tester.pump();
     await tester.tap(find.text('Confirmar e Enviar para o PC'));
@@ -164,14 +143,36 @@ void main() {
     await tester.tap(find.text('Manter os dois'));
     await tester.pumpAndSettle();
 
-    verify(() => mockClient.uploadInboundFile(
-          fileName: 'ep.mkv',
-          bytes: testBytes,
-          expectedSha256: testSha,
-          deviceId: any(named: 'deviceId'),
-          rootId: 'abc',
-          conflictPolicy: 'keepBoth',
-        )).called(1);
-    expect(find.text('Arquivo enviado com sucesso para "Séries" no PC!'), findsOneWidget);
+    verify(() => upload(root: 'abc', policy: 'keepBoth')).called(1);
+    expect(
+      find.text('Arquivo enviado com sucesso para "Séries" no PC!'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Cancela a requisição e pede ao PC para apagar a sessão', (
+    tester,
+  ) async {
+    final response = Completer<ChunkUploadResponse>();
+    CancelToken? token;
+    when(upload).thenAnswer((invocation) {
+      token = invocation.namedArguments[#cancelToken] as CancelToken;
+      return response.future;
+    });
+
+    await showSheet(tester);
+    await tester.tap(find.text('Confirmar e Enviar para o PC'));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('Cancelar envio'));
+    response.complete(
+      const ChunkUploadResponse(success: true, isComplete: true),
+    );
+    await tester.pumpAndSettle();
+
+    expect(token?.isCancelled, isTrue);
+    verify(() => client.cancelStreamUpload(any(), any())).called(1);
+    expect(find.text('Envio cancelado.'), findsOneWidget);
+    expect(find.text('Concluído'), findsNothing);
   });
 }

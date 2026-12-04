@@ -2,6 +2,12 @@
 
 **Atualizado:** 2026-11-30 · **Marco ativo:** Onda v1.6 (release 1.6.2) · **Estado:** IN_PROGRESS
 
+## Transferência de arquivos por fluxo
+
+- O seletor e Compartilhar no Android usam fontes reabríveis por URI. A mesma folha confirma o destino, mostra apenas o progresso confirmado pelo Windows e permite retomar ou cancelar. Provedores sem tamanho conhecido ou leitura por posição recebem uma orientação para escolher uma cópia local.
+- O Windows negocia a sessão por metadados, grava blocos de até 4 MiB, verifica espaço e SHA-256 e publica o resultado no destino autorizado. O limite de 100 MiB permanece nos endpoints legados. A limpeza usa o registro privado da sessão e preserva arquivos avulsos em pastas do usuário.
+- A fixture sintética de 300 MiB mede o crescimento amostrado do heap gerenciado no serviço .NET e do RSS no cliente Flutter. No S25 com o Windows pareado, a matriz de 100 MiB, acima de 100 MiB, 2 GiB e acima de 4 GiB, a retomada após queda do Wi-Fi e reinício do Windows, a troca de PC e a validação visual seguem como NOT_RUN.
+
 ## Trabalho nesta branch (PR #2)
 - O seletor agora substitui o campo de `catalog_app` apenas no configurador local, sem criar outra ação “Abrir app”; `/api/apps` e IDs antigos continuam ativos para clientes remotos. Descoberta lê App Paths, atalhos Start Menu e AppsFolder; snapshot é atualizado manualmente ou a cada minuto em worker, e botão valida o destino no cache. IDs usam identidade de registro/AUMID, não caminho versionado; IDs removidos exibem feedback de troca ao editar e ao pressionar no Deck.
 - Shells, scripts e utilitários internos não entram no catálogo. `InstalledAppLaunchPolicy` recusa o executável, a extensão ou os argumentos antes de gravar o snapshot, e o mesmo critério vale no `Find`, no `Press` do celular e no lançador. Ficam de fora cmd/git-cmd, PowerShell/pwsh (incluindo o pacote `Microsoft.PowerShell` do AppsFolder), wscript/cscript/mshta, wsl/bash, .bat/.cmd/.vbs/.ps1/.hta e equivalentes, control.exe/rundll32, .chm, IEDIAGCMD, mmc/.msc, msiexec, regedit e desinstaladores. Apps Win32 comuns e os demais AppsFolder, como Configurações, continuam.

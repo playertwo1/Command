@@ -23,6 +23,44 @@ namespace Command.Controllers
             _destinations = destinations;
         }
 
+        [HttpPost("upload/session")]
+        [Microsoft.AspNetCore.Authorization.Authorize]
+        [RequestSizeLimit(8192)]
+        public Task<IActionResult> PrepareStreamUpload([FromHeader(Name = "X-Upload-Session")] Guid id, [FromBody] TransferService.UploadMetadata metadata)
+            => HandleStreamUpload(id, metadata);
+
+        [HttpPut("upload/session")]
+        [Microsoft.AspNetCore.Authorization.Authorize]
+        [RequestSizeLimit(TransferService.StreamingBlockSize)]
+        public Task<IActionResult> WriteStreamUpload([FromHeader(Name = "X-Upload-Session")] Guid id, [FromQuery] long offset)
+            => HandleStreamUpload(id, offset: offset);
+
+        [HttpDelete("upload/session")]
+        [Microsoft.AspNetCore.Authorization.Authorize]
+        public Task<IActionResult> CancelStreamUpload([FromHeader(Name = "X-Upload-Session")] Guid id)
+            => HandleStreamUpload(id, cancel: true);
+
+        private async Task<IActionResult> HandleStreamUpload(Guid id, TransferService.UploadMetadata? metadata = null,
+            long? offset = null, bool cancel = false)
+        {
+            var device = Request.Headers["X-Device-Id"].ToString();
+            if (!Guid.TryParseExact(device, "D", out var deviceId) || id == Guid.Empty)
+                return BadRequest(new { code = "INVALID_SESSION", message = "Identificação de sessão inválida." });
+
+            var result = await _transferService.StreamUploadAsync(id, deviceId.ToString("D"), metadata,
+                offset, Request.ContentLength, offset.HasValue ? Request.Body : null, cancel, HttpContext.RequestAborted);
+            if (result.Success) return Ok(result);
+
+            int status = result.ErrorCode switch
+            {
+                "SESSION_EXPIRED" => StatusCodes.Status410Gone,
+                "DESTINATION_EXPIRED" => StatusCodes.Status403Forbidden,
+                "FILE_ALREADY_EXISTS" or "INVALID_CHUNK_OFFSET" or "SOURCE_CHANGED" => StatusCodes.Status409Conflict,
+                "NO_SPACE" => StatusCodes.Status507InsufficientStorage,
+                _ => StatusCodes.Status400BadRequest,
+            };
+            return StatusCode(status, new { code = result.ErrorCode, message = result.ErrorMessage });
+        }
         /// <summary>Pastas de destino nomeadas para upload. Expõe só id, nome e ícone — nunca o caminho.</summary>
         [HttpGet("destinations")]
         public IActionResult ListDestinations() =>
