@@ -1,3 +1,17 @@
+# [1.11.0](https://github.com/playertwo1/Command/compare/command-v1.10.0...command-v1.11.0) (2026-12-04)
+
+
+### Features
+
+* **deck:** duplicar e mover botões entre perfis pelo celular e PC ([0a9a0f3](https://github.com/playertwo1/Command/commit/0a9a0f3545c4724681e320542c0f2d8d9461a91a))
+* **deck:** permitir arrastar botões no modo de edição móvel ([1cabfbf](https://github.com/playertwo1/Command/commit/1cabfbf24d09d3782806699bfd434462a6e23c98))
+* enviar arquivos grandes em blocos retomáveis ([4b0f66f](https://github.com/playertwo1/Command/commit/4b0f66f86d1ce6f3b73619c44501d9568193d56a))
+* **midia:** abas ambiguas vao para a unica que esta tocando; senao recusa ([ad04c8e](https://github.com/playertwo1/Command/commit/ad04c8e36e19afa4ce51fa448a2b564d320a3025))
+* **midia:** controla só a sessão pedida, sem chutar quando é ambígua ou sumiu ([021f2de](https://github.com/playertwo1/Command/commit/021f2de7dfc777dc85e24315a213242a43c1de07))
+* **trackpad:** paisagem na rota Android e prévia MJPEG fluida sem dupla codificação ([3139d16](https://github.com/playertwo1/Command/commit/3139d16084de452523b185faf775a5fce527ff68))
+* **tuya:** estado real do botão atrás de interface, sem inversão otimista ([a19c280](https://github.com/playertwo1/Command/commit/a19c2806cb61796170ca02c1b8e49d9a2153d7a7)), closes [#8](https://github.com/playertwo1/Command/issues/8)
+* **wol:** Wake-on-LAN por PC com diagnóstico e confirmação [skip ci] ([df24981](https://github.com/playertwo1/Command/commit/df249813162231f5472259c27337535382266a60)), closes [#7](https://github.com/playertwo1/Command/issues/7)
+
 # [1.9.0](https://github.com/playertwo1/Command/compare/command-v1.8.0...command-v1.9.0) (2026-11-08)
 
 
