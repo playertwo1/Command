@@ -112,3 +112,54 @@ IconData tuyaIconFor(String? category, bool on) {
       return on ? Icons.toggle_on : Icons.toggle_off;
   }
 }
+
+/// Fase do botão: disponível → enviando → confirmado | falha; offline/desatualizado
+/// quando o aparelho ou o push caem. Espelha `TuyaButtonPhase` do backend.
+enum TuyaPhase { available, sending, confirmed, failed, offline, stale }
+
+/// Quanto o botão espera o retorno do push antes de declarar falha.
+const tuyaConfirmTimeout = Duration(seconds: 5);
+
+/// Marca de um toque aguardando confirmação: o valor do DP no momento do toque e quando.
+class TuyaPending {
+  const TuyaPending(this.from, this.at);
+  final bool from;
+  final DateTime at;
+}
+
+/// Decide a fase a mostrar. Pura de propósito (relógio injetado) para testar com aparelho
+/// fake. Não existe inversão otimista do estado: "ligado" só muda quando o push confirma.
+///
+/// [state] é o snapshot de `tuyaState`; [device] null = aparelho sumiu da conta.
+TuyaPhase tuyaPhase({
+  required Map state,
+  required Map? device,
+  required String code,
+  TuyaPending? pending,
+  required DateTime now,
+}) {
+  if (device == null) return TuyaPhase.failed;
+  if (device['online'] == false) return TuyaPhase.offline;
+  if (state['connected'] != true || state['push'] != true) return TuyaPhase.stale;
+
+  if (pending != null) {
+    final current = (device['status'] as Map? ?? const {})[code];
+    if (current is bool && current != pending.from) return TuyaPhase.confirmed;
+    if (now.difference(pending.at) >= tuyaConfirmTimeout) return TuyaPhase.failed;
+    return TuyaPhase.sending;
+  }
+  return TuyaPhase.available;
+}
+
+/// Texto curto do selo de fase (null quando não há o que avisar).
+String? tuyaPhaseLabel(TuyaPhase phase) => switch (phase) {
+      TuyaPhase.available || TuyaPhase.confirmed => null,
+      TuyaPhase.sending => 'Enviando…',
+      TuyaPhase.failed => 'Falha',
+      TuyaPhase.offline => 'Offline',
+      TuyaPhase.stale => 'Desatualizado',
+    };
+
+/// Brilho só quando o aparelho declara um DP inteiro de brilho.
+bool tuyaSupportsBrightness(Map functions) => functions.entries.any((e) =>
+    '${e.key}'.startsWith('bright') && (e.value as Map)['type'] == 'Integer');
