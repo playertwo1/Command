@@ -182,10 +182,9 @@ class StreamDeckController {
         updatedButtons.add(newButton);
       }
 
-      final updatedProfile = profile.copyWith(buttons: updatedButtons);
-
-      // Save to backend
-      await _client.saveProfile(updatedProfile);
+      final updatedProfile = await _client.saveProfile(
+        profile.copyWith(buttons: updatedButtons),
+      );
 
       // Update signal
       currentProfile.value = updatedProfile;
@@ -197,6 +196,10 @@ class StreamDeckController {
         profiles.value = List.from(profiles.value); // Trigger notify
       }
     } catch (e) {
+      if (e is DioException && e.response?.statusCode == 409) {
+        await loadProfiles();
+        return deckEditError(e);
+      }
       final forbidden = _forbiddenMessage(e);
       if (forbidden != null) return forbidden;
       error.value = e.toString();
@@ -209,21 +212,46 @@ class StreamDeckController {
   Future<void> updateProfileFull(DeckProfile updatedProfile) async {
     try {
       isLoading.value = true;
-      // Optimistic update
-      currentProfile.value = updatedProfile;
+      final saved = await _client.saveProfile(updatedProfile);
+      currentProfile.value = saved;
 
       // Update in list
       final index = profiles.value.indexWhere((p) => p.id == updatedProfile.id);
       if (index != -1) {
-        profiles.value[index] = updatedProfile;
+        profiles.value[index] = saved;
         profiles.value = List.from(profiles.value); // Trigger notify
       }
 
-      await _client.saveProfile(updatedProfile);
     } catch (e) {
-      error.value = e.toString();
+      await loadProfiles();
+      actionFailure.value = deckEditError(e);
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  String deckEditError(Object error) {
+    final response = error is DioException ? error.response : null;
+    final data = response?.data;
+    if (data is Map && data['error'] is String) return data['error'] as String;
+    return tr('Não foi possível confirmar a alteração. Confira o Deck antes de tentar novamente.');
+  }
+
+  Future<void> transferButton({
+    required bool duplicate,
+    required DeckProfile source,
+    required DeckProfile target,
+    required String buttonId,
+    required int row,
+    required int column,
+  }) async {
+    try {
+      await _client.transferDeckButton(
+        duplicate: duplicate, source: source, target: target,
+        buttonId: buttonId, row: row, column: column,
+      );
+    } finally {
+      await loadProfiles();
     }
   }
 

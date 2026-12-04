@@ -6,6 +6,7 @@ import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/widgets/dynamic_deck_button.dart';
 import 'package:command/src/stream_deck/widgets/button_editor_dialog.dart';
+import 'package:command/src/stream_deck/widgets/button_transfer_dialog.dart';
 import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
 import 'dart:convert';
 
@@ -299,6 +300,47 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     });
   }
 
+  Future<void> _showButtonMenu(DeckButton button) async {
+    final source = controller.currentProfile.value;
+    if (source == null) return;
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: Text(tr('Editar botão')),
+              onTap: () => Navigator.pop(context, 'edit'),
+            ),
+            ListTile(
+              enabled: source.revision != null && !controller.offline.value,
+              leading: const Icon(Icons.copy_outlined),
+              title: Text(tr('Duplicar')),
+              onTap: () => Navigator.pop(context, 'duplicate'),
+            ),
+            ListTile(
+              enabled: source.revision != null && !controller.offline.value,
+              leading: const Icon(Icons.open_with),
+              title: Text(tr('Mover')),
+              onTap: () => Navigator.pop(context, 'move'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    if (result == 'edit') {
+      _editButton(button);
+    } else {
+      await showButtonTransfer(
+        context, controller: controller, source: source,
+        button: button, duplicate: result == 'duplicate',
+      );
+    }
+  }
+
   void _editButton(DeckButton button) {
     // O diálogo já fechou quando a resposta do PC chega: o aviso usa o messenger da
     // página, não o context do diálogo.
@@ -454,7 +496,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     final tile = DynamicDeckButton(
       button: existing,
       onTap: _editMode
-          ? () => _editButton(existing)
+          ? () => _showButtonMenu(existing)
           : isVolumeSlider
               ? () {}
               : () => _handlePress(existing, profiles),
