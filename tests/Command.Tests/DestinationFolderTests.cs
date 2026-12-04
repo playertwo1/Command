@@ -96,13 +96,13 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void CleanOrphanedParts_OnlyRemovesPartFilesInUserFolders()
+        public void CleanOrphanedParts_PreservesUntrackedFilesInUserFolders()
         {
             var part = Path.Combine(_series, "x.mkv.up1.part");
             var tmp = Path.Combine(_series, "meu.tmp");
             File.WriteAllText(part, "p"); File.WriteAllText(tmp, "t");
             _service.CleanOrphanedParts(TimeSpan.FromSeconds(-1));
-            Assert.False(File.Exists(part));
+            Assert.True(File.Exists(part));
             Assert.True(File.Exists(tmp));
         }
 
