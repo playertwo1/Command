@@ -6,6 +6,7 @@ using Command.Lib;
 using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 
@@ -13,6 +14,7 @@ namespace Command.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(AuthenticationSchemes = "PairedDevice,ApiKey")]
     public class StreamDeckController : ControllerBase
     {
         private readonly StreamDeckConfigService _configService;
@@ -56,28 +58,58 @@ namespace Command.Controllers
         public async Task<ActionResult> SaveProfile([FromBody] DeckProfile profile)
         {
             if (profile == null) return BadRequest();
+            if (!CanEdit) return ViewerForbidden();
 
-            if (!IsLocalRequest)
+            try
             {
-                var violation = ActionPolicy.FindRemoteViolation(profile, _configService.GetProfile(profile.Id));
-                if (violation != null)
-                {
-                    _logger.LogWarning("SaveProfile remoto recusado: botao {Id} cria/altera acao privilegiada ({Type})",
-                        violation.Id, violation.Action?.Type);
-                    return PrivilegedOnlyOnPc(violation.Label);
-                }
+                var saved = _configService.SaveEditedProfile(profile, !IsLocalRequest);
+                await _hubContext.Clients.All.SendAsync("ReceiveDeckUpdate", new { profileId = saved.Id });
+                return Ok(saved);
             }
-
-            _configService.SaveProfile(profile);
-            // Notifica clientes (ex.: celular) que o deck mudou, para recarregarem na hora.
-            await _hubContext.Clients.All.SendAsync("ReceiveDeckUpdate", new { profileId = profile.Id });
-            return Ok();
+            catch (DeckEditException ex)
+            {
+                return StatusCode(ex.Status, new { error = L.T(ex.Message) });
+            }
         }
+
+        [HttpPost("buttons/transfer")]
+        public async Task<ActionResult> TransferButton([FromBody] DeckTransfer request)
+        {
+            if (!CanEdit) return ViewerForbidden();
+
+            try
+            {
+                _configService.TransferButton(request, !IsLocalRequest);
+            }
+            catch (DeckEditException ex)
+            {
+                return StatusCode(ex.Status, new { error = L.T(ex.Message) });
+            }
+            await _hubContext.Clients.All.SendAsync("ReceiveDeckUpdate", new
+            {
+                profileId = request.TargetProfileId,
+                sourceProfileId = request.SourceProfileId
+            });
+            return NoContent();
+        }
+
+        private bool CanEdit =>
+            User.FindFirst("device_id") == null ||
+            string.Equals(User.FindFirst("device_role")?.Value, "FullControl",
+                System.StringComparison.OrdinalIgnoreCase);
+
+        private ObjectResult ViewerForbidden() =>
+            StatusCode(403, new { error = L.T("Dispositivos de visualização não podem editar o Deck.") });
 
         [HttpDelete("profiles/{id}")]
         public async Task<ActionResult> DeleteProfile(string id)
         {
-            _configService.DeleteProfile(id);
+            if (!CanEdit) return ViewerForbidden();
+            try { _configService.DeleteProfile(id); }
+            catch (DeckEditException ex)
+            {
+                return StatusCode(ex.Status, new { error = L.T(ex.Message) });
+            }
             await _hubContext.Clients.All.SendAsync("ReceiveDeckUpdate", new { profileId = id });
             return Ok();
         }
@@ -154,6 +186,7 @@ namespace Command.Controllers
         [HttpPost("layout")]
         public async Task<ActionResult> SaveLayout([FromBody] DeviceLayout layout)
         {
+            if (!CanEdit) return ViewerForbidden();
             if (layout == null || layout.Rows < 1 || layout.Columns < 1) return BadRequest();
             _configService.SaveLayout(layout);
             var saved = _configService.GetLayout();

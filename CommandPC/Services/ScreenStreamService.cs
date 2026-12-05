@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Text;
@@ -32,7 +31,7 @@ namespace Command.Services
 
         public bool IsStreamingActive => _streamLock.CurrentCount == 0;
 
-        public async Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken)
+        public async Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken, int maxShortSide = 0)
         {
             if (!_streamLock.Wait(0))
             {
@@ -41,13 +40,11 @@ namespace Command.Services
 
             fps = Math.Clamp(fps, 1, 20);
             quality = Math.Clamp(quality, 20, 95);
-            scale = Math.Clamp(scale, 0.25, 1.0);
+            scale = double.IsFinite(scale) ? Math.Clamp(scale, 0.25, 1.0) : 0.67;
+            maxShortSide = maxShortSide <= 0 ? 0 : Math.Clamp(maxShortSide, 180, 2160);
+            var frameInterval = TimeSpan.FromMilliseconds(Math.Ceiling(1000d / fps));
 
             _logger.LogInformation("Iniciando stream de desktop MJPEG: {Fps} FPS, {Quality}% qualidade, {Scale:F2}x escala", fps, quality, scale);
-
-            ImageCodecInfo? jpegEncoder = GetEncoder(ImageFormat.Jpeg);
-            var encoderParams = new EncoderParameters(1);
-            encoderParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, (long)quality);
 
             try
             {
@@ -70,8 +67,7 @@ namespace Command.Services
 
                     try
                     {
-                        byte[] rawFrame = _captureProvider.CapturePrimaryScreen(out int w, out int h);
-                        frameBytes = ProcessFrame(rawFrame, w, h, scale, jpegEncoder, encoderParams);
+                        frameBytes = _captureProvider.CapturePreview(scale, quality, maxShortSide);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
@@ -79,15 +75,19 @@ namespace Command.Services
                         frameBytes = CreateInfoFrame(DesktopSessionState.NotInteractive, (int)(1280 * scale), (int)(720 * scale));
                     }
 
-                    if (frameBytes != null && frameBytes.Length > 0)
+                    var captureTime = sw.Elapsed;
+                    if (frameBytes.Length > 0)
                     {
+                        // Backpressure: capture again only after the current frame is flushed.
+                        cancellationToken.ThrowIfCancellationRequested();
                         await WriteFrameAsync(outputStream, frameBytes, cancellationToken);
+                        _logger.LogTrace("MJPEG: captura e JPEG {CaptureMs:F1} ms, envio {SendMs:F1} ms, {Bytes} bytes",
+                            captureTime.TotalMilliseconds, (sw.Elapsed - captureTime).TotalMilliseconds, frameBytes.Length);
                     }
 
-                    sw.Stop();
-                    int targetFrameDurationMs = 1000 / fps;
-                    int sleepMs = Math.Max(5, targetFrameDurationMs - (int)sw.ElapsedMilliseconds);
-                    await Task.Delay(sleepMs, cancellationToken);
+                    var remaining = frameInterval - sw.Elapsed;
+                    if (remaining > TimeSpan.Zero)
+                        await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(remaining.TotalMilliseconds)), cancellationToken);
                 }
             }
             catch (OperationCanceledException)
@@ -109,48 +109,6 @@ namespace Command.Services
             await outputStream.WriteAsync(HeaderEndBytes, 0, HeaderEndBytes.Length, cancellationToken);
             await outputStream.WriteAsync(frameBytes, 0, frameBytes.Length, cancellationToken);
             await outputStream.FlushAsync(cancellationToken);
-        }
-
-        private static byte[] ProcessFrame(
-            byte[] rawFrame,
-            int originalWidth,
-            int originalHeight,
-            double scale,
-            ImageCodecInfo? encoder,
-            EncoderParameters encoderParams)
-        {
-            if (scale >= 0.98 && encoder == null)
-            {
-                return rawFrame;
-            }
-
-            using var msIn = new MemoryStream(rawFrame);
-            using var origImg = Image.FromStream(msIn);
-
-            int targetW = Math.Max(64, (int)(originalWidth * scale));
-            int targetH = Math.Max(64, (int)(originalHeight * scale));
-
-            using var scaledBmp = new Bitmap(targetW, targetH);
-            using (var g = Graphics.FromImage(scaledBmp))
-            {
-                g.InterpolationMode = InterpolationMode.Bilinear;
-                g.CompositingQuality = CompositingQuality.HighSpeed;
-                g.SmoothingMode = SmoothingMode.None;
-                g.PixelOffsetMode = PixelOffsetMode.HighSpeed;
-                g.DrawImage(origImg, 0, 0, targetW, targetH);
-            }
-
-            using var msOut = new MemoryStream();
-            if (encoder != null)
-            {
-                scaledBmp.Save(msOut, encoder, encoderParams);
-            }
-            else
-            {
-                scaledBmp.Save(msOut, ImageFormat.Jpeg);
-            }
-
-            return msOut.ToArray();
         }
 
         private static byte[] CreateInfoFrame(DesktopSessionState state, int width, int height)
@@ -201,17 +159,5 @@ namespace Command.Services
             return ms.ToArray();
         }
 
-        private static ImageCodecInfo? GetEncoder(ImageFormat format)
-        {
-            var codecs = ImageCodecInfo.GetImageEncoders();
-            foreach (var codec in codecs)
-            {
-                if (codec.FormatID == format.Guid)
-                {
-                    return codec;
-                }
-            }
-            return null;
-        }
     }
 }

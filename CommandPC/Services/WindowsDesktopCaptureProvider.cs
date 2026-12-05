@@ -13,6 +13,8 @@ namespace Command.Services
     {
         private const uint DESKTOP_SWITCHDESKTOP = 0x0100;
         private const int ERROR_ACCESS_DENIED = 5;
+        private static readonly ImageCodecInfo JpegEncoder = Array.Find(
+            ImageCodecInfo.GetImageEncoders(), codec => codec.FormatID == ImageFormat.Jpeg.Guid)!;
         private const uint SRCCOPY = 0x00CC0020;
 
         [DllImport("user32.dll", SetLastError = true)]
@@ -150,6 +152,20 @@ namespace Command.Services
         }
 
         public byte[] CapturePrimaryScreen(out int width, out int height)
+            => CaptureScreen(out width, out height, 1, null, 0);
+
+        public byte[] CapturePreview(double scale, int quality, int maxShortSide)
+            => CaptureScreen(out _, out _, scale, quality, maxShortSide);
+
+        internal static Size PreviewSize(int width, int height, double scale, int maxShortSide)
+        {
+            if (maxShortSide > 0)
+                scale = Math.Min(scale, (double)maxShortSide / Math.Min(width, height));
+
+            return new Size(Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale)));
+        }
+
+        private byte[] CaptureScreen(out int width, out int height, double scale, int? quality, int maxShortSide)
         {
             var primary = Screen.PrimaryScreen;
             if (primary == null || primary.Bounds.Width <= 0 || primary.Bounds.Height <= 0)
@@ -233,7 +249,18 @@ namespace Command.Services
 
                                 using var bmp = Image.FromHbitmap(hBmp);
                                 using var ms = new MemoryStream();
-                                bmp.Save(ms, ImageFormat.Jpeg);
+                                if (quality.HasValue)
+                                {
+                                    var size = PreviewSize(capturedWidth, capturedHeight, scale, maxShortSide);
+                                    using var resized = size == bmp.Size ? null : new Bitmap(bmp, size);
+                                    using var parameters = new EncoderParameters(1);
+                                    parameters.Param[0] = new EncoderParameter(Encoder.Quality, (long)quality.Value);
+                                    (resized ?? bmp).Save(ms, JpegEncoder, parameters);
+                                }
+                                else
+                                {
+                                    bmp.Save(ms, ImageFormat.Jpeg);
+                                }
                                 result = ms.ToArray();
                             }
                             finally

@@ -8,6 +8,8 @@ class DeckProfile {
   @JsonKey(name: 'id')
   final String id;
 
+  final String? revision;
+
   @JsonKey(name: 'name')
   final String name;
 
@@ -48,6 +50,7 @@ class DeckProfile {
 
   DeckProfile({
     required this.id,
+    this.revision,
     this.name = 'New Profile',
     this.rows = 3,
     this.columns = 4,
@@ -80,6 +83,7 @@ class DeckProfile {
   }) =>
       DeckProfile(
         id: id,
+        revision: revision,
         name: name ?? this.name,
         rows: rows ?? this.rows,
         columns: columns ?? this.columns,

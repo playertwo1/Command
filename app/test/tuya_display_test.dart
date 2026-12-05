@@ -142,4 +142,73 @@ void main() {
       expect(tuyaIconFor(null, false), Icons.toggle_off);
     });
   });
+
+  group('tuyaPhase (aparelho fake, sem conta nem rede)', () {
+    final t0 = DateTime(2026, 12, 4, 12);
+    Map state({bool connected = true, bool push = true}) =>
+        {'connected': connected, 'push': push};
+    Map dev({bool online = true, bool on = false}) =>
+        {'online': online, 'status': {'switch_led': on}};
+
+    TuyaPhase phase({
+      Map? s,
+      Map? d,
+      TuyaPending? pending,
+      Duration after = Duration.zero,
+      bool noDevice = false,
+    }) =>
+        tuyaPhase(
+          state: s ?? state(),
+          device: noDevice ? null : (d ?? dev()),
+          code: 'switch_led',
+          pending: pending,
+          now: t0.add(after),
+        );
+
+    test('disponível sem toque pendente', () {
+      expect(phase(), TuyaPhase.available);
+    });
+
+    test('enviando até o push trazer o novo valor', () {
+      expect(phase(pending: TuyaPending(false, t0), after: const Duration(seconds: 1)),
+          TuyaPhase.sending);
+    });
+
+    test('confirmado só quando o valor do aparelho muda', () {
+      expect(phase(d: dev(on: true), pending: TuyaPending(false, t0)),
+          TuyaPhase.confirmed);
+    });
+
+    test('falha quando o push não confirma no prazo (sem inversão otimista)', () {
+      expect(phase(pending: TuyaPending(false, t0), after: tuyaConfirmTimeout),
+          TuyaPhase.failed);
+    });
+
+    test('aparelho offline, sessão caída e aparelho desaparecido', () {
+      expect(phase(d: dev(online: false)), TuyaPhase.offline);
+      expect(phase(s: state(push: false)), TuyaPhase.stale);
+      expect(phase(s: state(connected: false)), TuyaPhase.stale);
+      expect(phase(noDevice: true), TuyaPhase.failed);
+    });
+
+    test('reconcilia ao voltar o push', () {
+      expect(phase(s: state(push: false)), TuyaPhase.stale);
+      expect(phase(s: state()), TuyaPhase.available);
+    });
+
+    test('rótulos do selo', () {
+      expect(tuyaPhaseLabel(TuyaPhase.available), isNull);
+      expect(tuyaPhaseLabel(TuyaPhase.failed), 'Falha');
+      expect(tuyaPhaseLabel(TuyaPhase.stale), 'Desatualizado');
+    });
+
+    test('brilho só com DP inteiro de brilho declarado', () {
+      expect(tuyaSupportsBrightness({'switch_led': {'type': 'Boolean'}}), isFalse);
+      expect(
+          tuyaSupportsBrightness({
+            'bright_value_v2': {'type': 'Integer'}
+          }),
+          isTrue);
+    });
+  });
 }

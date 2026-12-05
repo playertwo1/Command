@@ -1,0 +1,153 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Command.Services.Tuya
+{
+    /// <summary>
+    /// Maquina de estados do botao de luz/tomada. O estado "ligado" so muda quando o retorno
+    /// (push) confirma; o envio sozinho nunca confirma. Sem polling: quem reconcilia e o push.
+    /// Segundo toque durante Sending e ignorado (evita inverter duas vezes).
+    /// </summary>
+    public sealed class TuyaCommandCoordinator : IDisposable
+    {
+        private readonly ITuyaGateway _gateway;
+        private readonly TimeSpan _confirmTimeout;
+        private readonly ConcurrentDictionary<(string, string), TuyaButtonState> _states = new();
+        private readonly ConcurrentDictionary<(string, string), TaskCompletionSource<bool>> _waiting = new();
+
+        public event Action<TuyaButtonState>? StateChanged;
+
+        public TuyaCommandCoordinator(ITuyaGateway gateway, TimeSpan? confirmTimeout = null)
+        {
+            _gateway = gateway;
+            _confirmTimeout = confirmTimeout ?? TimeSpan.FromSeconds(5);
+            _gateway.StatusReported += OnReport;
+            _gateway.ConnectionChanged += OnConnection;
+        }
+
+        public void Dispose()
+        {
+            _gateway.StatusReported -= OnReport;
+            _gateway.ConnectionChanged -= OnConnection;
+        }
+
+        /// <summary>Estado atual do botao, recalculado do aparelho quando nao ha envio em curso.</summary>
+        public TuyaButtonState GetState(string deviceId, string code)
+        {
+            var key = (deviceId, code);
+            if (_states.TryGetValue(key, out var s) && (s.Phase is TuyaButtonPhase.Sending or TuyaButtonPhase.Failed))
+                return s;
+            return Resting(deviceId, code);
+        }
+
+        /// <summary>Brilho so e oferecido quando o aparelho declara um DP inteiro de brilho.</summary>
+        public static bool SupportsBrightness(TuyaDevice device)
+            => device.Functions.Any(f => f.Value.Type == "Integer" && f.Key.StartsWith("bright", StringComparison.Ordinal));
+
+        public Task<TuyaButtonState> ToggleAsync(string deviceId, string code, CancellationToken ct = default)
+        {
+            var device = _gateway.GetDevice(deviceId);
+            var current = device != null && device.Status.TryGetValue(code, out var v) && v is bool b && b;
+            return SetAsync(deviceId, code, !current, ct);
+        }
+
+        public async Task<TuyaButtonState> SetAsync(string deviceId, string code, object? value, CancellationToken ct = default)
+        {
+            var key = (deviceId, code);
+            var device = _gateway.GetDevice(deviceId);
+            if (device == null) return Publish(new(deviceId, code, TuyaButtonPhase.Failed, null, "missing"));
+            if (!device.Online) return Publish(new(deviceId, code, TuyaButtonPhase.Offline, null, "offline"));
+            if (!_gateway.PushConnected) return Publish(new(deviceId, code, TuyaButtonPhase.Stale, CurrentOn(device, code), "push-down"));
+            if (!device.Functions.ContainsKey(code)) return Publish(new(deviceId, code, TuyaButtonPhase.Failed, CurrentOn(device, code), "unsupported"));
+
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            // Segundo toque enquanto envia: ignora e devolve o estado "enviando".
+            if (!_waiting.TryAdd(key, tcs)) return GetState(deviceId, code);
+
+            _expected[key] = value;
+            Publish(new(deviceId, code, TuyaButtonPhase.Sending, CurrentOn(device, code)));
+            try
+            {
+                try { await _gateway.SendCommandAsync(deviceId, code, value, ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    return Publish(new(deviceId, code, TuyaButtonPhase.Failed, CurrentOn(device, code), "send-error"));
+                }
+
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(_confirmTimeout);
+                try { await tcs.Task.WaitAsync(cts.Token); }
+                catch (OperationCanceledException)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    return Publish(new(deviceId, code, TuyaButtonPhase.Failed, CurrentOn(device, code), "timeout"));
+                }
+                return Publish(new(deviceId, code, TuyaButtonPhase.Confirmed, CurrentOn(_gateway.GetDevice(deviceId) ?? device, code)));
+            }
+            finally
+            {
+                _waiting.TryRemove(key, out _);
+                _expected.TryRemove(key, out _);
+            }
+        }
+
+        private readonly ConcurrentDictionary<(string, string), object?> _expected = new();
+
+        private void OnReport(TuyaStatusReport report)
+        {
+            foreach (var change in report.Changes)
+            {
+                var key = (report.DeviceId, change.Key);
+                if (_waiting.TryGetValue(key, out var tcs))
+                {
+                    if (_expected.TryGetValue(key, out var exp) && Same(exp, change.Value))
+                        tcs.TrySetResult(true);
+                }
+                else
+                {
+                    // Mudanca externa (app, interruptor fisico): reconcilia sem enviar nada.
+                    _states.TryRemove(key, out _);
+                    Publish(Resting(report.DeviceId, change.Key));
+                }
+            }
+        }
+
+        private void OnConnection(bool connected)
+        {
+            // Ao cair, tudo que estava em repouso vira Stale; ao voltar, reconcilia com o ultimo estado.
+            foreach (var key in _states.Keys.ToList())
+                if (!_waiting.ContainsKey(key)) Publish(Resting(key.Item1, key.Item2));
+        }
+
+        private TuyaButtonState Resting(string deviceId, string code)
+        {
+            var device = _gateway.GetDevice(deviceId);
+            if (device == null) return new(deviceId, code, TuyaButtonPhase.Failed, null, "missing");
+            if (!device.Online) return new(deviceId, code, TuyaButtonPhase.Offline, CurrentOn(device, code), "offline");
+            if (!_gateway.PushConnected) return new(deviceId, code, TuyaButtonPhase.Stale, CurrentOn(device, code), "push-down");
+            return new(deviceId, code, TuyaButtonPhase.Available, CurrentOn(device, code));
+        }
+
+        private static bool? CurrentOn(TuyaDevice device, string code)
+            => device.Status.TryGetValue(code, out var v) && v is bool b ? b : null;
+
+        private static bool Same(object? a, object? b)
+        {
+            if (a is JsonElement ja) a = ja.ToString();
+            if (b is JsonElement jb) b = jb.ToString();
+            return Equals(a, b) || string.Equals(a?.ToString(), b?.ToString(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private TuyaButtonState Publish(TuyaButtonState state)
+        {
+            _states[(state.DeviceId, state.Code)] = state;
+            StateChanged?.Invoke(state);
+            return state;
+        }
+    }
+}

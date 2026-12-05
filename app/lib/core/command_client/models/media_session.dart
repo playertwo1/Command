@@ -37,6 +37,16 @@ class MediaSession {
   @JsonKey(name: 'duration')
   final double duration;
 
+  /// O backend marca true quando outra sessão tem o mesmo id (duas abas do mesmo
+  /// navegador): comandos para ela são recusados em vez de adivinhar a aba.
+  @JsonKey(name: 'ambiguous')
+  final bool ambiguous;
+
+  /// True quando havia várias abas com o mesmo id mas só esta está tocando: o PC manda
+  /// os comandos para ela, então os controles ficam ligados.
+  @JsonKey(name: 'resolvedByPlaying')
+  final bool resolvedByPlaying;
+
   MediaSession({
     this.id,
     this.title,
@@ -49,6 +59,8 @@ class MediaSession {
     this.canGoPrevious = false,
     this.position = 0.0,
     this.duration = 0.0,
+    this.ambiguous = false,
+    this.resolvedByPlaying = false,
   });
 
   factory MediaSession.fromJson(Map<String, dynamic> json) =>
@@ -70,6 +82,8 @@ class MediaSession {
     bool? canGoPrevious,
     double? position,
     double? duration,
+    bool? ambiguous,
+    bool? resolvedByPlaying,
   }) =>
       MediaSession(
         id: id ?? this.id,
@@ -83,6 +97,8 @@ class MediaSession {
         canGoPrevious: canGoPrevious ?? this.canGoPrevious,
         position: position ?? this.position,
         duration: duration ?? this.duration,
+        ambiguous: ambiguous ?? this.ambiguous,
+        resolvedByPlaying: resolvedByPlaying ?? this.resolvedByPlaying,
       );
 
   bool get isPlaying => playbackStatus?.toLowerCase() == 'playing';

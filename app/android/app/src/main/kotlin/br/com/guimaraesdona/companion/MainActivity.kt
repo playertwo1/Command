@@ -1,5 +1,158 @@
 package br.com.guimaraesdona.companion
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import android.system.Os
+import android.system.OsConstants
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.Executors
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private companion object {
+        const val PICK_UPLOAD = 5081
+    }
+
+    private val worker = Executors.newSingleThreadExecutor()
+    private val sources = mutableMapOf<String, Uri>()
+    private val pending = ArrayDeque<String>()
+    private var channel: MethodChannel? = null
+    private var picker: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/share_upload")
+        receive(intent)
+        channel?.setMethodCallHandler { call, result ->
+            val id = call.argument<String>("id")
+            when (call.method) {
+                "pick" -> {
+                    if (picker != null) {
+                        result.error("PICKER_BUSY", null, null)
+                    } else {
+                        picker = result
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }, PICK_UPLOAD)
+                    }
+                }
+                "next" -> {
+                    val next = pending.removeFirstOrNull()
+                    if (next == null) result.success(null)
+                    else describeSource(next, result)
+                }
+                "read" -> {
+                    val uri = id?.let(sources::get)
+                    val size = call.argument<Number>("size")?.toLong()
+                    val offset = call.argument<Number>("offset")?.toLong()
+                    val length = call.argument<Int>("length")
+                    if (uri == null || offset == null || offset < 0 || length == null || length !in 1..65536) {
+                        result.error("UNREADABLE", null, null)
+                    } else {
+                        runIo(result) {
+                            contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                                if (descriptor.statSize != size) throw IOException()
+                                val bytes = ByteArray(length)
+                                val read = Os.pread(descriptor.fileDescriptor, bytes, 0, length, offset)
+                                if (read == length) bytes else bytes.copyOf(read)
+                            } ?: throw IOException()
+                        }
+                    }
+                }
+                "release" -> {
+                    if (id != null) sources.remove(id)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun describeSource(id: String, result: MethodChannel.Result) {
+        val uri = sources[id]
+        if (uri == null) {
+            result.error("UNREADABLE", null, null)
+            return
+        }
+        runIo(result, onError = { sources.remove(id) }) {
+            val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                ?: throw IOException()
+            val length = contentResolver.openFileDescriptor(uri, "r")?.use {
+                Os.lseek(it.fileDescriptor, 0, OsConstants.SEEK_SET)
+                it.statSize
+            } ?: -1
+            if (length < 0) throw IOException()
+            mapOf("id" to id, "name" to name, "length" to length)
+        }
+    }
+
+    @Deprecated("FlutterActivity uses the platform Activity result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_UPLOAD) return
+        val result = picker ?: return
+        picker = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri?.scheme != "content") {
+            result.success(null)
+            return
+        }
+        val id = UUID.randomUUID().toString()
+        sources[id] = uri
+        describeSource(id, result)
+    }
+    private fun runIo(result: MethodChannel.Result, onError: () -> Unit = {}, action: () -> Any) {
+        worker.execute {
+            try {
+                val value = action()
+                runOnUiThread { result.success(value) }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    onError()
+                    result.error("UNREADABLE", "Escolha um arquivo local cujo provedor permita leitura por posição.", null)
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun receive(intent: Intent) {
+        val uris = when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(
+                if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            )
+            Intent.ACTION_SEND_MULTIPLE ->
+                if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+            else -> return
+        }
+        uris.orEmpty().filter { it.scheme == "content" }.take((32 - sources.size).coerceAtLeast(0)).forEach {
+            val id = UUID.randomUUID().toString()
+            sources[id] = it
+            pending.addLast(id)
+        }
+        intent.removeExtra(Intent.EXTRA_STREAM)
+        channel?.invokeMethod("pending", null)
+    }
+
+    override fun onDestroy() {
+        channel?.setMethodCallHandler(null)
+        worker.shutdown()
+        super.onDestroy()
+    }
+}

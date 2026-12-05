@@ -15,13 +15,16 @@ namespace Command.Services
         private readonly ILogger<StreamDeckConfigService> _logger;
         private readonly string _profilesDirectory;
         private readonly string _layoutPath;
+        private readonly string _snapshotPath;
         private readonly object _lock = new object();
         private List<DeckProfile> _cache = new List<DeckProfile>();
         private DeviceLayout _layout = new DeviceLayout();
 
         private readonly JsonSerializerOptions _jsonOptions;
 
-        public StreamDeckConfigService(ILogger<StreamDeckConfigService> logger)
+        public StreamDeckConfigService(ILogger<StreamDeckConfigService> logger) : this(logger, AppPaths.RoamingDir) { }
+
+        internal StreamDeckConfigService(ILogger<StreamDeckConfigService> logger, string baseDir)
         {
             _logger = logger;
             _jsonOptions = new JsonSerializerOptions
@@ -31,9 +34,9 @@ namespace Command.Services
                 PropertyNameCaseInsensitive = true
             };
 
-            var baseDir = AppPaths.RoamingDir;
             _profilesDirectory = Path.Combine(baseDir, "Profiles");
             _layoutPath = Path.Combine(baseDir, "layout.json");
+            _snapshotPath = Path.Combine(baseDir, "deck-profiles.json");
 
             EnsureDirectoryExists();
             LoadProfiles();
@@ -91,15 +94,10 @@ namespace Command.Services
             {
                 if (_cache.Count == 0)
                 {
-                    LoadProfiles();
-                }
-
-                if (_cache.Count == 0)
-                {
                     var defaultProfile = new DeckProfile { Name = "Default", IsDefault = true };
                     SaveProfile(defaultProfile);
                 }
-                return new List<DeckProfile>(_cache);
+                return Clone(_cache);
             }
         }
 
@@ -122,99 +120,166 @@ namespace Command.Services
             return true;
         }
 
-        public void SaveProfile(DeckProfile profile)
+        public void SaveProfile(DeckProfile profile) => SaveProfileCore(profile, enforceRevision: false, remote: false);
+
+        internal DeckProfile SaveEditedProfile(DeckProfile profile, bool remote) =>
+            SaveProfileCore(profile, enforceRevision: true, remote);
+
+        private DeckProfile SaveProfileCore(DeckProfile profile, bool enforceRevision, bool remote)
         {
-            if (profile == null || !IsValidProfileId(profile.Id))
-            {
-                _logger.LogWarning("SaveProfile: Id de perfil invalido rejeitado: {Id}", profile?.Id);
-                return;
-            }
+            if (!IsValidProfileId(profile.Id))
+                throw new DeckEditException(400, "Perfil inválido.");
             lock (_lock)
             {
-                try
-                {
-                    var filePath = Path.Combine(_profilesDirectory, $"{profile.Id}.json");
-                    var json = JsonSerializer.Serialize(profile, _jsonOptions);
-                    // Grava ao lado e troca: uma queda no meio nao deixa o perfil truncado.
-                    var tmp = filePath + ".tmp";
-                    File.WriteAllText(tmp, json);
-                    File.Move(tmp, filePath, overwrite: true);
+                var index = _cache.FindIndex(p => p.Id == profile.Id);
+                var saved = index < 0 ? null : _cache[index];
+                if (enforceRevision && saved?.Revision != profile.Revision)
+                    throw StaleRevision();
+                if (remote && ActionPolicy.FindRemoteViolation(profile, saved) != null)
+                    throw PrivilegedButton();
 
-                    // Substitui no mesmo lugar. Remover e adicionar no fim mudava a ordem dos
-                    // perfis a cada edicao, e o celular abria em outra pagina do deck.
-                    var index = _cache.FindIndex(p => p.Id == profile.Id);
-                    if (index >= 0)
-                        _cache[index] = profile;
-                    else
-                        _cache.Add(profile);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error saving profile {Id}", profile.Id);
-                }
+                var updated = Clone(profile);
+                updated.Revision = NewRevision();
+                var next = new List<DeckProfile>(_cache);
+                if (index < 0) next.Add(updated);
+                else next[index] = updated;
+                Commit(next);
+                return Clone(updated);
             }
         }
 
         public void DeleteProfile(string id)
         {
             if (!IsValidProfileId(id))
-            {
-                _logger.LogWarning("DeleteProfile: Id de perfil invalido rejeitado: {Id}", id);
-                return;
-            }
+                throw new DeckEditException(400, "Perfil inválido.");
             lock (_lock)
             {
-                try
-                {
-                    var filePath = Path.Combine(_profilesDirectory, $"{id}.json");
-                    if (File.Exists(filePath))
-                    {
-                        File.Delete(filePath);
-                    }
+                Commit(_cache.Where(p => p.Id != id).ToList());
+            }
+        }
 
-                    var existing = _cache.FirstOrDefault(p => p.Id == id);
-                    if (existing != null)
-                    {
-                        _cache.Remove(existing);
-                    }
-                }
-                catch (Exception ex)
+        internal void TransferButton(DeckTransfer request, bool remote)
+        {
+            lock (_lock)
+            {
+                var source = _cache.Find(p => p.Id == request.SourceProfileId);
+                var target = _cache.Find(p => p.Id == request.TargetProfileId);
+                var button = source?.Buttons.Find(b => b.Id == request.ButtonId);
+                if (source == null || target == null || button == null)
+                    throw new DeckEditException(404, "O perfil ou botão foi removido. Reabra a edição.");
+                if (source.Revision != request.SourceRevision || target.Revision != request.TargetRevision)
+                    throw StaleRevision();
+                if (request.Operation is not ("move" or "duplicate"))
+                    throw new DeckEditException(400, "Operação inválida.");
+
+                var duplicate = request.Operation == "duplicate";
+                var actions = DeckButton.ActionSlots.Select(button.ActionFor).OfType<DeckAction>().ToArray();
+                if (remote && (ActionPolicy.IsPrivilegedInfo(button) || actions.Any(ActionPolicy.IsPrivileged)))
+                    throw PrivilegedButton();
+
+                foreach (var action in actions)
                 {
-                    _logger.LogError(ex, "Error deleting profile {Id}", id);
+                    if (action.Type.Equals("open_profile", StringComparison.OrdinalIgnoreCase) &&
+                        (!action.Parameters.TryGetValue("profileId", out var folder) ||
+                         folder == target.Id || !_cache.Any(p => p.Id == folder)))
+                        throw new DeckEditException(409, "A pasta de destino do botão foi removida ou apontaria para o próprio perfil.");
                 }
+                if (!duplicate && source != target && target.Buttons.Exists(b => b.Id == button.Id))
+                    throw new DeckEditException(409, "O perfil de destino já tem um botão com esse ID.");
+
+                var rows = target.UseCustomGrid ? Math.Clamp(target.Rows, 2, 6) : _layout.Rows;
+                var columns = target.UseCustomGrid ? Math.Clamp(target.Columns, 2, 8) : _layout.Columns;
+                if (request.Row < 0 || request.Column < 0 || request.Row > rows - button.RowSpan ||
+                    request.Column > columns - button.ColumnSpan)
+                    throw new DeckEditException(409, "O botão não cabe nessa posição.");
+                if (target.Buttons.Any(b =>
+                    (duplicate || source != target || b.Id != button.Id) &&
+                    b.Row < request.Row + button.RowSpan && (long)b.Row + b.RowSpan > request.Row &&
+                    b.Column < request.Column + button.ColumnSpan && (long)b.Column + b.ColumnSpan > request.Column))
+                    throw new DeckEditException(409, "A área de destino está ocupada.");
+
+                var next = Clone(_cache);
+                var sourceEdit = next.Find(p => p.Id == source.Id)!;
+                var targetEdit = next.Find(p => p.Id == target.Id)!;
+                var buttonIndex = sourceEdit.Buttons.FindIndex(b => b.Id == button.Id);
+                var edited = Clone(button);
+                edited.Row = request.Row;
+                edited.Column = request.Column;
+                if (duplicate) edited.Id = Guid.NewGuid().ToString();
+                if (!duplicate && source == target)
+                    sourceEdit.Buttons[buttonIndex] = edited;
+                else
+                {
+                    if (!duplicate) sourceEdit.Buttons.RemoveAt(buttonIndex);
+                    targetEdit.Buttons.Add(edited);
+                }
+                if (!duplicate) sourceEdit.Revision = NewRevision();
+                targetEdit.Revision = NewRevision();
+                Commit(next);
+            }
+        }
+
+        private static string NewRevision() => Guid.NewGuid().ToString("N");
+        private static DeckEditException StaleRevision() =>
+            new(409, "O Deck mudou em outra edição. Reveja os perfis e tente novamente.");
+        private static DeckEditException PrivilegedButton() =>
+            new(403, "Use o configurador do PC para editar este botão privilegiado.");
+
+        private T Clone<T>(T value) =>
+            JsonSerializer.Deserialize<T>(JsonSerializer.SerializeToUtf8Bytes(value, _jsonOptions), _jsonOptions)!;
+
+        // Um único arquivo é a unidade de commit. Uma escrita interrompida deixa o
+        // snapshot anterior intacto, inclusive quando o movimento altera dois perfis.
+        private void Commit(List<DeckProfile> next)
+        {
+            try
+            {
+                var temporary = _snapshotPath + ".tmp";
+                using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(stream, next, _jsonOptions);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, _snapshotPath, overwrite: true);
+                _cache = next;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, "Error committing deck profiles");
+                throw new DeckEditException(500, "Não foi possível salvar os perfis no PC.");
             }
         }
 
         private void LoadProfiles()
         {
-            lock (_lock)
+            if (File.Exists(_snapshotPath))
             {
-                _cache.Clear();
-                try
+                _cache = JsonSerializer.Deserialize<List<DeckProfile>>(File.ReadAllText(_snapshotPath), _jsonOptions)
+                    ?? throw new InvalidDataException("Invalid deck profile snapshot.");
+            }
+            else
+            {
+                // Migração na primeira escrita. Os arquivos antigos continuam legíveis.
+                foreach (var file in Directory.GetFiles(_profilesDirectory, "*.json"))
                 {
-                    var files = Directory.GetFiles(_profilesDirectory, "*.json");
-                    foreach (var file in files)
+                    try
                     {
-                        try
-                        {
-                            var json = File.ReadAllText(file);
-                            var profile = JsonSerializer.Deserialize<DeckProfile>(json, _jsonOptions);
-                            if (profile != null)
-                            {
-                                _cache.Add(profile);
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.LogError(ex, "Error loading profile file {File}", file);
-                        }
+                        var profile = JsonSerializer.Deserialize<DeckProfile>(File.ReadAllText(file), _jsonOptions);
+                        if (profile != null) _cache.Add(profile);
+                    }
+                    catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+                    {
+                        _logger.LogError(ex, "Error loading profile file {File}", file);
                     }
                 }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error loading profiles directory");
-                }
             }
+            // Revisões emitidas por este processo não se confundem com backups ou outro PC.
+            foreach (var profile in _cache) profile.Revision = NewRevision();
         }
+    }
+
+    internal sealed class DeckEditException(int status, string message) : Exception(message)
+    {
+        public int Status { get; } = status;
     }
 }

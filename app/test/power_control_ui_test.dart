@@ -1,24 +1,40 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/home/pc_dashboard_card.dart';
 import 'package:command/src/power/power_control_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class FakePowerClient extends CommandClient {
   int executeCalls = 0;
   String? lastAction;
   bool? lastConfirmed;
+  NetworkWakeInfo wakeInfoResponse;
 
-  FakePowerClient() : super(baseUrl: 'http://localhost:4787');
+  FakePowerClient({
+    this.wakeInfoResponse = const NetworkWakeInfo(
+      hostName: 'DESKTOP-COMMAND',
+      macAddress: '02:BB:CC:DD:EE:FF',
+      localIp: '192.168.1.100',
+      subnetMask: '255.255.255.0',
+      broadcastIp: '192.168.1.255',
+      wolPort: 9,
+      supportsWakeOnLan: true,
+      interfaceName: 'Ethernet',
+      interfaceType: 'ethernet',
+      isEthernet: true,
+      readiness: 'ready',
+      diagnosticMessage: 'Interface Ethernet validada na LAN.',
+    ),
+  }) : super(baseUrl: 'http://localhost:4787');
 
   @override
   Future<NetworkWakeInfo> getWakeInfo() async {
-    return const NetworkWakeInfo(
-      hostName: 'DESKTOP-COMMAND',
-      macAddress: 'AA:BB:CC:DD:EE:FF',
-      localIp: '192.168.1.100',
-      wolPort: 9,
-      supportsWakeOnLan: true,
-    );
+    return wakeInfoResponse;
   }
 
   @override
@@ -226,6 +242,225 @@ void main() {
       expect(client.executeCalls, 2);
       expect(client.lastAction, 'restart');
       expect(client.lastConfirmed, isTrue);
+    });
+
+    testWidgets('card de PCs mostra status de Wake-on-LAN por dispositivo', (tester) async {
+      final desktop = SavedPc(
+        id: 'pc-desktop',
+        name: 'Desktop',
+        ip: '192.168.1.50',
+        port: '4787',
+        wolConfig: WakeOnLanConfig(
+          macAddress: '02:DE:AD:BE:EF:01',
+          broadcastIp: '192.168.1.255',
+          confirmedAt: DateTime.utc(2026, 12, 4),
+        ),
+      );
+      const notebook = SavedPc(
+        id: 'pc-notebook',
+        name: 'Notebook',
+        ip: '192.168.1.60',
+        port: '4787',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PcDashboardCard(
+              primaryPc: desktop,
+              secondaryPc: notebook,
+              primaryConnection: null,
+              secondaryConnection: null,
+              targetPcId: desktop.id,
+              onTargetSelected: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('WoL configurado'), findsOneWidget);
+      expect(find.text('WoL não configurado'), findsOneWidget);
+    });
+
+    testWidgets('primeira configuração valida interface, rejeita MAC inválido e confirma MAC salvo', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final client = FakePowerClient();
+      WakeOnLanConfig? savedConfig;
+      const pc = SavedPc(
+        id: 'pc-1',
+        name: 'Desktop',
+        ip: '192.168.1.100',
+        port: '4787',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PowerControlCard(
+                client: client,
+                targetPc: pc,
+                onWakeConfigSaved: (cfg) => savedConfig = cfg,
+                wolSender: (packet, ip, port) async => packet.length,
+                wolProbe: () async => true,
+                wolPollInterval: Duration.zero,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('WoL não configurado'), findsOneWidget);
+
+      // Toca no único botão Wake-on-LAN (sem segundo botão)
+      await tester.tap(find.text('Wake-on-LAN (Ligar PC)'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Configurar Wake-on-LAN · Desktop'), findsOneWidget);
+      expect(find.textContaining('Interface: Ethernet'), findsOneWidget);
+
+      // Tenta salvar MAC inválido -> bloqueia
+      await tester.enterText(find.byKey(const ValueKey('wol-mac-input')), '00:00:00:00:00:00');
+      await tester.tap(find.text('Confirmar MAC'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('MAC inválido'), findsOneWidget);
+      expect(savedConfig, isNull);
+
+      // Informa MAC válido e confirma
+      await tester.enterText(find.byKey(const ValueKey('wol-mac-input')), '02-aa-bb-cc-dd-ee');
+      await tester.tap(find.text('Confirmar MAC'));
+      await tester.pumpAndSettle();
+
+      expect(savedConfig, isNotNull);
+      expect(savedConfig!.macAddress, '02:AA:BB:CC:DD:EE');
+      expect(find.textContaining('WoL configurado: 02:AA:BB:CC:DD:EE'), findsOneWidget);
+    });
+
+    testWidgets('diferencia pedido enviado, PC voltou a responder e sem confirmação com retry manual', (tester) async {
+      final client = FakePowerClient();
+      final sent = <Uint8List>[];
+      bool shouldRespond = false;
+
+      final pc = SavedPc(
+        id: 'pc-desktop',
+        name: 'Desktop',
+        ip: '192.168.1.100',
+        port: '4787',
+        wolConfig: WakeOnLanConfig(
+          macAddress: '02:11:22:33:44:55',
+          broadcastIp: '192.168.1.255',
+          interfaceType: 'ethernet',
+          expectedLocalIp: '192.168.1.100',
+          confirmedAt: DateTime.utc(2026, 12, 4),
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PowerControlCard(
+                client: client,
+                targetPc: pc,
+                wolMaxAttempts: 2,
+                wolPollInterval: Duration.zero,
+                localIpProvider: () async => '192.168.1.10',
+                wolSender: (packet, ip, port) async {
+                  sent.add(packet);
+                  return packet.length;
+                },
+                wolProbe: () async => shouldRespond,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1) Timeout -> "Sem confirmação" + passos de diagnóstico + botão "Tentar novamente"
+      await tester.tap(find.text('Wake-on-LAN (Ligar PC)'));
+      await tester.pumpAndSettle();
+
+      expect(sent.length, 1);
+      expect(find.text('Sem confirmação'), findsOneWidget);
+      expect(find.textContaining('BIOS/UEFI'), findsOneWidget);
+      expect(find.text('Tentar novamente'), findsOneWidget);
+
+      // 2) Retry manual agora com PC respondendo -> "PC voltou a responder"
+      shouldRespond = true;
+      await tester.tap(find.byKey(const ValueKey('wol-retry-button')));
+      await tester.pumpAndSettle();
+
+      expect(sent.length, 2);
+      expect(find.text('PC voltou a responder'), findsOneWidget);
+    });
+
+    testWidgets('cancela verificação em andamento ao trocar de PC-alvo', (tester) async {
+      final probeGate = Completer<bool>();
+      final desktop = SavedPc(
+        id: 'pc-desktop',
+        name: 'Desktop',
+        ip: '192.168.1.100',
+        port: '4787',
+        wolConfig: WakeOnLanConfig(
+          macAddress: '02:11:22:33:44:55',
+          broadcastIp: '192.168.1.255',
+          confirmedAt: DateTime.utc(2026, 12, 4),
+        ),
+      );
+      const notebook = SavedPc(
+        id: 'pc-notebook',
+        name: 'Notebook',
+        ip: '192.168.1.120',
+        port: '4787',
+      );
+
+      SavedPc currentTarget = desktop;
+      late StateSetter outerSetState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                outerSetState = setState;
+                return SingleChildScrollView(
+                  child: PowerControlCard(
+                    targetPc: currentTarget,
+                    wolMaxAttempts: 3,
+                    wolPollInterval: Duration.zero,
+                    localIpProvider: () async => '192.168.1.10',
+                    wolSender: (packet, ip, port) async => packet.length,
+                    wolProbe: () => probeGate.future,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Inicia WoL no Desktop -> entra em "Pedido enviado"
+      await tester.tap(find.text('Wake-on-LAN (Ligar PC)'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Pedido enviado'), findsOneWidget);
+
+      // Troca para Notebook -> cancela verificação e limpa status do Desktop
+      outerSetState(() => currentTarget = notebook);
+      await tester.pump();
+
+      expect(find.text('Pedido enviado'), findsNothing);
+      expect(find.textContaining('WoL não configurado para Notebook'), findsOneWidget);
+
+      // Mesmo se o probe antigo completar depois, não contamina o Notebook
+      probeGate.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.text('PC voltou a responder'), findsNothing);
     });
   });
 }

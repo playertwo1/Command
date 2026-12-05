@@ -12,6 +12,8 @@ import 'package:command/src/desktop_stream/screen_coordinate_mapper.dart';
 class MockStreamHttpClient extends http.BaseClient {
   final int statusCode;
   final Stream<List<int>> responseStream;
+  final List<Uri> requestedUris = [];
+  bool closed = false;
 
   MockStreamHttpClient({
     this.statusCode = 200,
@@ -20,11 +22,18 @@ class MockStreamHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requestedUris.add(request.url);
     return http.StreamedResponse(
       responseStream,
       statusCode,
       headers: {'content-type': 'multipart/x-mixed-replace; boundary=frame'},
     );
+  }
+
+  @override
+  void close() {
+    closed = true;
+    super.close();
   }
 }
 
@@ -223,6 +232,96 @@ void main() {
       await controller.stop();
       expect(controller.isPlaying, isFalse);
       await streamController.close();
+      controller.dispose();
+    });
+
+    test('fragmented markers and a burst retain only the newest preview', () async {
+      final source = StreamController<List<int>>();
+      final controller = DesktopStreamController(initialPreset: StreamQualityPreset.fluid);
+      var updates = 0;
+      await controller.start(
+        baseUrl: 'http://127.0.0.1:5000',
+        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: source.stream),
+      );
+      controller.addListener(() => updates++);
+
+      source.add([0, 0, 0, 0xFF]);
+      source.add([0xD8, 1, 0xFF, 0xD9, 0xFF, 0xD8, 2, 0xFF, 0xD9]);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.latestFrame, [0xFF, 0xD8, 2, 0xFF, 0xD9]);
+      expect(controller.fps, 2);
+      expect(updates, 1);
+
+      await controller.stop();
+      expect(controller.latestFrame, isNull);
+      expect(source.hasListener, isFalse);
+      await source.close();
+      controller.dispose();
+    });
+
+    test('switching preset closes previous stream without orphan connection and passes maxShortSide for fluid', () async {
+      final firstSource = StreamController<List<int>>();
+      final secondSource = StreamController<List<int>>();
+      final firstClient = MockStreamHttpClient(statusCode: 200, responseStream: firstSource.stream);
+      final secondClient = MockStreamHttpClient(statusCode: 200, responseStream: secondSource.stream);
+
+      final controller = DesktopStreamController(initialPreset: StreamQualityPreset.medium);
+      await controller.start(
+        baseUrl: 'http://127.0.0.1:5000',
+        clientOverride: firstClient,
+      );
+      expect(firstSource.hasListener, isTrue);
+      expect(firstClient.requestedUris.single.queryParameters['fps'], '10');
+      expect(firstClient.requestedUris.single.queryParameters.containsKey('maxShortSide'), isFalse);
+
+      controller.setPreset(StreamQualityPreset.fluid);
+      await controller.start(
+        baseUrl: 'http://127.0.0.1:5000',
+        clientOverride: secondClient,
+      );
+
+      expect(firstSource.hasListener, isFalse);
+      expect(firstClient.closed, isTrue);
+      expect(secondSource.hasListener, isTrue);
+      expect(secondClient.requestedUris.single.queryParameters['fps'], '20');
+      expect(secondClient.requestedUris.single.queryParameters['maxShortSide'], '720');
+
+      await controller.stop();
+      expect(secondSource.hasListener, isFalse);
+      expect(secondClient.closed, isTrue);
+      await firstSource.close();
+      await secondSource.close();
+      controller.dispose();
+    });
+
+    test('decodePreview decodes latest JPEG and counts distinct rendered frames separately', () async {
+      final source = StreamController<List<int>>();
+      final controller = DesktopStreamController(
+        initialPreset: StreamQualityPreset.fluid,
+        decodePreview: true,
+      );
+      await controller.start(
+        baseUrl: 'http://127.0.0.1:5000',
+        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: source.stream),
+      );
+
+      source.add(dummyJpeg);
+      for (var i = 0; i < 20 && controller.previewImage == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+
+      final firstImage = controller.previewImage;
+      expect(firstImage, isNotNull);
+      expect(controller.fps, 1);
+      expect(controller.renderedFps, 0);
+
+      controller.markRendered(firstImage!);
+      controller.markRendered(firstImage); // Mesmo ui.Image não deve contar duas vezes
+      expect(controller.renderedFps, 1);
+
+      await controller.stop();
+      expect(controller.renderedFps, 0);
+      await source.close();
       controller.dispose();
     });
 
