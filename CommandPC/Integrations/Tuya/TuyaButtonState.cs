@@ -22,5 +22,16 @@ namespace Command.Services.Tuya
         string Code,
         TuyaButtonPhase Phase,
         bool? On = null,
-        string? Reason = null);
+        string? Reason = null)
+    {
+        /// <summary>Forma enviada ao app. Fase em minusculas (igual ao enum Dart); sem segredo.</summary>
+        public object ToPayload() => new
+        {
+            deviceId = DeviceId,
+            code = Code,
+            phase = Phase.ToString().ToLowerInvariant(),
+            on = On,
+            reason = Reason,
+        };
+    }
 }

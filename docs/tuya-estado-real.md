@@ -8,11 +8,17 @@ Implementa a parte da spec [#8](https://github.com/playertwo1/Command/pull/8) qu
 - Flutter: `tuyaPhase` (pura) + selo no `TuyaButtonRenderer`. A inversão otimista foi removida: o toque só marca "Enviando…"; sem retorno em 5 s mostra "Falha".
 - Testes: `TuyaCommandCoordinatorTests` (10) e grupo `tuyaPhase` em `tuya_display_test.dart`, tudo com dispositivo fake.
 
-## NOT_RUN / ainda não ligado
-- `TuyaService` ainda **não implementa** `ITuyaGateway` nem publica `TuyaButtonState` no hub; o app deriva a fase do snapshot atual. Ligar exige exercitar MQTT real.
+## Ligado ao serviço (continuação da #16)
+- `TuyaService` agora implementa `ITuyaGateway` e tem um `TuyaCommandCoordinator` (`Buttons`). Toggle/set/brilho do deck passam por ele: o envio nunca confirma, só o push.
+- O PC publica `ReceiveTuyaButtonState` (`deviceId`, `code`, `phase`, `on`, `reason`) a cada mudança de fase e inclui `buttons` no snapshot `ReceiveTuyaState` (quem conecta depois recebe o último estado). Nenhum segredo vai no payload.
+- App: `tuyaState['buttons']['id/code']` alimenta `tuyaPhase(backend:)`. Offline, desatualizado e aparelho sumido continuam vencendo; sem fase do PC (PC antigo) vale o fallback local da #16.
+- Brilho: operação `brightness` (valor em %, 0..100). O PC converte para a faixa real do DP (ex.: 10..1000, respeita `step`); sem DP inteiro `bright*` ou com faixa ilegível, falha sem enviar nada. No editor do app, o DP de brilho abre um controle em %; botões antigos com `set` seguem como valor bruto.
+- Comportamento novo: com o push (MQTT) caído o PC não envia mais (fase Desatualizado), em vez de enviar sem poder confirmar.
+
+## NOT_RUN
 - Nada foi testado com conta Tuya/Smart Life, chave de API, S25 ou aparelho físico. Marca/modelo não são garantidos.
-- Fixtures de "desconexão MQTT" e "perda/reconexão" cobrem só a lógica; o comportamento do broker real é NOT_RUN.
-- Brilho/cor: a detecção de suporte existe, mas não há comando de brilho novo nem UI de ajuste.
+- MQTT real (queda/volta do broker) e latência de confirmação: só a lógica foi exercitada, com gateway fake.
+- Cor (RGB) continua só leitura; não há comando de cor novo.
 
 ## O que o humano precisa fornecer/testar
 1. Conta Smart Life/Tuya Smart já pareada por QR e um aparelho autorizado (luz/tomada).
