@@ -594,7 +594,7 @@ class _StatusPageState extends State<StatusPage> {
 
   Stream<List<int>> _readSharedFile(String id, int size, int start, int end) async* {
     while (start < end) {
-      final length = end - start > 65536 ? 65536 : end - start;
+      final length = end - start > 1048576 ? 1048576 : end - start;
       final bytes = await _shareUpload.invokeMethod<Uint8List>('read', {
         'id': id,
         'size': size,

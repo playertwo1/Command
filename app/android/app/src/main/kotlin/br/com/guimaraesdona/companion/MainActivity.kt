@@ -3,6 +3,7 @@ package br.com.guimaraesdona.companion
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.system.Os
 import android.system.OsConstants
@@ -16,10 +17,14 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private companion object {
         const val PICK_UPLOAD = 5081
+        // Lote por leitura: limita a memória (1 MiB) e reduz as idas e voltas pelo canal da plataforma.
+        const val MAX_READ = 1024 * 1024
     }
 
     private val worker = Executors.newSingleThreadExecutor()
     private val sources = mutableMapOf<String, Uri>()
+    // Um descritor por arquivo enviado, só tocado na thread do worker; fechado ao liberar, falhar ou sair.
+    private val descriptors = mutableMapOf<String, ParcelFileDescriptor>()
     private val pending = ArrayDeque<String>()
     private var channel: MethodChannel? = null
     private var picker: MethodChannel.Result? = null
@@ -53,25 +58,42 @@ class MainActivity : FlutterActivity() {
                     val size = call.argument<Number>("size")?.toLong()
                     val offset = call.argument<Number>("offset")?.toLong()
                     val length = call.argument<Int>("length")
-                    if (uri == null || offset == null || offset < 0 || length == null || length !in 1..65536) {
+                    if (uri == null || offset == null || offset < 0 || length == null || length !in 1..MAX_READ) {
                         result.error("UNREADABLE", null, null)
                     } else {
-                        runIo(result) {
-                            contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-                                if (descriptor.statSize != size) throw IOException()
-                                val bytes = ByteArray(length)
-                                val read = Os.pread(descriptor.fileDescriptor, bytes, 0, length, offset)
-                                if (read == length) bytes else bytes.copyOf(read)
-                            } ?: throw IOException()
+                        runIo(result, onError = { worker.execute { closeDescriptor(id) } }) {
+                            val descriptor = openDescriptor(id, uri)
+                            if (descriptor.statSize != size) throw IOException()
+                            val bytes = ByteArray(length)
+                            var total = 0
+                            while (total < length) {
+                                val read = Os.pread(descriptor.fileDescriptor, bytes, total, length - total, offset + total)
+                                if (read <= 0) break
+                                total += read
+                            }
+                            if (total == length) bytes else bytes.copyOf(total)
                         }
                     }
                 }
                 "release" -> {
-                    if (id != null) sources.remove(id)
+                    if (id != null) {
+                        sources.remove(id)
+                        worker.execute { closeDescriptor(id) }
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun openDescriptor(id: String, uri: Uri): ParcelFileDescriptor =
+        descriptors.getOrPut(id) { contentResolver.openFileDescriptor(uri, "r") ?: throw IOException() }
+
+    private fun closeDescriptor(id: String) {
+        try {
+            descriptors.remove(id)?.close()
+        } catch (_: IOException) {
         }
     }
 
@@ -152,6 +174,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         channel?.setMethodCallHandler(null)
+        worker.execute {
+            descriptors.keys.toList().forEach(::closeDescriptor)
+        }
         worker.shutdown()
         super.onDestroy()
     }

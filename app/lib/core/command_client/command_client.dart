@@ -823,6 +823,10 @@ class CommandClient {
     return ChunkUploadResponse.fromJson(response.data as Map<String, dynamic>);
   }
 
+  /// Envia o arquivo por blocos com início imediato: a sessão é aberta só com metadados e o SHA-256 é
+  /// calculado conforme os bytes são lidos para enviar, entregue na finalização. Nada é lido antes
+  /// da preparação. Contra um PC anterior (rejeita a preparação sem hash com `INVALID_METADATA`) usa o
+  /// caminho compatível, que pré-calcula o hash — sinalizado por [UploadPhase.legacyPreparing].
   Future<ChunkUploadResponse> uploadStream({
     required String sessionId,
     required String deviceId,
@@ -834,7 +838,141 @@ class CommandClient {
     int confirmedOffset = 0,
     String? conflictPolicy,
     void Function(int confirmed)? onProgress,
+    void Function(UploadPhase phase)? onPhase,
   }) async {
+    const route = '/api/transfers/upload/session';
+    final headers = {'X-Device-Id': deviceId, 'X-Upload-Session': sessionId};
+    onPhase?.call(UploadPhase.connecting);
+    Response<Map<String, dynamic>> prepared;
+    try {
+      prepared = await _dio.post<Map<String, dynamic>>(
+        route,
+        data: {
+          'fileName': fileName,
+          'totalSize': length,
+          'confirmedOffset': confirmedOffset,
+          'lateDigest': true,
+          'rootId': rootId,
+          if (conflictPolicy != null) 'conflictPolicy': conflictPolicy,
+        },
+        options: Options(headers: headers),
+        cancelToken: cancelToken,
+      );
+    } on DioException catch (error) {
+      final data = error.response?.data;
+      // Só a rejeição explícita de metadados indica PC anterior; 401/403, timeout, disco e integridade não.
+      if (error.response?.statusCode == 400 &&
+          data is Map &&
+          data['code'] == 'INVALID_METADATA') {
+        return _uploadStreamLegacy(
+          sessionId: sessionId,
+          deviceId: deviceId,
+          fileName: fileName,
+          length: length,
+          openRead: openRead,
+          rootId: rootId,
+          cancelToken: cancelToken,
+          confirmedOffset: confirmedOffset,
+          conflictPolicy: conflictPolicy,
+          onProgress: onProgress,
+          onPhase: onPhase,
+        );
+      }
+      rethrow;
+    }
+
+    var result = ChunkUploadResponse.fromJson(prepared.data!);
+    if (!result.success ||
+        !result.lateDigest ||
+        result.bytesReceived < 0 ||
+        result.bytesReceived > length ||
+        (result.isComplete && result.bytesReceived != length)) {
+      throw const FormatException('O PC retornou um progresso inválido.');
+    }
+    onProgress?.call(result.bytesReceived);
+    if (result.isComplete) {
+      onPhase?.call(UploadPhase.done);
+      return result;
+    }
+
+    final digestOut = _DigestSink();
+    final hasher = sha256.startChunkedConversion(digestOut);
+    if (result.bytesReceived > 0) {
+      // Retomada: reconstrói só o hash do prefixo já confirmado, sem retransmiti-lo.
+      onPhase?.call(UploadPhase.resuming);
+      await for (final bytes in openRead(0, result.bytesReceived)) {
+        if (cancelToken.isCancelled) throw cancelToken.cancelError!;
+        hasher.add(bytes);
+      }
+    }
+
+    onPhase?.call(UploadPhase.sending);
+    const blockSize = 4 * 1024 * 1024;
+    while (result.bytesReceived < length) {
+      final start = result.bytesReceived;
+      final end = start + blockSize < length ? start + blockSize : length;
+      // O bloco fica em memória (4 MiB) só até o PC confirmar; o hash o consome depois do ACK.
+      final block = <Uint8List>[];
+      await for (final bytes in openRead(start, end)) {
+        if (cancelToken.isCancelled) throw cancelToken.cancelError!;
+        block.add(bytes is Uint8List ? bytes : Uint8List.fromList(bytes));
+      }
+      if (block.fold<int>(0, (sum, b) => sum + b.length) != end - start) {
+        throw const FormatException('O arquivo compartilhado foi alterado.');
+      }
+      final response = await _dio.put<Map<String, dynamic>>(
+        route,
+        queryParameters: {'offset': start},
+        data: Stream<List<int>>.fromIterable(block),
+        options: Options(
+          contentType: 'application/octet-stream',
+          headers: {...headers, Headers.contentLengthHeader: end - start},
+        ),
+        cancelToken: cancelToken,
+      );
+      result = ChunkUploadResponse.fromJson(response.data!);
+      if (!result.success ||
+          result.bytesReceived != end ||
+          result.isComplete ||
+          result.awaitingDigest != (end == length)) {
+        throw const FormatException('O PC não confirmou a gravação do bloco.');
+      }
+      for (final bytes in block) {
+        hasher.add(bytes);
+      }
+      onProgress?.call(result.bytesReceived);
+    }
+
+    onPhase?.call(UploadPhase.validating);
+    hasher.close();
+    final finalized = await _dio.post<Map<String, dynamic>>(
+      '$route/finalize',
+      data: {'sha256': digestOut.value!.toString()},
+      options: Options(headers: headers),
+      cancelToken: cancelToken,
+    );
+    result = ChunkUploadResponse.fromJson(finalized.data!);
+    if (!result.success || !result.isComplete || result.bytesReceived != length) {
+      throw const FormatException('O PC não confirmou a validação do arquivo.');
+    }
+    onPhase?.call(UploadPhase.done);
+    return result;
+  }
+
+  Future<ChunkUploadResponse> _uploadStreamLegacy({
+    required String sessionId,
+    required String deviceId,
+    required String fileName,
+    required int length,
+    required Stream<List<int>> Function(int start, int end) openRead,
+    required String rootId,
+    required CancelToken cancelToken,
+    int confirmedOffset = 0,
+    String? conflictPolicy,
+    void Function(int confirmed)? onProgress,
+    void Function(UploadPhase phase)? onPhase,
+  }) async {
+    onPhase?.call(UploadPhase.legacyPreparing);
     const route = '/api/transfers/upload/session';
     final headers = {'X-Device-Id': deviceId, 'X-Upload-Session': sessionId};
     final digest = await sha256.bind(() async* {
@@ -866,6 +1004,7 @@ class CommandClient {
       throw const FormatException('O PC retornou um progresso inválido.');
     }
     onProgress?.call(result.bytesReceived);
+    onPhase?.call(UploadPhase.sending);
 
     while (!result.isComplete) {
       final start = result.bytesReceived;
@@ -1280,4 +1419,33 @@ class CommandClient {
   }
 }
 
+/// Etapas do envio por blocos, para a interface mostrar o que realmente está acontecendo.
+enum UploadPhase {
+  /// Abrindo a sessão no PC (só metadados).
+  connecting,
 
+  /// Retomada: recalculando o hash do trecho que o PC já confirmou.
+  resuming,
+
+  /// Enviando blocos; o progresso vem de bytes confirmados pelo PC.
+  sending,
+
+  /// Todos os bytes enviados; o PC está conferindo o digest antes de publicar.
+  validating,
+
+  /// PC com versão anterior: o app lê o arquivo inteiro antes de começar (mais lento).
+  legacyPreparing,
+
+  /// Concluído e confirmado pelo PC.
+  done,
+}
+
+class _DigestSink implements Sink<Digest> {
+  Digest? value;
+
+  @override
+  void add(Digest data) => value = data;
+
+  @override
+  void close() {}
+}
