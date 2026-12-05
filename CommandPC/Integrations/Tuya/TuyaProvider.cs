@@ -55,15 +55,31 @@ namespace Command.Actions.Providers
             switch (c.Operation("toggle"))
             {
                 case "toggle":
-                    await _tuya.ToggleAsync(deviceId, code);
+                    LogIfNotSent(await _tuya.ToggleAsync(deviceId, code));
                     break;
                 case "set":
-                    await _tuya.SendCommandAsync(deviceId, code, ParseValue(c.Get("value"), c.Get("valueType")));
+                    LogIfNotSent(await _tuya.SetAsync(deviceId, code, ParseValue(c.Get("value"), c.Get("valueType"))));
+                    break;
+                case "brightness":
+                    // Valor em % (0..100); o servico converte para a faixa real do aparelho.
+                    if (!double.TryParse(c.Get("value"), System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out var pct))
+                    {
+                        _logger.LogWarning("Tuya: brilho sem valor numerico");
+                        break;
+                    }
+                    LogIfNotSent(await _tuya.SetBrightnessAsync(deviceId, pct));
                     break;
                 default:
                     _logger.LogWarning("Tuya: operacao desconhecida {Op}", c.Get("operation"));
                     break;
             }
+        }
+
+        private void LogIfNotSent(Command.Services.Tuya.TuyaButtonState s)
+        {
+            if (s.Phase is Command.Services.Tuya.TuyaButtonPhase.Failed or Command.Services.Tuya.TuyaButtonPhase.Offline or Command.Services.Tuya.TuyaButtonPhase.Stale)
+                _logger.LogWarning("Tuya: comando nao confirmado ({Phase}, {Reason})", s.Phase, s.Reason);
         }
 
         /// <summary>

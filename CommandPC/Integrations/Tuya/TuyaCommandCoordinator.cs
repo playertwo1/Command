@@ -49,6 +49,56 @@ namespace Command.Services.Tuya
         public static bool SupportsBrightness(TuyaDevice device)
             => device.Functions.Any(f => f.Value.Type == "Integer" && f.Key.StartsWith("bright", StringComparison.Ordinal));
 
+        /// <summary>Estado de cada botao ja tocado/reconciliado, para quem conecta depois.</summary>
+        public IReadOnlyList<TuyaButtonState> Snapshot()
+            => _states.Keys.Select(k => GetState(k.Item1, k.Item2)).ToList();
+
+        /// <summary>DP de brilho do aparelho (prefere bright_value_v2), ou null se nao houver.</summary>
+        public static string? BrightnessCode(TuyaDevice device)
+        {
+            var codes = device.Functions
+                .Where(f => f.Value.Type == "Integer" && f.Key.StartsWith("bright", StringComparison.Ordinal))
+                .Select(f => f.Key).ToList();
+            return codes.Contains("bright_value_v2") ? "bright_value_v2" : codes.FirstOrDefault();
+        }
+
+        /// <summary>
+        /// Converte 0..100 % na faixa real do DP (ex.: 10..1000), respeitando o passo.
+        /// null se a faixa nao puder ser lida: melhor falhar do que mandar um valor errado.
+        /// </summary>
+        public static long? PercentToRaw(TuyaFunction fn, double percent)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(fn.Values ?? "");
+                var root = doc.RootElement;
+                if (!root.TryGetProperty("min", out var minEl) || !root.TryGetProperty("max", out var maxEl)) return null;
+                double min = minEl.GetDouble(), max = maxEl.GetDouble();
+                if (max <= min) return null;
+                double step = root.TryGetProperty("step", out var stEl) && stEl.GetDouble() > 0 ? stEl.GetDouble() : 1;
+
+                var p = Math.Clamp(percent, 0, 100) / 100.0;
+                var raw = min + Math.Round(p * (max - min) / step) * step;
+                return (long)Math.Clamp(raw, min, max);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Define o brilho em %. So se o aparelho declara DP de brilho; o efeito so conta quando o push confirma.</summary>
+        public Task<TuyaButtonState> SetBrightnessAsync(string deviceId, double percent, CancellationToken ct = default)
+        {
+            var device = _gateway.GetDevice(deviceId);
+            if (device == null) return Task.FromResult(Publish(new(deviceId, "bright", TuyaButtonPhase.Failed, null, "missing")));
+            var code = BrightnessCode(device);
+            if (code == null) return Task.FromResult(Publish(new(deviceId, "bright", TuyaButtonPhase.Failed, CurrentOn(device, "switch_led"), "unsupported")));
+            var raw = PercentToRaw(device.Functions[code], percent);
+            if (raw == null) return Task.FromResult(Publish(new(deviceId, code, TuyaButtonPhase.Failed, null, "bad-range")));
+            return SetAsync(deviceId, code, raw.Value, ct);
+        }
+
         public Task<TuyaButtonState> ToggleAsync(string deviceId, string code, CancellationToken ct = default)
         {
             var device = _gateway.GetDevice(deviceId);

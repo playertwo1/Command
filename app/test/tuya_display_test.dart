@@ -211,4 +211,137 @@ void main() {
           isTrue);
     });
   });
+
+  tuyaBrightnessAndBackendTests();
+}
+
+/// Brilho e fase publicada pelo PC (continuação da #16). Tudo com aparelho fake.
+void tuyaBrightnessAndBackendTests() {
+  final dimmer = {
+    'switch_led': {'type': 'Boolean', 'values': '{}'},
+    'bright_value_v2': {
+      'type': 'Integer',
+      'values': '{"min":10,"max":1000,"scale":0,"step":1}',
+    },
+  };
+
+  group('tuyaBrightnessCode / tuyaSupportsBrightness', () {
+    test('acha o DP de brilho e prefere o v2', () {
+      expect(tuyaBrightnessCode(dimmer), 'bright_value_v2');
+      final both = {
+        ...dimmer,
+        'bright_value': {'type': 'Integer', 'values': '{"min":0,"max":255}'},
+      };
+      expect(tuyaBrightnessCode(both), 'bright_value_v2');
+    });
+
+    test('sem brilho (tomada, luz simples): não oferece', () {
+      final plug = {'switch_1': {'type': 'Boolean', 'values': '{}'}};
+      expect(tuyaBrightnessCode(plug), isNull);
+      expect(tuyaSupportsBrightness(plug), isFalse);
+      expect(tuyaSupportsBrightness(dimmer), isTrue);
+    });
+
+    test('DP "bright" que não é inteiro não conta', () {
+      final odd = {'bright_mode': {'type': 'Enum', 'values': '{}'}};
+      expect(tuyaSupportsBrightness(odd), isFalse);
+    });
+  });
+
+  group('tuyaPercentToRaw', () {
+    test('mapeia 0/50/100% na faixa real 10..1000', () {
+      expect(tuyaPercentToRaw(dimmer, 'bright_value_v2', 0), 10);
+      expect(tuyaPercentToRaw(dimmer, 'bright_value_v2', 50), 505);
+      expect(tuyaPercentToRaw(dimmer, 'bright_value_v2', 100), 1000);
+    });
+
+    test('trava fora de 0..100', () {
+      expect(tuyaPercentToRaw(dimmer, 'bright_value_v2', 250), 1000);
+      expect(tuyaPercentToRaw(dimmer, 'bright_value_v2', -5), 10);
+    });
+
+    test('respeita o passo', () {
+      final f = {
+        'b': {'type': 'Integer', 'values': '{"min":0,"max":100,"step":10}'},
+      };
+      expect(tuyaPercentToRaw(f, 'b', 43), 40);
+    });
+
+    test('faixa ilegível ou ausente não gera valor', () {
+      expect(tuyaPercentToRaw({'b': {'type': 'Integer', 'values': 'x'}}, 'b', 50), isNull);
+      expect(tuyaPercentToRaw({'b': {'type': 'Integer', 'values': '{"min":5}'}}, 'b', 50), isNull);
+      expect(tuyaPercentToRaw(const {}, 'b', 50), isNull);
+    });
+  });
+
+  group('tuyaBackendPhase + tuyaPhase com fase do PC', () {
+    final now = DateTime(2026, 12, 4, 12);
+    final state = {
+      'connected': true,
+      'push': true,
+      'buttons': {
+        'd1/switch_led': {'deviceId': 'd1', 'code': 'switch_led', 'phase': 'sending'},
+        'd1/bright_value_v2': {'phase': 'failed'},
+        'd2/switch_led': {'phase': 'available'},
+        'd3/switch_led': {'phase': 'inventada'},
+      },
+    };
+    final online = {'id': 'd1', 'online': true, 'status': {'switch_led': false}};
+
+    test('lê a fase publicada, ignora fase desconhecida e ausente', () {
+      expect(tuyaBackendPhase(state, 'd1', 'switch_led'), TuyaPhase.sending);
+      expect(tuyaBackendPhase(state, 'd1', 'bright_value_v2'), TuyaPhase.failed);
+      expect(tuyaBackendPhase(state, 'd3', 'switch_led'), isNull);
+      expect(tuyaBackendPhase(state, 'dx', 'switch_led'), isNull);
+      expect(tuyaBackendPhase({'connected': true}, 'd1', 'switch_led'), isNull);
+    });
+
+    test('sending/failed/confirmed do PC valem sem toque local', () {
+      for (final p in [TuyaPhase.sending, TuyaPhase.failed, TuyaPhase.confirmed]) {
+        expect(
+          tuyaPhase(state: state, device: online, code: 'switch_led', now: now, backend: p),
+          p,
+        );
+      }
+    });
+
+    test('offline, desatualizado e sumido vencem a fase do PC', () {
+      expect(
+        tuyaPhase(
+            state: state,
+            device: {...online, 'online': false},
+            code: 'switch_led',
+            now: now,
+            backend: TuyaPhase.sending),
+        TuyaPhase.offline,
+      );
+      expect(
+        tuyaPhase(
+            state: {...state, 'push': false},
+            device: online,
+            code: 'switch_led',
+            now: now,
+            backend: TuyaPhase.confirmed),
+        TuyaPhase.stale,
+      );
+      expect(
+        tuyaPhase(state: state, device: null, code: 'switch_led', now: now, backend: TuyaPhase.sending),
+        TuyaPhase.failed,
+      );
+    });
+
+    test('"available" do PC cai no fallback local (toque pendente)', () {
+      final pending = TuyaPending(false, now.subtract(const Duration(seconds: 1)));
+      expect(
+        tuyaPhase(
+            state: state,
+            device: online,
+            code: 'switch_led',
+            pending: pending,
+            now: now,
+            backend: TuyaPhase.available),
+        TuyaPhase.sending,
+      );
+    });
+  });
 }

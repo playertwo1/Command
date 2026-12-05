@@ -24,7 +24,7 @@ namespace Command.Services
     /// chamadas de API por mes (~0,6/min), o que torna polling impossivel; as mensagens de push
     /// tem cota separada de 68 mil/mes.
     /// </summary>
-    public class TuyaService : IAsyncDisposable, Integrations.IIntegration
+    public class TuyaService : IAsyncDisposable, Integrations.IIntegration, ITuyaGateway
     {
         private readonly ILogger<TuyaService> _logger;
         private readonly IHubContext<DeckHub> _hub;
@@ -49,12 +49,22 @@ namespace Command.Services
         public bool IsConnected => Connected;
         public bool PushConnected => _mqtt?.Connected ?? false;
 
+        /// <summary>Maquina de estados do botao (Enviando/Confirmado/Falha/Offline/Desatualizado).</summary>
+        public TuyaCommandCoordinator Buttons { get; }
+
+        // O MQTT e recriado a cada reenumeracao; estes eventos sao estaveis para o coordenador.
+        public event Action<TuyaStatusReport>? StatusReported;
+        public event Action<bool>? ConnectionChanged;
+
         public TuyaService(ILogger<TuyaService> logger, IHubContext<DeckHub> hub, IHttpClientFactory httpFactory)
         {
             _logger = logger;
             _hub = hub;
             _http = httpFactory.CreateClient("tuya");
             _config = LoadConfig();
+
+            Buttons = new TuyaCommandCoordinator(this);
+            Buttons.StateChanged += state => _ = BroadcastButtonStateAsync(state);
         }
 
         // ---- Config em %LocalAppData%\Command\tuya.json ----
@@ -241,7 +251,7 @@ namespace Command.Services
             var mqtt = new TuyaMqttClient(_api, _logger);
             mqtt.UpdateDevices(_homes, _devices.Values.ToList());
             mqtt.StatusReported += OnStatusReported;
-            mqtt.ConnectionChanged += connected => { _ = BroadcastStateAsync(); };
+            mqtt.ConnectionChanged += connected => { ConnectionChanged?.Invoke(connected); _ = BroadcastStateAsync(); };
             mqtt.Start();
             _mqtt = mqtt;
         }
@@ -252,6 +262,9 @@ namespace Command.Services
 
             foreach (var change in report.Changes)
                 device.Status[change.Key] = change.Value;
+
+            // Depois de atualizar o cache: o coordenador le o aparelho ao confirmar.
+            StatusReported?.Invoke(report);
 
             // Empurra so o que mudou: o app usa isso para repintar o botao (ActiveColor).
             _ = _hub.Clients.All.SendAsync("ReceiveTuyaDeviceState", new
@@ -268,23 +281,45 @@ namespace Command.Services
         public TuyaDevice? GetDevice(string deviceId)
             => _devices.TryGetValue(deviceId, out var d) ? d : null;
 
-        public async Task SendCommandAsync(string deviceId, string code, object? value)
+        public async Task SendCommandAsync(string deviceId, string code, object? value, CancellationToken ct = default)
         {
             if (_repo == null) throw new InvalidOperationException("Tuya nao conectado.");
-            await _repo.SendCommandAsync(deviceId, code, value);
+            await _repo.SendCommandAsync(deviceId, code, value).WaitAsync(ct);
         }
 
         /// <summary>
         /// Inverte um DP booleano usando o ultimo estado conhecido (que o push mantem fresco).
-        /// E a acao mais util no deck: um botao que liga e desliga.
+        /// Passa pelo coordenador: o botao so vira "confirmado" quando o push confirma.
         /// </summary>
-        public async Task ToggleAsync(string deviceId, string code)
+        public Task<TuyaButtonState> ToggleAsync(string deviceId, string code)
         {
-            var device = GetDevice(deviceId)
-                ?? throw new InvalidOperationException($"Dispositivo {deviceId} desconhecido.");
+            RequireReady(deviceId);
+            return Buttons.ToggleAsync(deviceId, code);
+        }
 
-            var current = device.Status.TryGetValue(code, out var v) && v is bool b && b;
-            await SendCommandAsync(deviceId, code, !current);
+        public Task<TuyaButtonState> SetAsync(string deviceId, string code, object? value)
+        {
+            RequireReady(deviceId);
+            return Buttons.SetAsync(deviceId, code, value);
+        }
+
+        /// <summary>Brilho em % (0..100), convertido para a faixa real do aparelho.</summary>
+        public Task<TuyaButtonState> SetBrightnessAsync(string deviceId, double percent)
+        {
+            RequireReady(deviceId);
+            return Buttons.SetBrightnessAsync(deviceId, percent);
+        }
+
+        private void RequireReady(string deviceId)
+        {
+            if (_repo == null) throw new InvalidOperationException("Tuya nao conectado.");
+            if (GetDevice(deviceId) == null) throw new InvalidOperationException($"Dispositivo {deviceId} desconhecido.");
+        }
+
+        private async Task BroadcastButtonStateAsync(TuyaButtonState state)
+        {
+            try { await _hub.Clients.All.SendAsync("ReceiveTuyaButtonState", state.ToPayload()); }
+            catch (Exception ex) { _logger.LogDebug("Tuya: broadcast do botao falhou: {Msg}", ex.Message); }
         }
 
         public object GetStatePayload() => new
@@ -293,6 +328,7 @@ namespace Command.Services
             push = PushConnected,
             paired = _config.HasSession,
             userCode = _config.UserCode,
+            buttons = Buttons.Snapshot().ToDictionary(s => $"{s.DeviceId}/{s.Code}", s => s.ToPayload()),
             devices = _devices.Values.Select(d => new
             {
                 id = d.Id,
@@ -314,6 +350,7 @@ namespace Command.Services
 
         public async ValueTask DisposeAsync()
         {
+            Buttons.Dispose();
             if (_mqtt != null) await _mqtt.DisposeAsync();
             _connectLock.Dispose();
         }
