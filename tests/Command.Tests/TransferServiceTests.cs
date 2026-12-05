@@ -137,6 +137,177 @@ namespace Command.Tests
             Assert.True((await _service.StreamUploadAsync(id, "phone", null, null, null, null, true, default)).Success);
             Assert.Empty(Directory.EnumerateFiles(_testInbound));
         }
+        // ---- Envio com digest tardio (SHA-256 só na finalização) ----
+
+        private TransferService.UploadMetadata Late(string name, byte[] data) =>
+            new("inbound", name, data.Length, null, null, 0, true);
+
+        [Fact]
+        public async Task LateDigest_PreparesWithoutSha_AndDoesNotPublishBeforeFinalize()
+        {
+            var id = Guid.NewGuid();
+            byte[] data = Enumerable.Range(0, 1000).Select(i => (byte)i).ToArray();
+            var prepared = await _service.StreamUploadAsync(id, "phone", Late("late.bin", data), null, null, null, false, default);
+            Assert.True(prepared.Success);
+            Assert.True(prepared.LateDigest);
+            Assert.False(prepared.AwaitingDigest);
+
+            using var body = new MemoryStream(data);
+            var last = await _service.StreamUploadAsync(id, "phone", null, 0, data.Length, body, false, default);
+            Assert.True(last.Success);
+            Assert.False(last.IsComplete);          // último byte não é sucesso
+            Assert.True(last.AwaitingDigest);
+            Assert.False(File.Exists(Path.Combine(_testInbound, "late.bin")));
+
+            var done = await _service.FinalizeStreamUploadAsync(id, "phone", CalcSha256(data), default);
+            Assert.True(done.Success);
+            Assert.True(done.IsComplete);
+            Assert.Equal(data, await File.ReadAllBytesAsync(Path.Combine(_testInbound, "late.bin")));
+        }
+
+        [Fact]
+        public async Task LateDigest_WrongDigest_PublishesNothingAndDropsSession()
+        {
+            var id = Guid.NewGuid();
+            byte[] data = { 9, 8, 7, 6 };
+            await _service.StreamUploadAsync(id, "phone", Late("bad.bin", data), null, null, null, false, default);
+            using var body = new MemoryStream(data);
+            await _service.StreamUploadAsync(id, "phone", null, 0, data.Length, body, false, default);
+
+            var bad = await _service.FinalizeStreamUploadAsync(id, "phone", new string('0', 64), default);
+            Assert.Equal("CHECKSUM_MISMATCH", bad.ErrorCode);
+            Assert.Empty(Directory.EnumerateFiles(_testInbound));
+            var again = await _service.FinalizeStreamUploadAsync(id, "phone", CalcSha256(data), default);
+            Assert.Equal("SESSION_EXPIRED", again.ErrorCode);
+        }
+
+        [Fact]
+        public async Task LateDigest_EmptyFile_FinalizesCorrectly()
+        {
+            var id = Guid.NewGuid();
+            var meta = Late("empty.bin", Array.Empty<byte>());
+            var prepared = await _service.StreamUploadAsync(id, "phone", meta, null, null, null, false, default);
+            Assert.True(prepared.AwaitingDigest);
+            Assert.False(File.Exists(Path.Combine(_testInbound, "empty.bin")));
+            var done = await _service.FinalizeStreamUploadAsync(id, "phone", CalcSha256(Array.Empty<byte>()), default);
+            Assert.True(done.IsComplete);
+            Assert.Equal(0, new FileInfo(Path.Combine(_testInbound, "empty.bin")).Length);
+        }
+
+        [Fact]
+        public async Task LateDigest_FinalizeIsIdempotent_SameReceipt_NoSecondPublication()
+        {
+            var id = Guid.NewGuid();
+            byte[] data = { 1, 2, 3 };
+            await _service.StreamUploadAsync(id, "phone", Late("once.bin", data), null, null, null, false, default);
+            using var body = new MemoryStream(data);
+            await _service.StreamUploadAsync(id, "phone", null, 0, data.Length, body, false, default);
+            var first = await _service.FinalizeStreamUploadAsync(id, "phone", CalcSha256(data), default);
+            var second = await _service.FinalizeStreamUploadAsync(id, "phone", CalcSha256(data).ToUpperInvariant(), default);
+            Assert.True(second.Success);
+            Assert.Equal(first.FileName, second.FileName);
+            Assert.Single(Directory.EnumerateFiles(_testInbound));
+            var other = await _service.FinalizeStreamUploadAsync(id, "phone", new string('a', 64), default);
+            Assert.Equal("CHECKSUM_MISMATCH", other.ErrorCode);
+            Assert.Single(Directory.EnumerateFiles(_testInbound));   // arquivo publicado intacto
+        }
+
+        [Fact]
+        public async Task LateDigest_RejectsFinalizeBeforeAllBytes_WrongOwner_AndLegacySessions()
+        {
+            var id = Guid.NewGuid();
+            byte[] data = { 1, 2, 3, 4 };
+            await _service.StreamUploadAsync(id, "phone", Late("early.bin", data), null, null, null, false, default);
+            var early = await _service.FinalizeStreamUploadAsync(id, "phone", CalcSha256(data), default);
+            Assert.Equal("INVALID_CHUNK_OFFSET", early.ErrorCode);
+            var stranger = await _service.FinalizeStreamUploadAsync(id, "other", CalcSha256(data), default);
+            Assert.Equal("SESSION_EXPIRED", stranger.ErrorCode);
+            var malformed = await _service.FinalizeStreamUploadAsync(id, "phone", "xyz", default);
+            Assert.Equal("INVALID_METADATA", malformed.ErrorCode);
+
+            var legacyId = Guid.NewGuid();
+            var legacy = new TransferService.UploadMetadata("inbound", "legacy.bin", data.Length, CalcSha256(data));
+            await _service.StreamUploadAsync(legacyId, "phone", legacy, null, null, null, false, default);
+            var notLate = await _service.FinalizeStreamUploadAsync(legacyId, "phone", CalcSha256(data), default);
+            Assert.Equal("INVALID_METADATA", notLate.ErrorCode);
+        }
+
+        [Fact]
+        public async Task LateDigest_ResumesAtConfirmedOffset_ThenFinalizes()
+        {
+            var id = Guid.NewGuid();
+            byte[] data = Enumerable.Range(0, 20).Select(i => (byte)(i * 3)).ToArray();
+            var meta = Late("resume.bin", data);
+            await _service.StreamUploadAsync(id, "phone", meta, null, null, null, false, default);
+            using (var first = new MemoryStream(data, 0, 8))
+                await _service.StreamUploadAsync(id, "phone", null, 0, 8, first, false, default);
+            var resumed = await _service.StreamUploadAsync(id, "phone", meta, null, null, null, false, default);
+            Assert.Equal(8, resumed.BytesReceived);
+            using (var rest = new MemoryStream(data, 8, 12))
+            {
+                var r = await _service.StreamUploadAsync(id, "phone", null, 8, 12, rest, false, default);
+                Assert.True(r.AwaitingDigest);
+            }
+            // O cliente reabre depois de receber todos os bytes: continua aguardando digest, sem publicar.
+            var reopened = await _service.StreamUploadAsync(id, "phone", meta, null, null, null, false, default);
+            Assert.True(reopened.AwaitingDigest);
+            Assert.True((await _service.FinalizeStreamUploadAsync(id, "phone", CalcSha256(data), default)).IsComplete);
+        }
+
+        [Fact]
+        public async Task LateDigest_RespostaPerdidaDepoisDePublicar_ReconciliaSemRepublicar()
+        {
+            var id = Guid.NewGuid();
+            byte[] data = { 5, 5, 5, 5, 5 };
+            await _service.StreamUploadAsync(id, "phone", Late("recon.bin", data), null, null, null, false, default);
+            using var body = new MemoryStream(data);
+            await _service.StreamUploadAsync(id, "phone", null, 0, data.Length, body, false, default);
+            var digest = CalcSha256(data);
+
+            // Simula a queda entre mover o arquivo e gravar o recibo: intenção gravada, temporário já movido.
+            var sessionFile = Directory.EnumerateFiles(Path.Combine(_testBaseDir, "upload-sessions"), "*.json").Single();
+            var json = await File.ReadAllTextAsync(sessionFile);
+            var part = Directory.EnumerateFiles(_testInbound, ".command-*.uploading").Single();
+            File.Move(part, Path.Combine(_testInbound, "recon.bin"));
+            await File.WriteAllTextAsync(sessionFile, json.Replace("\"PendingName\":null", "\"PendingName\":\"recon.bin\""));
+
+            var done = await _service.FinalizeStreamUploadAsync(id, "phone", digest, default);
+            Assert.True(done.Success, done.ErrorMessage);
+            Assert.Equal("recon.bin", done.FileName);
+            Assert.Single(Directory.EnumerateFiles(_testInbound));
+
+            // Conteúdo diferente no destino: recusa (não confirma às cegas).
+            var id2 = Guid.NewGuid();
+            await _service.StreamUploadAsync(id2, "phone", Late("conf.bin", data), null, null, null, false, default);
+            using var body2 = new MemoryStream(data);
+            await _service.StreamUploadAsync(id2, "phone", null, 0, data.Length, body2, false, default);
+            var f2 = Directory.EnumerateFiles(Path.Combine(_testBaseDir, "upload-sessions"), "*.json").Single(f => !f.Contains(id.ToString("N")));
+            var j2 = await File.ReadAllTextAsync(f2);
+            File.Move(Directory.EnumerateFiles(_testInbound, ".command-*.uploading").Single(), Path.Combine(_testInbound, "conf.bin"));
+            File.WriteAllBytes(Path.Combine(_testInbound, "conf.bin"), new byte[] { 0, 0, 0, 0, 0 });
+            await File.WriteAllTextAsync(f2, j2.Replace("\"PendingName\":null", "\"PendingName\":\"conf.bin\""));
+            var uncertain = await _service.FinalizeStreamUploadAsync(id2, "phone", digest, default);
+            Assert.Equal("PUBLISH_UNCERTAIN", uncertain.ErrorCode);
+            Assert.Equal(new byte[] { 0, 0, 0, 0, 0 }, await File.ReadAllBytesAsync(Path.Combine(_testInbound, "conf.bin")));
+        }
+
+        [Fact]
+        public async Task LateDigest_LegacyClientContractUnchanged()
+        {
+            var id = Guid.NewGuid();
+            byte[] data = { 4, 3, 2, 1 };
+            var legacy = new TransferService.UploadMetadata("inbound", "old.bin", data.Length, CalcSha256(data));
+            var prepared = await _service.StreamUploadAsync(id, "phone", legacy, null, null, null, false, default);
+            Assert.False(prepared.LateDigest);
+            using var body = new MemoryStream(data);
+            var last = await _service.StreamUploadAsync(id, "phone", null, 0, data.Length, body, false, default);
+            Assert.True(last.IsComplete);                      // cliente antigo publica no último bloco
+            Assert.True(File.Exists(Path.Combine(_testInbound, "old.bin")));
+            var noDigestNoLate = await _service.StreamUploadAsync(Guid.NewGuid(), "phone",
+                new TransferService.UploadMetadata("inbound", "x.bin", 1, null), null, null, null, false, default);
+            Assert.Equal("INVALID_METADATA", noDigestNoLate.ErrorCode);   // é o que o cliente novo usa para detectar PC antigo
+        }
+
         [Fact]
         public async Task Upload_Sucesso_GravaArquivoEValidaSha256()
         {
