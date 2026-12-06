@@ -344,4 +344,46 @@ void tuyaBrightnessAndBackendTests() {
       );
     });
   });
+
+  group('política e agrupamento por cômodo', () {
+    test('permite apenas luzes, interruptores e tomadas; bloqueia câmera e fechadura', () {
+      expect(tuyaIsAllowedCategory('dj'), isTrue);
+      expect(tuyaIsAllowedCategory('cz'), isTrue);
+      expect(tuyaIsAllowedCategory('pc'), isTrue);
+      expect(tuyaIsAllowedCategory('kg'), isTrue);
+      expect(tuyaIsAllowedCategory('sp'), isFalse);
+      expect(tuyaIsAllowedCategory('ms'), isFalse);
+      expect(tuyaIsAllowedCategory(''), isFalse);
+      expect(tuyaIsAllowedCategory(null), isFalse);
+    });
+
+    test('permite apenas DPs seguros de luz/tomada', () {
+      expect(tuyaIsAllowedFunction('switch_led', {'type': 'Boolean'}), isTrue);
+      expect(tuyaIsAllowedFunction('switch_1', {'type': 'Boolean'}), isTrue);
+      expect(tuyaIsAllowedFunction('bright_value_v2', {'type': 'Integer'}), isTrue);
+      expect(tuyaIsAllowedFunction('temp_value_v2', {'type': 'Integer'}), isTrue);
+      expect(tuyaIsAllowedFunction('colour_data_v2', {'type': 'Json'}), isTrue);
+      expect(tuyaIsAllowedFunction('work_mode', {'type': 'Enum'}), isTrue);
+
+      expect(tuyaIsAllowedFunction('child_lock', {'type': 'Boolean'}), isFalse);
+      expect(tuyaIsAllowedFunction('countdown_1', {'type': 'Integer'}), isFalse);
+      expect(tuyaIsAllowedFunction('unlock_ble', {'type': 'Boolean'}), isFalse);
+      expect(tuyaIsAllowedFunction('custom_raw', {'type': 'Raw'}), isFalse);
+      expect(tuyaIsAllowedFunction('custom_str', {'type': 'String'}), isFalse);
+    });
+
+    test('agrupa dispositivos permitidos por cômodo com Sem cômodo por último', () {
+      final grouped = tuyaGroupDevicesByRoom([
+        {'id': '1', 'name': 'Tomada Mesa', 'category': 'cz', 'roomName': 'Escritório'},
+        {'id': '2', 'name': 'Abajur', 'category': 'dj', 'roomName': ''},
+        {'id': '3', 'name': 'Luz Teto', 'category': 'dj', 'roomName': 'Sala'},
+        {'id': '4', 'name': 'Câmera', 'category': 'sp', 'roomName': 'Sala'},
+        {'id': '5', 'name': 'Fechadura', 'category': 'ms', 'roomName': 'Entrada'},
+      ]);
+
+      expect(grouped.keys.toList(), ['Escritório', 'Sala', tuyaUnassignedRoom]);
+      expect(grouped['Sala']!.map((d) => d['id']).toList(), ['3']);
+      expect(grouped[tuyaUnassignedRoom]!.map((d) => d['id']).toList(), ['2']);
+    });
+  });
 }

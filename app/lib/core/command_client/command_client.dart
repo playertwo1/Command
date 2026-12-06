@@ -292,6 +292,16 @@ class CommandClient {
     }
   }
 
+  /// Revoga a sessão local da Tuya no configurador (sem desparear apps OEM).
+  Future<Map<String, dynamic>> revokeTuyaAccount() async {
+    try {
+      final r = await _dio.post('/api/tuya/revoke');
+      return (r.data as Map).cast<String, dynamic>();
+    } on DioException catch (e) {
+      throw Exception(_tuyaError(e, tr('Falha ao desvincular conta')));
+    }
+  }
+
   static String _tuyaError(DioException e, String fallback) {
     final data = e.response?.data;
     return (data is Map && data['error'] != null) ? '${data['error']}' : fallback;

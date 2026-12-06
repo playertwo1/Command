@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Command.Services;
+using Command.Services.Tuya;
 using Command.Lib;
 using Microsoft.AspNetCore.Mvc;
 
@@ -78,12 +79,36 @@ namespace Command.Controllers
             if (string.IsNullOrWhiteSpace(dto?.DeviceId) || string.IsNullOrWhiteSpace(dto?.Code))
                 return BadRequest(new { error = L.T("deviceId e code obrigatorios") });
 
+            var device = _tuya.GetDevice(dto.DeviceId!);
+            if (device == null)
+                return BadRequest(new { error = L.T("Dispositivo Tuya desconhecido.") });
+
+            if (!TuyaDevicePolicy.IsAllowedCategory(device.Category))
+                return BadRequest(new { error = L.T("Categoria de dispositivo Tuya nao permitida.") });
+
+            if (!device.Functions.TryGetValue(dto.Code!, out var fn) || !TuyaDevicePolicy.IsAllowedFunction(dto.Code!, fn))
+                return BadRequest(new { error = L.T("Funcao Tuya nao permitida.") });
+
+            if (dto.Code!.StartsWith("bright", StringComparison.Ordinal) && TuyaCommandCoordinator.BrightnessCode(device) == null)
+                return BadRequest(new { error = L.T("Dispositivo nao suporta brilho.") });
+
             try
             {
                 await _tuya.SendCommandAsync(dto.DeviceId!, dto.Code!, dto.Value);
                 return Ok();
             }
             catch (Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+        }
+
+        /// <summary>Revoga a sessao local da conta Tuya pelo configurador.</summary>
+        [HttpPost("revoke")]
+        public async Task<IActionResult> Revoke()
+        {
+            if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress))
+                return StatusCode(403, new { error = L.T("Revogacao disponivel apenas no configurador local.") });
+
+            await _tuya.RevokeAsync();
+            return Ok(_tuya.GetStatePayload());
         }
     }
 }

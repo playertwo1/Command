@@ -231,7 +231,7 @@ namespace Command.Services
             _devices.Clear();
             foreach (var home in _homes)
             {
-                foreach (var device in await _repo.QueryDevicesAsync(home.Id))
+                foreach (var device in await _repo.QueryDevicesAsync(home.Id, home.Name))
                     _devices[device.Id] = device;
             }
 
@@ -284,7 +284,48 @@ namespace Command.Services
         public async Task SendCommandAsync(string deviceId, string code, object? value, CancellationToken ct = default)
         {
             if (_repo == null) throw new InvalidOperationException("Tuya nao conectado.");
+            var device = GetDevice(deviceId) ?? throw new InvalidOperationException($"Dispositivo {deviceId} desconhecido.");
+            if (!TuyaDevicePolicy.IsAllowedCategory(device.Category))
+                throw new InvalidOperationException("Categoria de dispositivo Tuya nao permitida.");
+            if (!device.Functions.TryGetValue(code, out var fn) || !TuyaDevicePolicy.IsAllowedFunction(code, fn))
+                throw new InvalidOperationException($"Funcao Tuya '{code}' nao permitida.");
+            if (code.StartsWith("bright", StringComparison.Ordinal) && TuyaCommandCoordinator.BrightnessCode(device) == null)
+                throw new InvalidOperationException("Dispositivo nao suporta brilho.");
+
             await _repo.SendCommandAsync(deviceId, code, value).WaitAsync(ct);
+        }
+
+        /// <summary>Revoga a sessao local da Tuya sem desparear apps OEM.</summary>
+        public async Task RevokeAsync()
+        {
+            await _connectLock.WaitAsync();
+            try
+            {
+                _pendingPairing = null;
+                _api = null;
+                _repo = null;
+                _devices.Clear();
+                _homes.Clear();
+
+                if (_mqtt != null)
+                {
+                    await _mqtt.DisposeAsync();
+                    _mqtt = null;
+                }
+
+                _config.Token = null;
+                _config.UserCode = null;
+
+                try { if (File.Exists(ConfigPath)) File.Delete(ConfigPath); } catch (Exception ex) { _logger.LogWarning("Tuya: falha ao remover config: {Msg}", ex.Message); }
+                try { if (File.Exists(ConfigPath + ".tmp")) File.Delete(ConfigPath + ".tmp"); } catch { }
+            }
+            finally
+            {
+                _connectLock.Release();
+            }
+
+            ConnectionChanged?.Invoke(false);
+            await BroadcastStateAsync();
         }
 
         /// <summary>
@@ -329,17 +370,25 @@ namespace Command.Services
             paired = _config.HasSession,
             userCode = _config.UserCode,
             buttons = Buttons.Snapshot().ToDictionary(s => $"{s.DeviceId}/{s.Code}", s => s.ToPayload()),
-            devices = _devices.Values.Select(d => new
-            {
-                id = d.Id,
-                name = d.Name,
-                category = d.Category,
-                productName = d.ProductName,
-                online = d.Online,
-                icon = d.Icon,
-                status = d.Status,
-                functions = d.Functions.ToDictionary(f => f.Key, f => new { type = f.Value.Type, values = f.Value.Values }),
-            }),
+            devices = _devices.Values
+                .Where(d => TuyaDevicePolicy.IsAllowedCategory(d.Category))
+                .Select(d => new
+                {
+                    id = d.Id,
+                    name = d.Name,
+                    category = d.Category,
+                    productName = d.ProductName,
+                    homeId = d.HomeId,
+                    homeName = d.HomeName,
+                    roomId = d.RoomId,
+                    roomName = d.RoomName,
+                    online = d.Online,
+                    icon = d.Icon,
+                    status = d.Status,
+                    functions = d.Functions
+                        .Where(f => TuyaDevicePolicy.IsAllowedFunction(f.Key, f.Value))
+                        .ToDictionary(f => f.Key, f => new { type = f.Value.Type, values = f.Value.Values }),
+                }),
         };
 
         private async Task BroadcastStateAsync()

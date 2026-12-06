@@ -92,6 +92,8 @@ namespace Command.Services.Tuya
         {
             var device = _gateway.GetDevice(deviceId);
             if (device == null) return Task.FromResult(Publish(new(deviceId, "bright", TuyaButtonPhase.Failed, null, "missing")));
+            if (!TuyaDevicePolicy.IsAllowedCategory(device.Category))
+                return Task.FromResult(Publish(new(deviceId, "bright", TuyaButtonPhase.Failed, null, "unsupported-device")));
             var code = BrightnessCode(device);
             if (code == null) return Task.FromResult(Publish(new(deviceId, "bright", TuyaButtonPhase.Failed, CurrentOn(device, "switch_led"), "unsupported")));
             var raw = PercentToRaw(device.Functions[code], percent);
@@ -111,9 +113,12 @@ namespace Command.Services.Tuya
             var key = (deviceId, code);
             var device = _gateway.GetDevice(deviceId);
             if (device == null) return Publish(new(deviceId, code, TuyaButtonPhase.Failed, null, "missing"));
+            if (!TuyaDevicePolicy.IsAllowedCategory(device.Category))
+                return Publish(new(deviceId, code, TuyaButtonPhase.Failed, null, "unsupported-device"));
             if (!device.Online) return Publish(new(deviceId, code, TuyaButtonPhase.Offline, null, "offline"));
             if (!_gateway.PushConnected) return Publish(new(deviceId, code, TuyaButtonPhase.Stale, CurrentOn(device, code), "push-down"));
-            if (!device.Functions.ContainsKey(code)) return Publish(new(deviceId, code, TuyaButtonPhase.Failed, CurrentOn(device, code), "unsupported"));
+            if (!device.Functions.TryGetValue(code, out var fn) || !TuyaDevicePolicy.IsAllowedFunction(code, fn))
+                return Publish(new(deviceId, code, TuyaButtonPhase.Failed, CurrentOn(device, code), "unsupported"));
 
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             // Segundo toque enquanto envia: ignora e devolve o estado "enviando".

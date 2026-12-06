@@ -44,12 +44,22 @@ namespace Command.Services.Tuya
         public string Name { get; set; } = "";
     }
 
+    public class TuyaRoom
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+    }
+
     public class TuyaDevice
     {
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
         public string Category { get; set; } = "";
         public string? ProductName { get; set; }
+        public string? HomeId { get; set; }
+        public string? HomeName { get; set; }
+        public string? RoomId { get; set; }
+        public string? RoomName { get; set; }
         public bool Online { get; set; }
         public string? Icon { get; set; }
 
@@ -75,5 +85,74 @@ namespace Command.Services.Tuya
 
         /// <summary>JSON cru dos limites: {"min":10,"max":1000,...} ou {"range":[...]}.</summary>
         public string? Values { get; set; }
+    }
+
+    /// <summary>
+    /// Politica de seguranca da integracao Tuya: restringe dispositivos a luzes, interruptores
+    /// e tomadas autorizados, e restringe DPs a funcoes seguras (sem cameras, fechaduras ou
+    /// comandos arbitrarios).
+    /// </summary>
+    public static class TuyaDevicePolicy
+    {
+        private static readonly HashSet<string> AllowedCategories = new(System.StringComparer.OrdinalIgnoreCase)
+        {
+            // Luzes e dimmers
+            "dj", "dd", "dc", "xdd", "fwd", "tgq", "fwl", "tyndj", "sxd", "gyd",
+            // Tomadas, reguas e interruptores
+            "cz", "pc", "kg", "tdq",
+        };
+
+        /// <summary>Somente categorias seguras de luz, interruptor e tomada.</summary>
+        public static bool IsAllowedCategory(string? category)
+            => !string.IsNullOrWhiteSpace(category) && AllowedCategories.Contains(category.Trim());
+
+        /// <summary>Somente DPs seguros de energia, brilho, temperatura de cor e cor.</summary>
+        public static bool IsAllowedFunction(string? code, TuyaFunction? fn)
+        {
+            if (string.IsNullOrWhiteSpace(code) || fn == null) return false;
+            var type = (fn.Type ?? "").Trim();
+            if (type.Equals("Boolean", System.StringComparison.OrdinalIgnoreCase))
+                return IsSwitchCode(code);
+            if (type.Equals("Integer", System.StringComparison.OrdinalIgnoreCase))
+                return code.StartsWith("bright", System.StringComparison.Ordinal) ||
+                       code.StartsWith("temp_value", System.StringComparison.Ordinal);
+            if (type.Equals("Json", System.StringComparison.OrdinalIgnoreCase))
+                return code is "colour_data" or "colour_data_v2";
+            if (type.Equals("Enum", System.StringComparison.OrdinalIgnoreCase))
+                return code == "work_mode";
+            return false;
+        }
+
+        public static Dictionary<string, TuyaFunction> FilterAllowedFunctions(IDictionary<string, TuyaFunction> functions)
+        {
+            var filtered = new Dictionary<string, TuyaFunction>();
+            foreach (var (code, fn) in functions)
+            {
+                if (IsAllowedFunction(code, fn))
+                    filtered[code] = fn;
+            }
+            return filtered;
+        }
+
+        private static bool IsSwitchCode(string code)
+        {
+            if (code is "switch" or "switch_led" or "switch_all") return true;
+            if (!code.StartsWith("switch_", System.StringComparison.Ordinal)) return false;
+
+            var suffix = code["switch_".Length..];
+            if (suffix.StartsWith("led_", System.StringComparison.Ordinal))
+                suffix = suffix["led_".Length..];
+            else if (suffix.StartsWith("usb_", System.StringComparison.Ordinal))
+                suffix = suffix["usb_".Length..];
+            else if (suffix.StartsWith("usb", System.StringComparison.Ordinal))
+                suffix = suffix["usb".Length..];
+
+            if (suffix.Length == 0) return false;
+            foreach (var ch in suffix)
+            {
+                if (ch < '0' || ch > '9') return false;
+            }
+            return true;
+        }
     }
 }

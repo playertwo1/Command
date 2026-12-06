@@ -1,6 +1,13 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-11-30 · **Marco ativo:** Onda v1.6 (release 1.6.2) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-12-06 · **Marco ativo:** Onda v1.6 (release 1.6.2) · **Estado:** IN_PROGRESS
+
+## Tuya / Smart Life — agrupamento por cômodo, política segura e revogação (spec PR #8, 2026-12-06)
+
+- Backend (`TuyaModels`, `TuyaDeviceRepository`, `TuyaCommandCoordinator`, `TuyaService`, `TuyaController`): `TuyaDevicePolicy` restringe dispositivos às categorias seguras de luz/interruptor/tomada (`dj`, `dd`, `dc`, `xdd`, `fwd`, `tgq`, `fwl`, `tyndj`, `sxd`, `gyd`, `cz`, `pc`, `kg`, `tdq`) e DPs seguros (`switch*` booleano, `bright*`/`temp_value*` inteiro, `colour_data*` JSON, `work_mode` enum), bloqueando câmeras, fechaduras e DPs arbitrários sem envio e sem consulta extra de cota. `TuyaDeviceRepository` lê cômodos (`/v1.0/m/life/homes/{homeId}/rooms` e `room_id`/`room_name`) e preenche `homeId`/`homeName`/`roomId`/`roomName` no estado sem expor tokens. `POST /api/tuya/revoke` revoga a sessão local apenas via configurador localhost (`ActionPolicy.IsLocal`), sem desparear apps OEM.
+- Flutter (`tuya_display.dart`, `tuya_action_editor.dart`, `tuya_settings_page.dart`, `command_client.dart`): agrupa dispositivos por cômodo (`Sem cômodo` por último) com filtro de cômodo no editor, oculta categorias/DPs não permitidos, oculta e recusa brilho sem DP `Integer` `bright*`, e adiciona "Desvincular conta" nas configurações.
+- Evidência (fixtures/fakes, sem conta/aparelho real): `dotnet test tests/Command.Tests/Command.Tests.csproj --filter "FullyQualifiedName~Tuya"` 72/72 PASS; `flutter test test/tuya_display_test.dart test/tuya_button_state_test.dart --no-pub` 48/48 PASS; `flutter analyze --no-pub --no-fatal-infos` nos 6 arquivos Dart tocados PASS (0 erros/warnings, 9 infos); `python scripts/check.py . --strict` PASS.
+- NOT_RUN: pareamento QR real com Smart Life/Tuya Smart, validação no Galaxy S25 e em equipamento físico autorizado, e revogação contra conta real.
 
 ## Piloto de CI com gh-aw (2026-12-04)
 
