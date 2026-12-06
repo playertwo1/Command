@@ -292,6 +292,17 @@ class SignalRService {
     'devices': [],
   });
 
+  /// Funde a fase de um botão Tuya no snapshot. Reatribui o mapa inteiro (mutar em
+  /// profundidade não dispara o signal).
+  void applyTuyaButtonState(Map<String, dynamic> msg) {
+    final key = '${msg['deviceId']}/${msg['code']}';
+    final snapshot = Map<String, dynamic>.from(tuyaState.value);
+    final buttons = Map<String, dynamic>.from(snapshot['buttons'] as Map? ?? const {});
+    buttons[key] = msg;
+    snapshot['buttons'] = buttons;
+    tuyaState.value = snapshot;
+  }
+
   // Perfil do app em foco no PC ({profileId, app}); profileId nulo = app sem perfil.
   final autoProfile = signal<Map<String, dynamic>>({});
 
@@ -601,6 +612,17 @@ class SignalRService {
         } catch (e) {
           _logger.warning('Error parsing ReceiveTuyaState: $e');
         }
+      }
+    });
+
+    // Fase de um botão (enviando/confirmado/falha/offline/desatualizado), publicada pelo
+    // TuyaService a partir do push real. Fundida em snapshot['buttons'] por "id/code".
+    _hubConnection?.on('ReceiveTuyaButtonState', (arguments) {
+      if (arguments == null || arguments.isEmpty) return;
+      try {
+        applyTuyaButtonState(Map<String, dynamic>.from(arguments[0] as Map));
+      } catch (e) {
+        _logger.warning('Error parsing ReceiveTuyaButtonState: $e');
       }
     });
 

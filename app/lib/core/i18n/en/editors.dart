@@ -159,6 +159,11 @@ const Map<String, String> enEditors = {
   'O estado do botão acompanha o aparelho em tempo real; use "Cor ativa" para ele acender quando estiver ligado.':
       'The button state follows the device in real time; use "Active color" to make it light up when it is on.',
   'Valor: {value}{unit}': 'Value: {value}{unit}',
+  'Brilho em %': 'Brightness in %',
+  'Valor bruto do aparelho': 'Raw device value',
+  'Brilho: {value}%': 'Brightness: {value}%',
+  'Faixa de brilho ilegível; comando não enviado.':
+      'Brightness range unreadable; command not sent.',
   'Faixa: {min} a {max}{unit}': 'Range: {min} to {max}{unit}',
   'Comando enviado.': 'Command sent.',
 };
