@@ -27,6 +27,7 @@ namespace Command.Lib
             ["Abre um programa, arquivo ou endereço no PC."] = "Opens a program, file or address on the PC.",
             ["Abrir app"] = "Open app",
             ["Abre um aplicativo da lista autorizada."] = "Opens an application from the allowed list.",
+            ["Selecione um app instalado neste PC; o app só abre quando você pressionar o botão."] = "Choose an app installed on this PC; the app opens only when you press the button.",
             ["Caminho"] = "Path",
             ["Também aceita um arquivo ou uma URL."] = "Also accepts a file or a URL.",
             ["Argumentos (opcional)"] = "Arguments (optional)",

@@ -449,4 +449,147 @@ void main() {
       expect(current['appId'], 'obsidian');
     },
   );
+
+  const installedSchema = ActionSchema(
+    type: 'catalog_app',
+    title: 'Abrir app',
+    fields: [
+      ActionField(
+        key: 'appId',
+        label: 'Aplicativo',
+        kind: 'select',
+        optionsSource: '/api/installed-apps',
+      ),
+    ],
+  );
+
+  Future<void> pumpForm(
+    WidgetTester tester,
+    CommandClient client, {
+    ActionSchema schema = installedSchema,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SchemaActionForm(
+            key: UniqueKey(),
+            schema: schema,
+            initial: const {},
+            onChanged: (_) {},
+            client: client,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  const empty = 'O PC não encontrou nenhum aplicativo instalado.';
+  const denied = 'O PC não autorizou o acesso. Pareie o celular novamente.';
+  const outdated =
+      'Este PC não oferece a lista de apps instalados. Confira a conexão e atualize o Command no Windows.';
+  const offline = 'Não foi possível conectar ao PC.';
+
+  testWidgets('403, 404, offline and empty catalog have distinct messages', (
+    tester,
+  ) async {
+    for (final (status, message) in [
+      (401, denied),
+      (403, denied),
+      (404, outdated),
+      (null, offline),
+      (200, empty),
+    ]) {
+      await pumpForm(tester, _StatusClient(status));
+      for (final other in {denied, outdated, offline, empty}) {
+        expect(
+          find.text(other),
+          other == message ? findsOneWidget : findsNothing,
+          reason: '$status',
+        );
+      }
+    }
+  });
+
+  testWidgets('PC without the installed apps schema asks for an update', (
+    tester,
+  ) async {
+    await pumpForm(
+      tester,
+      _StatusClient(200),
+      schema: fallbackActionCatalog.first,
+    );
+    expect(find.text(outdated), findsOneWidget);
+  });
+
+  testWidgets('403 on refresh inside the dialog is not an empty catalog', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _StatusClient(200, apps: [
+      {'value': 'installed:a', 'label': 'App A — Win32'},
+    ]);
+    await pumpForm(tester, client);
+    await tester.tap(find.text('Selecionar aplicativo'));
+    await tester.pumpAndSettle();
+    client.status = 403;
+    await tester.tap(find.byTooltip('Atualizar aplicativos'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text(denied)),
+      findsOneWidget,
+    );
+    expect(find.text('Nenhum aplicativo encontrado'), findsNothing);
+  });
+
+  testWidgets('switching PC reloads the catalog and keeps favorites apart', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _StatusClient(200, apps: [
+      {'value': 'installed:a', 'label': 'App A — Win32'},
+    ]);
+    await pumpForm(tester, client);
+    await tester.tap(find.text('Selecionar aplicativo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Adicionar aos favoritos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
+
+    client.setBaseUrl('http://other.invalid');
+    client.apps = [
+      {'value': 'installed:a', 'label': 'App A — Win32'},
+      {'value': 'installed:b', 'label': 'App B — Win32'},
+    ];
+    await pumpForm(tester, client);
+    await tester.tap(find.text('Selecionar aplicativo'));
+    await tester.pumpAndSettle();
+    expect(find.text('App B — Win32'), findsOneWidget);
+    expect(find.text('Favoritos'), findsNothing);
+  });
+}
+
+class _StatusClient extends CommandClient {
+  int? status;
+  List<Map<String, dynamic>> apps;
+
+  _StatusClient(this.status, {this.apps = const []})
+    : super(baseUrl: 'http://example.invalid');
+
+  @override
+  Future<dynamic> getJson(String path) async {
+    if (path != '/api/installed-apps' || status == 200) return apps;
+    final request = RequestOptions(path: path);
+    throw DioException(
+      requestOptions: request,
+      response: status == null
+          ? null
+          : Response(requestOptions: request, statusCode: status),
+    );
+  }
+
+  @override
+  Future<dynamic> postJson(String path, [Object? body]) =>
+      getJson('/api/installed-apps');
 }

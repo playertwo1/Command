@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System;
 using Command.Actions;
 using Command.Lib;
 using Command.Services;
@@ -21,7 +22,7 @@ namespace Command.Controllers
         public ActionResult<List<ActionSchema>> Schema()
         {
             var schemas = _executor.DescribeAll();
-            if (ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress))
+            if (CanSeeInstalledApps)
             {
                 var appPicker = schemas.FirstOrDefault(s => s.Type == "catalog_app");
                 var field = appPicker?.Fields.FirstOrDefault(f => f.Key == "appId");
@@ -31,6 +32,10 @@ namespace Command.Controllers
             }
             return Ok(L.English ? schemas.Select(Translated).ToList() : schemas);
         }
+
+        // Celular pareado (autenticado) ou configurador local: os dois passam pela mesma chave.
+        // O IP de origem não concede nada -- o celular chega por LAN/Tailscale, nunca por loopback.
+        private bool CanSeeInstalledApps => User?.Identity?.IsAuthenticated == true;
 
         /// <summary>
         /// Copia do schema com os textos em ingles. Copia (pelo JSON, para nao esquecer campo
@@ -72,27 +77,28 @@ namespace Command.Controllers
         [HttpGet("/api/installed-apps")]
         public IActionResult InstalledApps([FromServices] IInstalledAppDiscoveryService apps)
         {
-            if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress)) return Forbid();
+            if (!CanSeeInstalledApps) return Forbid();
             return Ok(InstalledAppOptions(apps.GetAll()));
         }
 
         [HttpPost("/api/installed-apps/refresh")]
         public IActionResult RefreshInstalledApps([FromServices] IInstalledAppDiscoveryService apps)
         {
-            if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress)) return Forbid();
+            if (!CanSeeInstalledApps) return Forbid();
             return Ok(InstalledAppOptions(apps.Refresh()));
         }
 
         private static List<FieldOption> InstalledAppOptions(IReadOnlyList<InstalledApp> inventory)
         {
-            var duplicateNames = inventory.GroupBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
-            return inventory.Select(a => new FieldOption(
-                InstalledAppIds.Encode(a.Id),
-                duplicateNames.Contains(a.Name)
-                    ? $"{a.Name} — {a.Kind} — {a.Target} {a.Arguments}".Trim()
-                    : a.Name + " — " + a.Kind,
-                a.IconBase64)).ToList();
+            // Homônimos do mesmo tipo ganham um pedaço do ID opaco; caminho e argumentos não saem do PC.
+            var duplicates = inventory.GroupBy(a => (a.Name + " — " + a.Kind).ToUpperInvariant())
+                .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+            return inventory.Select(a =>
+            {
+                var label = a.Name + " — " + a.Kind;
+                if (duplicates.Contains(label.ToUpperInvariant())) label += " — #" + a.Id[..Math.Min(6, a.Id.Length)];
+                return new FieldOption(InstalledAppIds.Encode(a.Id), label, a.IconBase64);
+            }).ToList();
         }
     }
 }

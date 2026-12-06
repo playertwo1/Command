@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Command.Actions;
 using Command.Actions.Providers;
@@ -130,8 +131,11 @@ public sealed class InstalledAppPickerTests
         Assert.NotNull(ActionPolicy.FindRemoteViolation(incoming, null));
     }
 
-    [Fact]
-    public void RemoteCannotReadOrRefreshInventory_AndLocalSchemaHasOnePickerAction()
+    [Theory]
+    [InlineData("192.168.1.42")]
+    [InlineData("100.100.1.2")]
+    [InlineData("127.0.0.1")]
+    public void OnlyAuthenticatedCallersSeeInventory_FromAnyOrigin(string origin)
     {
         var inventory = new FakeInventory(
             new InstalledApp("same-win", "Same App", "same.exe", null, "Win32"),
@@ -141,16 +145,18 @@ public sealed class InstalledAppPickerTests
         var provider = Provider(inventory, launcher, catalog);
         var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, new IActionProvider[] { provider });
         var controller = new ActionsController(executor);
-        controller.ControllerContext = ContextFor(IPAddress.Parse("192.168.1.42"));
+        controller.ControllerContext = ContextFor(IPAddress.Loopback, authenticated: false);
 
         Assert.IsType<ForbidResult>(controller.InstalledApps(inventory));
         Assert.IsType<ForbidResult>(controller.RefreshInstalledApps(inventory));
         Assert.Equal(0, inventory.Refreshes);
-        var remote = Assert.IsType<OkObjectResult>(controller.Schema().Result).Value as List<ActionSchema>;
-        var remotePicker = Assert.Single(remote!, s => s.Type == "catalog_app");
-        Assert.Equal("/api/apps", Assert.Single(remotePicker.Fields).OptionsSource);
+        Assert.Equal(0, inventory.Reads);
+        var anonymous = Assert.IsType<OkObjectResult>(controller.Schema().Result).Value as List<ActionSchema>;
+        var anonymousPicker = Assert.Single(anonymous!, s => s.Type == "catalog_app");
+        Assert.Equal("/api/apps", Assert.Single(anonymousPicker.Fields).OptionsSource);
 
-        controller.ControllerContext = ContextFor(IPAddress.Loopback);
+        // Celular pareado: a origem que o Kestrel vê é o IP de LAN ou Tailscale, nunca loopback.
+        controller.ControllerContext = ContextFor(IPAddress.Parse(origin));
         var local = Assert.IsType<OkObjectResult>(controller.Schema().Result).Value as List<ActionSchema>;
         var localPicker = Assert.Single(local!, s => s.Type == "catalog_app");
         Assert.Equal("/api/installed-apps", Assert.Single(localPicker.Fields).OptionsSource);
@@ -159,6 +165,7 @@ public sealed class InstalledAppPickerTests
         Assert.Equal(1, inventory.Reads);
         Assert.Equal(2, options.Count);
         Assert.Equal(2, options.Select(o => o.Label).Distinct().Count());
+        Assert.DoesNotContain(options, o => o.Label.Contains(".exe") || o.Label.Contains("AppsFolder"));
         Assert.IsType<OkObjectResult>(controller.RefreshInstalledApps(inventory));
         Assert.Equal(1, inventory.Refreshes);
     }
@@ -365,8 +372,54 @@ public sealed class InstalledAppPickerTests
         }
     }
 
-    private static ControllerContext ContextFor(IPAddress address) => new()
+    [Fact]
+    public async Task PairedPhoneSavesOnlyKnownInstalledAppIds_AndStillCannotExecuteThemDirectly()
     {
-        HttpContext = new DefaultHttpContext { Connection = { RemoteIpAddress = address } }
+        var inventory = new FakeInventory(new InstalledApp("w1", "Editor", "editor.exe", null, "Win32"),
+            new InstalledApp("sh", "Shell", "cmd.exe", null, "Win32"));
+        var config = new StreamDeckConfigService(NullLogger<StreamDeckConfigService>.Instance);
+        var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, Array.Empty<IActionProvider>());
+        var hub = new Mock<IHubContext<DeckHub>> { DefaultValue = DefaultValue.Mock };
+        var controller = new StreamDeckController(config, executor, NullLogger<StreamDeckController>.Instance, hub.Object,
+            new ButtonToggleService(NullLogger<ButtonToggleService>.Instance), inventory);
+
+        async Task<ActionResult> Save(DeckAction action, bool authenticated = true)
+        {
+            controller.ControllerContext = ContextFor(IPAddress.Parse("192.168.1.42"), authenticated);
+            var id = "pick-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                return await controller.SaveProfile(new DeckProfile
+                    { Id = id, Buttons = { new DeckButton { Id = "b", Action = action } } });
+            }
+            finally { config.DeleteProfile(id); }
+        }
+        static DeckAction Open(string appId) => new() { Type = "catalog_app", Parameters = new() { ["appId"] = appId } };
+
+        Assert.IsType<OkObjectResult>(await Save(Open(InstalledAppIds.Encode("w1"))));
+
+        var withArguments = Open(InstalledAppIds.Encode("w1"));
+        withArguments.Parameters["arguments"] = "/c calc";
+        foreach (var refused in new[]
+        {
+            Open(InstalledAppIds.Encode("invented")), Open(InstalledAppIds.Encode("sh")), withArguments,
+            new DeckAction { Type = "launch_app", Parameters = new() { ["path"] = "editor.exe" } },
+        })
+            Assert.Equal(403, Assert.IsType<ObjectResult>(await Save(refused)).StatusCode);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(
+            await Save(Open(InstalledAppIds.Encode("w1")), authenticated: false)).StatusCode);
+
+        controller.ControllerContext = ContextFor(IPAddress.Parse("192.168.1.42"));
+        Assert.Equal(403, Assert.IsType<ObjectResult>(
+            await controller.ExecuteAction(Open(InstalledAppIds.Encode("w1")))).StatusCode);
+    }
+
+    private static ControllerContext ContextFor(IPAddress address, bool authenticated = true) => new()
+    {
+        HttpContext = new DefaultHttpContext
+        {
+            Connection = { RemoteIpAddress = address },
+            User = new ClaimsPrincipal(new ClaimsIdentity(authenticated ? "ApiKey" : null)),
+        }
     };
 }
