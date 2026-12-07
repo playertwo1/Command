@@ -299,3 +299,8 @@ Executar uma subfase por vez. Antes de alterar produção, ler STATE, este roadm
 Ao encerrar, registrar: item/arquivos, SHA de origem, alterações concorrentes presentes, comandos realmente executados, resultado técnico, captura/ambiente e pendências. Usar `NOT_RUN` para teste/build/dispositivo não executado e `PENDING_HUMAN` para aceite visual. Os critérios de teste deste roadmap são trabalho futuro, não evidência produzida pela edição documental.
 
 **Próxima execução concreta:** validar o pareamento de controle com Bridge isolada (HTTPS 4788, pin correto/incorreto, expiração/uso único do ticket, credencial segura e revogação) sob mecanismo de execução aceito pela política local; a Bridge instalada permanece fora do teste. Após essa validação, implementar R0.1 com rotas tipadas que exijam credencial e `FullControl`; `X-Device-Id` nunca prova identidade. U0.2a permanece pendente para validação posterior e não bloqueia R0. U0.2b/U0.3 e U0.5 continuam inativos; não iniciar USB ou publicação enquanto seus gates não forem alcançados.
+
+## Correção: seletor de apps do PC no celular (spec #24)
+
+- [x] Celular pareado vê o inventário e grava o botão; testes automatizados PASS (2026-12-06).
+- [ ] Teste físico Android → Windows (LAN e Tailscale): NOT_RUN.

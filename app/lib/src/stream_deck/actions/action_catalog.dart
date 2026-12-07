@@ -13,13 +13,21 @@ class ActionCatalog {
 
   /// Idioma em que o catálogo foi buscado: o PC manda os textos traduzidos.
   String? _language;
+  String? _host;
 
   /// Busca o catálogo no PC. Chamadas repetidas reaproveitam a primeira; trocar o
   /// idioma do app busca de novo.
   Future<void> load({bool force = false}) {
     final language = AppLanguage.current.value;
-    if (force || language != _language) _loading = null;
+    String? host;
+    try {
+      host = Injector.get<CommandClient>().currentBaseUrl;
+    } catch (_) {
+      // Sem cliente registrado: o _fetch cai no catálogo embutido.
+    }
+    if (force || language != _language || host != _host) _loading = null;
     _language = language;
+    _host = host;
     return _loading ??= _fetch();
   }
 

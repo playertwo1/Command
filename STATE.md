@@ -9,6 +9,14 @@
 - Evidência atual: `dotnet test tests/Command.Tests/Command.Tests.csproj --no-restore --filter FullyQualifiedName~Tuya` **81/81 PASS**, incluindo o teste HSV e a categoria `kg`. O CI anterior reportou 338 testes Flutter aprovados e cinco falhos (expectativa de `kg` e quatro fixtures sem categoria); as correções entraram no commit local e aguardam a execução automática após push. `python scripts/check.py . --strict` e `git diff --check` passaram antes das últimas edições. A suíte C# completa não fechou: um benchmark existente de captura GDI falhou com 584,7 ms contra limite 259,2 ms em 2880×1800; a repetição sem esse benchmark foi interrompida sem resumo. Flutter test/analyze locais **NOT_RUN**: o SDK não está disponível dentro dos worktrees autorizados.
 - **NOT_RUN / gate pendente:** pareamento QR real com Smart Life/Tuya Smart, Galaxy S25 e equipamento físico autorizado, revogação em conta real e testes Flutter/analyze. Não marcar a fatia como concluída nem mesclar até validar no S25 e em aparelho autorizado conforme a spec.
 
+## Seletor de apps no celular (spec da PR #24, 2026-12-06)
+
+- Causa provada pelo código: o Kestrel escuta em `0.0.0.0` sem cabeçalhos encaminhados, então o celular chega com IP de LAN/Tailscale; `ActionPolicy.IsLocal` só aceita loopback. O schema não anunciava `/api/installed-apps`, GET/refresh respondiam 403 e a gravação de `installed:` era recusada.
+- Agora a chave do pareamento (autenticação com `PairedDevice` ou `ApiKey` em `ActionsController` e `StreamDeckController`, exigindo `FullControl` para listar/atualizar inventário e editar/transferir) libera schema, inventário, refresh e movimentação/duplicação de botões `catalog_app` `installed:` válidos. O celular grava somente `catalog_app` com um único `appId` `installed:` existente no inventário e aceito por `InstalledAppLaunchPolicy`. `/execute` remoto, importação, `launch_app`, HTTP e janelas seguem restritos. Homônimos não expõem mais caminho nem argumentos.
+- Mensagens distintas para não autorizado, PC sem o recurso, sem conexão e catálogo vazio; favoritos e recentes separados por endereço de PC no celular.
+- Evidência: `dotnet test Command.sln -c Release --filter "Category!=RequiresDesktop"` 593/593 PASS, `flutter test --no-pub` 343/343 PASS, `flutter analyze --no-pub --no-fatal-infos` PASS sem erros nem warnings (74 infos), `python scripts/check.py . --strict` PASS. Versão Android preparada em `1.12.1+1013`.
+- NOT_RUN: teste físico Android → Windows (LAN e Tailscale), host bloqueado ou sem sessão interativa. Sem publicação.
+
 ## Piloto de CI com gh-aw (2026-12-04)
 
 - PR em rascunho, sem alteração no app, backend, CI ou release existentes. O piloto está desligado até que o proprietário defina explicitamente a variável Actions `GH_AW_CI_PILOT=true` e aprove a autenticação própria do motor Copilot. Sem configurar segredo ou variável nesta PR.

@@ -49,6 +49,9 @@ class CommandClient {
     _dio.options.baseUrl = url;
   }
 
+  /// Endereço em uso agora (muda ao trocar de PC).
+  String get currentBaseUrl => _dio.options.baseUrl;
+
   /// Define (ou remove) a chave de API enviada em todas as requisições (header X-API-KEY).
   void setApiKey(String? key) {
     if (key == null || key.isEmpty) {
