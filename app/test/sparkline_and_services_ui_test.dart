@@ -1,6 +1,8 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/home/metric_sparkline.dart';
 import 'package:command/src/home/status_page.dart';
+import 'package:command/src/power/power_control_card.dart';
+import 'package:command/src/routines/workspace_routines_card.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeDiagnosticsClient extends CommandClient {
   FakeDiagnosticsClient() : super(baseUrl: 'http://localhost:4787');
+
+  int getServicesCallCount = 0;
+  int getRoutinesCallCount = 0;
+  int executeRoutineCallCount = 0;
+  int getTopProcessesCallCount = 0;
 
   List<WindowsServiceItem> mockServices = [
     const WindowsServiceItem(
@@ -71,10 +78,37 @@ class FakeDiagnosticsClient extends CommandClient {
   Future<List<TransferItem>> listOutboundTransfers({String? deviceId}) async => [];
 
   @override
-  Future<List<WindowsServiceItem>> getServices({List<String>? names}) async => mockServices;
+  Future<List<WindowsServiceItem>> getServices({List<String>? names}) async {
+    getServicesCallCount++;
+    return mockServices;
+  }
 
   @override
-  Future<TopProcessesData> getTopProcesses({int count = 5}) async => mockTopProcesses;
+  Future<List<RoutineDefinitionData>> getRoutines() async {
+    getRoutinesCallCount++;
+    return const [];
+  }
+
+  @override
+  Future<RoutineExecutionResult> executeRoutine(
+    String id, {
+    bool confirmed = false,
+    String? deviceId,
+  }) async {
+    executeRoutineCallCount++;
+    return RoutineExecutionResult(
+      routineId: id,
+      routineName: 'Removed',
+      overallStatus: 'failed',
+      stepResults: const [],
+    );
+  }
+
+  @override
+  Future<TopProcessesData> getTopProcesses({int count = 5}) async {
+    getTopProcessesCallCount++;
+    return mockTopProcesses;
+  }
 
   @override
   Future<PingResult> ping() async => PingResult(
@@ -161,51 +195,74 @@ void main() {
       expect(find.byType(MetricSparkline), findsNWidgets(2)); // CPU e RAM
     });
 
-    testWidgets('StatusPage exibe card Serviços do Windows com badges Ativo, Parado e Ausente',
+    testWidgets(
+        'StatusPage não exibe Modos de Ambiente, Rotinas nem Serviços do Windows e não chama APIs removidas',
         (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400);
-      tester.view.devicePixelRatio = 2.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
+      for (final (viewport, dpr) in [
+        (const Size(1080, 2400), 2.0), // mobile (540x1200 lógico)
+        (const Size(1280, 900), 1.0), // desktop
+      ]) {
+        for (final locale in [const Locale('pt', 'BR'), const Locale('en')]) {
+          tester.view.physicalSize = viewport;
+          tester.view.devicePixelRatio = dpr;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
 
-      final signalR = SignalRService();
-      signalR.connectionStatus.value = 'Connected';
-      signalR.systemStats.value = SystemStats(cpuUsage: 20.0);
+          final signalR = SignalRService();
+          signalR.connectionStatus.value = 'Connected';
+          signalR.systemStats.value = SystemStats(cpuUsage: 20.0);
 
-      final client = FakeDiagnosticsClient();
+          final client = FakeDiagnosticsClient();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: StatusPage(
-            isFullscreen: false,
-            onToggleFullscreen: () {},
-            signalRService: signalR,
-            client: client,
-          ),
-        ),
-      );
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: locale,
+              home: StatusPage(
+                key: UniqueKey(),
+                isFullscreen: false,
+                onToggleFullscreen: () {},
+                signalRService: signalR,
+                client: client,
+              ),
+            ),
+          );
 
-      await tester.pump();
+          await tester.pumpAndSettle();
 
-      // Rola para exibir o Card de Serviços
-      await tester.scrollUntilVisible(
-        find.text('Serviços do Windows'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+          expect(find.byType(WorkspaceRoutinesCard), findsNothing);
+          expect(find.text('Serviços do Windows'), findsNothing);
+          expect(find.text('Windows Services'), findsNothing);
+          expect(find.text('Modos de Ambiente & Rotinas'), findsNothing);
+          expect(find.text('Tailscale Service'), findsNothing);
 
-      // Card de Serviços
-      expect(find.text('Serviços do Windows'), findsOneWidget);
-      expect(find.text('Tailscale Service'), findsOneWidget);
-      expect(find.text('Ativo'), findsOneWidget);
+          await tester.scrollUntilVisible(
+            find.text('Top Processos'),
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          expect(find.text('Top Processos'), findsOneWidget);
 
-      expect(find.text('Print Spooler'), findsOneWidget);
-      expect(find.text('Parado'), findsOneWidget);
+          await tester.scrollUntilVisible(
+            find.byType(PowerControlCard),
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          expect(find.byType(PowerControlCard), findsOneWidget);
 
-      expect(find.text('Docker Engine'), findsOneWidget);
-      expect(find.text('Ausente'), findsOneWidget);
+          // Desconecta e garante que continua sem os blocos removidos
+          signalR.connectionStatus.value = 'Disconnected';
+          await tester.pumpAndSettle();
+          expect(find.byType(WorkspaceRoutinesCard), findsNothing);
+          expect(find.text('Serviços do Windows'), findsNothing);
+
+          expect(client.getServicesCallCount, 0);
+          expect(client.getRoutinesCallCount, 0);
+          expect(client.executeRoutineCallCount, 0);
+          expect(client.getTopProcessesCallCount, greaterThan(0));
+        }
+      }
     });
 
     testWidgets('StatusPage exibe card Top Processos e alterna entre Memória e CPU',
