@@ -94,7 +94,7 @@ namespace Command.Models
     public class PowerActionRequest
     {
         [JsonPropertyName("action")]
-        public string Action { get; set; } = string.Empty; // lock, sleep, shutdown ou restart
+        public string Action { get; set; } = string.Empty; // lock, sleep, shutdown, restart ou display_off
 
         [JsonPropertyName("confirmed")]
         public bool Confirmed { get; set; }
@@ -122,6 +122,89 @@ namespace Command.Models
 
         [JsonPropertyName("errorMessage")]
         public string? ErrorMessage { get; set; }
+
+        [JsonPropertyName("message")]
+        public string? Message { get; set; }
+
+        [JsonPropertyName("timestampUtc")]
+        public DateTime TimestampUtc { get; set; } = DateTime.UtcNow;
+    }
+
+    public class LidPowerPolicyUpdateRequest
+    {
+        [JsonPropertyName("keepAwakeOnAc")]
+        public bool KeepAwakeOnAc { get; set; }
+
+        [JsonPropertyName("confirmed")]
+        public bool Confirmed { get; set; }
+
+        [JsonPropertyName("requestId")]
+        public string? RequestId { get; set; }
+    }
+
+    public class LidPowerPolicyStatusDto
+    {
+        [JsonPropertyName("lidPresent")]
+        public bool LidPresent { get; set; }
+
+        [JsonPropertyName("canModify")]
+        public bool CanModify { get; set; }
+
+        /// <summary>
+        /// Estados possíveis: inactive, active_by_command, configured_externally,
+        /// unsupported_no_lid, blocked_by_policy, permission_denied,
+        /// scheme_changed, modified_externally, error
+        /// </summary>
+        [JsonPropertyName("state")]
+        public string State { get; set; } = "inactive";
+
+        [JsonPropertyName("activeSchemeGuid")]
+        public string? ActiveSchemeGuid { get; set; }
+
+        [JsonPropertyName("activeSchemeName")]
+        public string? ActiveSchemeName { get; set; }
+
+        [JsonPropertyName("acActionIndex")]
+        public int? AcActionIndex { get; set; }
+
+        [JsonPropertyName("dcActionIndex")]
+        public int? DcActionIndex { get; set; }
+
+        [JsonPropertyName("acActionLabel")]
+        public string? AcActionLabel { get; set; }
+
+        [JsonPropertyName("dcActionLabel")]
+        public string? DcActionLabel { get; set; }
+
+        [JsonPropertyName("keepAwakeOnAc")]
+        public bool KeepAwakeOnAc { get; set; }
+
+        [JsonPropertyName("managedByCommand")]
+        public bool ManagedByCommand { get; set; }
+
+        [JsonPropertyName("canUndo")]
+        public bool CanUndo { get; set; }
+
+        [JsonPropertyName("previousAcActionIndex")]
+        public int? PreviousAcActionIndex { get; set; }
+
+        [JsonPropertyName("previousAcActionLabel")]
+        public string? PreviousAcActionLabel { get; set; }
+
+        [JsonPropertyName("requiresLocalIntervention")]
+        public bool RequiresLocalIntervention { get; set; }
+
+        [JsonPropertyName("warningMessage")]
+        public string? WarningMessage { get; set; }
+
+        [JsonPropertyName("errorCode")]
+        public string? ErrorCode { get; set; }
+
+        [JsonPropertyName("errorMessage")]
+        public string? ErrorMessage { get; set; }
+
+        [JsonPropertyName("jobId")]
+        public string? JobId { get; set; }
 
         [JsonPropertyName("timestampUtc")]
         public DateTime TimestampUtc { get; set; } = DateTime.UtcNow;

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net.NetworkInformation;
+using System.Threading.Tasks;
 using Command.Controllers;
 using Command.Models;
 using Command.Services;
@@ -452,6 +454,361 @@ namespace Command.Tests
             Assert.Equal("unsupported", info.Readiness);
             Assert.Equal(string.Empty, info.MacAddress);
             Assert.NotEmpty(info.DiagnosticSteps);
+        }
+
+        [Fact]
+        public void ExecutePowerAction_DisplayOff_RequiresConfirmation_AndCallsOnlyDisplayAdapter()
+        {
+            bool lockCalled = false;
+            bool sleepCalled = false;
+            bool exitCalled = false;
+            var displayAdapter = new FakeDisplayPowerAdapter { HasSession = true, TurnOffResult = true };
+            var jobHistory = new JobHistoryService(NullLogger<JobHistoryService>.Instance);
+
+            var service = new PowerControlService(
+                jobHistory: jobHistory,
+                lockWorkstationInvoker: () => { lockCalled = true; return true; },
+                suspendStateInvoker: () => { sleepCalled = true; return true; },
+                exitWindowsInvoker: _ => { exitCalled = true; return true; },
+                displayPowerAdapter: displayAdapter);
+
+            var unconfirmed = service.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "display_off",
+                Confirmed = false
+            });
+            Assert.False(unconfirmed.Success);
+            Assert.Equal("CONFIRMATION_REQUIRED", unconfirmed.ErrorCode);
+            Assert.Equal(0, displayAdapter.TurnOffCalls);
+
+            var ok = service.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "display_off",
+                Confirmed = true,
+                RequestId = "req_display_1"
+            }, deviceId: "phone_1");
+
+            Assert.True(ok.Success);
+            Assert.Equal("display_off", ok.Action);
+            Assert.Equal("succeeded", ok.Status);
+            Assert.Contains("enviado", ok.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(1, displayAdapter.TurnOffCalls);
+            Assert.False(lockCalled);
+            Assert.False(sleepCalled);
+            Assert.False(exitCalled);
+
+            var job = jobHistory.GetJob(ok.JobId!);
+            Assert.NotNull(job);
+            Assert.Equal("system.display_off", job.ActionType);
+            Assert.Equal("succeeded", job.Status);
+        }
+
+        [Fact]
+        public void ExecutePowerAction_DisplayOff_NoSessionOrNativeError_NeverReportsSuccess()
+        {
+            var noSessionAdapter = new FakeDisplayPowerAdapter { HasSession = false, TurnOffResult = true };
+            var serviceNoSession = new PowerControlService(displayPowerAdapter: noSessionAdapter);
+
+            var noSessionRes = serviceNoSession.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "display_off",
+                Confirmed = true
+            });
+            Assert.False(noSessionRes.Success);
+            Assert.Equal("NO_INTERACTIVE_SESSION", noSessionRes.ErrorCode);
+            Assert.Equal(0, noSessionAdapter.TurnOffCalls);
+
+            var failAdapter = new FakeDisplayPowerAdapter
+            {
+                HasSession = true,
+                TurnOffResult = false,
+                ErrorMessage = "SendMessageTimeout falhou."
+            };
+            var serviceFail = new PowerControlService(displayPowerAdapter: failAdapter);
+            var controller = new PowerController(serviceFail);
+
+            var failRes = controller.DisplayOff(confirmed: true);
+            var badReq = Assert.IsType<BadRequestObjectResult>(failRes.Result);
+            var dto = Assert.IsType<PowerActionResultDto>(badReq.Value);
+            Assert.False(dto.Success);
+            Assert.Equal("EXECUTION_FAILED", dto.ErrorCode);
+            Assert.Equal("SendMessageTimeout falhou.", dto.ErrorMessage);
+        }
+
+        [Fact]
+        public void LidPolicy_DesktopNoLid_PolicyBlocked_PermissionDenied_ReturnDistinctStates()
+        {
+            var desktop = new FakeLidPowerAdapter { LidPresent = false };
+            var svcDesktop = new PowerControlService(lidPowerAdapter: desktop, lidStateFilePath: CreateTempLidPath());
+            var desktopStatus = svcDesktop.GetLidPolicyStatus();
+            Assert.False(desktopStatus.LidPresent);
+            Assert.False(desktopStatus.CanModify);
+            Assert.Equal("unsupported_no_lid", desktopStatus.State);
+
+            var blocked = new FakeLidPowerAdapter { LidPresent = true, BlockedByPolicy = true };
+            var svcBlocked = new PowerControlService(lidPowerAdapter: blocked, lidStateFilePath: CreateTempLidPath());
+            var blockedStatus = svcBlocked.GetLidPolicyStatus();
+            Assert.Equal("blocked_by_policy", blockedStatus.State);
+            Assert.Equal("BLOCKED_BY_POLICY", blockedStatus.ErrorCode);
+            Assert.False(blockedStatus.CanModify);
+
+            var denied = new FakeLidPowerAdapter { LidPresent = true, PermissionDenied = true };
+            var svcDenied = new PowerControlService(lidPowerAdapter: denied, lidStateFilePath: CreateTempLidPath());
+            var deniedStatus = svcDenied.GetLidPolicyStatus();
+            Assert.Equal("permission_denied", deniedStatus.State);
+            Assert.Equal("PERMISSION_DENIED", deniedStatus.ErrorCode);
+            Assert.False(deniedStatus.CanModify);
+        }
+
+        [Fact]
+        public void LidPolicy_EnableAndUndo_RestoresExactPreviousAc_WithoutTouchingDc_AndPersistsAcrossRestart()
+        {
+            string statePath = CreateTempLidPath();
+            var adapter = new FakeLidPowerAdapter
+            {
+                LidPresent = true,
+                ActiveSchemeGuid = Guid.Parse("381b4222-f694-41f0-9685-ff5bb260df2e"),
+                ActiveSchemeName = "Equilibrado",
+                AcIndex = 2, // Hibernar na tomada
+                DcIndex = 1  // Suspender na bateria (invariável)
+            };
+
+            var svc1 = new PowerControlService(lidPowerAdapter: adapter, lidStateFilePath: statePath);
+
+            // Sem confirmação -> recusa
+            var unconfirmed = svc1.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = true, Confirmed = false });
+            Assert.Equal("CONFIRMATION_REQUIRED", unconfirmed.ErrorCode);
+            Assert.Equal(2u, adapter.AcIndex);
+
+            // Ativar (primeira vez)
+            var enabled = svc1.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = true, Confirmed = true });
+            Assert.Null(enabled.ErrorCode);
+            Assert.Equal("active_by_command", enabled.State);
+            Assert.True(enabled.KeepAwakeOnAc);
+            Assert.True(enabled.ManagedByCommand);
+            Assert.True(enabled.CanUndo);
+            Assert.Equal(0, enabled.AcActionIndex);
+            Assert.Equal(1, enabled.DcActionIndex);
+            Assert.Equal(2, enabled.PreviousAcActionIndex);
+            Assert.Equal(0u, adapter.AcIndex);
+            Assert.Equal(1u, adapter.DcIndex); // DC nunca alterado
+
+            // Idempotência: ativar novamente não sobrescreve PreviousAcActionIndex
+            var idempotent = svc1.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = true, Confirmed = true });
+            Assert.Equal("active_by_command", idempotent.State);
+            Assert.Equal(2, idempotent.PreviousAcActionIndex);
+
+            // Simula reinício do serviço com nova instância lendo o mesmo arquivo
+            var svc2 = new PowerControlService(lidPowerAdapter: adapter, lidStateFilePath: statePath);
+            var statusAfterRestart = svc2.GetLidPolicyStatus();
+            Assert.Equal("active_by_command", statusAfterRestart.State);
+            Assert.True(statusAfterRestart.CanUndo);
+            Assert.Equal(2, statusAfterRestart.PreviousAcActionIndex);
+
+            // Desfazer restaura exatamente 2 (Hibernar) sem tocar no DC (1)
+            var restored = svc2.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = false, Confirmed = true });
+            Assert.Null(restored.ErrorCode);
+            Assert.Equal("inactive", restored.State);
+            Assert.False(restored.KeepAwakeOnAc);
+            Assert.False(restored.ManagedByCommand);
+            Assert.Equal(2, restored.AcActionIndex);
+            Assert.Equal(1, restored.DcActionIndex);
+            Assert.Equal(2u, adapter.AcIndex);
+            Assert.Equal(1u, adapter.DcIndex);
+        }
+
+        [Fact]
+        public void LidPolicy_ConfiguredExternally_SchemeChanged_AndExternalEdit_NeverOverwrite()
+        {
+            string statePath = CreateTempLidPath();
+            var schemeA = Guid.NewGuid();
+            var schemeB = Guid.NewGuid();
+            var adapter = new FakeLidPowerAdapter
+            {
+                LidPresent = true,
+                ActiveSchemeGuid = schemeA,
+                AcIndex = 0, // Já estava "Não fazer nada" externamente
+                DcIndex = 1
+            };
+
+            var svc = new PowerControlService(lidPowerAdapter: adapter, lidStateFilePath: statePath);
+            var status = svc.GetLidPolicyStatus();
+            Assert.Equal("configured_externally", status.State);
+            Assert.False(status.CanUndo);
+
+            // Tentar desativar o que não foi alterado pelo Command -> recusa
+            var undoExternal = svc.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = false, Confirmed = true });
+            Assert.Equal("NOT_MANAGED_BY_COMMAND", undoExternal.ErrorCode);
+            Assert.Equal(0, adapter.WriteCalls);
+
+            // Agora volta para 1 (Suspender), Command ativa e depois plano muda para B
+            adapter.AcIndex = 1;
+            var enabled = svc.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = true, Confirmed = true });
+            Assert.Equal("active_by_command", enabled.State);
+
+            adapter.ActiveSchemeGuid = schemeB;
+            adapter.AcIndex = 1;
+            var changedStatus = svc.GetLidPolicyStatus();
+            Assert.Equal("scheme_changed", changedStatus.State);
+            Assert.False(changedStatus.CanUndo);
+
+            var undoWrongScheme = svc.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = false, Confirmed = true });
+            Assert.Equal("SCHEME_CHANGED", undoWrongScheme.ErrorCode);
+            Assert.Equal(1u, adapter.AcIndex);
+
+            // Volta para plano A, mas usuário editou externamente para 3 (Desligar)
+            adapter.ActiveSchemeGuid = schemeA;
+            adapter.AcIndex = 3;
+            var modifiedStatus = svc.GetLidPolicyStatus();
+            Assert.Equal("modified_externally", modifiedStatus.State);
+
+            var undoModified = svc.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = false, Confirmed = true });
+            Assert.Equal("MODIFIED_EXTERNALLY", undoModified.ErrorCode);
+            Assert.Equal(3u, adapter.AcIndex); // Não sobrescreve valor externo
+        }
+
+        [Fact]
+        public async Task LidPolicy_FailuresAndConcurrency_RollbackOrFlagLocalIntervention()
+        {
+            string statePath = CreateTempLidPath();
+            var adapter = new FakeLidPowerAdapter
+            {
+                LidPresent = true,
+                ActiveSchemeGuid = Guid.NewGuid(),
+                AcIndex = 1,
+                DcIndex = 2,
+                FailApplyRemaining = 1 // Falha na primeira aplicação, sucesso no rollback
+            };
+
+            var svc = new PowerControlService(lidPowerAdapter: adapter, lidStateFilePath: statePath);
+            var failedApply = svc.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = true, Confirmed = true });
+            Assert.Equal("EXECUTION_FAILED", failedApply.ErrorCode);
+            Assert.Equal(1u, adapter.AcIndex); // Rollback restaurou AC=1
+            Assert.False(failedApply.RequiresLocalIntervention);
+
+            // Agora falha na aplicação após gravar 0 e falha ao restaurar 1 -> intervenção local
+            adapter.FailApplyRemaining = 1;
+            adapter.FailWriteOnValue = 1;
+            var failedRollback = svc.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = true, Confirmed = true });
+            Assert.True(failedRollback.RequiresLocalIntervention);
+            Assert.Equal("RESTORE_FAILED_LOCAL_INTERVENTION", failedRollback.ErrorCode);
+
+            // Concorrência: múltiplas chamadas paralelas não corrompem estado
+            string concurrentPath = CreateTempLidPath();
+            var concurrentAdapter = new FakeLidPowerAdapter
+            {
+                LidPresent = true,
+                ActiveSchemeGuid = Guid.NewGuid(),
+                AcIndex = 1,
+                DcIndex = 1
+            };
+            var concurrentSvc = new PowerControlService(lidPowerAdapter: concurrentAdapter, lidStateFilePath: concurrentPath);
+            var tasks = new List<Task<LidPowerPolicyStatusDto>>();
+            for (int i = 0; i < 6; i++)
+            {
+                bool enable = i % 2 == 0;
+                tasks.Add(Task.Run(() => concurrentSvc.SetLidPolicy(new LidPowerPolicyUpdateRequest
+                {
+                    KeepAwakeOnAc = enable,
+                    Confirmed = true
+                })));
+            }
+            await Task.WhenAll(tasks);
+            Assert.Equal(1u, concurrentAdapter.DcIndex);
+        }
+
+        private static string CreateTempLidPath() =>
+            Path.Combine(Path.GetTempPath(), $"command-lid-test-{Guid.NewGuid():N}.json");
+
+        private sealed class FakeDisplayPowerAdapter : IDisplayPowerAdapter
+        {
+            public bool HasSession { get; set; } = true;
+            public bool TurnOffResult { get; set; } = true;
+            public string? ErrorMessage { get; set; }
+            public int TurnOffCalls { get; private set; }
+
+            public bool HasValidInteractiveSession() => HasSession;
+
+            public bool TryTurnOffDisplays(out string? errorMessage)
+            {
+                TurnOffCalls++;
+                errorMessage = ErrorMessage;
+                return TurnOffResult;
+            }
+        }
+
+        private sealed class FakeLidPowerAdapter : ILidPowerAdapter
+        {
+            public bool LidPresent { get; set; } = true;
+            public bool BlockedByPolicy { get; set; }
+            public bool PermissionDenied { get; set; }
+            public Guid ActiveSchemeGuid { get; set; } = Guid.NewGuid();
+            public string ActiveSchemeName { get; set; } = "Equilibrado";
+            public uint AcIndex { get; set; } = 1;
+            public uint DcIndex { get; set; } = 1;
+            public int FailApplyRemaining { get; set; }
+            public uint? FailWriteOnValue { get; set; }
+            public int WriteCalls { get; private set; }
+
+            public LidCapabilitiesSnapshot GetCapabilities() =>
+                new(LidPresent, BlockedByPolicy, PermissionDenied);
+
+            public bool TryReadActiveScheme(
+                out LidSchemeSnapshot? snapshot,
+                out bool isPermissionDenied,
+                out bool isBlockedByPolicy,
+                out string? errorMessage)
+            {
+                isPermissionDenied = PermissionDenied;
+                isBlockedByPolicy = BlockedByPolicy;
+                errorMessage = null;
+                if (PermissionDenied || BlockedByPolicy)
+                {
+                    snapshot = null;
+                    return false;
+                }
+
+                snapshot = new LidSchemeSnapshot(ActiveSchemeGuid, ActiveSchemeName, AcIndex, DcIndex);
+                return true;
+            }
+
+            public bool TryWriteAcLidAction(
+                Guid schemeGuid,
+                uint acActionIndex,
+                out bool isPermissionDenied,
+                out bool isBlockedByPolicy,
+                out string? errorMessage)
+            {
+                WriteCalls++;
+                isPermissionDenied = PermissionDenied;
+                isBlockedByPolicy = BlockedByPolicy;
+                errorMessage = null;
+                if (PermissionDenied || BlockedByPolicy || FailWriteOnValue == acActionIndex)
+                {
+                    errorMessage = "Falha simulada na gravação.";
+                    return false;
+                }
+
+                AcIndex = acActionIndex;
+                return true;
+            }
+
+            public bool TryApplyScheme(
+                Guid schemeGuid,
+                out bool isPermissionDenied,
+                out bool isBlockedByPolicy,
+                out string? errorMessage)
+            {
+                isPermissionDenied = PermissionDenied;
+                isBlockedByPolicy = BlockedByPolicy;
+                bool shouldFail = FailApplyRemaining > 0;
+                if (shouldFail)
+                {
+                    FailApplyRemaining--;
+                }
+                errorMessage = shouldFail ? "Falha simulada ao aplicar plano." : null;
+                return !shouldFail && !PermissionDenied && !BlockedByPolicy;
+            }
         }
     }
 }
