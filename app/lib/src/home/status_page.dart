@@ -1,8 +1,9 @@
+import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import '../connection/pc_store.dart';
@@ -244,16 +245,26 @@ class _StatusPageState extends State<StatusPage> {
     _healthAlertService =
         widget.healthAlertService ?? HealthAlertService.instance;
     _healthAlertService.loadThresholds();
+    if (!kIsWeb && Platform.isAndroid) {
+      _shareUpload.setMethodCallHandler((call) async {
+        if (call.method == 'pending' && _shareReady) await _receiveSharedFiles();
+      });
+    }
     _initialize();
   }
 
+  bool _shareReady = false;
+
   Future<void> _initialize() async {
     await _loadPc();
+    _shareReady = true;
+    if (!kIsWeb && Platform.isAndroid) unawaited(_receiveSharedFiles());
     await _loadAppsAndJobs();
   }
 
   @override
   void dispose() {
+    if (!kIsWeb && Platform.isAndroid) _shareUpload.setMethodCallHandler(null);
     _streamController.dispose();
     super.dispose();
   }
@@ -571,56 +582,141 @@ class _StatusPageState extends State<StatusPage> {
     }
   }
 
-  /// Escolhe um arquivo do celular e abre a folha de envio, que lista as pastas de destino do PC.
-  Future<void> _pickAndSendFile() async {
-    final client = _targetClient;
-    if (client == null || _uploadingInbound) return;
+  static const _shareUpload = MethodChannel('command/share_upload');
 
+  void _showShareError(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
+  }
+
+  Stream<List<int>> _readSharedFile(String id, int size, int start, int end) async* {
+    while (start < end) {
+      final length = end - start > 65536 ? 65536 : end - start;
+      final bytes = await _shareUpload.invokeMethod<Uint8List>('read', {
+        'id': id,
+        'size': size,
+        'offset': start,
+        'length': length,
+      });
+      if (bytes == null || bytes.length != length) {
+        throw const FormatException('O arquivo compartilhado foi alterado.');
+      }
+      yield bytes;
+      start += length;
+    }
+  }
+
+  Future<void> _receiveSharedFiles() async {
+    if (!mounted || _uploadingInbound) return;
     setState(() => _uploadingInbound = true);
     try {
-      // file_picker copia o arquivo para o cache em disco; o file_selector o carregava
-      // inteiro na memória e derrubava o app (OOM) com arquivos grandes.
-      final picked = (await FilePicker.pickFiles())?.files.single;
-      if (picked == null || picked.path == null || !mounted) return;
-      if (picked.size > ShareReceiverSheet.maxFileSizeBytes) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '"${picked.name}" passa do limite de 100 MiB por arquivo do PC.',
-            ),
-            backgroundColor: const Color(0xFFF87171),
-          ),
-        );
-        return;
+      while (mounted) {
+        final source = await _shareUpload.invokeMapMethod<String, dynamic>('next');
+        if (source == null) break;
+        final client = _targetClient;
+        if (client == null) {
+          await _shareUpload.invokeMethod<void>('release', {'id': source['id']});
+          _showShareError('Pareie um PC e compartilhe o arquivo novamente.');
+        } else {
+          await _showAndroidUpload(source, client, _targetPc);
+        }
       }
-      final bytes = await File(picked.path!).readAsBytes();
-      if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => ShareReceiverSheet(
-          fileName: picked.name,
-          fileBytes: bytes,
-          client: client,
-          targetPc: _targetPc,
-          onCompleted: _fetchJobs,
-        ),
+    } on MissingPluginException {
+      // A entrada por Compartilhar funciona pelo Android.
+    } on PlatformException {
+      _showShareError(
+        'A origem não permite retomar a leitura. Salve uma cópia local e escolha-a no Command.',
       );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erro ao escolher arquivo: $e'),
-            backgroundColor: const Color(0xFFF87171),
-          ),
-        );
-      }
     } finally {
       if (mounted) setState(() => _uploadingInbound = false);
     }
   }
 
+  Future<void> _showAndroidUpload(
+    Map<String, dynamic> source,
+    CommandClient client,
+    SavedPc? target,
+  ) async {
+    final id = source['id'] as String;
+    final size = source['length'] as int;
+    try {
+      if (!mounted) return;
+      await _showUploadSheet(
+        client: client,
+        target: target,
+        name: source['name'] as String,
+        length: size,
+        openRead: (start, end) => _readSharedFile(id, size, start, end),
+      );
+    } finally {
+      await _shareUpload.invokeMethod<void>('release', {'id': id});
+    }
+  }
+  Future<void> _showUploadSheet({
+    required CommandClient client,
+    required SavedPc? target,
+    required String name,
+    required int length,
+    required Stream<List<int>> Function(int, int) openRead,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => ShareReceiverSheet(
+        fileName: name,
+        fileSize: length,
+        openRead: openRead,
+        client: client,
+        targetPc: target,
+        onCompleted: _fetchJobs,
+      ),
+    );
+  }
+
+  Future<void> _pickAndSendFile() async {
+    final client = _targetClient;
+    final target = _targetPc;
+    if (client == null || _uploadingInbound) return;
+
+    setState(() => _uploadingInbound = true);
+    try {
+      if (!kIsWeb && Platform.isAndroid) {
+        final source = await _shareUpload.invokeMapMethod<String, dynamic>('pick');
+        if (source != null) await _showAndroidUpload(source, client, target);
+        return;
+      }
+      final picked = (await FilePicker.pickFiles(withData: false))?.files.single;
+      final path = picked?.path;
+      if (picked == null || path == null || !mounted) return;
+      final file = File(path);
+      final original = await file.stat();
+      if (!mounted) return;
+      await _showUploadSheet(
+        client: client,
+        target: target,
+        name: picked.name,
+        length: original.size,
+        openRead: (start, end) async* {
+          final current = await file.stat();
+          if (current.size != original.size || current.modified != original.modified) {
+            throw const FormatException('O arquivo escolhido foi alterado.');
+          }
+          yield* file.openRead(start, end);
+        },
+      );
+    } catch (_) {
+      _showShareError('Não foi possível abrir o arquivo escolhido.');
+    } finally {
+      if (mounted) {
+        setState(() => _uploadingInbound = false);
+        if (!kIsWeb && Platform.isAndroid) unawaited(_receiveSharedFiles());
+      }
+    }
+  }
   Future<void> _fetchServices() async {
     final client = _targetClient;
     if (client == null || _loadingServices) return;
@@ -2599,8 +2695,10 @@ class _StatusPageState extends State<StatusPage> {
               // Controle de Sessão, Wake-on-LAN e Modo Dock (Onda v0.6 - W0/W1/W3)
               PowerControlCard(
                 client: _targetClient,
+                targetPc: _targetPc,
                 targetPcName: _targetPc?.name,
-                savedMacAddress: null,
+                savedMacAddress: _targetPc?.wolConfig?.macAddress,
+                onWakeConfigSaved: (_) => _loadPc(),
                 onOpenDockMode: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(

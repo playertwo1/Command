@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/home/media_command_error.dart';
 import 'package:command/src/services/signalr_service.dart';
 
 class HomeController {
@@ -194,7 +195,9 @@ class HomeController {
     }
   }
 
-  Future<void> sendMediaCommand(String sessionId, String command) async {
+  /// Devolve null se o PC aplicou o comando, ou o texto do motivo da recusa. O backend
+  /// nunca manda o comando para outra sessão; quem chama deve mostrar o texto.
+  Future<String?> sendMediaCommand(String sessionId, String command) async {
     try {
       // A resposta ja traz o estado logo apos o comando — antes havia um
       // Future.delayed(500ms) as cegas antes de recarregar tudo, que tanto podia
@@ -219,8 +222,12 @@ class HomeController {
 
       // Recarrega para pegar faixa/capa novas (next/previous trocam a musica).
       fetchMediaSessions();
+      return null;
     } catch (e) {
       debugPrint('DEBUG ERROR (send media command): $e');
+      // A lista pode estar velha (sessão fechada, aba nova): recarrega.
+      fetchMediaSessions();
+      return describeMediaCommandError(e);
     }
   }
 }

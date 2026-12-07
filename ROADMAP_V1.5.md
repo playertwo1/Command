@@ -203,6 +203,12 @@
     - Notificação/banner preventivo caso a temperatura atinja níveis críticos (>85°C).
   - **Evidência (2026-11-02):** `dotnet test` 405/405 PASS e `flutter test` 259/259 PASS. A zona ACPI é a temperatura da placa, não o núcleo. NVAPI e ADL só respondem se o driver NVIDIA ou AMD estiver instalado. Confirmação do número numa máquina física: `NOT_RUN`.
 
+### PR #8 — Tuya / Smart Life (fatia complementar; aceite físico pendente)
+- [x] Backend limita categorias e DPs seguros, valida tipo e faixa de valores antes de enviar, mapeia cômodos e mantém revogação local sem desparear apps OEM.
+- [x] Flutter filtra categorias/DPs e separa cômodos homônimos por casa; fixture de revogação usa somente configuração sintética temporária.
+- **Evidência local:** testes C# e Flutter/analyze devem ser registrados em `STATE.md`; validação física S25 + equipamento autorizado é obrigatória para aceite e merge.
+- **Gate aberto / NOT_RUN:** QR real, cômodo via conta, revogação real e validação física S25/equipamento Tuya. Não marcar esta fatia como concluída até fechar o gate.
+
 ### 📡 D0 — Descoberta e Reconexão
 - [x] **D0.1:** O Bridge anuncia `_command._tcp` via mDNS (nome amigável + porta), desativável na configuração (`appsettings.json` / `EnableMdns`), incluindo registros PTR, SRV, TXT (sanitizado com `name`, `id`, `port`, `controlPort`, `certPin`, sem tokens/segredos) e A; pacote goodbye TTL=0 no encerramento. Testes unitários com 373/373 PASS.
 - [x] **D0.2:** O app lista os PCs descobertos para parear/usar na `ConfigPage` e atualiza o endereço dos PCs já pareados quando o IP muda (`PcStore.updateIpIfIdentityMatches`), sempre validando a identidade/certificado do Bridge (`controlCertificatePin`), nunca só o nome.

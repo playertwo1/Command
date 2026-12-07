@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'core.dart';
 import '../src/connection/pc_connections.dart';
+import '../src/remote_input/trackpad_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -47,6 +48,7 @@ class CommandAppConfig extends StatelessWidget {
                   navigatorObservers: [
                     navigatorObserver,
                     flutterGetItNavObserver,
+                    trackpadRouteObserver,
                   ],
                   theme: buildAppTheme(theme, Brightness.light),
                   darkTheme: buildAppTheme(theme, Brightness.dark),

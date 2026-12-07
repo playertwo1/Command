@@ -7,6 +7,7 @@ namespace Command.Models
     {
         public string Id { get; set; } = System.Guid.NewGuid().ToString();
         public string Name { get; set; } = "New Profile";
+        public string? Revision { get; set; }
         public int Rows { get; set; } = 3;
         public int Columns { get; set; } = 4;
 
@@ -111,6 +112,10 @@ namespace Command.Models
         /// <summary>Todas as acoes guardadas no botao (gestos e a do estado ligado).</summary>
         public static readonly string[] ActionSlots = { "tap", "longPress", "doubleTap", "active" };
     }
+
+    public sealed record DeckTransfer(
+        string Operation, string SourceProfileId, string ButtonId, string SourceRevision,
+        string TargetProfileId, string TargetRevision, int Row, int Column);
 
     public class DeckAction
     {

@@ -1,3 +1,4 @@
+import '../widgets/button_transfer_dialog.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/widgets/button_property_panel.dart';
 import 'package:command/src/stream_deck/widgets/dynamic_deck_button.dart';
@@ -188,7 +189,37 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
             ),
             child: _selectedButton == null
                 ? _buildEditorGuide()
-                : ButtonPropertyPanel(
+                : Column(
+                  children: [
+                    if (currentProfile != null &&
+                        currentProfile.revision != null &&
+                        currentProfile.buttons.any((b) => b.id == _selectedButton!.id))
+                      OverflowBar(
+                        children: [
+                          for (final duplicate in [true, false])
+                            TextButton.icon(
+                              icon: Icon(duplicate ? Icons.copy_outlined : Icons.open_with),
+                              label: Text(duplicate ? tr('Duplicar') : tr('Mover')),
+                              onPressed: () => _guardDirty(() async {
+                                final source = widget.controller.currentProfile.value;
+                                final selectedId = _selectedButton?.id;
+                                if (source == null || selectedId == null) return;
+                                final matches = source.buttons.where((b) => b.id == selectedId);
+                                if (matches.isEmpty) return;
+                                await showButtonTransfer(
+                                  context, controller: widget.controller, source: source,
+                                  button: matches.first, duplicate: duplicate,
+                                );
+                                if (!mounted || _selectedButton?.id != selectedId) return;
+                                final updated = widget.controller.currentProfile.value;
+                                if (updated?.id != source.id) return;
+                                final selection = updated!.buttons.where((b) => b.id == selectedId);
+                                setState(() => _selectedButton = selection.firstOrNull);
+                              }),
+                            ),
+                        ],
+                      ),
+                    Expanded(child: ButtonPropertyPanel(
                     key: _panelKey,
                     button: _selectedButton!,
                     profiles: profiles,
@@ -204,7 +235,9 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                     onCancel: () => _guardDirty(
                       () => setState(() => _selectedButton = null),
                     ),
-                  ),
+                  )),
+                  ],
+                ),
           ),
         ],
       ),

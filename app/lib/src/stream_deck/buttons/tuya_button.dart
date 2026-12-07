@@ -7,8 +7,14 @@ import 'button_look.dart';
 import 'colors.dart';
 
 /// Casa inteligente (Tuya): estado, nível e cor reais do aparelho.
+///
+/// O estado vem do push, nunca de inversão otimista: o toque só marca "enviando" e o botão
+/// muda quando o retorno confirma (ou mostra falha após [tuyaConfirmTimeout]).
 class TuyaButtonRenderer extends ButtonRenderer {
   const TuyaButtonRenderer();
+
+  /// Toques aguardando confirmação, por `deviceId/code`.
+  static final Map<String, TuyaPending> pending = {};
 
   (String, String)? _target(ButtonLook look) {
     final deviceId = look.params['deviceId'];
@@ -39,6 +45,16 @@ class TuyaButtonRenderer extends ButtonRenderer {
     final level = tuyaLevel(status, functions, code);
     final rgb = tuyaColor(status);
     final label = look.ownLabel ?? (device?['name'] as String?);
+    final phase = tuyaPhase(
+      state: Injector.get<SignalRService>().tuyaState.value,
+      device: device,
+      code: code,
+      pending: pending['$deviceId/$code'],
+      now: DateTime.now(),
+      backend: tuyaBackendPhase(
+          Injector.get<SignalRService>().tuyaState.value, deviceId, code),
+    );
+    final phaseLabel = tuyaPhaseLabel(phase);
 
     // A cor real (RGB) vence a "cor ativa": a sala pintada de roxo aparece roxa. Sobre
     // fundo claro o DeckTile já troca o texto para escuro.
@@ -79,6 +95,15 @@ class TuyaButtonRenderer extends ButtonRenderer {
                       maxLines: 1,
                     ),
                   ],
+                  if (phaseLabel != null)
+                    Text(
+                      phaseLabel,
+                      style: TextStyle(
+                        color: fg.withValues(alpha: 0.85),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   if (level != null && on)
                     Text(
                       '${(level * 100).round()}%',
@@ -99,21 +124,18 @@ class TuyaButtonRenderer extends ButtonRenderer {
 
   @override
   void optimisticTap(ButtonLook look, SignalRService signalR) {
-    // O push MQTT confirma em ~800 ms; sem isto o botão pareceria travado. Só no
-    // "toggle": no "set" o valor é fixo e o push já traz a verdade.
+    // Sem inversão otimista: só registra o toque como "enviando". O push confirma.
     final target = _target(look);
     if (target == null || look.op('toggle') != 'toggle') return;
     final (deviceId, code) = target;
-    final snapshot = Map<String, dynamic>.from(signalR.tuyaState.value);
-    final devices = List<dynamic>.from(snapshot['devices'] as List? ?? const []);
-    final index = devices.indexWhere((d) => (d as Map)['id'] == deviceId);
-    if (index < 0) return;
-    final device = Map<String, dynamic>.from(devices[index] as Map);
-    final status = Map<String, dynamic>.from(device['status'] as Map? ?? const {});
-    status[code] = !(status[code] == true);
-    device['status'] = status;
-    devices[index] = device;
-    snapshot['devices'] = devices;
-    signalR.tuyaState.value = snapshot;
+    final device = _device(signalR.tuyaState.value, deviceId);
+    final current = (device?['status'] as Map?)?[code] == true;
+    pending['$deviceId/$code'] = TuyaPending(current, DateTime.now());
+    // Reemite o snapshot para repintar; ao fim do prazo repinta de novo (vira falha se nada confirmou).
+    signalR.tuyaState.value = Map<String, dynamic>.from(signalR.tuyaState.value);
+    Future.delayed(tuyaConfirmTimeout, () {
+      // Mantém a marca: o botão mostra "Falha" até o próximo toque ou retorno do push.
+      signalR.tuyaState.value = Map<String, dynamic>.from(signalR.tuyaState.value);
+    });
   }
 }

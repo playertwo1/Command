@@ -42,8 +42,36 @@ namespace Command.Services.Tuya
             return homes;
         }
 
-        public async Task<List<TuyaDevice>> QueryDevicesAsync(string homeId)
+        public async Task<Dictionary<string, string>> QueryRoomsAsync(string homeId)
         {
+            var rooms = new Dictionary<string, string>();
+            try
+            {
+                var result = await _api.GetAsync($"/v1.0/m/life/homes/{homeId}/rooms");
+                var roomList = result;
+                if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty("rooms", out var nestedRooms))
+                    roomList = nestedRooms;
+                if (roomList.ValueKind != JsonValueKind.Array) return rooms;
+
+                foreach (var r in roomList.EnumerateArray())
+                {
+                    var id = IdStr(r, "room_id");
+                    if (string.IsNullOrEmpty(id)) id = IdStr(r, "id");
+                    var name = Str(r, "name");
+                    if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(name))
+                        rooms[id] = name;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug("Tuya: leitura de comodos de {HomeId} falhou: {Msg}", homeId, ex.Message);
+            }
+            return rooms;
+        }
+
+        public async Task<List<TuyaDevice>> QueryDevicesAsync(string homeId, string? homeName = null)
+        {
+            var rooms = await QueryRoomsAsync(homeId);
             var result = await _api.GetAsync("/v1.0/m/life/ha/home/devices",
                 new Dictionary<string, object?> { ["homeId"] = homeId });
 
@@ -52,12 +80,31 @@ namespace Command.Services.Tuya
 
             foreach (var item in result.EnumerateArray())
             {
+                var category = Str(item, "category");
+                if (!TuyaDevicePolicy.IsAllowedCategory(category))
+                {
+                    _logger.LogDebug("Tuya: ignorando dispositivo {Id} de categoria nao permitida '{Category}'",
+                        Str(item, "id"), category);
+                    continue;
+                }
+
+                var roomId = IdStr(item, "room_id");
+                if (string.IsNullOrEmpty(roomId)) roomId = IdStr(item, "roomId");
+                var roomName = Str(item, "room_name");
+                if (string.IsNullOrEmpty(roomName)) roomName = Str(item, "roomName");
+                if (string.IsNullOrEmpty(roomName) && !string.IsNullOrEmpty(roomId) && rooms.TryGetValue(roomId, out var mappedRoom))
+                    roomName = mappedRoom;
+
                 var device = new TuyaDevice
                 {
                     Id = Str(item, "id"),
                     Name = Str(item, "name"),
-                    Category = Str(item, "category"),
+                    Category = category,
                     ProductName = Str(item, "product_name"),
+                    HomeId = homeId,
+                    HomeName = string.IsNullOrWhiteSpace(homeName) ? null : homeName,
+                    RoomId = string.IsNullOrWhiteSpace(roomId) ? null : roomId,
+                    RoomName = string.IsNullOrWhiteSpace(roomName) ? null : roomName,
                     Icon = Str(item, "icon"),
                     Online = item.TryGetProperty("online", out var on) && on.ValueKind == JsonValueKind.True,
                 };
@@ -97,11 +144,13 @@ namespace Command.Services.Tuya
                 {
                     var code = Str(f, "code");
                     if (string.IsNullOrEmpty(code)) continue;
-                    device.Functions[code] = new TuyaFunction
+                    var fn = new TuyaFunction
                     {
                         Type = Str(f, "type"),
                         Values = Str(f, "values"),
                     };
+                    if (!TuyaDevicePolicy.IsAllowedFunction(device.Category, code, fn)) continue;
+                    device.Functions[code] = fn;
                 }
             }
         }
@@ -169,6 +218,17 @@ namespace Command.Services.Tuya
         {
             if (!el.TryGetProperty(name, out var v)) return "";
             return v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+        }
+
+        private static string IdStr(JsonElement el, string name)
+        {
+            if (!el.TryGetProperty(name, out var v)) return "";
+            return v.ValueKind switch
+            {
+                JsonValueKind.String => v.GetString() ?? "",
+                JsonValueKind.Number => v.GetRawText(),
+                _ => "",
+            };
         }
 
         internal static object? ToClr(JsonElement v) => v.ValueKind switch

@@ -25,7 +25,8 @@ namespace Command.Controllers
         public async Task<IActionResult> StreamDesktop(
             [FromQuery] int fps = 10,
             [FromQuery] int quality = 70,
-            [FromQuery] double scale = 0.67)
+            [FromQuery] double scale = 0.67,
+            [FromQuery] int maxShortSide = 0)
         {
             Response.ContentType = "multipart/x-mixed-replace; boundary=frame";
             Response.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
@@ -38,7 +39,8 @@ namespace Command.Controllers
                     fps,
                     quality,
                     scale,
-                    HttpContext.RequestAborted);
+                    HttpContext.RequestAborted,
+                    maxShortSide);
 
                 return new EmptyResult();
             }

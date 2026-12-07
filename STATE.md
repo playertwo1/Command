@@ -1,6 +1,26 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-11-30 · **Marco ativo:** Onda v1.6 (release 1.6.2) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-12-06 · **Marco ativo:** Onda v1.6 (release 1.6.2) · **Estado:** IN_PROGRESS
+
+## Tuya / Smart Life — agrupamento por cômodo, política segura e revogação (spec PR #8, 2026-12-06)
+
+- Implementação restringe a allowlist verificada de categorias `dj`, `dd`, `dc`, `cz`, `pc`; interruptores só aceitam `Boolean`, enquanto luzes também aceitam DPs tipados seguros. A validação no bridge exige tipo compatível e valores dentro de min/max/step ou enum declarado; brilho sem suporte é recusado antes do envio. Câmeras, fechaduras e categorias desconhecidas são rejeitadas sem consulta de especificações. Cômodos aceitam o envelope `rooms` e grupos distinguem casas homônimas.
+- Revogação continua limitada a `ActionPolicy.IsLocal`, limpa configuração somente no path configurado, retorna erro se a limpeza falhar e não despareia apps OEM. O teste de revogação usa arquivo sintético no diretório temporário.
+- Evidência atual: `python scripts/check.py . --strict` PASS (0 falhas/avisos). O filtro Tuya passou **80/80** antes do último teste HSV; o teste C# com os novos casos HSV ainda precisa de nova execução. `git diff --check` foi executado antes dos últimos ajustes. A suíte completa não fechou: um benchmark existente de captura GDI falhou com 584,7 ms contra limite 259,2 ms em 2880×1800; uma segunda tentativa excluindo o benchmark foi interrompida sem resumo. Flutter test/analyze **NOT_RUN**: o SDK Flutter do AGENTS.md não está disponível dentro dos worktrees autorizados.
+- **NOT_RUN / gate pendente:** pareamento QR real com Smart Life/Tuya Smart, Galaxy S25 e equipamento físico autorizado, revogação em conta real e testes Flutter/analyze. Não marcar a fatia como concluída nem mesclar até validar no S25 e em aparelho autorizado conforme a spec.
+
+## Piloto de CI com gh-aw (2026-12-04)
+
+- PR em rascunho, sem alteração no app, backend, CI ou release existentes. O piloto está desligado até que o proprietário defina explicitamente a variável Actions `GH_AW_CI_PILOT=true` e aprove a autenticação própria do motor Copilot. Sem configurar segredo ou variável nesta PR.
+- Manual pelo GitHub Actions com o campo reservado vazio; automático às segundas, 14h37 UTC, após opt-in. Para interromper, remova a variável (ou defina como `false`) e cancele manualmente eventual execução já iniciada.
+- Somente dois casos sintéticos (HTTP 504 no download e incompatibilidade Flutter/Gradle); nem código do Command nem logs reais são carregados pelo agente. O relatório público deve estar identificado como simulação. Uma issue por execução no máximo, deduplicação por título e substituição da issue anterior do mesmo piloto se houver uma nova. Não executar release, não abrir PR, não editar código e não usar dados reais.
+- Validado: `gh aw compile ci-doctor-piloto --strict --no-logo --no-check-update` com gh-aw v1.2.2 e inspeção de gatilhos, permissões e safe outputs no lock. A compilação avisa que o horário semanal é fixo. A execução do agente, credenciais, deduplicação e escrita da issue em Actions estão **NOT_RUN**. Antes de habilitar, aprove custo, confira escopo das credenciais e verifique se Issues e Actions permitem o piloto.
+
+## Transferência de arquivos por fluxo
+
+- O seletor e Compartilhar no Android usam fontes reabríveis por URI. A mesma folha confirma o destino, mostra apenas o progresso confirmado pelo Windows e permite retomar ou cancelar. Provedores sem tamanho conhecido ou leitura por posição recebem uma orientação para escolher uma cópia local.
+- O Windows negocia a sessão por metadados, grava blocos de até 4 MiB, verifica espaço e SHA-256 e publica o resultado no destino autorizado. O limite de 100 MiB permanece nos endpoints legados. A limpeza usa o registro privado da sessão e preserva arquivos avulsos em pastas do usuário.
+- A fixture sintética de 300 MiB mede o crescimento amostrado do heap gerenciado no serviço .NET e do RSS no cliente Flutter. No S25 com o Windows pareado, a matriz de 100 MiB, acima de 100 MiB, 2 GiB e acima de 4 GiB, a retomada após queda do Wi-Fi e reinício do Windows, a troca de PC e a validação visual seguem como NOT_RUN.
 
 ## Trabalho nesta branch (PR #2)
 - O seletor agora substitui o campo de `catalog_app` apenas no configurador local, sem criar outra ação “Abrir app”; `/api/apps` e IDs antigos continuam ativos para clientes remotos. Descoberta lê App Paths, atalhos Start Menu e AppsFolder; snapshot é atualizado manualmente ou a cada minuto em worker, e botão valida o destino no cache. IDs usam identidade de registro/AUMID, não caminho versionado; IDs removidos exibem feedback de troca ao editar e ao pressionar no Deck.
@@ -10,7 +30,13 @@
 - Refinamento do seletor, ícones nativos e navegação (2026-11-30): `InstalledAppDiscoveryService` agora prioriza atalhos do Menu Iniciar antes de `App Paths` (preservando nomes amigáveis como "Google Chrome"), bloqueia `.dll` (ex.: `dfshim.dll`), libera objetos COM e extrai ícones nativos em cache (`ExtractAssociatedIcon` para Win32 e `IShellItemImageFactory` para `shell:AppsFolder` Store/MSIX, com fallback `null` → ícone padrão `Icons.apps`). No Flutter, `InstalledAppPickerDialog`/`InstalledAppPickerLogic` agrupam `Favoritos`, `Recentes` (em ordem de recência) e `Todos os apps` sem duplicação apenas com busca vazia, preservam o ranqueamento exato/prefixo/contido sobre o nome principal (sem o sufixo ` — Kind`) quando há texto, suportam setas/Enter/Esc diretamente no foco de busca com scroll automático e atualização local, e `ActionPicker` trava `catalog_app` com prefixo `installed:` em clientes remotos. `SchemaActionForm` evita falso "App não encontrado" durante carregamento e sugere rótulo/ícone ao selecionar sem iniciar apps. Evidência atual: `dotnet test Command.sln -c Release --filter "Category!=RequiresDesktop"` PASS (498/498); `flutter analyze --no-pub --no-fatal-infos` PASS (72 infos preexistentes, 0 erros/warnings); `flutter test --no-pub` PASS (274/274, incluindo 10 testes em `installed_app_picker_test.dart`); `flutter build web --release --no-pub` PASS; `python scripts/check.py . --strict` PASS; leitura real do inventário neste Windows sem iniciar apps: 187 apps (131 Win32 com 131 ícones, 56 Microsoft Store com 56 ícones; ~3,6s frio / ~1,6s em cache).
 - Validação manual visual do configurador no navegador, abertura real de Win32 e Store pelo botão salvo, e acionamento pelo telefone: NOT_RUN. Os testes automatizados usam fixtures/fakes e não iniciam processos reais.
 
+## Deck no celular e no configurador (PR #18)
+
+- Implementa a proposta #4. Duplicar cria um novo ID. Mover mantém o ID e as referências por identidade. As revisões recusam edições concorrentes e a gravação dos perfis envolvidos ocorre em uma única troca de arquivo.
+- O modo de edição do celular oferece menu e arraste para célula livre. O configurador usa a mesma operação tipada. Homologação S25/configurador com dois PCs e perfis fictícios: NOT_RUN.
+
 ## CI
+- 2026-12-04: `Command Release #10` falhou em `assembleRelease` (Gradle 8.14.0 abaixo do mínimo 9.3.1 da versão de Flutter usada naquele runner). A PR #3 fixou Flutter 3.47.8; CI #60 passou após o merge, mas não compilava APK. Esta branch roda `flutter build apk --release` no CI, com JDK 17 e assinatura de desenvolvimento, sem secrets ou publicação. Validação do novo job: `NOT_RUN` até a primeira execução. Release oficial não reexecutada.
 - O push da 1.6.1 falhou no analyzer (`223e2e1`). O CI seguinte passou no analyzer e falhou em `screenshot_editor_test`: o arrasto no centro do canvas não acertava o detector. O canvas de anotação agora preenche a área e recebe o gesto.
 
 ## O que funciona hoje (confirmado no código)

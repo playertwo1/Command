@@ -3,9 +3,46 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/desktop_stream/screen_coordinate_mapper.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+final trackpadRouteObserver = RouteObserver<PageRoute<dynamic>>();
+
+class _TrackpadOrientation {
+  static Object? _owner;
+  static bool _updating = false;
+  static bool _dirty = false;
+
+  static void update(Object owner, bool visible) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!visible && _owner != owner) return;
+    _owner = visible ? owner : null;
+    _dirty = true;
+    if (_updating) return;
+    _updating = true;
+    unawaited(_drain());
+  }
+
+  static Future<void> _drain() async {
+    try {
+      while (_dirty) {
+        _dirty = false;
+        final target = _owner == null
+            ? const <DeviceOrientation>[] // Command's default: use the platform orientation policy.
+            : const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight];
+        try {
+          await SystemChrome.setPreferredOrientations(target);
+        } on PlatformException {
+          // The responsive layout also works when the platform denies rotation.
+        }
+      }
+    } finally {
+      _updating = false;
+    }
+  }
+}
 
 enum RemoteInputStatus {
   connecting,
@@ -37,7 +74,7 @@ class TrackpadPage extends StatefulWidget {
   State<TrackpadPage> createState() => _TrackpadPageState();
 }
 
-class _TrackpadPageState extends State<TrackpadPage> {
+class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color background = Color(0xFF0F0D17);
   static const Color surface = Color(0xFF161424);
@@ -50,6 +87,9 @@ class _TrackpadPageState extends State<TrackpadPage> {
   List<SavedPc> _availablePcs = [];
 
   late final DesktopStreamController _streamController;
+  PageRoute<dynamic>? _route;
+  bool _switchingPc = false;
+  Future<void>? _sessionStart;
   bool _createdLocalController = false;
   bool _directTouchMode = false;
   bool _streamEnabled = true;
@@ -87,7 +127,10 @@ class _TrackpadPageState extends State<TrackpadPage> {
     if (widget.streamController != null) {
       _streamController = widget.streamController!;
     } else {
-      _streamController = DesktopStreamController();
+      _streamController = DesktopStreamController(
+        initialPreset: StreamQualityPreset.fluid,
+        decodePreview: true,
+      );
       _createdLocalController = true;
     }
 
@@ -95,7 +138,32 @@ class _TrackpadPageState extends State<TrackpadPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic> && route != _route) {
+      trackpadRouteObserver.unsubscribe(this);
+      _route = route;
+      trackpadRouteObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPush() => _TrackpadOrientation.update(this, _route?.isCurrent ?? false);
+
+  @override
+  void didPopNext() => _TrackpadOrientation.update(this, true);
+
+  @override
+  void didPushNext() => _TrackpadOrientation.update(this, false);
+
+  @override
+  void didPop() => _TrackpadOrientation.update(this, false);
+
+  @override
   void dispose() {
+    trackpadRouteObserver.unsubscribe(this);
+    _TrackpadOrientation.update(this, false);
     _rippleTimer?.cancel();
     _streamController.stop();
     if (_createdLocalController) {
@@ -121,6 +189,8 @@ class _TrackpadPageState extends State<TrackpadPage> {
       } catch (_) {}
     }
 
+    if (!mounted) return;
+
     if (_client == null && _activePc != null) {
       if (widget.clientForPc != null) {
         _client = widget.clientForPc!(_activePc!);
@@ -144,6 +214,17 @@ class _TrackpadPageState extends State<TrackpadPage> {
   }
 
   Future<void> _startSession() async {
+    if (_sessionStart != null || _switchingPc) return;
+    final start = _connectSession();
+    _sessionStart = start;
+    try {
+      await start;
+    } finally {
+      _sessionStart = null;
+    }
+  }
+
+  Future<void> _connectSession() async {
     if (_client == null) {
       setState(() {
         _status = RemoteInputStatus.error;
@@ -164,7 +245,7 @@ class _TrackpadPageState extends State<TrackpadPage> {
           _status = RemoteInputStatus.connected;
           _statusMessage = null;
         });
-        _startStream();
+        if (!_switchingPc) _startStream();
       }
     } on RemoteInputLockedException catch (e) {
       if (mounted) {
@@ -198,24 +279,31 @@ class _TrackpadPageState extends State<TrackpadPage> {
   }
 
   Future<void> _endSession() async {
+    final client = _client;
+    final deviceId = _activePc?.id;
     try {
-      await _client?.endRemoteInputSession(deviceId: _activePc?.id);
+      await _sessionStart;
+      await client?.endRemoteInputSession(deviceId: deviceId);
     } catch (_) {}
   }
 
   Future<void> _switchPc(SavedPc pc) async {
-    if (pc.id == _activePc?.id) return;
-    await _endSession();
-    _streamController.stop();
+    if (_switchingPc || pc.id == _activePc?.id) return;
+    _switchingPc = true;
+    try {
+      await _endSession();
+      if (!mounted) return;
+      await _streamController.stop();
+      if (!mounted) return;
 
-    setState(() {
-      _activePc = pc;
-      if (widget.clientForPc != null) {
-        _client = widget.clientForPc!(pc);
-      } else {
-        _client = CommandClient(baseUrl: pc.baseUrl)..setApiKey(pc.apiKey);
-      }
-    });
+      setState(() {
+        _activePc = pc;
+        _client = widget.clientForPc?.call(pc) ??
+            (CommandClient(baseUrl: pc.baseUrl)..setApiKey(pc.apiKey));
+      });
+    } finally {
+      _switchingPc = false;
+    }
 
     await _startSession();
   }
@@ -436,9 +524,13 @@ class _TrackpadPageState extends State<TrackpadPage> {
           children: [
             const Icon(Icons.computer, size: 14, color: amethystAccent),
             const SizedBox(width: 4),
-            Text(
-              _activePc?.name ?? 'PC',
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            Flexible(
+              child: Text(
+                _activePc?.name ?? 'PC',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
             ),
           ],
         ),
@@ -465,12 +557,16 @@ class _TrackpadPageState extends State<TrackpadPage> {
           children: [
             const Icon(Icons.computer, size: 14, color: amethystAccent),
             const SizedBox(width: 4),
-            Text(
-              _activePc?.name ?? 'PC',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
+            Flexible(
+              child: Text(
+                _activePc?.name ?? 'PC',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
             const SizedBox(width: 2),
@@ -576,7 +672,16 @@ class _TrackpadPageState extends State<TrackpadPage> {
         child: ListenableBuilder(
           listenable: _streamController,
           builder: (context, _) {
-            final hasFrame = _streamEnabled && _streamController.latestFrame != null;
+            final preview = _streamController.previewImage;
+            final hasFrame = _streamEnabled &&
+                (_streamController.decodePreview ? preview != null : _streamController.latestFrame != null);
+            if (hasFrame && preview != null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && _streamEnabled && (_route?.isCurrent ?? true)) {
+                  _streamController.markRendered(preview);
+                }
+              });
+            }
 
             return LayoutBuilder(
               builder: (context, constraints) {
@@ -630,11 +735,14 @@ class _TrackpadPageState extends State<TrackpadPage> {
                         fit: StackFit.expand,
                         children: [
                           if (hasFrame) ...[
-                            Image.memory(
-                              _streamController.latestFrame!,
-                              fit: BoxFit.contain,
-                              gaplessPlayback: true,
-                            ),
+                            if (preview != null)
+                              RawImage(image: preview, fit: BoxFit.contain)
+                            else
+                              Image.memory(
+                                _streamController.latestFrame!,
+                                fit: BoxFit.contain,
+                                gaplessPlayback: true,
+                              ),
                             if (_tapRipplePosition != null)
                               Positioned(
                                 left: _tapRipplePosition!.dx - 18,
@@ -727,7 +835,9 @@ class _TrackpadPageState extends State<TrackpadPage> {
                                       border: Border.all(color: const Color(0xFF34D5A0).withValues(alpha: 0.4)),
                                     ),
                                     child: Text(
-                                      '${_streamController.fps} FPS',
+                                      _streamController.decodePreview
+                                          ? '${_streamController.renderedFps} FPS exib. · ${_streamController.fps} receb.'
+                                          : '${_streamController.fps} FPS',
                                       style: const TextStyle(
                                         color: Color(0xFF34D5A0),
                                         fontSize: 10,
@@ -860,8 +970,28 @@ class _TrackpadPageState extends State<TrackpadPage> {
     );
   }
 
-  Widget _buildKeyboardPanel() {
+  Widget _buildKeyboardPanel({bool wrapShortcuts = false}) {
     if (!_showKeyboardPanel) return const SizedBox.shrink();
+
+    final shortcutChips = _shortcuts.map((shortcut) {
+      return ActionChip(
+        key: Key('shortcut-$shortcut'),
+        backgroundColor: buttonBg,
+        side: const BorderSide(color: borderColor),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+        label: Text(
+          shortcut,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        onPressed: () => _sendKey(shortcut),
+      );
+    }).toList();
 
     return Container(
       decoration: const BoxDecoration(
@@ -873,33 +1003,21 @@ class _TrackpadPageState extends State<TrackpadPage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: _shortcuts.map((shortcut) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ActionChip(
-                    key: Key('shortcut-$shortcut'),
-                    backgroundColor: buttonBg,
-                    side: const BorderSide(color: borderColor),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    label: Text(
-                      shortcut,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    onPressed: () => _sendKey(shortcut),
-                  ),
-                );
-              }).toList(),
+          if (wrapShortcuts)
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: shortcutChips,
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: shortcutChips
+                    .map((chip) => Padding(padding: const EdgeInsets.only(right: 6), child: chip))
+                    .toList(),
+              ),
             ),
-          ),
           const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -964,17 +1082,39 @@ class _TrackpadPageState extends State<TrackpadPage> {
       appBar: AppBar(
         backgroundColor: surface,
         elevation: 0,
+        titleSpacing: 8,
         title: const Text(
           'Trackpad & Teclado',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 16,
+            fontSize: 15,
             fontWeight: FontWeight.bold,
             color: Colors.white,
           ),
         ),
         actions: [
+          if (_streamEnabled)
+            PopupMenuButton<StreamQualityPreset>(
+              tooltip: 'Qualidade do vídeo',
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.tune, size: 20),
+              initialValue: _streamController.preset,
+              onSelected: (preset) {
+                if (preset == _streamController.preset) return;
+                _streamController.setPreset(preset);
+                if (_status == RemoteInputStatus.connected) _startStream();
+              },
+              itemBuilder: (_) => [
+                for (final preset in StreamQualityPreset.values)
+                  PopupMenuItem(value: preset, child: Text(preset.label)),
+              ],
+            ),
           IconButton(
             key: const Key('toggle-stream-button'),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             tooltip: _streamEnabled ? 'Pausar vídeo' : 'Transmitir vídeo',
             icon: Icon(
               _streamEnabled ? Icons.videocam : Icons.videocam_off,
@@ -994,6 +1134,9 @@ class _TrackpadPageState extends State<TrackpadPage> {
           ),
           IconButton(
             key: const Key('toggle-input-mode-button'),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             tooltip: _directTouchMode ? 'Mudar para Trackpad' : 'Mudar para Toque Direto',
             icon: Icon(
               _directTouchMode ? Icons.touch_app : Icons.mouse,
@@ -1008,7 +1151,10 @@ class _TrackpadPageState extends State<TrackpadPage> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4.0),
-            child: _buildPcSelector(),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 120),
+              child: _buildPcSelector(),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 8.0),
@@ -1017,13 +1163,36 @@ class _TrackpadPageState extends State<TrackpadPage> {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            _buildErrorBanner(),
-            _buildTrackpadArea(),
-            _buildKeyboardPanel(),
-            _buildBottomActions(),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final sideKeyboard = _showKeyboardPanel &&
+                (constraints.maxWidth >= 600 || constraints.maxHeight < 300);
+            final trackpad = Column(
+              children: [
+                if (_statusMessage != null)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.32),
+                    child: SingleChildScrollView(child: _buildErrorBanner()),
+                  ),
+                _buildTrackpadArea(),
+                if (!sideKeyboard) _buildKeyboardPanel(),
+                if (constraints.maxHeight >= 100) _buildBottomActions(),
+              ],
+            );
+            if (!sideKeyboard) return trackpad;
+
+            return Row(
+              children: [
+                Expanded(child: trackpad),
+                SizedBox(
+                  width: (constraints.maxWidth * 0.42).clamp(0.0, 360.0),
+                  child: SingleChildScrollView(
+                    child: _buildKeyboardPanel(wrapShortcuts: constraints.maxHeight >= 360),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

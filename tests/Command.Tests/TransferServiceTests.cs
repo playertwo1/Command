@@ -50,6 +50,94 @@ namespace Command.Tests
         }
 
         [Fact]
+        public async Task StreamingUpload_RestartResumes300MiB_WithBoundedManagedMemory()
+        {
+            const long length = 300L * 1024 * 1024;
+            var sourcePath = Path.Combine(_testBaseDir, "fixture.bin");
+            using (var fixture = File.Create(sourcePath)) fixture.SetLength(length);
+            using var hash = SHA256.Create();
+            using var source = File.OpenRead(sourcePath);
+            string digest = Convert.ToHexString(await hash.ComputeHashAsync(source));
+            source.Position = 0;
+
+            var bytes = new byte[TransferService.StreamingBlockSize];
+            using var block = new MemoryStream(bytes, writable: false);
+            var service = _service;
+            var id = Guid.NewGuid();
+            var metadata = new TransferService.UploadMetadata("inbound", "fixture.bin", length, digest);
+            var target = Path.Combine(_testInbound, metadata.FileName);
+            var prepared = await service.StreamUploadAsync(id, "phone", metadata, null, null, null, false, default);
+            Assert.True(prepared.Success, prepared.ErrorCode);
+            long managedAtStart = GC.GetTotalMemory(forceFullCollection: true);
+            long peakManaged = managedAtStart;
+
+            for (long offset = 0; offset < length; offset += block.Length)
+            {
+                await source.ReadExactlyAsync(bytes);
+                block.Position = 0;
+                var result = await service.StreamUploadAsync(id, "phone", null, offset, block.Length, block, false, default);
+                Assert.True(result.Success, result.ErrorCode);
+                Assert.Equal(offset + block.Length, result.BytesReceived);
+                Assert.Equal(result.IsComplete, File.Exists(target));
+                peakManaged = Math.Max(peakManaged, GC.GetTotalMemory(forceFullCollection: false));
+
+                if (offset == 0)
+                {
+                    service = new TransferService(_jobHistoryService, NullLogger<TransferService>.Instance,
+                        _testInbound, _testOutbound);
+                    var resumed = await service.StreamUploadAsync(id, "phone", metadata, null, null, null, false, default);
+                    Assert.True(resumed.Success, resumed.ErrorCode);
+                    Assert.Equal(block.Length, resumed.BytesReceived);
+                }
+            }
+
+            using var final = File.OpenRead(target);
+            Assert.Equal(length, final.Length);
+            Assert.Equal(digest, Convert.ToHexString(await hash.ComputeHashAsync(final)));
+            Assert.True(peakManaged - managedAtStart < 64L * 1024 * 1024,
+                $"Crescimento amostrado do heap: {peakManaged - managedAtStart:N0} bytes");
+            Assert.Empty(Directory.EnumerateFiles(_testInbound, "*.uploading"));
+        }
+
+        [Fact]
+        public async Task StreamingUpload_RejectsWrongOwnerOffsetSourceDiskAndHash_AndCancels()
+        {
+            var id = Guid.NewGuid();
+            byte[] data = { 1, 2, 3, 4 };
+            var metadata = new TransferService.UploadMetadata("inbound", "sample.bin", data.Length, CalcSha256(data));
+            var noSpace = await _service.StreamUploadAsync(Guid.NewGuid(), "phone",
+                metadata with { TotalSize = long.MaxValue }, null, null, null, false, default);
+            Assert.Equal("NO_SPACE", noSpace.ErrorCode);
+            var expired = await _service.StreamUploadAsync(id, "phone", metadata with { ConfirmedOffset = 1 },
+                null, null, null, false, default);
+            Assert.Equal("SESSION_EXPIRED", expired.ErrorCode);
+
+            var prepared = await _service.StreamUploadAsync(id, "phone", metadata, null, null, null, false, default);
+            Assert.True(prepared.Success);
+            var changed = await _service.StreamUploadAsync(id, "phone", metadata with { Sha256 = new string('0', 64) },
+                null, null, null, false, default);
+            Assert.Equal("SOURCE_CHANGED", changed.ErrorCode);
+            var wrongOwner = await _service.StreamUploadAsync(id, "other", null, null, null, null, true, default);
+            Assert.Equal("SESSION_EXPIRED", wrongOwner.ErrorCode);
+
+            using var block = new MemoryStream(data);
+            var gap = await _service.StreamUploadAsync(id, "phone", null, 1, block.Length, block, false, default);
+            Assert.Equal("INVALID_CHUNK_OFFSET", gap.ErrorCode);
+            using var shortBlock = new MemoryStream(new byte[] { 0 });
+            var interrupted = await _service.StreamUploadAsync(id, "phone", null, 0, 4, shortBlock, false, default);
+            Assert.Equal("INCOMPLETE_CHUNK", interrupted.ErrorCode);
+            var resumed = await _service.StreamUploadAsync(id, "phone", metadata, null, null, null, false, default);
+            Assert.Equal(0, resumed.BytesReceived);
+
+            data[0] = 0;
+            var badHash = await _service.StreamUploadAsync(id, "phone", null, 0, block.Length, block, false, default);
+            Assert.Equal("CHECKSUM_MISMATCH", badHash.ErrorCode);
+            Assert.Empty(Directory.EnumerateFiles(_testInbound));
+            Assert.True((await _service.StreamUploadAsync(id, "phone", metadata, null, null, null, false, default)).Success);
+            Assert.True((await _service.StreamUploadAsync(id, "phone", null, null, null, null, true, default)).Success);
+            Assert.Empty(Directory.EnumerateFiles(_testInbound));
+        }
+        [Fact]
         public async Task Upload_Sucesso_GravaArquivoEValidaSha256()
         {
             byte[] content = Encoding.UTF8.GetBytes("Conteúdo confidencial e seguro de teste Command.");
@@ -307,28 +395,22 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void CleanOrphanedParts_RemoveArquivosExpirados()
+        public async Task CleanOrphanedParts_RemovesOnlyRegisteredSessions()
         {
-            string oldPart = Path.Combine(_testInbound, "velho.txt.upl-old.part");
-            string oldTmp = Path.Combine(_testInbound, "velho.tmp");
-            string freshPart = Path.Combine(_testInbound, "novo.txt.upl-new.part");
+            string otherPart = Path.Combine(_testInbound, "user.bin.upload.part");
+            string otherTmp = Path.Combine(_testInbound, "user.tmp");
+            File.WriteAllText(otherPart, "user part");
+            File.WriteAllText(otherTmp, "user temp");
 
-            File.WriteAllText(oldPart, "parte velha");
-            File.WriteAllText(oldTmp, "tmp velho");
-            File.WriteAllText(freshPart, "parte nova");
-
-            // Define data antiga para os arquivos velhos (3 dias atrás)
-            var oldDate = DateTime.UtcNow.AddDays(-3);
-            File.SetLastWriteTimeUtc(oldPart, oldDate);
-            File.SetLastWriteTimeUtc(oldTmp, oldDate);
-
-            int cleaned = _service.CleanOrphanedParts(TimeSpan.FromHours(24));
-            Assert.Equal(2, cleaned);
-            Assert.False(File.Exists(oldPart));
-            Assert.False(File.Exists(oldTmp));
-            Assert.True(File.Exists(freshPart));
+            var metadata = new TransferService.UploadMetadata("inbound", "sample.bin", 1, new string('0', 64));
+            var id = Guid.NewGuid();
+            var prepared = await _service.StreamUploadAsync(id, "phone", metadata, null, null, null, false, default);
+            Assert.True(prepared.Success);
+            Assert.Equal(1, _service.CleanOrphanedParts(TimeSpan.FromSeconds(-1)));
+            Assert.True(File.Exists(otherPart));
+            Assert.True(File.Exists(otherTmp));
+            Assert.Empty(Directory.EnumerateFiles(_testInbound, "*.uploading"));
         }
-
         [Fact]
         public void Download_Fatiado_DevolveTrechoCorreto()
         {

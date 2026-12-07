@@ -138,6 +138,20 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
                 ),
               ],
             ),
+            if (widget.session.resolvedByPlaying) ...[
+              const SizedBox(height: 8),
+              Text(
+                tr('Mais de uma aba usa este player. Os comandos vão para a que está tocando agora: {title}.', {'title': widget.session.title ?? tr('Faixa desconhecida')}),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            if (widget.session.ambiguous) ...[
+              const SizedBox(height: 8),
+              Text(
+                tr('Mais de uma aba ou janela usa este player e o Windows não as distingue. Nenhuma (ou mais de uma) está tocando, então os controles ficam desligados para não pausar a errada.'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
             const SizedBox(height: 12),
             // Media control buttons
             Row(
@@ -145,7 +159,7 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
               children: [
                 IconButton(
                   icon: const Icon(Icons.skip_previous),
-                  onPressed: widget.session.canGoPrevious
+                  onPressed: !widget.session.ambiguous && widget.session.canGoPrevious
                       ? () => widget.onCommand('previous')
                       : null,
                   iconSize: 48,
@@ -155,13 +169,15 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
                   icon: Icon(
                     isPlaying ? Icons.pause : Icons.play_arrow,
                   ),
-                  onPressed: _handlePlayPause,
+                  onPressed: !widget.session.ambiguous && widget.session.canPlayPause
+                      ? _handlePlayPause
+                      : null,
                   iconSize: 48,
                 ),
                 const SizedBox(width: 16),
                 IconButton(
                   icon: const Icon(Icons.skip_next),
-                  onPressed: widget.session.canGoNext
+                  onPressed: !widget.session.ambiguous && widget.session.canGoNext
                       ? () => widget.onCommand('next')
                       : null,
                   iconSize: 48,

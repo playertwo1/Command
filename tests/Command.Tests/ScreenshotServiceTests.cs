@@ -19,6 +19,8 @@ namespace Command.Tests
 
         public DesktopSessionState CheckSessionState() => StateToReturn;
 
+        public byte[] CapturePreview(double scale, int quality, int maxShortSide) => throw new System.NotSupportedException();
+
         public byte[] CapturePrimaryScreen(out int width, out int height)
         {
             CaptureCallCount++;

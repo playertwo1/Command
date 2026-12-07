@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
@@ -5,6 +6,7 @@ import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/remote_input/remote_input_card.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class MockRemoteInputClient extends CommandClient {
@@ -90,6 +92,167 @@ void main() {
   }
 
   group('TrackpadPage UI & Gestures', () {
+    testWidgets(
+      'Trackpad restores orientation on cover, back and reentry',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <List<Object?>>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          calls.add(List<Object?>.from(call.arguments as List));
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+      final navigator = GlobalKey<NavigatorState>();
+      final client = MockRemoteInputClient();
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navigator,
+        navigatorObservers: [trackpadRouteObserver],
+        home: const Scaffold(),
+      ));
+      const landscape = ['DeviceOrientation.landscapeLeft', 'DeviceOrientation.landscapeRight'];
+      void enterTrackpad() => navigator.currentState!.push(MaterialPageRoute<void>(
+        builder: (_) => TrackpadPage(client: client),
+      ));
+
+      enterTrackpad();
+      await tester.pumpAndSettle();
+      expect(calls.last, landscape);
+      navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+      await tester.pumpAndSettle();
+      expect(calls.last, isEmpty);
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(calls.last, landscape);
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(calls.last, isEmpty);
+      enterTrackpad();
+      await tester.pumpAndSettle();
+      expect(calls.last, landscape);
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(calls.last, isEmpty);
+    });
+
+    testWidgets(
+      'rapid exit while orientation request is pending still restores default policy',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final calls = <List<Object?>>[];
+        final firstCallGate = Completer<void>();
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'SystemChrome.setPreferredOrientations') {
+            calls.add(List<Object?>.from(call.arguments as List));
+            if (calls.length == 1) {
+              await firstCallGate.future;
+            }
+          }
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+        final navigator = GlobalKey<NavigatorState>();
+        final client = MockRemoteInputClient();
+        await tester.pumpWidget(MaterialApp(
+          navigatorKey: navigator,
+          navigatorObservers: [trackpadRouteObserver],
+          home: const Scaffold(),
+        ));
+
+        navigator.currentState!.push(MaterialPageRoute<void>(
+          builder: (_) => TrackpadPage(client: client),
+        ));
+        await tester.pump();
+        navigator.currentState!.pop();
+        await tester.pump();
+        firstCallGate.complete();
+        await tester.pumpAndSettle();
+
+        expect(calls, isNotEmpty);
+        expect(calls.last, isEmpty);
+      },
+    );
+
+    testWidgets('landscape direct touch ignores pillarbox bars and maps consistently after resize', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 420));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final client = MockRemoteInputClient();
+      final streamCtrl = DesktopStreamController();
+      addTearDown(streamCtrl.dispose);
+
+      await tester.pumpWidget(buildTestableWidget(
+        TrackpadPage(
+          client: client,
+          initialPc: pcA,
+          availablePcs: const [pcA],
+          streamController: streamCtrl,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // Imagem 1:1 num container paisagem largo -> barras pretas (pillarbox) nas laterais
+      streamCtrl.setStreamStateForTesting(isPlaying: false, aspectRatio: 1.0);
+      await tester.tap(find.byKey(const Key('toggle-input-mode-button')));
+      await tester.pumpAndSettle();
+
+      final area = find.byKey(const Key('trackpad-gesture-area'));
+      final rect = tester.getRect(area);
+      expect(rect.width, greaterThan(rect.height * 1.5));
+
+      // Toque na barra preta esquerda não deve enviar clique
+      await tester.tapAt(Offset(rect.left + 8, rect.center.dy));
+      await tester.pump();
+      expect(client.clickCalls, isEmpty);
+
+      // Toque no centro da imagem envia (0.5, 0.5)
+      await tester.tapAt(rect.center);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(client.clickCalls, hasLength(1));
+      expect(client.clickCalls.last['normalizedX'], closeTo(0.5, 0.02));
+      expect(client.clickCalls.last['normalizedY'], closeTo(0.5, 0.02));
+
+      // Simula rotação para retrato (letterbox topo/base) e confirma mapeamento consistente
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      await tester.pumpAndSettle();
+      final portraitRect = tester.getRect(area);
+      expect(portraitRect.height, greaterThan(portraitRect.width));
+
+      await tester.tapAt(Offset(portraitRect.center.dx, portraitRect.top + 8));
+      await tester.pump();
+      expect(client.clickCalls, hasLength(1));
+
+      await tester.tapAt(portraitRect.center);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(client.clickCalls, hasLength(2));
+      expect(client.clickCalls.last['normalizedX'], closeTo(0.5, 0.02));
+      expect(client.clickCalls.last['normalizedY'], closeTo(0.5, 0.02));
+    });
+
+    testWidgets('compact landscape keeps keyboard, target and trackpad reachable', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(720, 300));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final client = MockRemoteInputClient();
+      await tester.pumpWidget(buildTestableWidget(
+        TrackpadPage(client: client, initialPc: pcA, availablePcs: const [pcA]),
+      ));
+      await tester.pumpAndSettle();
+
+      final area = find.byKey(const Key('trackpad-gesture-area'));
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      expect(tester.getSize(area).height, greaterThan(80));
+      expect(find.text('Desktop Alpha').hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('remote-text-input')).hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Qualidade do vídeo').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('renders trackpad page, buttons, and connects on init', (tester) async {
       final client = MockRemoteInputClient();
 

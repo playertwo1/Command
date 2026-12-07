@@ -292,6 +292,16 @@ class CommandClient {
     }
   }
 
+  /// Revoga a sessão local da Tuya no configurador (sem desparear apps OEM).
+  Future<Map<String, dynamic>> revokeTuyaAccount() async {
+    try {
+      final r = await _dio.post('/api/tuya/revoke');
+      return (r.data as Map).cast<String, dynamic>();
+    } on DioException catch (e) {
+      throw Exception(_tuyaError(e, tr('Falha ao desvincular conta')));
+    }
+  }
+
   static String _tuyaError(DioException e, String fallback) {
     final data = e.response?.data;
     return (data is Map && data['error'] != null) ? '${data['error']}' : fallback;
@@ -335,11 +345,33 @@ class CommandClient {
     return DeckProfile.fromJson(response.data as Map<String, dynamic>);
   }
 
-  Future<void> saveProfile(DeckProfile profile) async {
-    await _dio.post(
+  Future<DeckProfile> saveProfile(DeckProfile profile) async {
+    final response = await _dio.post(
       '/api/StreamDeck/profiles',
       data: profile.toJson(),
     );
+    final payload = response.data;
+    return payload is Map<String, dynamic> ? DeckProfile.fromJson(payload) : profile;
+  }
+
+  Future<void> transferDeckButton({
+    required bool duplicate,
+    required DeckProfile source,
+    required DeckProfile target,
+    required String buttonId,
+    required int row,
+    required int column,
+  }) async {
+    await _dio.post('/api/StreamDeck/buttons/transfer', data: {
+      'operation': duplicate ? 'duplicate' : 'move',
+      'sourceProfileId': source.id,
+      'sourceRevision': source.revision,
+      'targetProfileId': target.id,
+      'targetRevision': target.revision,
+      'buttonId': buttonId,
+      'row': row,
+      'column': column,
+    });
   }
 
   Future<void> deleteProfile(String id) async {
@@ -801,6 +833,80 @@ class CommandClient {
     return ChunkUploadResponse.fromJson(response.data as Map<String, dynamic>);
   }
 
+  Future<ChunkUploadResponse> uploadStream({
+    required String sessionId,
+    required String deviceId,
+    required String fileName,
+    required int length,
+    required Stream<List<int>> Function(int start, int end) openRead,
+    required String rootId,
+    required CancelToken cancelToken,
+    int confirmedOffset = 0,
+    String? conflictPolicy,
+    void Function(int confirmed)? onProgress,
+  }) async {
+    const route = '/api/transfers/upload/session';
+    final headers = {'X-Device-Id': deviceId, 'X-Upload-Session': sessionId};
+    final digest = await sha256.bind(() async* {
+      await for (final bytes in openRead(0, length)) {
+        if (cancelToken.isCancelled) throw cancelToken.cancelError!;
+        yield bytes;
+      }
+    }()).single;
+    final prepared = await _dio.post<Map<String, dynamic>>(
+      route,
+      data: {
+        'fileName': fileName,
+        'totalSize': length,
+        'confirmedOffset': confirmedOffset,
+        'sha256': digest.toString(),
+        'rootId': rootId,
+        if (conflictPolicy != null) 'conflictPolicy': conflictPolicy,
+      },
+      options: Options(headers: headers),
+      cancelToken: cancelToken,
+    );
+
+    var result = ChunkUploadResponse.fromJson(prepared.data!);
+    const blockSize = 4 * 1024 * 1024;
+    if (!result.success ||
+        result.bytesReceived < 0 ||
+        result.bytesReceived > length ||
+        (result.isComplete && result.bytesReceived != length)) {
+      throw const FormatException('O PC retornou um progresso inválido.');
+    }
+    onProgress?.call(result.bytesReceived);
+
+    while (!result.isComplete) {
+      final start = result.bytesReceived;
+      final end = start + blockSize < length ? start + blockSize : length;
+      final response = await _dio.put<Map<String, dynamic>>(
+        route,
+        queryParameters: {'offset': start},
+        data: end == start ? null : openRead(start, end),
+        options: Options(
+          contentType: 'application/octet-stream',
+          headers: {...headers, Headers.contentLengthHeader: end - start},
+        ),
+        cancelToken: cancelToken,
+      );
+      result = ChunkUploadResponse.fromJson(response.data!);
+      if (!result.success ||
+          result.bytesReceived != end ||
+          result.isComplete != (end == length)) {
+        throw const FormatException('O PC não confirmou a gravação do bloco.');
+      }
+      onProgress?.call(result.bytesReceived);
+    }
+    return result;
+  }
+
+  Future<void> cancelStreamUpload(String sessionId, String deviceId) async {
+    await _dio.delete<void>(
+      '/api/transfers/upload/session',
+      options: Options(headers: {'X-Device-Id': deviceId, 'X-Upload-Session': sessionId}),
+    );
+  }
   /// Faz upload de um arquivo de forma resumível, dividindo em blocos (padrão 4 MiB)
   /// e verificando o progresso pré-existente antes de iniciar (T0.1/T0.2).
   Future<ChunkUploadResponse> uploadFileResumable({

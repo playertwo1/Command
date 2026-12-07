@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Command.Services
 {
-    public class TransferService : ITransferService
+    public partial class TransferService : ITransferService
     {
         public const long MaxFileSizeBytes = 100 * 1024 * 1024; // 100 MiB
 
@@ -880,6 +880,9 @@ namespace Command.Services
 
         public ResumableUploadStatusResult GetUploadStatus(string uploadId, string rootId, string fileName)
         {
+            if (string.IsNullOrWhiteSpace(uploadId) || !Regex.IsMatch(uploadId, @"^[a-zA-Z0-9_\-]{1,64}$"))
+                return new ResumableUploadStatusResult { Exists = false, UploadId = uploadId, FileName = fileName };
+
             var root = ResolveUploadRoot(rootId);
             if (root == null)
             {
@@ -933,42 +936,16 @@ namespace Command.Services
 
         public int CleanOrphanedParts(TimeSpan? olderThan = null)
         {
-            var threshold = olderThan ?? TimeSpan.FromHours(24);
-            var cutoff = DateTime.UtcNow - threshold;
-            int count = 0;
-
-            // Nas pastas do usuário só removemos .part nossos; .tmp alheio nunca é tocado.
-            var roots = new List<(string Path, bool OwnTmp)> { (_inboundRoot, true) };
-            if (_destinations != null) roots.AddRange(_destinations.List().Select(d => (d.Path, false)));
-
-            foreach (var (rootPath, ownTmp) in roots)
+            _streamingGate.Wait();
+            try
             {
-                try
-                {
-                    var dir = new DirectoryInfo(rootPath);
-                    if (!dir.Exists) continue;
-
-                    foreach (var file in dir.EnumerateFiles())
-                    {
-                        bool isPart = file.Extension.Equals(".part", StringComparison.OrdinalIgnoreCase);
-                        bool isTmp = ownTmp && file.Extension.Equals(".tmp", StringComparison.OrdinalIgnoreCase);
-                        if ((isPart || isTmp) && file.LastWriteTimeUtc < cutoff)
-                        {
-                            TryDeleteFile(file.FullName);
-                            count++;
-                            _logger.LogInformation("Arquivo de parte órfão expirado removido: {File}", file.Name);
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Erro ao limpar arquivos de partes órfãos");
-                }
+                return ExpireSessions(DateTime.UtcNow - (olderThan ?? SessionLifetime));
             }
-
-            return count;
+            finally
+            {
+                _streamingGate.Release();
+            }
         }
-
         private static void TryDeleteFile(string path)
         {
             try
