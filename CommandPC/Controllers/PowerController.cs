@@ -117,5 +117,49 @@ namespace Command.Controllers
             };
             return ExecuteAction(request, deviceId);
         }
+
+        /// <summary>
+        /// Atalho para desligar as telas da sessão interativa sem bloquear ou suspender o PC. Exige confirmed=true.
+        /// </summary>
+        [HttpPost("display-off")]
+        public ActionResult<PowerActionResultDto> DisplayOff(
+            [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] PowerActionRequest? body = null,
+            [FromQuery] bool? confirmed = null,
+            [FromQuery] string? requestId = null,
+            [FromHeader(Name = "X-Device-Id")] string? deviceId = null)
+        {
+            var request = new PowerActionRequest
+            {
+                Action = "display_off",
+                Confirmed = body?.Confirmed ?? confirmed ?? false,
+                RequestId = body?.RequestId ?? requestId
+            };
+            return ExecuteAction(request, deviceId);
+        }
+
+        /// <summary>
+        /// Consulta somente leitura da compatibilidade e estado atual da política ao fechar a tampa.
+        /// </summary>
+        [HttpGet("lid-policy")]
+        public ActionResult<LidPowerPolicyStatusDto> GetLidPolicy()
+        {
+            return Ok(_powerService.GetLidPolicyStatus());
+        }
+
+        /// <summary>
+        /// Altera ou restaura a política de fechamento da tampa somente na tomada (AC). Exige confirmed=true.
+        /// </summary>
+        [HttpPost("lid-policy")]
+        public ActionResult<LidPowerPolicyStatusDto> SetLidPolicy(
+            [FromBody] LidPowerPolicyUpdateRequest request,
+            [FromHeader(Name = "X-Device-Id")] string? deviceId = null)
+        {
+            var result = _powerService.SetLidPolicy(request, deviceId);
+            if (!string.IsNullOrEmpty(result.ErrorCode))
+            {
+                return BadRequest(result);
+            }
+            return Ok(result);
+        }
     }
 }

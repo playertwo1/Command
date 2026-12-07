@@ -1192,23 +1192,81 @@ class CommandClient {
     return NetworkWakeInfo.fromJson(response.data as Map<String, dynamic>);
   }
 
-  /// Executa lock, sleep, shutdown ou restart. O servidor recusa sem confirmed=true.
+  /// Executa lock, sleep, shutdown, restart ou display_off. O servidor recusa sem confirmed=true.
   Future<PowerActionResult> executePowerAction({
     required String action,
     required bool confirmed,
     String? requestId,
     String? deviceId,
   }) async {
-    final response = await _dio.post(
-      '/api/power/action',
-      data: {
-        'action': action,
-        'confirmed': confirmed,
-        if (requestId != null) 'requestId': requestId,
-        if (deviceId != null) 'deviceId': deviceId,
-      },
-    );
-    return PowerActionResult.fromJson(response.data as Map<String, dynamic>);
+    try {
+      final response = await _dio.post(
+        '/api/power/action',
+        data: {
+          'action': action,
+          'confirmed': confirmed,
+          if (requestId != null) 'requestId': requestId,
+          if (deviceId != null) 'deviceId': deviceId,
+        },
+      );
+      return PowerActionResult.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (data is Map) {
+        return PowerActionResult.fromJson(Map<String, dynamic>.from(data));
+      }
+      rethrow;
+    }
+  }
+
+  /// Consulta somente leitura da compatibilidade e estado da política ao fechar a tampa.
+  Future<LidPowerPolicyStatus> getLidPolicyStatus() async {
+    try {
+      final response = await _dio.get('/api/power/lid-policy');
+      return LidPowerPolicyStatus.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 404 || code == 405 || code == 501) {
+        return const LidPowerPolicyStatus(
+          lidPresent: false,
+          canModify: false,
+          state: 'unsupported_old_backend',
+          errorCode: 'UNSUPPORTED_OLD_BACKEND',
+          errorMessage:
+              'Este PC está com uma versão antiga do Command que ainda não suporta política da tampa.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// Altera ou restaura a política de fechamento da tampa somente na tomada (AC).
+  Future<LidPowerPolicyStatus> setLidPolicy({
+    required bool keepAwakeOnAc,
+    required bool confirmed,
+    String? requestId,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/api/power/lid-policy',
+        data: {
+          'keepAwakeOnAc': keepAwakeOnAc,
+          'confirmed': confirmed,
+          if (requestId != null) 'requestId': requestId,
+        },
+      );
+      return LidPowerPolicyStatus.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (data is Map) {
+        return LidPowerPolicyStatus.fromJson(Map<String, dynamic>.from(data));
+      }
+      rethrow;
+    }
   }
 
   /// Lista todas as permissões RBAC de dispositivos conhecidos (Onda P0).
