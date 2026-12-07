@@ -107,9 +107,14 @@ namespace Command.Services.Tuya
             "cz", "pc",
         };
 
+        private static readonly HashSet<string> AllowedSwitchCategories = new(System.StringComparer.OrdinalIgnoreCase)
+        {
+            "kg",
+        };
+
         /// <summary>Somente categorias seguras de luz, interruptor e tomada.</summary>
         public static bool IsAllowedCategory(string? category)
-            => IsLightCategory(category) || IsOutletCategory(category);
+            => IsLightCategory(category) || IsOutletCategory(category) || IsSwitchCategory(category);
 
         public static bool IsLightCategory(string? category)
             => !string.IsNullOrWhiteSpace(category) && AllowedLightCategories.Contains(category.Trim());
@@ -117,7 +122,10 @@ namespace Command.Services.Tuya
         public static bool IsOutletCategory(string? category)
             => !string.IsNullOrWhiteSpace(category) && AllowedOutletCategories.Contains(category.Trim());
 
-        /// <summary>Tomadas expõem somente liga/desliga; luzes também expõem capacidades tipadas.</summary>
+        public static bool IsSwitchCategory(string? category)
+            => !string.IsNullOrWhiteSpace(category) && AllowedSwitchCategories.Contains(category.Trim());
+
+        /// <summary>Interruptores/tomadas expõem somente liga/desliga; luzes também aceitam capacidades tipadas.</summary>
         public static bool IsAllowedFunction(string? category, string? code, TuyaFunction? fn)
         {
             if (!IsAllowedCategory(category) || string.IsNullOrWhiteSpace(code) || fn == null) return false;

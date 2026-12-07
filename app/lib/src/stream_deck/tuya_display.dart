@@ -189,7 +189,7 @@ bool tuyaSupportsBrightness(Map functions) => tuyaBrightnessCode(functions) != n
 const String tuyaUnassignedRoom = 'Sem cômodo';
 
 const Set<String> tuyaAllowedCategories = {
-  'dj', 'dd', 'dc', 'cz', 'pc',
+  'dj', 'dd', 'dc', 'cz', 'pc', 'kg',
 };
 
 /// Somente categorias seguras de luz, interruptor e tomada.

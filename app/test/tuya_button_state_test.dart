@@ -51,6 +51,7 @@ void main() {
           {
             'id': 'd1',
             'name': 'Luz',
+            'category': 'dj',
             'online': true,
             'status': {'switch_led': true, 'bright_value_v2': 505},
             'functions': {
@@ -64,6 +65,7 @@ void main() {
           {
             'id': 'd2',
             'name': 'Tomada',
+            'category': 'cz',
             'online': true,
             'status': {'switch_1': false, 'countdown_1': 0},
             'functions': {

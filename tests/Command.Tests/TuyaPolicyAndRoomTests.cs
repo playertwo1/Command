@@ -29,7 +29,7 @@ namespace Command.Tests
         [InlineData("dc", true)]
         [InlineData("cz", true)]
         [InlineData("pc", true)]
-        [InlineData("kg", false)]
+        [InlineData("kg", true)]
         [InlineData("sp", false)]      // camera
         [InlineData("ms", false)]      // fechadura
         [InlineData("jtmspro", false)] // fechadura
