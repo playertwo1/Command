@@ -72,6 +72,19 @@ namespace Command.Tests
         }
 
         [Fact]
+        public async Task InventarioDeAppsInstalados_ExigeChaveDoPareamento()
+        {
+            var anonymous = _factory.CreateClient();
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized,
+                (await anonymous.GetAsync("/api/installed-apps")).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized,
+                (await anonymous.PostAsync("/api/installed-apps/refresh", null)).StatusCode);
+            // TestServer não tem IP de loopback: a chave sozinha basta para o schema.
+            var picker = (await Schema("pt-BR")).Single(s => s.Type == "catalog_app");
+            Assert.Equal("/api/installed-apps", picker.Fields.Single().OptionsSource);
+        }
+
+        [Fact]
         public async Task SchemaEmIngles_TraduzTitulosCategoriasEDescricoes()
         {
             var pt = await Schema("pt-BR");

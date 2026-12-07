@@ -66,6 +66,7 @@ void main() {
     cancelToken: any(named: 'cancelToken'),
     confirmedOffset: any(named: 'confirmedOffset'),
     onProgress: any(named: 'onProgress'),
+    onPhase: any(named: 'onPhase'),
     conflictPolicy: policy,
   );
 
@@ -108,6 +109,57 @@ void main() {
       findsOneWidget,
     );
     expect(completed, isTrue);
+  });
+
+  testWidgets('Mostra as etapas reais: conectando, enviando, validando e concluído', (
+    tester,
+  ) async {
+    final release = Completer<ChunkUploadResponse>();
+    void Function(UploadPhase)? emit;
+    void Function(int)? progress;
+    when(upload).thenAnswer((invocation) {
+      emit = invocation.namedArguments[#onPhase] as void Function(UploadPhase);
+      progress = invocation.namedArguments[#onProgress] as void Function(int);
+      return release.future;
+    });
+    await showSheet(tester);
+
+    await tester.tap(find.text('Confirmar e Enviar para o PC'));
+    await tester.pump();
+    expect(find.text('Conectando ao PC…'), findsOneWidget);
+
+    emit!(UploadPhase.sending);
+    progress!(4);
+    await tester.pump();
+    expect(find.textContaining('Enviando 4 B de ${bytes.length} B'), findsOneWidget);
+
+    emit!(UploadPhase.validating);
+    await tester.pump();
+    expect(find.textContaining('Validando no PC'), findsWidgets);
+    expect(find.textContaining('Enviando 4 B'), findsNothing);
+
+    release.complete(const ChunkUploadResponse(success: true, isComplete: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Concluído'), findsWidgets);
+  });
+
+  testWidgets('Avisa quando o PC é de versão anterior e lê tudo antes de enviar', (
+    tester,
+  ) async {
+    final release = Completer<ChunkUploadResponse>();
+    void Function(UploadPhase)? emit;
+    when(upload).thenAnswer((invocation) {
+      emit = invocation.namedArguments[#onPhase] as void Function(UploadPhase);
+      return release.future;
+    });
+    await showSheet(tester);
+    await tester.tap(find.text('Confirmar e Enviar para o PC'));
+    await tester.pump();
+    emit!(UploadPhase.legacyPreparing);
+    await tester.pump();
+    expect(find.textContaining('PC com versão anterior'), findsOneWidget);
+    release.complete(const ChunkUploadResponse(success: true, isComplete: true));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Mantém os dois arquivos só após confirmar a colisão', (

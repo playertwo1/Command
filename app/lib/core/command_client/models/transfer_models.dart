@@ -156,6 +156,12 @@ class ChunkUploadResponse {
   final String fileName;
   final int bytesReceived;
   final bool isComplete;
+
+  /// A sessão usa digest tardio: o SHA-256 só é entregue na finalização.
+  final bool lateDigest;
+
+  /// Todos os bytes foram recebidos; falta finalizar com o digest.
+  final bool awaitingDigest;
   final TransferItem? item;
 
   const ChunkUploadResponse({
@@ -166,6 +172,8 @@ class ChunkUploadResponse {
     this.fileName = '',
     this.bytesReceived = 0,
     this.isComplete = false,
+    this.lateDigest = false,
+    this.awaitingDigest = false,
     this.item,
   });
 
@@ -178,6 +186,8 @@ class ChunkUploadResponse {
       fileName: json['fileName'] as String? ?? '',
       bytesReceived: (json['bytesReceived'] as num?)?.toInt() ?? 0,
       isComplete: json['isComplete'] as bool? ?? false,
+      lateDigest: json['lateDigest'] as bool? ?? false,
+      awaitingDigest: json['awaitingDigest'] as bool? ?? false,
       item: json['item'] != null ? TransferItem.fromJson(json['item'] as Map<String, dynamic>) : null,
     );
   }
