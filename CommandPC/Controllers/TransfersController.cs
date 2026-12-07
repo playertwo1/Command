@@ -35,6 +35,21 @@ namespace Command.Controllers
         public Task<IActionResult> WriteStreamUpload([FromHeader(Name = "X-Upload-Session")] Guid id, [FromQuery] long offset)
             => HandleStreamUpload(id, offset: offset);
 
+        /// <summary>Entrega o SHA-256 depois do último bloco; o PC confere o temporário e só então publica.</summary>
+        [HttpPost("upload/session/finalize")]
+        [Microsoft.AspNetCore.Authorization.Authorize]
+        [RequestSizeLimit(1024)]
+        public async Task<IActionResult> FinalizeStreamUpload([FromHeader(Name = "X-Upload-Session")] Guid id, [FromBody] FinalizeUploadRequest body)
+        {
+            var device = Request.Headers["X-Device-Id"].ToString();
+            if (!Guid.TryParseExact(device, "D", out var deviceId) || id == Guid.Empty)
+                return BadRequest(new { code = "INVALID_SESSION", message = "Identificação de sessão inválida." });
+            return StreamResult(await _transferService.FinalizeStreamUploadAsync(
+                id, deviceId.ToString("D"), body?.Sha256, HttpContext.RequestAborted));
+        }
+
+        public sealed record FinalizeUploadRequest(string? Sha256);
+
         [HttpDelete("upload/session")]
         [Microsoft.AspNetCore.Authorization.Authorize]
         public Task<IActionResult> CancelStreamUpload([FromHeader(Name = "X-Upload-Session")] Guid id)
@@ -49,13 +64,18 @@ namespace Command.Controllers
 
             var result = await _transferService.StreamUploadAsync(id, deviceId.ToString("D"), metadata,
                 offset, Request.ContentLength, offset.HasValue ? Request.Body : null, cancel, HttpContext.RequestAborted);
+            return StreamResult(result);
+        }
+
+        private IActionResult StreamResult(Command.Models.ChunkUploadResult result)
+        {
             if (result.Success) return Ok(result);
 
             int status = result.ErrorCode switch
             {
                 "SESSION_EXPIRED" => StatusCodes.Status410Gone,
                 "DESTINATION_EXPIRED" => StatusCodes.Status403Forbidden,
-                "FILE_ALREADY_EXISTS" or "INVALID_CHUNK_OFFSET" or "SOURCE_CHANGED" => StatusCodes.Status409Conflict,
+                "FILE_ALREADY_EXISTS" or "INVALID_CHUNK_OFFSET" or "SOURCE_CHANGED" or "PUBLISH_UNCERTAIN" => StatusCodes.Status409Conflict,
                 "NO_SPACE" => StatusCodes.Status507InsufficientStorage,
                 _ => StatusCodes.Status400BadRequest,
             };
