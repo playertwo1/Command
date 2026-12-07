@@ -62,7 +62,7 @@ namespace Command.Controllers
 
             try
             {
-                var saved = _configService.SaveEditedProfile(profile, !IsLocalRequest);
+                var saved = _configService.SaveEditedProfile(profile, !IsLocalRequest, IsPairedInstalledApp);
                 await _hubContext.Clients.All.SendAsync("ReceiveDeckUpdate", new { profileId = saved.Id });
                 return Ok(saved);
             }
@@ -79,7 +79,7 @@ namespace Command.Controllers
 
             try
             {
-                _configService.TransferButton(request, !IsLocalRequest);
+                _configService.TransferButton(request, !IsLocalRequest, IsPairedInstalledApp);
             }
             catch (DeckEditException ex)
             {
@@ -131,7 +131,8 @@ namespace Command.Controllers
             // Botao de dois estados: o toque alterna e escolhe a acao do estado.
             var tap = string.IsNullOrEmpty(request.Gesture) || request.Gesture.Equals("tap", System.StringComparison.OrdinalIgnoreCase);
             var action = button.Toggle && tap ? _toggles.Press(button) : button.ActionFor(request.Gesture);
-            if (action?.Type == "catalog_app" && action.Parameters.TryGetValue("appId", out var appId) &&
+            if (string.Equals(action?.Type, "catalog_app", System.StringComparison.OrdinalIgnoreCase) &&
+                action!.Parameters.TryGetValue("appId", out var appId) &&
                 InstalledAppIds.TryParse(appId, out var installedId) && !PairedLaunchAllowed(installedId))
                 return Conflict(new { errorCode = "APP_NOT_FOUND", error = L.T("App não encontrado. Edite o botão para escolher outro aplicativo.") });
             if (WindowsProvider.NeedsConfirmation(action) && request.Confirmed != true)
@@ -147,6 +148,17 @@ namespace Command.Controllers
             return app != null && _installedApps.IsLaunchable(installedId)
                 && InstalledAppLaunchPolicy.IsAllowed(app.Target, app.Arguments);
         }
+
+        /// <summary>
+        /// Unica acao privilegiada que o celular pareado pode gravar: um ID opaco do inventario
+        /// deste PC, ainda permitido pela InstalledAppLaunchPolicy e sem nenhum outro parametro.
+        /// </summary>
+        private bool IsPairedInstalledApp(DeckAction action) =>
+            User?.Identity?.IsAuthenticated == true && CanEdit &&
+            string.Equals(action.Type, "catalog_app", System.StringComparison.OrdinalIgnoreCase) &&
+            action.Parameters != null && action.Parameters.Count == 1 &&
+            action.Parameters.TryGetValue("appId", out var appId) &&
+            InstalledAppIds.TryParse(appId, out var installedId) && PairedLaunchAllowed(installedId);
 
         /// <summary>
         /// Executa uma acao avulsa (API/automacoes). De fora do PC, so tipos que nao executam

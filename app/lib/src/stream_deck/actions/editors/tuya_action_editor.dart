@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
+import 'package:command/src/stream_deck/tuya_display.dart';
 import 'package:flutter/material.dart';
 
 /// Casa inteligente Tuya/Smart Life: o campo de valor se adapta ao tipo de cada
@@ -40,7 +41,10 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
     final params = <String, String>{'operation': _op};
     if (_deviceId != null) params['deviceId'] = _deviceId!;
     if (_code != null) params['code'] = _code!;
-    if (_op == 'set') {
+    if (_op == 'brightness') {
+      // Em % (0..100); o PC converte para a faixa real do aparelho.
+      params['value'] = _value.isEmpty ? '100' : _value;
+    } else if (_op == 'set') {
       params['value'] = _value;
       // O backend precisa do tipo para converter a string no que a Tuya espera
       // (mandar "true" onde ela quer booleano faz a API recusar).
@@ -181,8 +185,12 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
             onChanged: (v) => _update(() {
               _code = v;
               _value = '';
-              // So booleano pode alternar; o resto exige um valor explicito.
-              _op = _function()?['type'] == 'Boolean' ? 'toggle' : 'set';
+              // So booleano pode alternar; o resto exige um valor explicito. DP de brilho
+              // do aparelho usa o controle em % (so oferecido quando ele declara brilho).
+              final fns = device['functions'] as Map? ?? const {};
+              _op = _function()?['type'] == 'Boolean'
+                  ? 'toggle'
+                  : (v != null && tuyaBrightnessCode(fns) == v ? 'brightness' : 'set');
             }),
           ),
           const SizedBox(height: 12),
@@ -212,7 +220,9 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
               onChanged: (v) => _update(() => _value = v ? 'true' : 'false'),
             ),
           ],
-          if (type == 'Integer') ..._integerField(),
+          if (type == 'Integer' && _isBrightnessDp(device)) ..._brightnessFields(),
+          if (type == 'Integer' && !(_isBrightnessDp(device) && _op == 'brightness'))
+            ..._integerField(),
           if (type == 'Enum') ..._enumField(),
           if (type == 'String' || type == 'Json' || type == 'Raw')
             TextFormField(
@@ -239,6 +249,49 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
                 'para ele acender quando estiver ligado.')),
       ],
     );
+  }
+
+  /// O DP escolhido é o brilho que o aparelho declara (oferecemos % só nesse caso).
+  bool _isBrightnessDp(Map<String, dynamic>? device) =>
+      device != null &&
+      _code != null &&
+      tuyaBrightnessCode(device['functions'] as Map? ?? const {}) == _code;
+
+  /// Brilho em % (0..100): independe da faixa do modelo (10..1000, 0..255...).
+  List<Widget> _brightnessFields() {
+    final pct = (double.tryParse(_value) ?? 100).clamp(0.0, 100.0);
+    return [
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        value: _op == 'brightness' ? 'brightness' : 'set',
+        decoration: InputDecoration(
+          labelText: tr('Ação'),
+          border: const OutlineInputBorder(),
+        ),
+        items: [
+          DropdownMenuItem(value: 'brightness', child: Text(tr('Brilho em %'))),
+          DropdownMenuItem(value: 'set', child: Text(tr('Valor bruto do aparelho'))),
+        ],
+        onChanged: (v) => _update(() {
+          _op = v ?? 'brightness';
+          _value = '';
+        }),
+      ),
+      if (_op == 'brightness') ...[
+        const SizedBox(height: 12),
+        Text(tr('Brilho: {value}%', {'value': pct.round()}),
+            style: const TextStyle(fontSize: 12)),
+        Slider(
+          key: const ValueKey('tuya-brightness-slider'),
+          min: 0,
+          max: 100,
+          divisions: 100,
+          value: pct,
+          label: '${pct.round()}%',
+          onChanged: (v) => _update(() => _value = '${v.round()}'),
+        ),
+      ],
+    ];
   }
 
   List<Widget> _integerField() {
@@ -295,6 +348,14 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
       // Espelha o backend: inverte a partir do ultimo estado conhecido.
       final status = _device()?['status'] as Map? ?? const {};
       value = !(status[_code] == true);
+    } else if (_op == 'brightness') {
+      final fns = _device()?['functions'] as Map? ?? const {};
+      value = tuyaPercentToRaw(fns, _code!, double.tryParse(_value) ?? 100);
+      if (value == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(tr('Faixa de brilho ilegível; comando não enviado.'))));
+        return;
+      }
     } else if (type == 'Boolean') {
       value = _value == 'true';
     } else if (type == 'Integer') {

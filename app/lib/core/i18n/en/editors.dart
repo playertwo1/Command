@@ -80,6 +80,13 @@ const Map<String, String> enEditors = {
   'Pesquisar apps': 'Search apps',
   'Nenhum aplicativo encontrado': 'No apps found',
   'Atualizar aplicativos': 'Refresh apps',
+  'Este PC não oferece a lista de apps instalados. Confira a conexão e atualize o Command no Windows.':
+      'This PC does not offer the installed apps list. Check the connection and update Command on Windows.',
+  'O PC não autorizou o acesso. Pareie o celular novamente.':
+      'The PC denied access. Pair the phone again.',
+  'Não foi possível conectar ao PC.': 'Couldn\'t connect to the PC.',
+  'O PC não encontrou nenhum aplicativo instalado.':
+      'The PC found no installed apps.',
   'App não encontrado': 'App not found',
   'Trocar aplicativo': 'Choose another app',
   'App autorizado salvo: {id}': 'Saved authorized app: {id}',
@@ -88,7 +95,6 @@ const Map<String, String> enEditors = {
   'Todos': 'All apps',
   'Todos os apps': 'All apps',
   'Carregando aplicativos...': 'Loading apps...',
-  'Abrir app instalado neste PC': 'Open app installed on this PC',
   'Adicionar aos favoritos': 'Add to favorites',
   'Remover dos favoritos': 'Remove from favorites',
   'Limpar recentes': 'Clear recent apps',
@@ -159,6 +165,11 @@ const Map<String, String> enEditors = {
   'O estado do botão acompanha o aparelho em tempo real; use "Cor ativa" para ele acender quando estiver ligado.':
       'The button state follows the device in real time; use "Active color" to make it light up when it is on.',
   'Valor: {value}{unit}': 'Value: {value}{unit}',
+  'Brilho em %': 'Brightness in %',
+  'Valor bruto do aparelho': 'Raw device value',
+  'Brilho: {value}%': 'Brightness: {value}%',
+  'Faixa de brilho ilegível; comando não enviado.':
+      'Brightness range unreadable; command not sent.',
   'Faixa: {min} a {max}{unit}': 'Range: {min} to {max}{unit}',
   'Comando enviado.': 'Command sent.',
 };

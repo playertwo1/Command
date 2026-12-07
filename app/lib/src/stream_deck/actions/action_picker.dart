@@ -78,8 +78,10 @@ class _ActionPickerState extends State<ActionPicker> {
   final _catalog = ActionCatalog.instance;
   late String _type;
   late Map<String, String> _params;
-  late final bool _locked =
-      widget.remote && ActionPicker.isPrivileged(widget.initial);
+  /// App instalado é privilegiado, mas o celular pareado pode trocá-lo: o PC valida o ID.
+  late final bool _locked = widget.remote &&
+      ActionPicker.isPrivileged(widget.initial) &&
+      widget.initial?.type != 'catalog_app';
 
   @override
   void initState() {
@@ -244,8 +246,6 @@ class _ActionPickerState extends State<ActionPicker> {
     final a = widget.initial!;
     final String summary;
     switch (a.type) {
-      case 'catalog_app':
-        summary = tr('Abrir app instalado neste PC');
       case 'hotkey':
         summary = tr('Atalho: {keys}', {'keys': a.parameters['keys'] ?? ''});
       case 'launch_app':

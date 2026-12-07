@@ -1,3 +1,10 @@
+# [1.12.0](https://github.com/playertwo1/Command/compare/command-v1.11.0...command-v1.12.0) (2026-12-06)
+
+
+### Features
+
+* **tuya:** liga estado real ao TuyaService e adiciona controle de brilho ([35e2b30](https://github.com/playertwo1/Command/commit/35e2b301bf758aa7e1f20b18b69fdbe23ac2e4b0))
+
 # [1.11.0](https://github.com/playertwo1/Command/compare/command-v1.10.0...command-v1.11.0) (2026-12-04)
 
 

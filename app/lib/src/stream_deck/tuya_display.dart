@@ -137,10 +137,19 @@ TuyaPhase tuyaPhase({
   required String code,
   TuyaPending? pending,
   required DateTime now,
+  TuyaPhase? backend,
 }) {
   if (device == null) return TuyaPhase.failed;
   if (device['online'] == false) return TuyaPhase.offline;
   if (state['connected'] != true || state['push'] != true) return TuyaPhase.stale;
+
+  // O PC (TuyaService) é a fonte da verdade quando já publicou a fase do botão: ele é
+  // quem vê o push confirmar. Sem isso (PC antigo, nada tocado ainda) vale o fallback local.
+  if (backend == TuyaPhase.sending ||
+      backend == TuyaPhase.failed ||
+      backend == TuyaPhase.confirmed) {
+    return backend!;
+  }
 
   if (pending != null) {
     final current = (device['status'] as Map? ?? const {})[code];
@@ -149,6 +158,20 @@ TuyaPhase tuyaPhase({
     return TuyaPhase.sending;
   }
   return TuyaPhase.available;
+}
+
+/// Fase publicada pelo PC para o par aparelho/DP (`state['buttons']['id/code']['phase']`),
+/// ou null se ele ainda não publicou nada ou mandou uma fase desconhecida.
+TuyaPhase? tuyaBackendPhase(Map state, String deviceId, String code) {
+  final buttons = state['buttons'];
+  if (buttons is! Map) return null;
+  final entry = buttons['$deviceId/$code'];
+  if (entry is! Map) return null;
+  final name = entry['phase'];
+  for (final p in TuyaPhase.values) {
+    if (p.name == name) return p;
+  }
+  return null;
 }
 
 /// Texto curto do selo de fase (null quando não há o que avisar).
@@ -161,5 +184,35 @@ String? tuyaPhaseLabel(TuyaPhase phase) => switch (phase) {
     };
 
 /// Brilho só quando o aparelho declara um DP inteiro de brilho.
-bool tuyaSupportsBrightness(Map functions) => functions.entries.any((e) =>
-    '${e.key}'.startsWith('bright') && (e.value as Map)['type'] == 'Integer');
+bool tuyaSupportsBrightness(Map functions) => tuyaBrightnessCode(functions) != null;
+
+/// DP de brilho do aparelho (prefere `bright_value_v2`), ou null. Espelha o backend.
+String? tuyaBrightnessCode(Map functions) {
+  final codes = [
+    for (final e in functions.entries)
+      if ('${e.key}'.startsWith('bright') && (e.value as Map)['type'] == 'Integer')
+        '${e.key}',
+  ];
+  if (codes.contains('bright_value_v2')) return 'bright_value_v2';
+  return codes.isEmpty ? null : codes.first;
+}
+
+/// Converte 0..100 % na faixa real do DP (ex.: 10..1000), respeitando o passo.
+/// null se a faixa não puder ser lida — melhor não enviar do que enviar valor errado.
+int? tuyaPercentToRaw(Map functions, String code, double percent) {
+  final values = (functions[code] as Map?)?['values'];
+  if (values is! String || values.isEmpty) return null;
+  try {
+    final parsed = jsonDecode(values) as Map;
+    final min = (parsed['min'] as num?)?.toDouble();
+    final max = (parsed['max'] as num?)?.toDouble();
+    if (min == null || max == null || max <= min) return null;
+    var step = (parsed['step'] as num?)?.toDouble() ?? 1;
+    if (step <= 0) step = 1;
+    final p = percent.clamp(0.0, 100.0) / 100.0;
+    final raw = min + (p * (max - min) / step).roundToDouble() * step;
+    return raw.clamp(min, max).round();
+  } catch (_) {
+    return null;
+  }
+}

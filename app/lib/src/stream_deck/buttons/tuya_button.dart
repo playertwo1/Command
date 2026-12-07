@@ -51,6 +51,8 @@ class TuyaButtonRenderer extends ButtonRenderer {
       code: code,
       pending: pending['$deviceId/$code'],
       now: DateTime.now(),
+      backend: tuyaBackendPhase(
+          Injector.get<SignalRService>().tuyaState.value, deviceId, code),
     );
     final phaseLabel = tuyaPhaseLabel(phase);
 
