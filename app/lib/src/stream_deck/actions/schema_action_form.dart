@@ -4,6 +4,7 @@ import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_dialog.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
 import 'package:command/src/config/integrations_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// Formulário montado a partir do [ActionSchema]. Avisa o painel a cada mudança com
@@ -37,6 +38,15 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
   final Map<String, List<FieldOption>> _options = {};
   final Map<String, String> _errors = {};
   final Set<String> _loading = {};
+
+  static const _installedUrl = '/api/installed-apps';
+  static const _outdatedPc =
+      'Este PC não oferece a lista de apps instalados. Confira a conexão e atualize o Command no Windows.';
+
+  /// PC de onde vieram as listas em cache.
+  String? _host;
+
+  CommandClient get _client => widget.client ?? Injector.get<CommandClient>();
 
   @override
   void initState() {
@@ -79,7 +89,8 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
       _errors.remove(url);
     });
     try {
-      final client = widget.client ?? Injector.get<CommandClient>();
+      final client = _client;
+      final host = client.currentBaseUrl;
       final data = force && url == '/api/installed-apps'
           ? await client.postJson('/api/installed-apps/refresh')
           : await client.getJson(url);
@@ -87,12 +98,14 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
           .map(FieldOption.fromJson)
           .where((o) => o.value.isNotEmpty)
           .toList();
-      if (mounted) setState(() => _options[url] = list);
+      if (mounted && host == client.currentBaseUrl) {
+        setState(() => _options[url] = list);
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
           _options[url] = const [];
-          _errors[url] = _errorText(e);
+          _errors[url] = _errorText(e, url);
         });
       }
     } finally {
@@ -100,8 +113,16 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
     }
   }
 
-  String _errorText(Object e) {
+  String _errorText(Object e, String url) {
     if (e is DioException) {
+      if (url == _installedUrl) {
+        final status = e.response?.statusCode;
+        if (status == 401 || status == 403) {
+          return tr('O PC não autorizou o acesso. Pareie o celular novamente.');
+        }
+        if (status == 404) return tr(_outdatedPc);
+        if (e.response == null) return tr('Não foi possível conectar ao PC.');
+      }
       final data = e.response?.data;
       if (data is Map && data['error'] is String) return data['error'] as String;
     }
@@ -137,13 +158,30 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
   }
 
   Widget _field(ActionField f) {
-    if (widget.schema.type == 'catalog_app' && f.key == 'appId' && f.optionsSource == '/api/installed-apps') {
-      final url = _resolve(f.optionsSource ?? '/api/installed-apps');
-      if (url != null && !_options.containsKey(url)) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _fetch(url));
+    if (widget.schema.type == 'catalog_app' && f.key == 'appId') {
+      if (f.optionsSource != _installedUrl) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr(_outdatedPc)),
+          const SizedBox(height: 8),
+          _genericField(f),
+        ]);
       }
-      return _installedAppPicker(f, url ?? '/api/installed-apps');
+      final host = _client.currentBaseUrl;
+      if (_host != host) {
+        _host = host;
+        _options.remove(_installedUrl);
+        _errors.remove(_installedUrl);
+      }
+      if (!_options.containsKey(_installedUrl)) {
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => _fetch(_installedUrl));
+      }
+      return _installedAppPicker(f, _installedUrl);
     }
+    return _genericField(f);
+  }
+
+  Widget _genericField(ActionField f) {
     switch (f.kind) {
       case 'select':
         return f.optionsSource != null ? _dynamicSelect(f) : _select(f, f.options);
@@ -192,16 +230,19 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
       OutlinedButton.icon(
         icon: InstalledAppIcon(iconBase64: selectedOption?.iconBase64, size: 20),
         label: Text(label, overflow: TextOverflow.ellipsis),
-        onPressed: loading ? null : () => _chooseInstalledApp(f, url),
+        onPressed: loading || !loaded ? null : () => _chooseInstalledApp(f, url),
       ),
       if (missing || savedLegacy)
         TextButton(
-          onPressed: loading ? null : () => _chooseInstalledApp(f, url),
+          onPressed:
+              loading || !loaded ? null : () => _chooseInstalledApp(f, url),
           child: Text(tr('Trocar aplicativo')),
         ),
       if (loading) const LinearProgressIndicator(),
       if (_errors[url] != null)
         Text(_errors[url]!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      if (loaded && apps.isEmpty)
+        Text(tr('O PC não encontrou nenhum aplicativo instalado.')),
       TextButton.icon(
         onPressed: loading ? null : () => _fetch(url, force: true),
         icon: const Icon(Icons.refresh),
@@ -218,8 +259,11 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
       builder: (_) => InstalledAppPickerDialog(
         apps: options,
         translate: (key) => tr(key),
+        // No web o configurador é sempre o próprio PC; as chaves antigas continuam valendo.
+        hostKey: kIsWeb ? '' : _client.currentBaseUrl,
         onRefresh: () async {
           await _fetch(url, force: true);
+          if (_errors[url] != null) throw _errors[url]!;
           return List<FieldOption>.from(_options[url] ?? const []);
         },
       ),

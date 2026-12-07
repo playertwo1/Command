@@ -32,6 +32,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
   String? _errorMessage;
   bool _isSuccess = false;
   int _confirmed = 0;
+  UploadPhase _phase = UploadPhase.connecting;
   CancelToken? _cancelToken;
   String _sessionId = const Uuid().v4();
   String? _deviceId;
@@ -121,7 +122,10 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
   String _formatSize(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
   void _cancel() {
@@ -153,6 +157,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
     setState(() {
       _isUploading = true;
       _errorMessage = null;
+      _phase = UploadPhase.connecting;
     });
 
     try {
@@ -172,6 +177,9 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
         conflictPolicy: _conflictPolicy,
         cancelToken: token,
         confirmedOffset: _confirmed,
+        onPhase: (phase) {
+          if (mounted && !token.isCancelled) setState(() => _phase = phase);
+        },
         onProgress: (confirmed) {
           if (mounted && !token.isCancelled) {
             setState(() => _confirmed = confirmed);
@@ -227,6 +235,30 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
       }
     }
   }
+
+  /// Texto da etapa real do envio; o progresso só conta bytes confirmados pelo PC.
+  String _phaseText() => switch (_phase) {
+    UploadPhase.connecting => 'Conectando ao PC…',
+    UploadPhase.resuming =>
+      'Preparando a retomada (${_formatSize(_confirmed)} já confirmados)…',
+    UploadPhase.legacyPreparing =>
+      'PC com versão anterior do Command: lendo o arquivo inteiro antes de '
+          'enviar. Isso pode demorar; atualize o Command no PC para começar na hora.',
+    UploadPhase.sending =>
+      'Enviando ${_formatSize(_confirmed)} de ${_formatSize(widget.fileSize)} '
+          '(confirmados pelo PC)',
+    UploadPhase.validating =>
+      'Validando no PC: ${_formatSize(widget.fileSize)} enviados, conferindo a integridade…',
+    UploadPhase.done => 'Concluído',
+  };
+
+  String _buttonText() => switch (_phase) {
+    UploadPhase.connecting => 'Conectando…',
+    UploadPhase.resuming || UploadPhase.legacyPreparing => 'Preparando…',
+    UploadPhase.sending => 'Enviando…',
+    UploadPhase.validating => 'Validando no PC…',
+    UploadPhase.done => 'Concluído',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -371,14 +403,13 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
 
           if (_isUploading || (_confirmed > 0 && !_isSuccess)) ...[
             LinearProgressIndicator(
-              value: widget.fileSize == 0 || _confirmed == 0
-                  ? null
+              value: _phase != UploadPhase.sending || widget.fileSize == 0 ||
+                      _confirmed == 0
+                  ? (_phase == UploadPhase.validating ? 1 : null)
                   : _confirmed / widget.fileSize,
               semanticsLabel: 'Progresso confirmado pelo Windows',
             ),
-            Text(
-              '${_formatSize(_confirmed)} de ${_formatSize(widget.fileSize)} confirmados',
-            ),
+            Text(_phaseText()),
             TextButton(
               onPressed: () => setState(() {
                 _cancel();
@@ -476,7 +507,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                   : Icon(_isSuccess ? Icons.check : Icons.upload_rounded),
               label: Text(
                 _isUploading
-                    ? 'Enviando...'
+                    ? _buttonText()
                     : _isSuccess
                     ? 'Concluído'
                     : _errorMessage != null

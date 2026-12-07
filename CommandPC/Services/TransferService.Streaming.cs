@@ -17,11 +17,16 @@ public partial class TransferService
     private readonly SemaphoreSlim _streamingGate = new(1);
     private string SessionDirectory => Path.Combine(_outboundRoot, "..", "upload-sessions");
 
-    public sealed record UploadMetadata(string RootId, string FileName, long TotalSize, string Sha256,
-        string? ConflictPolicy = null, long ConfirmedOffset = 0);
+    /// <summary>
+    /// Metadados da sessão. Com <c>LateDigest</c> o SHA-256 não é enviado na preparação: o cliente o entrega
+    /// em <c>POST upload/session/finalize</c> depois do último bloco e o PC só publica após conferir o
+    /// digest do temporário. Sem <c>LateDigest</c> vale o contrato anterior (SHA-256 obrigatório na preparação).
+    /// </summary>
+    public sealed record UploadMetadata(string RootId, string FileName, long TotalSize, string? Sha256,
+        string? ConflictPolicy = null, long ConfirmedOffset = 0, bool LateDigest = false);
 
     private sealed record UploadSession(UploadMetadata Metadata, string Owner, string Root,
-        DateTime Updated, long Offset, string? PublishedName = null);
+        DateTime Updated, long Offset, string? PublishedName = null, string? PendingName = null);
 
     private string SessionPath(Guid id) => Path.Combine(SessionDirectory, id.ToString("N") + ".json");
     private static string PartPath(string root, Guid id) => Path.Combine(root, $".command-{id:N}.uploading");
@@ -106,7 +111,123 @@ public partial class TransferService
         FileName = session.PublishedName ?? session.Metadata.FileName,
         BytesReceived = session.Offset,
         IsComplete = session.PublishedName != null,
+        LateDigest = session.Metadata.LateDigest,
+        AwaitingDigest = session.Metadata.LateDigest && session.PublishedName == null &&
+            session.Offset == session.Metadata.TotalSize,
     };
+
+    private static bool IsSha256(string? value) =>
+        value is { Length: 64 } && value.All(Uri.IsHexDigit);
+
+    private async Task<string> HashFileAsync(string path, CancellationToken cancellation)
+    {
+        using var hash = SHA256.Create();
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true);
+        return Convert.ToHexString(await hash.ComputeHashAsync(file, cancellation));
+    }
+
+    /// <summary>
+    /// Confere quantidade total e digest do temporário e só então publica. A intenção de publicar é gravada
+    /// antes de mover, para que uma queda entre mover e gravar o recibo seja reconciliada, nunca repetida.
+    /// </summary>
+    private async Task<ChunkUploadResult> VerifyAndPublishAsync(Guid id, UploadSession session, string owner,
+        string expectedSha256, CancellationToken cancellation)
+    {
+        var partPath = PartPath(session.Root, id);
+        if (!File.Exists(partPath) || (File.GetAttributes(partPath) & FileAttributes.ReparsePoint) != 0)
+            return Failure("SESSION_EXPIRED", "O arquivo temporário da sessão está indisponível.");
+        if (new FileInfo(partPath).Length != session.Metadata.TotalSize)
+            return Failure("INVALID_CHUNK_OFFSET", "O tamanho recebido não confere com o informado.");
+
+        var computed = await HashFileAsync(partPath, cancellation);
+        if (!string.Equals(computed, expectedSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            DeleteSession(id, session);
+            return Failure("CHECKSUM_MISMATCH", "A integridade do arquivo não pôde ser confirmada.");
+        }
+
+        var target = ResolveConflict(Path.Combine(session.Root, session.Metadata.FileName), session.Metadata.ConflictPolicy);
+        if (File.Exists(target) && session.Metadata.ConflictPolicy != "replace")
+            return Failure("FILE_ALREADY_EXISTS", "Já existe um arquivo com esse nome no destino.");
+
+        cancellation.ThrowIfCancellationRequested();
+        session = session with { PendingName = Path.GetFileName(target), Metadata = session.Metadata with { Sha256 = computed.ToLowerInvariant() } };
+        SaveSession(id, session);
+        File.Move(partPath, target, session.Metadata.ConflictPolicy == "replace");
+        session = session with { PublishedName = Path.GetFileName(target), PendingName = null };
+        SaveSession(id, session);
+        var job = _jobHistoryService.GetOrCreateJob(id.ToString("N"), "transfer.upload", session.PublishedName!, owner, out _);
+        _jobHistoryService.UpdateJob(job.Id, "succeeded");
+        return Confirmed(id, session);
+    }
+
+    /// <summary>
+    /// Finaliza uma sessão de digest tardio. Repetir a finalização devolve o mesmo recibo, sem nova publicação.
+    /// </summary>
+    public async Task<ChunkUploadResult> FinalizeStreamUploadAsync(Guid id, string owner, string? sha256,
+        CancellationToken cancellation)
+    {
+        await _streamingGate.WaitAsync(cancellation);
+        try
+        {
+            var session = ReadSession(id);
+            if (session == null || !string.Equals(session.Owner, owner, StringComparison.Ordinal))
+                return Failure("SESSION_EXPIRED", "Sessão inexistente ou expirada.");
+            if (!session.Metadata.LateDigest)
+                return Failure("INVALID_METADATA", "Esta sessão não usa digest na finalização.");
+            if (!IsSha256(sha256))
+                return Failure("INVALID_METADATA", "SHA-256 inválido.");
+            sha256 = sha256!.ToLowerInvariant();
+
+            if (session.PublishedName != null)
+                return string.Equals(session.Metadata.Sha256, sha256, StringComparison.Ordinal)
+                    ? Confirmed(id, session)
+                    : Failure("CHECKSUM_MISMATCH", "O digest informado difere do arquivo já publicado.");
+
+            var authorizedRoot = ResolveUploadRoot(session.Metadata.RootId);
+            if (authorizedRoot == null || !IsSafeRoot(authorizedRoot) ||
+                !string.Equals(Path.GetFullPath(authorizedRoot), session.Root, StringComparison.OrdinalIgnoreCase))
+                return Failure("DESTINATION_EXPIRED", "O destino deixou de estar autorizado.");
+
+            if (session.Offset != session.Metadata.TotalSize)
+                return Failure("INVALID_CHUNK_OFFSET", "Ainda faltam bytes antes de finalizar.");
+
+            var partPath = PartPath(session.Root, id);
+            if (session.PendingName != null && !File.Exists(partPath))
+                return await ReconcilePublicationAsync(id, session, owner, sha256, cancellation);
+
+            return await VerifyAndPublishAsync(id, session, owner, sha256, cancellation);
+        }
+        catch (IOException ex) when ((ex.HResult & 0xffff) is 39 or 112)
+        {
+            return Failure("NO_SPACE", "O disco de destino ficou sem espaço.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return Failure("WRITE_FAILED", "Não foi possível acessar o armazenamento da transferência.");
+        }
+        finally
+        {
+            _streamingGate.Release();
+        }
+    }
+
+    /// <summary>Estado indeterminado (movido, recibo não gravado): confirma pelo conteúdo ou recusa, nunca republica.</summary>
+    private async Task<ChunkUploadResult> ReconcilePublicationAsync(Guid id, UploadSession session, string owner,
+        string sha256, CancellationToken cancellation)
+    {
+        var target = Path.Combine(session.Root, session.PendingName!);
+        if (File.Exists(target) && new FileInfo(target).Length == session.Metadata.TotalSize &&
+            string.Equals(await HashFileAsync(target, cancellation), sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            session = session with { PublishedName = session.PendingName, PendingName = null };
+            SaveSession(id, session);
+            var job = _jobHistoryService.GetOrCreateJob(id.ToString("N"), "transfer.upload", session.PublishedName!, owner, out _);
+            _jobHistoryService.UpdateJob(job.Id, "succeeded");
+            return Confirmed(id, session);
+        }
+        return Failure("PUBLISH_UNCERTAIN", "Não foi possível confirmar a publicação anterior. Confira a pasta de destino antes de reenviar.");
+    }
 
     public async Task<ChunkUploadResult> StreamUploadAsync(Guid id, string owner, UploadMetadata? metadata,
         long? offset, long? contentLength, Stream? body, bool cancel, CancellationToken cancellation)
@@ -127,8 +248,10 @@ public partial class TransferService
 
             if (metadata != null)
             {
-                if (metadata.TotalSize < 0 || metadata.Sha256 == null || metadata.Sha256.Length != 64 ||
-                    !metadata.Sha256.All(Uri.IsHexDigit))
+                bool digestOk = metadata.LateDigest
+                    ? string.IsNullOrEmpty(metadata.Sha256) || IsSha256(metadata.Sha256)
+                    : IsSha256(metadata.Sha256);
+                if (metadata.TotalSize < 0 || !digestOk)
                     return Failure("INVALID_METADATA", "Tamanho ou SHA-256 inválido.");
 
                 if (metadata.ConfirmedOffset < 0 || metadata.ConfirmedOffset > metadata.TotalSize)
@@ -138,7 +261,12 @@ public partial class TransferService
 
                 var validation = ValidateFileName(metadata.FileName);
                 if (!validation.IsValid) return Failure(validation.ErrorCode, validation.ErrorMessage);
-                metadata = metadata with { FileName = validation.CleanFileName, Sha256 = metadata.Sha256.ToLowerInvariant(), ConfirmedOffset = 0 };
+                metadata = metadata with
+                {
+                    FileName = validation.CleanFileName,
+                    Sha256 = metadata.LateDigest ? "" : metadata.Sha256!.ToLowerInvariant(),
+                    ConfirmedOffset = 0,
+                };
                 if (session != null && session.Metadata != metadata)
                     return Failure("SOURCE_CHANGED", "O arquivo ou destino mudou. Inicie uma nova sessão.");
 
@@ -210,34 +338,11 @@ public partial class TransferService
             }
 
             session = session with { Offset = session.Offset + contentLength.Value, Updated = DateTime.UtcNow };
-            if (session.Offset == session.Metadata.TotalSize)
-            {
-                using var hash = SHA256.Create();
-                string computed;
-                using (var file = File.OpenRead(partPath))
-                    computed = Convert.ToHexString(await hash.ComputeHashAsync(file, cancellation));
+            if (session.Offset == session.Metadata.TotalSize && !session.Metadata.LateDigest)
+                return await VerifyAndPublishAsync(id, session, owner, session.Metadata.Sha256!, cancellation);
 
-                if (!string.Equals(computed, session.Metadata.Sha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    DeleteSession(id, session);
-                    return Failure("CHECKSUM_MISMATCH", "A integridade do arquivo não pôde ser confirmada.");
-                }
-
-                var target = ResolveConflict(Path.Combine(session.Root, session.Metadata.FileName), session.Metadata.ConflictPolicy);
-                if (File.Exists(target) && session.Metadata.ConflictPolicy != "replace")
-                    return Failure("FILE_ALREADY_EXISTS", "Já existe um arquivo com esse nome no destino.");
-
-                cancellation.ThrowIfCancellationRequested();
-                File.Move(partPath, target, session.Metadata.ConflictPolicy == "replace");
-                session = session with { PublishedName = Path.GetFileName(target) };
-                SaveSession(id, session);
-                var job = _jobHistoryService.GetOrCreateJob(id.ToString("N"), "transfer.upload", session.PublishedName, owner, out _);
-                _jobHistoryService.UpdateJob(job.Id, "succeeded");
-            }
-            else
-            {
-                SaveSession(id, session);
-            }
+            // Com digest tardio, o último byte NÃO é sucesso: a sessão fica aguardando a finalização.
+            SaveSession(id, session);
             return Confirmed(id, session);
         }
         catch (IOException ex) when ((ex.HResult & 0xffff) is 39 or 112)

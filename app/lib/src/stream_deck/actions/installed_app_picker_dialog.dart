@@ -12,11 +12,15 @@ class InstalledAppPickerDialog extends StatefulWidget {
   final String Function(String) translate;
   final Future<List<FieldOption>> Function()? onRefresh;
 
+  /// Separa favoritos e recentes por PC.
+  final String hostKey;
+
   const InstalledAppPickerDialog({
     super.key,
     required this.apps,
     required this.translate,
     this.onRefresh,
+    this.hostKey = '',
   });
 
   @override
@@ -25,8 +29,10 @@ class InstalledAppPickerDialog extends StatefulWidget {
 }
 
 class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
-  static const _favoritesKey = 'deck.installedApps.favorites';
-  static const _recentsKey = 'deck.installedApps.recent';
+  late final _suffix = widget.hostKey.isEmpty ? '' : '@${widget.hostKey}';
+  late final _favoritesKey = 'deck.installedApps.favorites$_suffix';
+  late final _recentsKey = 'deck.installedApps.recent$_suffix';
+  String? _error;
   final _query = TextEditingController();
   late final _queryFocus = FocusNode(
     onKeyEvent: (node, event) => _onKey(event, _visibleFlat(), fromInput: true),
@@ -119,7 +125,15 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
       if (mounted) {
         setState(() {
           _apps = fresh;
+          _error = null;
           _cursor = 0;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _apps = const [];
+          _error = '$e';
         });
       }
     } finally {
@@ -266,6 +280,8 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
               Expanded(
                 child: !_ready
                     ? const Center(child: CircularProgressIndicator())
+                    : _error != null
+                    ? Center(child: Text(_error!))
                     : flat.isEmpty
                     ? Center(child: Text(t('Nenhum aplicativo encontrado')))
                     : ListView(
