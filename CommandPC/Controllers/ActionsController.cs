@@ -5,6 +5,7 @@ using System;
 using Command.Actions;
 using Command.Lib;
 using Command.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Command.Controllers
@@ -12,6 +13,7 @@ namespace Command.Controllers
     /// <summary>Catalogo dos tipos de acao, usado pelo editor do app para montar o formulario.</summary>
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(AuthenticationSchemes = "PairedDevice,ApiKey")]
     public class ActionsController : ControllerBase
     {
         private readonly ActionExecutorService _executor;
@@ -33,9 +35,12 @@ namespace Command.Controllers
             return Ok(L.English ? schemas.Select(Translated).ToList() : schemas);
         }
 
-        // Celular pareado (autenticado) ou configurador local: os dois passam pela mesma chave.
+        // Celular pareado com FullControl (autenticado) ou configurador local: os dois passam.
         // O IP de origem não concede nada -- o celular chega por LAN/Tailscale, nunca por loopback.
-        private bool CanSeeInstalledApps => User?.Identity?.IsAuthenticated == true;
+        private bool CanSeeInstalledApps =>
+            User?.Identity?.IsAuthenticated == true &&
+            (User.FindFirst("device_id") == null ||
+             string.Equals(User.FindFirst("device_role")?.Value, "FullControl", StringComparison.OrdinalIgnoreCase));
 
         /// <summary>
         /// Copia do schema com os textos em ingles. Copia (pelo JSON, para nao esquecer campo

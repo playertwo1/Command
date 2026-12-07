@@ -160,7 +160,8 @@ namespace Command.Services
             }
         }
 
-        internal void TransferButton(DeckTransfer request, bool remote)
+        internal void TransferButton(DeckTransfer request, bool remote,
+            Func<DeckAction, bool>? allowedRemote = null)
         {
             lock (_lock)
             {
@@ -176,7 +177,8 @@ namespace Command.Services
 
                 var duplicate = request.Operation == "duplicate";
                 var actions = DeckButton.ActionSlots.Select(button.ActionFor).OfType<DeckAction>().ToArray();
-                if (remote && (ActionPolicy.IsPrivilegedInfo(button) || actions.Any(ActionPolicy.IsPrivileged)))
+                if (remote && (ActionPolicy.IsPrivilegedInfo(button) ||
+                    actions.Any(a => ActionPolicy.IsPrivileged(a) && allowedRemote?.Invoke(a) != true)))
                     throw PrivilegedButton();
 
                 foreach (var action in actions)

@@ -5,10 +5,10 @@
 ## Seletor de apps no celular (spec da PR #24, 2026-12-06)
 
 - Causa provada pelo código: o Kestrel escuta em `0.0.0.0` sem cabeçalhos encaminhados, então o celular chega com IP de LAN/Tailscale; `ActionPolicy.IsLocal` só aceita loopback. O schema não anunciava `/api/installed-apps`, GET/refresh respondiam 403 e a gravação de `installed:` era recusada.
-- Agora a chave do pareamento (autenticação, não a origem) libera schema, inventário e refresh. O celular grava somente `catalog_app` com um único `appId` `installed:` existente no inventário e aceito por `InstalledAppLaunchPolicy`. `/execute` remoto, mover/duplicar, importação, `launch_app`, HTTP e janelas seguem restritos. Homônimos não expõem mais caminho nem argumentos.
+- Agora a chave do pareamento (autenticação com `PairedDevice` ou `ApiKey` em `ActionsController` e `StreamDeckController`, exigindo `FullControl` para listar/atualizar inventário e editar/transferir) libera schema, inventário, refresh e movimentação/duplicação de botões `catalog_app` `installed:` válidos. O celular grava somente `catalog_app` com um único `appId` `installed:` existente no inventário e aceito por `InstalledAppLaunchPolicy`. `/execute` remoto, importação, `launch_app`, HTTP e janelas seguem restritos. Homônimos não expõem mais caminho nem argumentos.
 - Mensagens distintas para não autorizado, PC sem o recurso, sem conexão e catálogo vazio; favoritos e recentes separados por endereço de PC no celular.
-- Evidência: `dotnet test` 592/592 PASS (SDK 10, runtime 8; `ScreenStreamTests.WriteStreamAsync_OutputsInfoFrame_WhenSessionLocked` falhou uma vez e passou na repetição), `flutter test` 343/343 PASS, `flutter analyze` sem erros nem warnings (74 infos).
-- NOT_RUN: teste físico Android → Windows (LAN e Tailscale), APK, host bloqueado ou sem sessão interativa. Sem release.
+- Evidência: `dotnet test Command.sln -c Release --filter "Category!=RequiresDesktop"` 593/593 PASS, `flutter test --no-pub` 343/343 PASS, `flutter analyze --no-pub --no-fatal-infos` PASS sem erros nem warnings (74 infos), `python scripts/check.py . --strict` PASS. Versão Android preparada em `1.12.1+1013`.
+- NOT_RUN: teste físico Android → Windows (LAN e Tailscale), host bloqueado ou sem sessão interativa. Sem publicação.
 
 ## Piloto de CI com gh-aw (2026-12-04)
 

@@ -254,6 +254,11 @@ public sealed class InstalledAppPickerTests
     [InlineData("editor.exe", "https://cdn.example.com/setup.bat")]
     [InlineData("dfshim.dll", null)]
     [InlineData(@"C:\Windows\System32\dfshim.dll", null)]
+    [InlineData("py.exe", "-c print(1)")]
+    [InlineData("pyw.exe", null)]
+    [InlineData("sh.exe", null)]
+    [InlineData("mintty.exe", null)]
+    [InlineData("openconsole.exe", null)]
     public void UnsafeTargetsStayOutOfTheCatalog(string target, string? args)
     {
         var builder = new InstalledAppCatalogBuilder(_ => true);
@@ -414,12 +419,98 @@ public sealed class InstalledAppPickerTests
             await controller.ExecuteAction(Open(InstalledAppIds.Encode("w1")))).StatusCode);
     }
 
+    [Fact]
+    public void ActionsControllerAcceptsPairedDeviceAndApiKey_AndEnforcesDeviceRole()
+    {
+        var authorize = typeof(ActionsController)
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: true)
+            .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .FirstOrDefault();
+        Assert.NotNull(authorize);
+        Assert.Contains("PairedDevice", authorize!.AuthenticationSchemes);
+        Assert.Contains("ApiKey", authorize.AuthenticationSchemes);
+
+        var inventory = new FakeInventory(new InstalledApp("w1", "Editor", "editor.exe", null, "Win32"));
+        var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance,
+            new IActionProvider[] { Provider(inventory, new FakeLauncher()) });
+        var controller = new ActionsController(executor);
+
+        controller.ControllerContext = ContextForPairedDevice(IPAddress.Parse("192.168.1.42"), "FullControl");
+        var fullSchema = Assert.IsType<List<ActionSchema>>(Assert.IsType<OkObjectResult>(controller.Schema().Result).Value);
+        Assert.Equal("/api/installed-apps", Assert.Single(fullSchema, s => s.Type == "catalog_app").Fields.Single().OptionsSource);
+        Assert.IsType<OkObjectResult>(controller.InstalledApps(inventory));
+        Assert.IsType<OkObjectResult>(controller.RefreshInstalledApps(inventory));
+
+        controller.ControllerContext = ContextForPairedDevice(IPAddress.Parse("192.168.1.42"), "ViewerOnly");
+        var viewerSchema = Assert.IsType<List<ActionSchema>>(Assert.IsType<OkObjectResult>(controller.Schema().Result).Value);
+        Assert.Equal("/api/apps", Assert.Single(viewerSchema, s => s.Type == "catalog_app").Fields.Single().OptionsSource);
+        Assert.IsType<ForbidResult>(controller.InstalledApps(inventory));
+        Assert.IsType<ForbidResult>(controller.RefreshInstalledApps(inventory));
+    }
+
+    [Fact]
+    public async Task PairedPhoneCanTransferAllowedInstalledApp_AndCannotTransferBlockedOne()
+    {
+        var inventory = new FakeInventory(
+            new InstalledApp("w1", "Editor", "editor.exe", null, "Win32"),
+            new InstalledApp("sh", "Shell", "cmd.exe", null, "Win32"));
+        var config = new StreamDeckConfigService(NullLogger<StreamDeckConfigService>.Instance);
+        var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, Array.Empty<IActionProvider>());
+        var hub = new Mock<IHubContext<DeckHub>> { DefaultValue = DefaultValue.Mock };
+        var controller = new StreamDeckController(config, executor, NullLogger<StreamDeckController>.Instance, hub.Object,
+            new ButtonToggleService(NullLogger<ButtonToggleService>.Instance), inventory)
+        {
+            ControllerContext = ContextForPairedDevice(IPAddress.Parse("192.168.1.42"), "FullControl")
+        };
+
+        var id = "transfer-pick-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            config.SaveProfile(new DeckProfile
+            {
+                Id = id,
+                Rows = 4,
+                Columns = 4,
+                Buttons =
+                {
+                    new DeckButton { Id = "good", Row = 0, Column = 0, Action = new DeckAction { Type = "catalog_app", Parameters = new() { ["appId"] = InstalledAppIds.Encode("w1") } } },
+                    new DeckButton { Id = "evil", Row = 0, Column = 1, Action = new DeckAction { Type = "catalog_app", Parameters = new() { ["appId"] = InstalledAppIds.Encode("sh") } } },
+                }
+            });
+            var rev = config.GetProfile(id)!.Revision!;
+
+            var ok = await controller.TransferButton(new DeckTransfer("move", id, "good", rev, id, rev, 1, 0));
+            Assert.IsType<NoContentResult>(ok);
+
+            var rev2 = config.GetProfile(id)!.Revision!;
+            var forbidden = await controller.TransferButton(new DeckTransfer("move", id, "evil", rev2, id, rev2, 1, 1));
+            Assert.Equal(403, Assert.IsType<ObjectResult>(forbidden).StatusCode);
+        }
+        finally
+        {
+            config.DeleteProfile(id);
+        }
+    }
+
     private static ControllerContext ContextFor(IPAddress address, bool authenticated = true) => new()
     {
         HttpContext = new DefaultHttpContext
         {
             Connection = { RemoteIpAddress = address },
             User = new ClaimsPrincipal(new ClaimsIdentity(authenticated ? "ApiKey" : null)),
+        }
+    };
+
+    private static ControllerContext ContextForPairedDevice(IPAddress address, string role) => new()
+    {
+        HttpContext = new DefaultHttpContext
+        {
+            Connection = { RemoteIpAddress = address },
+            User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+            {
+                new Claim("device_id", "phone-1"),
+                new Claim("device_role", role),
+            }, "PairedDevice")),
         }
     };
 }
