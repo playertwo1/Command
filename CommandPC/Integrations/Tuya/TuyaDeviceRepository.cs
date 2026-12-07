@@ -48,9 +48,12 @@ namespace Command.Services.Tuya
             try
             {
                 var result = await _api.GetAsync($"/v1.0/m/life/homes/{homeId}/rooms");
-                if (result.ValueKind != JsonValueKind.Array) return rooms;
+                var roomList = result;
+                if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty("rooms", out var nestedRooms))
+                    roomList = nestedRooms;
+                if (roomList.ValueKind != JsonValueKind.Array) return rooms;
 
-                foreach (var r in result.EnumerateArray())
+                foreach (var r in roomList.EnumerateArray())
                 {
                     var id = IdStr(r, "room_id");
                     if (string.IsNullOrEmpty(id)) id = IdStr(r, "id");
@@ -146,7 +149,7 @@ namespace Command.Services.Tuya
                         Type = Str(f, "type"),
                         Values = Str(f, "values"),
                     };
-                    if (!TuyaDevicePolicy.IsAllowedFunction(code, fn)) continue;
+                    if (!TuyaDevicePolicy.IsAllowedFunction(device.Category, code, fn)) continue;
                     device.Functions[code] = fn;
                 }
             }

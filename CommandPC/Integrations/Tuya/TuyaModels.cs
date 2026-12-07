@@ -1,4 +1,7 @@
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Command.Services.Tuya
@@ -94,44 +97,212 @@ namespace Command.Services.Tuya
     /// </summary>
     public static class TuyaDevicePolicy
     {
-        private static readonly HashSet<string> AllowedCategories = new(System.StringComparer.OrdinalIgnoreCase)
+        private static readonly HashSet<string> AllowedLightCategories = new(System.StringComparer.OrdinalIgnoreCase)
         {
-            // Luzes e dimmers
-            "dj", "dd", "dc", "xdd", "fwd", "tgq", "fwl", "tyndj", "sxd", "gyd",
-            // Tomadas, reguas e interruptores
-            "cz", "pc", "kg", "tdq",
+            "dj", "dd", "dc",
+        };
+
+        private static readonly HashSet<string> AllowedOutletCategories = new(System.StringComparer.OrdinalIgnoreCase)
+        {
+            "cz", "pc",
         };
 
         /// <summary>Somente categorias seguras de luz, interruptor e tomada.</summary>
         public static bool IsAllowedCategory(string? category)
-            => !string.IsNullOrWhiteSpace(category) && AllowedCategories.Contains(category.Trim());
+            => IsLightCategory(category) || IsOutletCategory(category);
 
-        /// <summary>Somente DPs seguros de energia, brilho, temperatura de cor e cor.</summary>
-        public static bool IsAllowedFunction(string? code, TuyaFunction? fn)
+        public static bool IsLightCategory(string? category)
+            => !string.IsNullOrWhiteSpace(category) && AllowedLightCategories.Contains(category.Trim());
+
+        public static bool IsOutletCategory(string? category)
+            => !string.IsNullOrWhiteSpace(category) && AllowedOutletCategories.Contains(category.Trim());
+
+        /// <summary>Tomadas expõem somente liga/desliga; luzes também expõem capacidades tipadas.</summary>
+        public static bool IsAllowedFunction(string? category, string? code, TuyaFunction? fn)
         {
-            if (string.IsNullOrWhiteSpace(code) || fn == null) return false;
+            if (!IsAllowedCategory(category) || string.IsNullOrWhiteSpace(code) || fn == null) return false;
             var type = (fn.Type ?? "").Trim();
             if (type.Equals("Boolean", System.StringComparison.OrdinalIgnoreCase))
                 return IsSwitchCode(code);
+            if (!IsLightCategory(category)) return false;
             if (type.Equals("Integer", System.StringComparison.OrdinalIgnoreCase))
-                return code.StartsWith("bright", System.StringComparison.Ordinal) ||
-                       code.StartsWith("temp_value", System.StringComparison.Ordinal);
+                return code.StartsWith("bright", System.StringComparison.OrdinalIgnoreCase) ||
+                       code.StartsWith("temp_value", System.StringComparison.OrdinalIgnoreCase);
             if (type.Equals("Json", System.StringComparison.OrdinalIgnoreCase))
-                return code is "colour_data" or "colour_data_v2";
+                return code.Equals("colour_data", System.StringComparison.OrdinalIgnoreCase) ||
+                       code.Equals("colour_data_v2", System.StringComparison.OrdinalIgnoreCase);
             if (type.Equals("Enum", System.StringComparison.OrdinalIgnoreCase))
-                return code == "work_mode";
+                return code.Equals("work_mode", System.StringComparison.OrdinalIgnoreCase);
             return false;
         }
 
-        public static Dictionary<string, TuyaFunction> FilterAllowedFunctions(IDictionary<string, TuyaFunction> functions)
+        public static bool TryPrepareCommand(TuyaDevice device, string code, object? value,
+            out object? preparedValue, out string? error)
+        {
+            preparedValue = null;
+            error = null;
+            if (!IsAllowedCategory(device.Category))
+            {
+                error = "Categoria de dispositivo Tuya nao permitida.";
+                return false;
+            }
+            if (!device.Functions.TryGetValue(code, out var fn) || !IsAllowedFunction(device.Category, code, fn))
+            {
+                error = "Funcao Tuya nao permitida.";
+                return false;
+            }
+
+            var type = fn.Type.Trim();
+            if (type.Equals("Boolean", System.StringComparison.OrdinalIgnoreCase))
+            {
+                if (TryBoolean(value, out var boolean))
+                {
+                    preparedValue = boolean;
+                    return true;
+                }
+                error = "A funcao Tuya exige valor booleano.";
+                return false;
+            }
+
+            if (type.Equals("Integer", System.StringComparison.OrdinalIgnoreCase))
+            {
+                if (!TryDecimal(value, out var number) || number != decimal.Truncate(number) ||
+                    number < long.MinValue || number > long.MaxValue ||
+                    !TryIntegerRange(fn.Values, number))
+                {
+                    error = "Valor inteiro fora da faixa declarada pelo dispositivo.";
+                    return false;
+                }
+                preparedValue = decimal.ToInt64(number);
+                return true;
+            }
+
+            if (type.Equals("Enum", System.StringComparison.OrdinalIgnoreCase))
+            {
+                var text = ScalarString(value);
+                if (text != null && IsDeclaredEnumValue(fn.Values, text))
+                {
+                    preparedValue = text;
+                    return true;
+                }
+                error = "Valor nao permitido para a funcao Tuya.";
+                return false;
+            }
+
+            if (type.Equals("Json", System.StringComparison.OrdinalIgnoreCase) && TryPrepareColor(value, out var colorJson))
+            {
+                preparedValue = colorJson;
+                return true;
+            }
+
+            error = "Valor JSON de cor invalido; use h (0..360), s e v (0..1000).";
+            return false;
+        }
+
+        public static Dictionary<string, TuyaFunction> FilterAllowedFunctions(string category,
+            IDictionary<string, TuyaFunction> functions)
         {
             var filtered = new Dictionary<string, TuyaFunction>();
             foreach (var (code, fn) in functions)
             {
-                if (IsAllowedFunction(code, fn))
+                if (IsAllowedFunction(category, code, fn))
                     filtered[code] = fn;
             }
             return filtered;
+        }
+
+        private static bool TryBoolean(object? value, out bool result)
+        {
+            if (value is JsonElement element)
+            {
+                if (element.ValueKind == JsonValueKind.True) { result = true; return true; }
+                if (element.ValueKind == JsonValueKind.False) { result = false; return true; }
+                if (element.ValueKind == JsonValueKind.String && bool.TryParse(element.GetString(), out result)) return true;
+            }
+            if (value is bool boolean) { result = boolean; return true; }
+            if (value is string text && bool.TryParse(text, out result)) return true;
+            result = false;
+            return false;
+        }
+
+        private static bool TryDecimal(object? value, out decimal result)
+        {
+            if (value is JsonElement element)
+            {
+                if (element.ValueKind == JsonValueKind.Number) return element.TryGetDecimal(out result);
+                if (element.ValueKind == JsonValueKind.String)
+                    return decimal.TryParse(element.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out result);
+            }
+            if (value is decimal number) { result = number; return true; }
+            var text = ScalarString(value);
+            return decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out result);
+        }
+
+        private static string? ScalarString(object? value) => value switch
+        {
+            string text => text,
+            JsonElement element when element.ValueKind == JsonValueKind.String => element.GetString(),
+            JsonElement element when element.ValueKind == JsonValueKind.Number => element.GetRawText(),
+            byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal
+                => Convert.ToString(value, CultureInfo.InvariantCulture),
+            _ => null,
+        };
+
+        private static bool TryIntegerRange(string? values, decimal value)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(values ?? "");
+                var root = doc.RootElement;
+                if (!root.TryGetProperty("min", out var minElement) || !minElement.TryGetDecimal(out var min) ||
+                    !root.TryGetProperty("max", out var maxElement) || !maxElement.TryGetDecimal(out var max) ||
+                    value < min || value > max)
+                    return false;
+                var step = 1m;
+                if (root.TryGetProperty("step", out var stepElement) && stepElement.TryGetDecimal(out var declaredStep))
+                {
+                    if (declaredStep <= 0) return false;
+                    step = declaredStep;
+                }
+                return (value - min) % step == 0;
+            }
+            catch (JsonException) { return false; }
+        }
+
+        private static bool IsDeclaredEnumValue(string? values, string value)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(values ?? "");
+                return doc.RootElement.TryGetProperty("range", out var range) &&
+                       range.ValueKind == JsonValueKind.Array &&
+                       range.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String &&
+                           string.Equals(item.GetString(), value, StringComparison.Ordinal));
+            }
+            catch (JsonException) { return false; }
+        }
+
+        private static bool TryPrepareColor(object? value, out string json)
+        {
+            json = "";
+            var text = value is JsonElement element && element.ValueKind == JsonValueKind.Object
+                ? element.GetRawText()
+                : ScalarString(value);
+            if (text == null) return false;
+            try
+            {
+                using var doc = JsonDocument.Parse(text);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object ||
+                    root.EnumerateObject().Count() != 3 ||
+                    !root.TryGetProperty("h", out var hElement) || !hElement.TryGetDecimal(out var h) || h is < 0 or > 360 ||
+                    !root.TryGetProperty("s", out var sElement) || !sElement.TryGetDecimal(out var s) || s is < 0 or > 1000 ||
+                    !root.TryGetProperty("v", out var vElement) || !vElement.TryGetDecimal(out var v) || v is < 0 or > 1000)
+                    return false;
+                json = root.GetRawText();
+                return true;
+            }
+            catch (JsonException) { return false; }
         }
 
         private static bool IsSwitchCode(string code)

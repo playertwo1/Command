@@ -189,10 +189,7 @@ bool tuyaSupportsBrightness(Map functions) => tuyaBrightnessCode(functions) != n
 const String tuyaUnassignedRoom = 'Sem cômodo';
 
 const Set<String> tuyaAllowedCategories = {
-  // Luzes e dimmers
-  'dj', 'dd', 'dc', 'xdd', 'fwd', 'tgq', 'fwl', 'tyndj', 'sxd', 'gyd',
-  // Tomadas, réguas e interruptores
-  'cz', 'pc', 'kg', 'tdq',
+  'dj', 'dd', 'dc', 'cz', 'pc',
 };
 
 /// Somente categorias seguras de luz, interruptor e tomada.
@@ -203,16 +200,14 @@ bool tuyaIsAllowedCategory(String? category) {
 
 /// Dispositivo permitido na UI: se `category` vier preenchida, precisa ser luz/tomada.
 bool tuyaIsAllowedDevice(Map device) {
-  if (!device.containsKey('category') || device['category'] == null) {
-    return true;
-  }
   return tuyaIsAllowedCategory(device['category']?.toString());
 }
 
 /// Somente DPs seguros de energia, brilho, temperatura de cor e cor.
-bool tuyaIsAllowedFunction(String code, Map fn) {
+bool tuyaIsAllowedFunction(String code, Map fn, {String? category}) {
   final type = ('${fn['type'] ?? ''}').trim().toLowerCase();
   if (type == 'boolean') return _isTuyaSwitchCode(code);
+  if (!tuyaIsLightCategory(category ?? fn['category']?.toString())) return false;
   if (type == 'integer') {
     return code.startsWith('bright') || code.startsWith('temp_value');
   }
@@ -222,6 +217,9 @@ bool tuyaIsAllowedFunction(String code, Map fn) {
   if (type == 'enum') return code == 'work_mode';
   return false;
 }
+
+bool tuyaIsLightCategory(String? category) =>
+    const {'dj', 'dd', 'dc'}.contains(category?.trim().toLowerCase());
 
 bool _isTuyaSwitchCode(String code) {
   if (code == 'switch' || code == 'switch_led' || code == 'switch_all') {
@@ -243,7 +241,12 @@ bool _isTuyaSwitchCode(String code) {
 /// Nome do cômodo do dispositivo, ou [tuyaUnassignedRoom] quando não informado.
 String tuyaDeviceRoom(Map device) {
   final raw = (device['roomName'] as String?)?.trim() ?? '';
-  return raw.isEmpty ? tuyaUnassignedRoom : raw;
+  final room = raw.isEmpty ? tuyaUnassignedRoom : raw;
+  final homeName = (device['homeName'] as String?)?.trim() ?? '';
+  final home = homeName.isNotEmpty
+      ? homeName
+      : ((device['homeId'] as String?)?.trim() ?? '');
+  return home.isEmpty || room == tuyaUnassignedRoom ? room : '$home · $room';
 }
 
 /// Agrupa dispositivos permitidos por cômodo (ordem alfabética, "Sem cômodo" por último).

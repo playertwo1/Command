@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -28,7 +29,7 @@ namespace Command.Tests
         [InlineData("dc", true)]
         [InlineData("cz", true)]
         [InlineData("pc", true)]
-        [InlineData("kg", true)]
+        [InlineData("kg", false)]
         [InlineData("sp", false)]      // camera
         [InlineData("ms", false)]      // fechadura
         [InlineData("jtmspro", false)] // fechadura
@@ -41,26 +42,63 @@ namespace Command.Tests
         }
 
         [Theory]
-        [InlineData("switch_led", "Boolean", true)]
-        [InlineData("switch_1", "Boolean", true)]
-        [InlineData("switch_usb1", "Boolean", true)]
-        [InlineData("bright_value_v2", "Integer", true)]
-        [InlineData("bright_value", "Integer", true)]
-        [InlineData("temp_value_v2", "Integer", true)]
-        [InlineData("colour_data_v2", "Json", true)]
-        [InlineData("work_mode", "Enum", true)]
-        [InlineData("child_lock", "Boolean", false)]
-        [InlineData("unlock_ble", "Boolean", false)]
-        [InlineData("countdown_1", "Integer", false)]
-        [InlineData("ptz_control", "Enum", false)]
-        [InlineData("record_switch", "Boolean", false)]
-        [InlineData("bright_mode", "Enum", false)]
-        [InlineData("arbitrary_dp", "String", false)]
-        [InlineData("arbitrary_raw", "Raw", false)]
-        public void Funcao_permite_somente_dps_seguros(string code, string type, bool expected)
+        [InlineData("dj", "switch_led", "Boolean", true)]
+        [InlineData("cz", "switch_1", "Boolean", true)]
+        [InlineData("pc", "switch_usb1", "Boolean", true)]
+        [InlineData("dj", "bright_value_v2", "Integer", true)]
+        [InlineData("dj", "bright_value", "Integer", true)]
+        [InlineData("dj", "temp_value_v2", "Integer", true)]
+        [InlineData("dj", "colour_data_v2", "Json", true)]
+        [InlineData("dj", "work_mode", "Enum", true)]
+        [InlineData("cz", "bright_value", "Integer", false)]
+        [InlineData("cz", "child_lock", "Boolean", false)]
+        [InlineData("ms", "switch_led", "Boolean", false)]
+        [InlineData("ms", "unlock_ble", "Boolean", false)]
+        [InlineData("dj", "countdown_1", "Integer", false)]
+        [InlineData("dj", "ptz_control", "Enum", false)]
+        [InlineData("dj", "record_switch", "Boolean", false)]
+        [InlineData("dj", "bright_mode", "Enum", false)]
+        [InlineData("dj", "arbitrary_dp", "String", false)]
+        [InlineData("dj", "arbitrary_raw", "Raw", false)]
+        public void Funcao_permite_somente_dps_seguros(string category, string code, string type, bool expected)
         {
             var fn = new TuyaFunction { Type = type, Values = "{}" };
-            Assert.Equal(expected, TuyaDevicePolicy.IsAllowedFunction(code, fn));
+            Assert.Equal(expected, TuyaDevicePolicy.IsAllowedFunction(category, code, fn));
+        }
+
+        [Theory]
+        [InlineData("{\"min\":10,\"max\":1000,\"step\":10}", 10, true)]
+        [InlineData("{\"min\":10,\"max\":1000,\"step\":10}", 1000, true)]
+        [InlineData("{\"min\":10,\"max\":1000,\"step\":10}", 1001, false)]
+        [InlineData("{\"min\":10,\"max\":1000,\"step\":10}", 15, false)]
+        public void Integer_valida_faixa_e_step_declarados(string values, int value, bool expected)
+        {
+            var device = new TuyaDevice { Category = "dj", Functions = { ["bright_value"] = new TuyaFunction { Type = "Integer", Values = values } } };
+            Assert.Equal(expected, TuyaDevicePolicy.TryPrepareCommand(device, "bright_value", value,
+                out _, out _));
+        }
+
+        [Fact]
+        public void Comando_booleano_rejeita_valor_de_tipo_incompativel()
+        {
+            var device = new TuyaDevice { Category = "cz", Functions = { ["switch_1"] = new TuyaFunction { Type = "Boolean" } } };
+            Assert.False(TuyaDevicePolicy.TryPrepareCommand(device, "switch_1", new { arbitrary = true },
+                out _, out _));
+        }
+
+        [Fact]
+        public void Cor_aceita_somente_hsv_limitado_e_sem_campos_extras()
+        {
+            var device = new TuyaDevice
+            {
+                Category = "dj",
+                Functions = { ["colour_data_v2"] = new TuyaFunction { Type = "Json" } },
+            };
+            var valid = JsonSerializer.Deserialize<object>("{\"h\":360,\"s\":1000,\"v\":0}");
+            var extra = JsonSerializer.Deserialize<object>("{\"h\":1,\"s\":2,\"v\":3,\"switch\":true}");
+
+            Assert.True(TuyaDevicePolicy.TryPrepareCommand(device, "colour_data_v2", valid, out _, out _));
+            Assert.False(TuyaDevicePolicy.TryPrepareCommand(device, "colour_data_v2", extra, out _, out _));
         }
 
         [Fact]
@@ -123,7 +161,7 @@ namespace Command.Tests
             {
                 requestedPaths.Add(path);
                 if (path == "/v1.0/m/life/homes/h1/rooms")
-                    return new object[] { new { room_id = 101, name = "Sala" }, new { room_id = 102, name = "Escritorio" } };
+                    return new { rooms = new object[] { new { room_id = 101, name = "Sala" }, new { room_id = 102, name = "Escritorio" } } };
 
                 if (path == "/v1.0/m/life/ha/home/devices")
                     return new object[]
@@ -193,28 +231,91 @@ namespace Command.Tests
             var httpFactory = new Mock<IHttpClientFactory>();
             httpFactory.Setup(f => f.CreateClient("tuya")).Returns(new HttpClient());
 
-            var service = new TuyaService(NullLogger<TuyaService>.Instance, hubMock.Object, httpFactory.Object);
+            var tempDirectory = Path.Combine(Path.GetTempPath(), "Command.Tests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDirectory);
+            var configPath = Path.Combine(tempDirectory, "tuya.json");
+            File.WriteAllText(configPath, JsonSerializer.Serialize(new TuyaConfig
+            {
+                UserCode = "fixture-user",
+                Token = new TuyaToken
+                {
+                    AccessToken = "fixture-access-token",
+                    RefreshToken = "fixture-refresh-token",
+                    Uid = "fixture-user",
+                    Endpoint = "https://tuya.invalid",
+                },
+            }));
+
+            TuyaService? service = null;
+            try
+            {
+                service = new TuyaService(NullLogger<TuyaService>.Instance, hubMock.Object, httpFactory.Object, configPath);
+                var controller = new TuyaController(service)
+                {
+                    ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+                };
+
+                var badCmd = await controller.Command(new TuyaController.CommandDto
+                {
+                    DeviceId = "inexistente",
+                    Code = "unlock_ble",
+                    Value = true,
+                });
+                Assert.IsType<BadRequestObjectResult>(badCmd);
+
+                controller.ControllerContext.HttpContext.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.50");
+                var remoteRevoke = await controller.Revoke();
+                var forbidden = Assert.IsType<ObjectResult>(remoteRevoke);
+                Assert.Equal(403, forbidden.StatusCode);
+                Assert.True(File.Exists(configPath));
+
+                controller.ControllerContext.HttpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+                var localRevoke = await controller.Revoke();
+                Assert.IsType<OkObjectResult>(localRevoke);
+                Assert.False(File.Exists(configPath));
+                using var state = JsonDocument.Parse(JsonSerializer.Serialize(service.GetStatePayload()));
+                Assert.False(state.RootElement.GetProperty("paired").GetBoolean());
+            }
+            finally
+            {
+                if (service != null) await service.DisposeAsync();
+                if (Directory.Exists(tempDirectory)) Directory.Delete(tempDirectory, recursive: true);
+            }
+        }
+
+        [Fact]
+        public async Task Revogacao_retorna_erro_se_armazenamento_nao_puder_ser_removido()
+        {
+            var hubMock = new Mock<IHubContext<DeckHub>>();
+            var clientsMock = new Mock<IHubClients>();
+            var proxyMock = new Mock<IClientProxy>();
+            clientsMock.Setup(c => c.All).Returns(proxyMock.Object);
+            hubMock.Setup(h => h.Clients).Returns(clientsMock.Object);
+            var httpFactory = new Mock<IHttpClientFactory>();
+            httpFactory.Setup(f => f.CreateClient("tuya")).Returns(new HttpClient());
+
+            var tempDirectory = Path.Combine(Path.GetTempPath(), "Command.Tests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDirectory);
+            await using var service = new TuyaService(NullLogger<TuyaService>.Instance, hubMock.Object,
+                httpFactory.Object, tempDirectory);
             var controller = new TuyaController(service)
             {
-                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };
-
-            var badCmd = await controller.Command(new TuyaController.CommandDto
-            {
-                DeviceId = "inexistente",
-                Code = "unlock_ble",
-                Value = true,
-            });
-            Assert.IsType<BadRequestObjectResult>(badCmd);
-
-            controller.ControllerContext.HttpContext.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.50");
-            var remoteRevoke = await controller.Revoke();
-            var forbidden = Assert.IsType<ObjectResult>(remoteRevoke);
-            Assert.Equal(403, forbidden.StatusCode);
-
             controller.ControllerContext.HttpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
-            var localRevoke = await controller.Revoke();
-            Assert.IsType<OkObjectResult>(localRevoke);
+
+            try
+            {
+                var result = await controller.Revoke();
+                var error = Assert.IsType<ObjectResult>(result);
+                Assert.Equal(500, error.StatusCode);
+                using var state = JsonDocument.Parse(JsonSerializer.Serialize(service.GetStatePayload()));
+                Assert.False(state.RootElement.GetProperty("paired").GetBoolean());
+            }
+            finally
+            {
+                Directory.Delete(tempDirectory, recursive: true);
+            }
         }
 
         private sealed class FakeTuyaHttpHandler : HttpMessageHandler

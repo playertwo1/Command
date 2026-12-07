@@ -186,7 +186,7 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
         final fMap = e.value is Map
             ? Map<String, dynamic>.from(e.value as Map)
             : const <String, dynamic>{};
-        if (tuyaIsAllowedFunction(fCode, fMap)) {
+        if (tuyaIsAllowedFunction(fCode, fMap, category: device['category']?.toString())) {
           allowedFunctions[fCode] = fMap;
         }
       }
@@ -439,7 +439,7 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
     if (device == null ||
         !tuyaIsAllowedDevice(device) ||
         fn == null ||
-        !tuyaIsAllowedFunction(_code!, fn)) {
+        !tuyaIsAllowedFunction(_code!, fn, category: device['category']?.toString())) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(tr('Função não permitida para este dispositivo.'))));
       return;

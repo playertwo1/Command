@@ -117,7 +117,7 @@ namespace Command.Services.Tuya
                 return Publish(new(deviceId, code, TuyaButtonPhase.Failed, null, "unsupported-device"));
             if (!device.Online) return Publish(new(deviceId, code, TuyaButtonPhase.Offline, null, "offline"));
             if (!_gateway.PushConnected) return Publish(new(deviceId, code, TuyaButtonPhase.Stale, CurrentOn(device, code), "push-down"));
-            if (!device.Functions.TryGetValue(code, out var fn) || !TuyaDevicePolicy.IsAllowedFunction(code, fn))
+            if (!device.Functions.TryGetValue(code, out var fn) || !TuyaDevicePolicy.IsAllowedFunction(device.Category, code, fn))
                 return Publish(new(deviceId, code, TuyaButtonPhase.Failed, CurrentOn(device, code), "unsupported"));
 
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

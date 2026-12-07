@@ -56,11 +56,13 @@ namespace Command.Services
         public event Action<TuyaStatusReport>? StatusReported;
         public event Action<bool>? ConnectionChanged;
 
-        public TuyaService(ILogger<TuyaService> logger, IHubContext<DeckHub> hub, IHttpClientFactory httpFactory)
+        public TuyaService(ILogger<TuyaService> logger, IHubContext<DeckHub> hub, IHttpClientFactory httpFactory,
+            string? configPathOverride = null)
         {
             _logger = logger;
             _hub = hub;
             _http = httpFactory.CreateClient("tuya");
+            _configPath = configPathOverride ?? DefaultConfigPath;
             _config = LoadConfig();
 
             Buttons = new TuyaCommandCoordinator(this);
@@ -69,7 +71,11 @@ namespace Command.Services
 
         // ---- Config em %LocalAppData%\Command\tuya.json ----
 
-        private static string ConfigPath
+        private readonly string _configPath;
+
+        private string ConfigPath => _configPath;
+
+        private static string DefaultConfigPath
         {
             get
             {
@@ -287,37 +293,54 @@ namespace Command.Services
             var device = GetDevice(deviceId) ?? throw new InvalidOperationException($"Dispositivo {deviceId} desconhecido.");
             if (!TuyaDevicePolicy.IsAllowedCategory(device.Category))
                 throw new InvalidOperationException("Categoria de dispositivo Tuya nao permitida.");
-            if (!device.Functions.TryGetValue(code, out var fn) || !TuyaDevicePolicy.IsAllowedFunction(code, fn))
-                throw new InvalidOperationException($"Funcao Tuya '{code}' nao permitida.");
+            if (!TuyaDevicePolicy.TryPrepareCommand(device, code, value, out var preparedValue, out var error))
+                throw new InvalidOperationException(error ?? $"Funcao Tuya '{code}' nao permitida.");
             if (code.StartsWith("bright", StringComparison.Ordinal) && TuyaCommandCoordinator.BrightnessCode(device) == null)
                 throw new InvalidOperationException("Dispositivo nao suporta brilho.");
 
-            await _repo.SendCommandAsync(deviceId, code, value).WaitAsync(ct);
+            await _repo.SendCommandAsync(deviceId, code, preparedValue).WaitAsync(ct);
         }
 
         /// <summary>Revoga a sessao local da Tuya sem desparear apps OEM.</summary>
         public async Task RevokeAsync()
         {
             await _connectLock.WaitAsync();
+            Exception? cleanupError = null;
             try
             {
                 _pendingPairing = null;
+
+                foreach (var path in new[] { ConfigPath, ConfigPath + ".tmp" })
+                {
+                    try
+                    {
+                        File.Delete(path);
+                        if (File.Exists(path)) throw new IOException("O arquivo de sessão ainda existe.");
+                    }
+                    catch (Exception ex)
+                    {
+                        cleanupError ??= ex;
+                        _logger.LogWarning("Tuya: falha ao remover arquivo da sessão local ({Msg})", ex.Message);
+                    }
+                }
+
+                if (_mqtt != null)
+                {
+                    try { await _mqtt.DisposeAsync(); }
+                    catch (Exception ex)
+                    {
+                        cleanupError ??= ex;
+                        _logger.LogWarning("Tuya: falha ao encerrar conexão MQTT na revogação ({Msg})", ex.Message);
+                    }
+                    finally { _mqtt = null; }
+                }
+
                 _api = null;
                 _repo = null;
                 _devices.Clear();
                 _homes.Clear();
-
-                if (_mqtt != null)
-                {
-                    await _mqtt.DisposeAsync();
-                    _mqtt = null;
-                }
-
                 _config.Token = null;
                 _config.UserCode = null;
-
-                try { if (File.Exists(ConfigPath)) File.Delete(ConfigPath); } catch (Exception ex) { _logger.LogWarning("Tuya: falha ao remover config: {Msg}", ex.Message); }
-                try { if (File.Exists(ConfigPath + ".tmp")) File.Delete(ConfigPath + ".tmp"); } catch { }
             }
             finally
             {
@@ -326,6 +349,8 @@ namespace Command.Services
 
             ConnectionChanged?.Invoke(false);
             await BroadcastStateAsync();
+            if (cleanupError != null)
+                throw new InvalidOperationException("Sessão removida da memória, mas a limpeza do armazenamento local falhou.", cleanupError);
         }
 
         /// <summary>
@@ -386,7 +411,7 @@ namespace Command.Services
                     icon = d.Icon,
                     status = d.Status,
                     functions = d.Functions
-                        .Where(f => TuyaDevicePolicy.IsAllowedFunction(f.Key, f.Value))
+                        .Where(f => TuyaDevicePolicy.IsAllowedFunction(d.Category, f.Key, f.Value))
                         .ToDictionary(f => f.Key, f => new { type = f.Value.Type, values = f.Value.Values }),
                 }),
         };

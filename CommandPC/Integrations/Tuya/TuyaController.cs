@@ -86,8 +86,8 @@ namespace Command.Controllers
             if (!TuyaDevicePolicy.IsAllowedCategory(device.Category))
                 return BadRequest(new { error = L.T("Categoria de dispositivo Tuya nao permitida.") });
 
-            if (!device.Functions.TryGetValue(dto.Code!, out var fn) || !TuyaDevicePolicy.IsAllowedFunction(dto.Code!, fn))
-                return BadRequest(new { error = L.T("Funcao Tuya nao permitida.") });
+            if (!TuyaDevicePolicy.TryPrepareCommand(device, dto.Code!, dto.Value, out _, out var validationError))
+                return BadRequest(new { error = L.T(validationError ?? "Funcao Tuya nao permitida.") });
 
             if (dto.Code!.StartsWith("bright", StringComparison.Ordinal) && TuyaCommandCoordinator.BrightnessCode(device) == null)
                 return BadRequest(new { error = L.T("Dispositivo nao suporta brilho.") });
@@ -107,8 +107,15 @@ namespace Command.Controllers
             if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress))
                 return StatusCode(403, new { error = L.T("Revogacao disponivel apenas no configurador local.") });
 
-            await _tuya.RevokeAsync();
-            return Ok(_tuya.GetStatePayload());
+            try
+            {
+                await _tuya.RevokeAsync();
+                return Ok(_tuya.GetStatePayload());
+            }
+            catch (InvalidOperationException ex)
+            {
+                return StatusCode(500, new { error = L.T(ex.Message) });
+            }
         }
     }
 }
