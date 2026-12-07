@@ -111,7 +111,8 @@ namespace Command.Services
         /// ou null se a gravacao so mexe no que e permitido. Mover, renomear, recolorir ou
         /// apagar um botao privilegiado continua liberado.
         /// </summary>
-        public static DeckButton? FindRemoteViolation(DeckProfile incoming, DeckProfile? saved)
+        public static DeckButton? FindRemoteViolation(DeckProfile incoming, DeckProfile? saved,
+            Func<DeckAction, bool>? allowedRemote = null)
         {
             foreach (var button in incoming.Buttons ?? new List<DeckButton>())
             {
@@ -120,7 +121,7 @@ namespace Command.Services
                 foreach (var slot in DeckButton.ActionSlots)
                 {
                     var action = button.ActionFor(slot);
-                    if (!IsPrivileged(action)) continue;
+                    if (!IsPrivileged(action) || allowedRemote?.Invoke(action!) == true) continue;
                     if (before == null || !SameAction(before.ActionFor(slot), action))
                         return button;
                 }

@@ -59,14 +59,16 @@ public static class InstalledAppLaunchPolicy
         "wscript.exe", "cscript.exe", "mshta.exe",
         "hh.exe", "control.exe", "rundll32.exe", "mmc.exe", "msiexec.exe",
         "reg.exe", "regedit.exe", "wmic.exe", "conhost.exe", "bash.exe", "wsl.exe",
-        "iediagcmd.exe", "wt.exe", "windowsterminal.exe",
-        "python.exe", "pythonw.exe", "python3.exe", "node.exe",
+        "iediagcmd.exe", "wt.exe", "windowsterminal.exe", "openconsole.exe",
+        "python.exe", "pythonw.exe", "python3.exe", "py.exe", "pyw.exe", "node.exe",
+        "sh.exe", "mintty.exe",
         "ubuntu.exe", "debian.exe", "kali.exe", "opensuse.exe",
     };
 
     private static readonly string[] BlockedAumidMarkers =
     {
-        "Microsoft.WindowsTerminal_", "CanonicalGroupLimited.Ubuntu_",
+        "Microsoft.WindowsTerminal_", "Microsoft.PowerShell_", "Microsoft.PowerShellPreview_",
+        "CanonicalGroupLimited.Ubuntu_",
         "CanonicalGroupLimited.Ubuntu", "PythonSoftwareFoundation.Python.",
         "OpenJS.NodeJS_", "Node.js Foundation.Node.js_",
         "TheDebianProject.DebianGNULinux_", "KaliLinux.KaliLinux_",

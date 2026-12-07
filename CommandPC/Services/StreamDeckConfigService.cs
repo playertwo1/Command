@@ -122,10 +122,12 @@ namespace Command.Services
 
         public void SaveProfile(DeckProfile profile) => SaveProfileCore(profile, enforceRevision: false, remote: false);
 
-        internal DeckProfile SaveEditedProfile(DeckProfile profile, bool remote) =>
-            SaveProfileCore(profile, enforceRevision: true, remote);
+        internal DeckProfile SaveEditedProfile(DeckProfile profile, bool remote,
+            Func<DeckAction, bool>? allowedRemote = null) =>
+            SaveProfileCore(profile, enforceRevision: true, remote, allowedRemote);
 
-        private DeckProfile SaveProfileCore(DeckProfile profile, bool enforceRevision, bool remote)
+        private DeckProfile SaveProfileCore(DeckProfile profile, bool enforceRevision, bool remote,
+            Func<DeckAction, bool>? allowedRemote = null)
         {
             if (!IsValidProfileId(profile.Id))
                 throw new DeckEditException(400, "Perfil inválido.");
@@ -135,7 +137,7 @@ namespace Command.Services
                 var saved = index < 0 ? null : _cache[index];
                 if (enforceRevision && saved?.Revision != profile.Revision)
                     throw StaleRevision();
-                if (remote && ActionPolicy.FindRemoteViolation(profile, saved) != null)
+                if (remote && ActionPolicy.FindRemoteViolation(profile, saved, allowedRemote) != null)
                     throw PrivilegedButton();
 
                 var updated = Clone(profile);
@@ -158,7 +160,8 @@ namespace Command.Services
             }
         }
 
-        internal void TransferButton(DeckTransfer request, bool remote)
+        internal void TransferButton(DeckTransfer request, bool remote,
+            Func<DeckAction, bool>? allowedRemote = null)
         {
             lock (_lock)
             {
@@ -174,7 +177,8 @@ namespace Command.Services
 
                 var duplicate = request.Operation == "duplicate";
                 var actions = DeckButton.ActionSlots.Select(button.ActionFor).OfType<DeckAction>().ToArray();
-                if (remote && (ActionPolicy.IsPrivilegedInfo(button) || actions.Any(ActionPolicy.IsPrivileged)))
+                if (remote && (ActionPolicy.IsPrivilegedInfo(button) ||
+                    actions.Any(a => ActionPolicy.IsPrivileged(a) && allowedRemote?.Invoke(a) != true)))
                     throw PrivilegedButton();
 
                 foreach (var action in actions)

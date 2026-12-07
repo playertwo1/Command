@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
+import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/stream_deck_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,8 +23,21 @@ class _DeckClient extends CommandClient {
   @override
   Future<List<DeckProfile>> getProfiles() async => [profile];
 
+  List<Map<String, dynamic>> schema = [];
+  DeckProfile? saved;
+
   @override
-  Future<List<Map<String, dynamic>>> getActionSchema() async => [];
+  Future<List<Map<String, dynamic>>> getActionSchema() async => schema;
+
+  @override
+  Future<dynamic> getJson(String path) async => path == '/api/installed-apps'
+      ? [
+          {'value': 'installed:fake', 'label': 'Editor Fictício — Win32'},
+        ]
+      : const [];
+
+  @override
+  Future<DeckProfile> saveProfile(DeckProfile next) async => saved = next;
 
   @override
   Future<void> saveLayout(int rows, int columns) async {}
@@ -95,5 +109,83 @@ void main() {
 
     expect(client.moves, 1);
     expect(find.text('Botão movido.'), findsOneWidget);
+  });
+
+  testWidgets('celular escolhe um app do PC, salva e reabre o editor', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // A fonte de teste é bem mais larga que a real; sem isto o rodapé do painel estoura.
+    tester.platformDispatcher.textScaleFactorTestValue = 0.8;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    SharedPreferences.setMockInitialValues({});
+    final client = _DeckClient()
+      ..schema = [
+        {
+          'type': 'catalog_app',
+          'title': 'Abrir app',
+          'category': 'Sistema',
+          'fields': [
+            {
+              'key': 'appId',
+              'label': 'Aplicativo',
+              'kind': 'select',
+              'optionsSource': '/api/installed-apps',
+            },
+          ],
+        },
+      ];
+    GetIt.I.registerSingleton<CommandClient>(client);
+    GetIt.I.registerSingleton<SignalRService>(SignalRService());
+    addTearDown(GetIt.I.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StreamDeckPage(isFullscreen: false, onToggleFullscreen: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await ActionCatalog.instance.load(force: true);
+    await tester.tap(find.byTooltip('Editar botões'));
+    await tester.pumpAndSettle();
+
+    Future<void> openEditor(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Editar botão'));
+      await tester.pumpAndSettle();
+    }
+
+    await openEditor('Teste');
+    await tester.tap(find.text('Nenhuma').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abrir app').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Selecionar aplicativo'));
+    await tester.tap(find.text('Selecionar aplicativo'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog).last,
+        matching: find.byType(TextField),
+      ),
+      'ficticio',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Editor Fictício — Win32'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+
+    final button = client.saved!.buttons.single;
+    expect(button.action!.type, 'catalog_app');
+    expect(button.action!.parameters, {'appId': 'installed:fake'});
+
+    client.profile = client.saved!;
+    await openEditor(button.label!);
+    expect(find.text('Editor Fictício — Win32'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline), findsNothing);
   });
 }
