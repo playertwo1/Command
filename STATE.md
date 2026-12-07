@@ -1,6 +1,15 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-11-30 · **Marco ativo:** Onda v1.6 (release 1.6.2) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-12-07 · **Marco ativo:** Onda v1.6 (release 1.13.0) · **Estado:** IN_PROGRESS
+
+## Release 1.13.0 (2026-12-07)
+
+- Consolida as PRs integradas em `main` após a `command-v1.12.1`:
+  - **PR #23 (envio imediato):** início imediato da transferência e verificação SHA-256 na finalização para arquivos grandes.
+  - **PR #25 (limpeza Status):** remoção de Modos de Ambiente, Rotinas e Serviços do Windows da página Status.
+  - **PR #26 (energia tela/tampa):** apagar a tela e manter o notebook ativo com a tampa fechada.
+  - **PR #28 (remoção gh-aw):** remoção do workflow piloto `gh-aw` (`.github/workflows/ci-doctor-piloto.*`).
+- Versão Android atualizada para `1.13.0+1014` com release `command-v1.13.0` (`Command-v1.13.0.apk`).
 
 ## Seletor de apps no celular (spec da PR #24, 2026-12-06)
 

@@ -46,16 +46,16 @@ O **Command** conecta o aplicativo Android ao serviço de bandeja do Windows pel
   - 🛡️ Papel por dispositivo e guardião de PIN/biometria.
   - 🔐 Backup AES-256-GCM e pacotes conferidos por SHA-256.
 
-### Baixar a 1.12.1
+### Baixar a 1.13.0
 
-O APK mais recente está na [release 1.12.1](https://github.com/playertwo1/Command/releases/tag/command-v1.12.1) e o instalador Windows na [release 1.12.0](https://github.com/playertwo1/Command/releases/tag/command-v1.12.0).
+O APK mais recente está na [release 1.13.0](https://github.com/playertwo1/Command/releases/tag/command-v1.13.0) e o instalador Windows na [release 1.12.0](https://github.com/playertwo1/Command/releases/tag/command-v1.12.0).
 
 | Arquivo | Uso |
 |---|---|
 | `Command-Setup.exe` | Instalador do PC, Windows x64 (na release `command-v1.12.0`). Fica na bandeja. Não traz assinatura Authenticode. |
-| `Command-v1.12.1.apk` | App Android, versão 1.12.1 (código 1013). O certificado é o mesmo da 1.12.0. |
+| `Command-v1.13.0.apk` | App Android, versão 1.13.0 (código 1014). O certificado é o mesmo da 1.12.1. |
 
-O hash do APK está em `SHA256SUMS-v1.12.1.txt` na release `command-v1.12.1`. Depois de instalar o PC, clique com o botão direito no ícone da bandeja, escolha parear e leia o QR no celular. Os dois aparelhos precisam estar na mesma rede.
+O hash do APK está em `SHA256SUMS-v1.13.0.txt` na release `command-v1.13.0`. Depois de instalar o PC, clique com o botão direito no ícone da bandeja, escolha parear e leia o QR no celular. Os dois aparelhos precisam estar na mesma rede.
 
 ---
 
