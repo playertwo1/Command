@@ -177,9 +177,9 @@ void main() {
       expect(disks[0]['usagePercent'], 60.0);
 
       final servicesList = jsonMap['services'] as List;
-      expect(servicesList.length, 2);
-      expect(servicesList[0]['name'], 'Tailscale');
-      expect(servicesList[0]['status'], 'Running');
+      expect(servicesList, isEmpty);
+      expect(jsonString.contains('Tailscale'), isFalse);
+      expect(jsonString.contains('Spooler'), isFalse);
 
       final procs = jsonMap['topProcesses'] as Map<String, dynamic>;
       expect((procs['byMemory'] as List).first['name'], 'chrome');
@@ -221,7 +221,10 @@ void main() {
       expect(md.contains('54.0 °C'), isTrue);
       expect(md.contains('88% (Carregando)'), isTrue);
       expect(md.contains('`C:`'), isTrue);
-      expect(md.contains('`Tailscale`'), isTrue);
+      expect(md.contains('Serviços do Windows'), isFalse);
+      expect(md.contains('Tailscale'), isFalse);
+      expect(md.contains('Spooler'), isFalse);
+      expect(md.contains('Print Spooler'), isFalse);
       expect(md.contains('`chrome`'), isTrue);
       expect(md.contains('`code`'), isTrue);
       expect(md.contains('24 ms (±5 ms)'), isTrue);
@@ -241,7 +244,7 @@ void main() {
       expect(md.contains('Desconhecido'), isTrue);
       expect(md.contains('N/A'), isTrue);
       expect(md.contains('_Nenhum disco detectado ou telemetria indisponível._'), isTrue);
-      expect(md.contains('_Nenhum serviço monitorado na allowlist._'), isTrue);
+      expect(md.contains('Serviços do Windows'), isFalse);
     });
   });
 

@@ -20,7 +20,6 @@ import 'package:file_picker/file_picker.dart';
 import '../transfers/remote_file_manager_page.dart';
 import '../transfers/share_receiver_sheet.dart';
 import 'local_quick_command_bar.dart';
-import '../routines/workspace_routines_card.dart';
 import '../power/power_control_card.dart';
 import '../security/security_center_card.dart';
 import '../remote_input/remote_input_card.dart';
@@ -106,10 +105,6 @@ class _StatusPageState extends State<StatusPage> {
   final Set<String> _pendingDownloads = {};
   bool _uploadingInbound = false;
 
-  List<WindowsServiceItem> _services = [];
-  bool _loadingServices = false;
-  String? _servicesError;
-
   TopProcessesData? _topProcesses;
   bool _loadingProcesses = false;
   String? _processesError;
@@ -177,41 +172,6 @@ class _StatusPageState extends State<StatusPage> {
           ..setBaseUrl(pc.baseUrl)
           ..setApiKey(pc.apiKey);
     return client;
-  }
-
-  List<RoutinePcTarget> get _routineExecutionTargets {
-    try {
-      final connections = Injector.get<PcConnections>();
-      final current = _currentPc;
-      final secondary = connections.secondaryPc;
-      final secondaryConnection = connections.secondary;
-      final primaryConnection = widget.signalRService ?? connections.primary;
-      if (current == null ||
-          secondary == null ||
-          secondary.id == current.id ||
-          secondaryConnection == null) {
-        return const [];
-      }
-      final primaryClient = _activityClientFor(current);
-      final secondaryClient = _activityClientFor(secondary);
-      if (primaryClient == null || secondaryClient == null) return const [];
-      return [
-        RoutinePcTarget(
-          pcId: current.id,
-          pcName: current.name,
-          client: primaryClient,
-          connection: primaryConnection,
-        ),
-        RoutinePcTarget(
-          pcId: secondary.id,
-          pcName: secondary.name,
-          client: secondaryClient,
-          connection: secondaryConnection,
-        ),
-      ];
-    } catch (_) {
-      return const [];
-    }
   }
 
   Widget _buildPcDashboardCard() {
@@ -292,7 +252,6 @@ class _StatusPageState extends State<StatusPage> {
     await Future.wait([
       _fetchJobs(),
       _fetchTransfers(),
-      _fetchServices(),
       _fetchTopProcesses(),
       _measureLatency(),
     ]);
@@ -594,7 +553,7 @@ class _StatusPageState extends State<StatusPage> {
 
   Stream<List<int>> _readSharedFile(String id, int size, int start, int end) async* {
     while (start < end) {
-      final length = end - start > 65536 ? 65536 : end - start;
+      final length = end - start > 1048576 ? 1048576 : end - start;
       final bytes = await _shareUpload.invokeMethod<Uint8List>('read', {
         'id': id,
         'size': size,
@@ -717,25 +676,6 @@ class _StatusPageState extends State<StatusPage> {
       }
     }
   }
-  Future<void> _fetchServices() async {
-    final client = _targetClient;
-    if (client == null || _loadingServices) return;
-    if (mounted) setState(() => _loadingServices = true);
-    try {
-      final services = await client.getServices();
-      if (mounted) {
-        setState(() {
-          _services = services;
-          _servicesError = null;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _servicesError = friendlyPcError(e));
-    } finally {
-      if (mounted) setState(() => _loadingServices = false);
-    }
-  }
-
   Future<void> _fetchTopProcesses() async {
     final client = _targetClient;
     if (client == null || _loadingProcesses) return;
@@ -845,7 +785,6 @@ class _StatusPageState extends State<StatusPage> {
             final input = HealthReportInput(
               pc: _currentPc,
               stats: stats,
-              services: _services,
               topProcesses: _topProcesses,
               latencyMs: _latencyMs,
               jitterMs: _jitterMs,
@@ -1130,54 +1069,6 @@ class _StatusPageState extends State<StatusPage> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildServiceStatusBadge(String status) {
-    final lower = status.toLowerCase();
-    final Color color;
-    final String label;
-
-    if (lower == 'running') {
-      color = const Color(0xFF10B981);
-      label = tr('Ativo');
-    } else if (lower == 'stopped') {
-      color = const Color(0xFFF59E0B);
-      label = tr('Parado');
-    } else if (lower == 'notfound') {
-      color = const Color(0xFF9CA3AF);
-      label = tr('Ausente');
-    } else {
-      color = const Color(0xFF9CA3AF);
-      label = status;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -1536,120 +1427,6 @@ class _StatusPageState extends State<StatusPage> {
                 metric('GPU', stats.gpuTempC, series((s) => s.gpuTempC)),
               ],
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildWindowsServicesCard(ThemeData theme) {
-    return Card(
-      elevation: 0,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.miscellaneous_services_outlined,
-                      size: 20,
-                      color: Color(0xFFA78BFA),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      tr('Serviços do Windows'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                IconButton(
-                  icon: const Icon(Icons.refresh, size: 18),
-                  tooltip: tr('Atualizar serviços'),
-                  onPressed: _loadingServices ? null : _fetchServices,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (_loadingServices && _services.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-              )
-            else if (_services.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  _servicesError != null
-                      ? '${tr('Erro ao carregar serviços:')} $_servicesError'
-                      : tr('Nenhum serviço retornado pelo PC.'),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              )
-            else
-              Column(
-                children: [
-                  for (final svc in _services) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  svc.displayName.isNotEmpty
-                                      ? svc.displayName
-                                      : svc.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                Text(
-                                  svc.name,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                    fontFamily: 'monospace',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          _buildServiceStatusBadge(svc.status),
-                        ],
-                      ),
-                    ),
-                    if (svc != _services.last)
-                      Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        color: theme.colorScheme.outlineVariant.withValues(
-                          alpha: 0.2,
-                        ),
-                      ),
-                  ],
-                ],
-              ),
           ],
         ),
       ),
@@ -2665,11 +2442,6 @@ class _StatusPageState extends State<StatusPage> {
 
               const SizedBox(height: 12),
 
-              // Card de Serviços do Windows (Command v0.2 - S5)
-              _buildWindowsServicesCard(theme),
-
-              const SizedBox(height: 12),
-
               // Card de Top Processos (Command v0.2 - S5)
               _buildTopProcessesCard(theme),
 
@@ -2677,18 +2449,6 @@ class _StatusPageState extends State<StatusPage> {
 
               // Card de Diagnóstico do Sistema & Exportação (Fase S9)
               _buildDiagnosticsExportCard(context, theme, stats),
-
-              const SizedBox(height: 12),
-
-              // Perfis de Ambiente e Rotinas Encadeadas (Onda v0.5 - M1/M2)
-              WorkspaceRoutinesCard(
-                key: ValueKey('routines-${_targetPc?.id}'),
-                client: _targetClient,
-                targetPcName: _targetPc?.name,
-                deviceId: _targetPc?.id,
-                dualTargets: _routineExecutionTargets,
-                onRoutineExecuted: _fetchJobs,
-              ),
 
               const SizedBox(height: 12),
 

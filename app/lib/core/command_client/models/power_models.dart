@@ -287,6 +287,7 @@ class PowerActionResult {
   final String? jobId;
   final String? errorCode;
   final String? errorMessage;
+  final String? message;
 
   const PowerActionResult({
     required this.success,
@@ -295,6 +296,7 @@ class PowerActionResult {
     this.jobId,
     this.errorCode,
     this.errorMessage,
+    this.message,
   });
 
   factory PowerActionResult.fromJson(Map<String, dynamic> json) {
@@ -305,6 +307,7 @@ class PowerActionResult {
       jobId: json['jobId']?.toString() ?? json['JobId']?.toString(),
       errorCode: json['errorCode']?.toString() ?? json['ErrorCode']?.toString(),
       errorMessage: json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
+      message: json['message']?.toString() ?? json['Message']?.toString(),
     );
   }
 
@@ -316,6 +319,121 @@ class PowerActionResult {
       if (jobId != null) 'jobId': jobId,
       if (errorCode != null) 'errorCode': errorCode,
       if (errorMessage != null) 'errorMessage': errorMessage,
+      if (message != null) 'message': message,
+    };
+  }
+}
+
+class LidPowerPolicyStatus {
+  final bool lidPresent;
+  final bool canModify;
+  final String state;
+  final String? activeSchemeGuid;
+  final String? activeSchemeName;
+  final int? acActionIndex;
+  final int? dcActionIndex;
+  final String? acActionLabel;
+  final String? dcActionLabel;
+  final bool keepAwakeOnAc;
+  final bool managedByCommand;
+  final bool canUndo;
+  final int? previousAcActionIndex;
+  final String? previousAcActionLabel;
+  final bool requiresLocalIntervention;
+  final String? warningMessage;
+  final String? errorCode;
+  final String? errorMessage;
+  final String? jobId;
+
+  const LidPowerPolicyStatus({
+    this.lidPresent = false,
+    this.canModify = false,
+    this.state = 'inactive',
+    this.activeSchemeGuid,
+    this.activeSchemeName,
+    this.acActionIndex,
+    this.dcActionIndex,
+    this.acActionLabel,
+    this.dcActionLabel,
+    this.keepAwakeOnAc = false,
+    this.managedByCommand = false,
+    this.canUndo = false,
+    this.previousAcActionIndex,
+    this.previousAcActionLabel,
+    this.requiresLocalIntervention = false,
+    this.warningMessage,
+    this.errorCode,
+    this.errorMessage,
+    this.jobId,
+  });
+
+  bool get hasError => errorCode != null && errorCode!.isNotEmpty;
+
+  factory LidPowerPolicyStatus.fromJson(Map<String, dynamic> json) {
+    int? parseOptInt(dynamic val) {
+      if (val == null) return null;
+      if (val is int) return val;
+      if (val is num) return val.toInt();
+      return int.tryParse('$val');
+    }
+
+    return LidPowerPolicyStatus(
+      lidPresent: json['lidPresent'] == true || json['LidPresent'] == true,
+      canModify: json['canModify'] == true || json['CanModify'] == true,
+      state: (json['state'] ?? json['State'] ?? 'inactive').toString(),
+      activeSchemeGuid:
+          (json['activeSchemeGuid'] ?? json['ActiveSchemeGuid'])?.toString(),
+      activeSchemeName:
+          (json['activeSchemeName'] ?? json['ActiveSchemeName'])?.toString(),
+      acActionIndex: parseOptInt(json['acActionIndex'] ?? json['AcActionIndex']),
+      dcActionIndex: parseOptInt(json['dcActionIndex'] ?? json['DcActionIndex']),
+      acActionLabel:
+          (json['acActionLabel'] ?? json['AcActionLabel'])?.toString(),
+      dcActionLabel:
+          (json['dcActionLabel'] ?? json['DcActionLabel'])?.toString(),
+      keepAwakeOnAc:
+          json['keepAwakeOnAc'] == true || json['KeepAwakeOnAc'] == true,
+      managedByCommand:
+          json['managedByCommand'] == true || json['ManagedByCommand'] == true,
+      canUndo: json['canUndo'] == true || json['CanUndo'] == true,
+      previousAcActionIndex: parseOptInt(
+          json['previousAcActionIndex'] ?? json['PreviousAcActionIndex']),
+      previousAcActionLabel:
+          (json['previousAcActionLabel'] ?? json['PreviousAcActionLabel'])
+              ?.toString(),
+      requiresLocalIntervention: json['requiresLocalIntervention'] == true ||
+          json['RequiresLocalIntervention'] == true,
+      warningMessage:
+          (json['warningMessage'] ?? json['WarningMessage'])?.toString(),
+      errorCode: (json['errorCode'] ?? json['ErrorCode'])?.toString(),
+      errorMessage: (json['errorMessage'] ?? json['ErrorMessage'])?.toString(),
+      jobId: (json['jobId'] ?? json['JobId'])?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'lidPresent': lidPresent,
+      'canModify': canModify,
+      'state': state,
+      if (activeSchemeGuid != null) 'activeSchemeGuid': activeSchemeGuid,
+      if (activeSchemeName != null) 'activeSchemeName': activeSchemeName,
+      if (acActionIndex != null) 'acActionIndex': acActionIndex,
+      if (dcActionIndex != null) 'dcActionIndex': dcActionIndex,
+      if (acActionLabel != null) 'acActionLabel': acActionLabel,
+      if (dcActionLabel != null) 'dcActionLabel': dcActionLabel,
+      'keepAwakeOnAc': keepAwakeOnAc,
+      'managedByCommand': managedByCommand,
+      'canUndo': canUndo,
+      if (previousAcActionIndex != null)
+        'previousAcActionIndex': previousAcActionIndex,
+      if (previousAcActionLabel != null)
+        'previousAcActionLabel': previousAcActionLabel,
+      'requiresLocalIntervention': requiresLocalIntervention,
+      if (warningMessage != null) 'warningMessage': warningMessage,
+      if (errorCode != null) 'errorCode': errorCode,
+      if (errorMessage != null) 'errorMessage': errorMessage,
+      if (jobId != null) 'jobId': jobId,
     };
   }
 }
