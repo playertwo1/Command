@@ -38,6 +38,9 @@ class CommandClient {
   })  : _dio = dio ?? Dio(),
         baseUrl = baseUrl {
     _dio.options.baseUrl = baseUrl;
+    if (dio == null) {
+      _dio.options.connectTimeout = const Duration(seconds: 5);
+    }
     // O PC traduz o que manda (tipos de ação, erros) pelo idioma do app.
     _dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
       options.headers['Accept-Language'] = AppLanguage.header;

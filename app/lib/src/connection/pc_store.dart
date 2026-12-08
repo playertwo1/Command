@@ -138,11 +138,18 @@ class PcStore {
     return [
       for (final pc in list)
         pc.copyWith(
-          controlCredential: await _secureStorage.read(
-            key: _controlCredentialKey(pc.id),
-          ),
+          controlCredential: await _readCredentialSafe(pc.id),
         ),
     ];
+  }
+
+  static Future<String?> _readCredentialSafe(String pcId) async {
+    try {
+      return await _secureStorage.read(key: _controlCredentialKey(pcId));
+    } catch (_) {
+      // Keystore pode falhar após atualização ou restore de backup; não deve travar o startup.
+      return null;
+    }
   }
 
   static Future<SavedPc?> current() async {
