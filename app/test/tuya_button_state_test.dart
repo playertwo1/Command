@@ -51,6 +51,7 @@ void main() {
           {
             'id': 'd1',
             'name': 'Luz',
+            'category': 'dj',
             'online': true,
             'status': {'switch_led': true, 'bright_value_v2': 505},
             'functions': {
@@ -64,6 +65,7 @@ void main() {
           {
             'id': 'd2',
             'name': 'Tomada',
+            'category': 'cz',
             'online': true,
             'status': {'switch_1': false, 'countdown_1': 0},
             'functions': {
@@ -141,6 +143,78 @@ void main() {
       expect(emitted.last['operation'], 'set');
       expect(emitted.last['value'], '300');
       expect(emitted.last['valueType'], 'Integer');
+    });
+
+    testWidgets('brilho sem DP Integer bright* fica oculto e é recusado sem envio', (tester) async {
+      await pump(
+          tester, {'operation': 'brightness', 'deviceId': 'd2', 'code': 'switch_1', 'value': '50'});
+
+      expect(find.byKey(const ValueKey('tuya-brightness-slider')), findsNothing);
+      expect(find.text('Brilho em %'), findsNothing);
+      // Não há botão "Testar agora" ou, se houver para DP válido, tocar nele não envia brilho.
+      final testBtn = find.text('Testar agora');
+      if (testBtn.evaluate().isNotEmpty) {
+        await tester.tap(testBtn);
+        await tester.pumpAndSettle();
+      }
+      verifyNever(() => client.sendTuyaCommand(any(), any(), any()));
+    });
+
+    testWidgets('agrupa por cômodo e oculta câmera/fechadura/DP arbitrário', (tester) async {
+      signalR.tuyaState.value = {
+        'paired': true,
+        'devices': [
+          {
+            'id': 'light_sala',
+            'name': 'Luz Sala',
+            'category': 'dj',
+            'roomName': 'Sala',
+            'online': true,
+            'status': {'switch_led': false},
+            'functions': {
+              'switch_led': {'type': 'Boolean', 'values': '{}'},
+              'child_lock': {'type': 'Boolean', 'values': '{}'},
+            },
+          },
+          {
+            'id': 'plug_esc',
+            'name': 'Tomada PC',
+            'category': 'cz',
+            'roomName': 'Escritório',
+            'online': true,
+            'status': {'switch_1': true},
+            'functions': {
+              'switch_1': {'type': 'Boolean', 'values': '{}'},
+            },
+          },
+          {
+            'id': 'cam_sala',
+            'name': 'Câmera Sala',
+            'category': 'sp',
+            'roomName': 'Sala',
+            'online': true,
+            'status': {},
+            'functions': {'record_switch': {'type': 'Boolean', 'values': '{}'}},
+          },
+        ],
+      };
+
+      await pump(tester, {'operation': 'toggle', 'deviceId': 'light_sala', 'code': 'switch_led'});
+
+      expect(find.byKey(const ValueKey('tuya-room-filter')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('tuya-device-dropdown')));
+      await tester.pumpAndSettle();
+      expect(find.text('Luz Sala'), findsWidgets);
+      expect(find.text('Tomada PC'), findsWidgets);
+      expect(find.text('Câmera Sala'), findsNothing);
+
+      // Fecha dropdown de dispositivo e abre o de funções.
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tuya-function-dropdown')));
+      await tester.pumpAndSettle();
+      expect(find.text('switch_led  -  Boolean'), findsWidgets);
+      expect(find.text('child_lock  -  Boolean'), findsNothing);
     });
   });
 }

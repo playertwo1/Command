@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Command.Services;
+using Command.Services.Tuya;
 using Command.Lib;
 using Microsoft.AspNetCore.Mvc;
 
@@ -78,12 +79,55 @@ namespace Command.Controllers
             if (string.IsNullOrWhiteSpace(dto?.DeviceId) || string.IsNullOrWhiteSpace(dto?.Code))
                 return BadRequest(new { error = L.T("deviceId e code obrigatorios") });
 
+            var device = _tuya.GetDevice(dto.DeviceId!);
+            if (device == null)
+                return BadRequest(new { error = L.T("Dispositivo Tuya desconhecido.") });
+
+            if (!TuyaDevicePolicy.IsAllowedCategory(device.Category))
+                return BadRequest(new { error = L.T("Categoria de dispositivo Tuya nao permitida.") });
+
+            if (!TuyaDevicePolicy.TryPrepareCommand(device, dto.Code!, dto.Value, out _, out var validationError))
+                return BadRequest(new { error = L.T(validationError ?? "Funcao Tuya nao permitida.") });
+
+            if (dto.Code!.StartsWith("bright", StringComparison.Ordinal) && TuyaCommandCoordinator.BrightnessCode(device) == null)
+                return BadRequest(new { error = L.T("Dispositivo nao suporta brilho.") });
+
             try
             {
                 await _tuya.SendCommandAsync(dto.DeviceId!, dto.Code!, dto.Value);
                 return Ok();
             }
             catch (Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+        }
+
+        /// <summary>
+        /// Celular pareado com FullControl (autenticado) ou configurador local: os dois passam.
+        /// O IP de origem nao concede nada -- o celular chega por LAN/Tailscale, nunca por loopback,
+        /// e exigir loopback fazia a revogacao responder 403 sempre no Android. Visualizacao
+        /// (ViewerOnly) e requisicao sem autenticacao continuam recusadas.
+        /// </summary>
+        private bool CanRevoke =>
+            ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress) ||
+            (User?.Identity?.IsAuthenticated == true &&
+             (User.FindFirst("device_id") == null ||
+              string.Equals(User.FindFirst("device_role")?.Value, "FullControl", StringComparison.OrdinalIgnoreCase)));
+
+        /// <summary>Revoga a sessao local da conta Tuya (configurador local ou celular com controle total).</summary>
+        [HttpPost("revoke")]
+        public async Task<IActionResult> Revoke()
+        {
+            if (!CanRevoke)
+                return StatusCode(403, new { error = L.T("Revogacao exige o configurador local ou um dispositivo com controle total.") });
+
+            try
+            {
+                await _tuya.RevokeAsync();
+                return Ok(_tuya.GetStatePayload());
+            }
+            catch (InvalidOperationException ex)
+            {
+                return StatusCode(500, new { error = L.T(ex.Message) });
+            }
         }
     }
 }

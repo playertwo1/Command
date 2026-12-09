@@ -269,6 +269,12 @@ const Map<String, String> enConfig = {
   'Usa app de marca?': 'Using a brand app?',
   'O scan só funciona nos apps Smart Life e Tuya Smart. Apps de marca (Nova Digital, Positivo, RSmart...) recusam com "please use the designated app to scan the code".\n\nSolução: remova o aparelho do app da marca e pareie de novo pelo Smart Life — é o mesmo hardware, funciona igual. Compartilhar o dispositivo não resolve.':
       'Scanning only works in the Smart Life and Tuya Smart apps. Brand apps (Nova Digital, Positivo, RSmart...) refuse with "please use the designated app to scan the code".\n\nFix: remove the device from the brand app and pair it again with Smart Life — it is the same hardware and works the same. Sharing the device does not help.',
+  'Desvincular conta Tuya': 'Unlink Tuya account',
+  'Remove a sessão salva neste PC. Seus aparelhos continuam pareados no Smart Life.':
+      'Removes the session saved on this PC. Your devices stay paired in Smart Life.',
+  'Desvincular': 'Unlink',
+  'Desvincular conta': 'Unlink account',
+  'Conta desvinculada.': 'Account unlinked.',
   'Baixe o Command para Windows: {url}':
       'Download Command for Windows: {url}',
   'Não foi possível abrir o navegador.': 'Could not open the browser.',

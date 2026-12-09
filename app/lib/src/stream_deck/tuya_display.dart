@@ -186,6 +186,95 @@ String? tuyaPhaseLabel(TuyaPhase phase) => switch (phase) {
 /// Brilho só quando o aparelho declara um DP inteiro de brilho.
 bool tuyaSupportsBrightness(Map functions) => tuyaBrightnessCode(functions) != null;
 
+const String tuyaUnassignedRoom = 'Sem cômodo';
+
+const Set<String> tuyaAllowedCategories = {
+  'dj', 'dd', 'dc', 'cz', 'pc', 'kg',
+};
+
+/// Somente categorias seguras de luz, interruptor e tomada.
+bool tuyaIsAllowedCategory(String? category) {
+  if (category == null) return false;
+  return tuyaAllowedCategories.contains(category.trim().toLowerCase());
+}
+
+/// Dispositivo permitido na UI: se `category` vier preenchida, precisa ser luz/tomada.
+bool tuyaIsAllowedDevice(Map device) {
+  return tuyaIsAllowedCategory(device['category']?.toString());
+}
+
+/// Somente DPs seguros de energia, brilho, temperatura de cor e cor.
+bool tuyaIsAllowedFunction(String code, Map fn, {String? category}) {
+  final type = ('${fn['type'] ?? ''}').trim().toLowerCase();
+  if (type == 'boolean') return _isTuyaSwitchCode(code);
+  if (!tuyaIsLightCategory(category ?? fn['category']?.toString())) return false;
+  if (type == 'integer') {
+    return code.startsWith('bright') || code.startsWith('temp_value');
+  }
+  if (type == 'json') {
+    return code == 'colour_data' || code == 'colour_data_v2';
+  }
+  if (type == 'enum') return code == 'work_mode';
+  return false;
+}
+
+bool tuyaIsLightCategory(String? category) =>
+    const {'dj', 'dd', 'dc'}.contains(category?.trim().toLowerCase());
+
+bool _isTuyaSwitchCode(String code) {
+  if (code == 'switch' || code == 'switch_led' || code == 'switch_all') {
+    return true;
+  }
+  if (!code.startsWith('switch_')) return false;
+  var suffix = code.substring('switch_'.length);
+  if (suffix.startsWith('led_')) {
+    suffix = suffix.substring('led_'.length);
+  } else if (suffix.startsWith('usb_')) {
+    suffix = suffix.substring('usb_'.length);
+  } else if (suffix.startsWith('usb')) {
+    suffix = suffix.substring('usb'.length);
+  }
+  if (suffix.isEmpty) return false;
+  return RegExp(r'^\d+$').hasMatch(suffix);
+}
+
+/// Nome do cômodo do dispositivo, ou [tuyaUnassignedRoom] quando não informado.
+String tuyaDeviceRoom(Map device) {
+  final raw = (device['roomName'] as String?)?.trim() ?? '';
+  final room = raw.isEmpty ? tuyaUnassignedRoom : raw;
+  final homeName = (device['homeName'] as String?)?.trim() ?? '';
+  final home = homeName.isNotEmpty
+      ? homeName
+      : ((device['homeId'] as String?)?.trim() ?? '');
+  return home.isEmpty || room == tuyaUnassignedRoom ? room : '$home · $room';
+}
+
+/// Agrupa dispositivos permitidos por cômodo (ordem alfabética, "Sem cômodo" por último).
+Map<String, List<Map<String, dynamic>>> tuyaGroupDevicesByRoom(List devices) {
+  final grouped = <String, List<Map<String, dynamic>>>{};
+  for (final item in devices) {
+    if (item is! Map || !tuyaIsAllowedDevice(item)) continue;
+    final dev = Map<String, dynamic>.from(item);
+    final room = tuyaDeviceRoom(dev);
+    grouped.putIfAbsent(room, () => []).add(dev);
+  }
+
+  for (final list in grouped.values) {
+    list.sort((a, b) => '${a['name'] ?? ''}'
+        .toLowerCase()
+        .compareTo('${b['name'] ?? ''}'.toLowerCase()));
+  }
+
+  final keys = grouped.keys.toList()
+    ..sort((a, b) {
+      if (a == tuyaUnassignedRoom && b != tuyaUnassignedRoom) return 1;
+      if (b == tuyaUnassignedRoom && a != tuyaUnassignedRoom) return -1;
+      return a.toLowerCase().compareTo(b.toLowerCase());
+    });
+
+  return {for (final k in keys) k: grouped[k]!};
+}
+
 /// DP de brilho do aparelho (prefere `bright_value_v2`), ou null. Espelha o backend.
 String? tuyaBrightnessCode(Map functions) {
   final codes = [
