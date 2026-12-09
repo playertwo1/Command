@@ -14,6 +14,12 @@ class FakePowerClient extends CommandClient {
   String? lastAction;
   bool? lastConfirmed;
   NetworkWakeInfo wakeInfoResponse;
+  LidPowerPolicyStatus lidStatusResponse;
+  int getLidCalls = 0;
+  int setLidCalls = 0;
+  bool? lastLidKeepAwake;
+  bool? lastLidConfirmed;
+  PowerActionResult? customActionResult;
 
   FakePowerClient({
     this.wakeInfoResponse = const NetworkWakeInfo(
@@ -30,11 +36,68 @@ class FakePowerClient extends CommandClient {
       readiness: 'ready',
       diagnosticMessage: 'Interface Ethernet validada na LAN.',
     ),
+    this.lidStatusResponse = const LidPowerPolicyStatus(
+      lidPresent: true,
+      canModify: true,
+      state: 'inactive',
+      acActionIndex: 1,
+      dcActionIndex: 1,
+      acActionLabel: 'Suspender',
+      dcActionLabel: 'Suspender',
+    ),
+    this.customActionResult,
   }) : super(baseUrl: 'http://localhost:4787');
 
   @override
   Future<NetworkWakeInfo> getWakeInfo() async {
     return wakeInfoResponse;
+  }
+
+  @override
+  Future<LidPowerPolicyStatus> getLidPolicyStatus() async {
+    getLidCalls++;
+    return lidStatusResponse;
+  }
+
+  @override
+  Future<LidPowerPolicyStatus> setLidPolicy({
+    required bool keepAwakeOnAc,
+    required bool confirmed,
+    String? requestId,
+  }) async {
+    setLidCalls++;
+    lastLidKeepAwake = keepAwakeOnAc;
+    lastLidConfirmed = confirmed;
+    if (keepAwakeOnAc) {
+      lidStatusResponse = const LidPowerPolicyStatus(
+        lidPresent: true,
+        canModify: true,
+        state: 'active_by_command',
+        acActionIndex: 0,
+        dcActionIndex: 1,
+        acActionLabel: 'Não fazer nada',
+        dcActionLabel: 'Suspender',
+        keepAwakeOnAc: true,
+        managedByCommand: true,
+        canUndo: true,
+        previousAcActionIndex: 1,
+        previousAcActionLabel: 'Suspender',
+      );
+    } else {
+      lidStatusResponse = const LidPowerPolicyStatus(
+        lidPresent: true,
+        canModify: true,
+        state: 'inactive',
+        acActionIndex: 1,
+        dcActionIndex: 1,
+        acActionLabel: 'Suspender',
+        dcActionLabel: 'Suspender',
+        keepAwakeOnAc: false,
+        managedByCommand: false,
+        canUndo: false,
+      );
+    }
+    return lidStatusResponse;
   }
 
   @override
@@ -47,6 +110,9 @@ class FakePowerClient extends CommandClient {
     executeCalls++;
     lastAction = action;
     lastConfirmed = confirmed;
+    if (customActionResult != null) {
+      return customActionResult!;
+    }
     return PowerActionResult(
       success: true,
       action: action,
@@ -390,6 +456,7 @@ void main() {
 
       // 2) Retry manual agora com PC respondendo -> "PC voltou a responder"
       shouldRespond = true;
+      await tester.ensureVisible(find.byKey(const ValueKey('wol-retry-button')));
       await tester.tap(find.byKey(const ValueKey('wol-retry-button')));
       await tester.pumpAndSettle();
 
@@ -461,6 +528,172 @@ void main() {
       probeGate.complete(true);
       await tester.pumpAndSettle();
       expect(find.text('PC voltou a responder'), findsNothing);
+    });
+
+    testWidgets('Desligar tela usa diálogo próprio, cancela sem chamada e reporta comando enviado', (tester) async {
+      final client = FakePowerClient(
+        customActionResult: const PowerActionResult(
+          success: true,
+          action: 'display_off',
+          status: 'succeeded',
+          message: 'Comando para desligar a tela enviado.',
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PowerControlCard(
+                client: client,
+                targetPcName: 'Notebook Sala',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final btn = find.byKey(const ValueKey('power-display-off-button'));
+      expect(btn, findsOneWidget);
+      await tester.ensureVisible(btn);
+      await tester.tap(btn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Desligar tela do PC'), findsOneWidget);
+      expect(find.textContaining('PC-alvo: Notebook Sala'), findsOneWidget);
+      expect(find.textContaining('sem bloquear a sessão'), findsOneWidget);
+      expect(find.textContaining('Confirmar Controle de Sessão'), findsNothing);
+
+      // Cancela -> nenhuma chamada
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(client.executeCalls, 0);
+
+      // Confirma -> chama display_off
+      await tester.tap(btn);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(ElevatedButton, 'Desligar tela'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(client.executeCalls, 1);
+      expect(client.lastAction, 'display_off');
+      expect(client.lastConfirmed, isTrue);
+      expect(find.textContaining('Comando para desligar a tela enviado'), findsOneWidget);
+    });
+
+    testWidgets('Ao fechar a tampa exibe estados incompatíveis e confirma ativação/restauração no notebook', (tester) async {
+      // 1) Desktop sem tampa -> switch ausente
+      final desktopClient = FakePowerClient(
+        lidStatusResponse: const LidPowerPolicyStatus(
+          lidPresent: false,
+          canModify: false,
+          state: 'unsupported_no_lid',
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PowerControlCard(
+                client: desktopClient,
+                targetPcName: 'Desktop',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ao fechar a tampa'), findsOneWidget);
+      expect(find.text('Somente na tomada'), findsOneWidget);
+      expect(find.textContaining('PC sem tampa'), findsOneWidget);
+      expect(find.byKey(const ValueKey('lid-policy-switch')), findsNothing);
+
+      // 2) Host antigo -> switch ausente e aviso específico
+      final oldClient = FakePowerClient(
+        lidStatusResponse: const LidPowerPolicyStatus(
+          lidPresent: false,
+          canModify: false,
+          state: 'unsupported_old_backend',
+          errorMessage: 'Este PC está com uma versão antiga do Command.',
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PowerControlCard(
+                client: oldClient,
+                targetPcName: 'PC Antigo',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('versão antiga do Command'), findsOneWidget);
+      expect(find.byKey(const ValueKey('lid-policy-switch')), findsNothing);
+
+      // 3) Notebook compatível -> ativa e restaura com confirmação
+      final notebookClient = FakePowerClient();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PowerControlCard(
+                client: notebookClient,
+                targetPcName: 'Notebook',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final lidSwitch = find.byKey(const ValueKey('lid-policy-switch'));
+      expect(lidSwitch, findsOneWidget);
+      await tester.ensureVisible(lidSwitch);
+      await tester.tap(lidSwitch);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Manter PC ligado com a tampa fechada'), findsOneWidget);
+      expect(find.textContaining('somente na tomada'), findsOneWidget);
+      expect(find.textContaining('bolsa ou mochila fechada'), findsOneWidget);
+
+      // Cancela sem chamada
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(notebookClient.setLidCalls, 0);
+
+      // Confirma ativação
+      await tester.tap(lidSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ativar na tomada'));
+      await tester.pumpAndSettle();
+
+      expect(notebookClient.setLidCalls, 1);
+      expect(notebookClient.lastLidKeepAwake, isTrue);
+      expect(notebookClient.lastLidConfirmed, isTrue);
+      expect(find.textContaining('Ao desativar, restaura: Suspender'), findsOneWidget);
+      expect(find.textContaining('bolsa fechada'), findsOneWidget);
+
+      // Desativa -> restaura política anterior
+      await tester.tap(lidSwitch);
+      await tester.pumpAndSettle();
+      expect(find.text('Restaurar política da tampa'), findsOneWidget);
+      await tester.tap(find.text('Restaurar agora'));
+      await tester.pumpAndSettle();
+
+      expect(notebookClient.setLidCalls, 2);
+      expect(notebookClient.lastLidKeepAwake, isFalse);
+      expect(find.textContaining('Na tomada: Suspender'), findsOneWidget);
     });
   });
 }

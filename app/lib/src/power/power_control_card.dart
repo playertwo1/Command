@@ -40,6 +40,12 @@ class _PowerControlCardState extends State<PowerControlCard> {
   bool _isProcessing = false;
   int _wakeGeneration = 0;
 
+  LidPowerPolicyStatus? _lidStatus;
+  bool _lidLoading = false;
+  String? _lidFetchError;
+  bool _isLidUpdating = false;
+  int _lidGeneration = 0;
+
   WakeOnLanConfig? _localSavedConfig;
   WakeVerificationStatus _wakeStatus = WakeVerificationStatus.idle;
   int _wakeAttempt = 0;
@@ -80,20 +86,33 @@ class _PowerControlCardState extends State<PowerControlCard> {
       _wakeStatus == WakeVerificationStatus.sentWaiting;
 
   @override
+  void initState() {
+    super.initState();
+    _loadLidPolicyStatus();
+  }
+
+  @override
   void didUpdateWidget(covariant PowerControlCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     final targetChanged =
         widget.targetPc?.id != oldWidget.targetPc?.id ||
         widget.targetPcName != oldWidget.targetPcName;
-    if (targetChanged) {
-      // Troca de PC-alvo cancela imediatamente qualquer verificação WoL em andamento
-      // e não herda estado nem parâmetros do dispositivo anterior.
+    final clientChanged = widget.client != oldWidget.client;
+    if (targetChanged || clientChanged) {
+      // Troca de PC-alvo ou reconexão cancela verificação em andamento e limpa estado anterior.
       _wakeGeneration++;
       _localSavedConfig = null;
       _wakeStatus = WakeVerificationStatus.idle;
       _wakeAttempt = 0;
       _wakeSummary = null;
       _wakeSteps = const [];
+
+      _lidGeneration++;
+      _lidStatus = null;
+      _lidFetchError = null;
+      _lidLoading = false;
+      _isLidUpdating = false;
+      _loadLidPolicyStatus();
     } else if (widget.targetPc?.wolConfig != oldWidget.targetPc?.wolConfig &&
         widget.targetPc?.wolConfig != null) {
       _localSavedConfig = null;
@@ -103,7 +122,46 @@ class _PowerControlCardState extends State<PowerControlCard> {
   @override
   void dispose() {
     _wakeGeneration++;
+    _lidGeneration++;
     super.dispose();
+  }
+
+  Future<void> _loadLidPolicyStatus() async {
+    final client = widget.client;
+    if (client == null) {
+      if (mounted) {
+        setState(() {
+          _lidStatus = null;
+          _lidLoading = false;
+          _lidFetchError = null;
+        });
+      }
+      return;
+    }
+
+    final generation = ++_lidGeneration;
+    if (mounted) {
+      setState(() {
+        _lidLoading = true;
+        _lidFetchError = null;
+      });
+    }
+
+    try {
+      final status = await client.getLidPolicyStatus();
+      if (!mounted || generation != _lidGeneration) return;
+      setState(() {
+        _lidStatus = status;
+        _lidLoading = false;
+      });
+    } catch (e) {
+      if (!mounted || generation != _lidGeneration) return;
+      setState(() {
+        _lidStatus = null;
+        _lidLoading = false;
+        _lidFetchError = 'Não foi possível consultar a política da tampa: $e';
+      });
+    }
   }
 
   Future<void> _handlePowerAction(String action, String actionName) async {
@@ -197,6 +255,212 @@ class _PowerControlCardState extends State<PowerControlCard> {
           setState(() => _isProcessing = false);
         }
       }
+    }
+  }
+
+  Future<void> _handleDisplayOff() async {
+    final pcName = _effectivePcName;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1829),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Desligar tela do PC',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'PC-alvo: $pcName',
+              style: const TextStyle(
+                color: amethystAccent,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Apaga as telas conectadas a este PC sem bloquear a sessão, suspender ou desligar. O Command e as tarefas em execução continuam ativos.',
+              style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.3),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Aviso: mexer no mouse ou teclado pode acender a tela novamente, e nem todos os monitores confirmam o estado físico.',
+              style: TextStyle(color: warningAmber, fontSize: 12, height: 1.3),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: amethystAccent,
+              foregroundColor: Colors.black,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text(
+              'Desligar tela',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && widget.client != null) {
+      setState(() => _isProcessing = true);
+      try {
+        final result = await widget.client!.executePowerAction(
+          action: 'display_off',
+          confirmed: true,
+        );
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                result.success
+                    ? (result.message ?? 'Comando para desligar a tela enviado.')
+                    : 'Falha: ${result.errorMessage ?? result.status}',
+              ),
+              backgroundColor:
+                  result.success ? const Color(0xFF2E7D32) : Colors.redAccent,
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Erro ao enviar comando para desligar a tela: $e'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _isProcessing = false);
+        }
+      }
+    }
+  }
+
+  Future<void> _handleLidPolicyToggle(bool targetKeepAwake) async {
+    final client = widget.client;
+    final current = _lidStatus;
+    if (client == null || current == null || !current.canModify) return;
+
+    final pcName = _effectivePcName;
+    final prevLabel = current.previousAcActionLabel ?? 'política anterior';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1829),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          targetKeepAwake
+              ? 'Manter PC ligado com a tampa fechada'
+              : 'Restaurar política da tampa',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'PC-alvo: $pcName',
+              style: const TextStyle(
+                color: amethystAccent,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              targetKeepAwake
+                  ? 'Configura "Não fazer nada" ao fechar a tampa somente na tomada, no plano de energia ativo. A configuração na bateria não será alterada.'
+                  : 'Restaura a política anterior na tomada ($prevLabel) sem alterar a configuração na bateria.',
+              style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.3),
+            ),
+            if (targetKeepAwake) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Aviso: não guarde o notebook ligado em bolsa ou mochila fechada (risco de superaquecimento).',
+                style: TextStyle(color: warningAmber, fontSize: 12, height: 1.3),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: amethystAccent,
+              foregroundColor: Colors.black,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(
+              targetKeepAwake ? 'Ativar na tomada' : 'Restaurar agora',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final generation = _lidGeneration;
+    setState(() => _isLidUpdating = true);
+    try {
+      final updated = await client.setLidPolicy(
+        keepAwakeOnAc: targetKeepAwake,
+        confirmed: true,
+      );
+      if (!mounted || generation != _lidGeneration) return;
+      setState(() {
+        _lidStatus = updated;
+        _isLidUpdating = false;
+      });
+      if (updated.hasError) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(updated.errorMessage ?? 'Falha ao atualizar política da tampa.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              updated.keepAwakeOnAc
+                  ? 'Tampa configurada para "Não fazer nada" na tomada.'
+                  : 'Política anterior da tampa restaurada na tomada.',
+            ),
+            backgroundColor: const Color(0xFF2E7D32),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted || generation != _lidGeneration) return;
+      setState(() => _isLidUpdating = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erro ao alterar política da tampa: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
     }
   }
 
@@ -604,6 +868,208 @@ class _PowerControlCardState extends State<PowerControlCard> {
     );
   }
 
+  Widget _buildLidPolicySection() {
+    final status = _lidStatus;
+
+    Widget content;
+    if (widget.client == null) {
+      content = const Text(
+        'Conecte-se ao PC para consultar a política da tampa.',
+        style: TextStyle(color: Colors.white60, fontSize: 11),
+      );
+    } else if (_lidLoading && status == null) {
+      content = const Text(
+        'Consultando política da tampa...',
+        style: TextStyle(color: Colors.white60, fontSize: 11),
+      );
+    } else if (_lidFetchError != null && status == null) {
+      content = Row(
+        children: [
+          const Icon(Icons.error_outline, size: 15, color: errorRed),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              _lidFetchError!,
+              style: const TextStyle(color: errorRed, fontSize: 11),
+            ),
+          ),
+          TextButton(
+            onPressed: _loadLidPolicyStatus,
+            child: const Text('Tentar novamente', style: TextStyle(fontSize: 11)),
+          ),
+        ],
+      );
+    } else if (status == null) {
+      content = const SizedBox.shrink();
+    } else if (status.state == 'unsupported_old_backend') {
+      content = Text(
+        status.errorMessage ??
+            'Host desatualizado: atualize o Command no PC para controlar a tampa.',
+        style: const TextStyle(color: Colors.white60, fontSize: 11),
+      );
+    } else if (!status.lidPresent || status.state == 'unsupported_no_lid') {
+      content = const Text(
+        'PC sem tampa (desktop ou hardware incompatível).',
+        style: TextStyle(color: Colors.white60, fontSize: 11),
+      );
+    } else if (status.state == 'blocked_by_policy' ||
+        status.state == 'permission_denied') {
+      final msg = status.errorMessage ??
+          (status.state == 'blocked_by_policy'
+              ? 'Bloqueado por política corporativa (GPO) no Windows.'
+              : 'Sem permissão nativa para alterar a política da tampa.');
+      content = Row(
+        children: [
+          const Icon(Icons.gpp_maybe_outlined, size: 16, color: warningAmber),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              msg,
+              style: const TextStyle(color: warningAmber, fontSize: 11),
+            ),
+          ),
+        ],
+      );
+    } else {
+      final isSwitchEnabled =
+          status.canModify &&
+          !_isProcessing &&
+          !_isLidUpdating &&
+          status.state != 'configured_externally';
+      final acLabel = status.acActionLabel ?? 'Desconhecido';
+      final dcLabel = status.dcActionLabel ?? 'Desconhecido';
+
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Na tomada: $acLabel · Na bateria: $dcLabel',
+                      style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    ),
+                    if (status.state == 'active_by_command' &&
+                        status.previousAcActionLabel != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          'Ao desativar, restaura: ${status.previousAcActionLabel}',
+                          style: const TextStyle(color: successGreen, fontSize: 11),
+                        ),
+                      ),
+                    if (status.state == 'configured_externally')
+                      const Padding(
+                        padding: EdgeInsets.only(top: 2),
+                        child: Text(
+                          'Já configurado externamente no Windows (não gerenciado pelo Command).',
+                          style: TextStyle(color: warningAmber, fontSize: 11),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Switch(
+                key: const ValueKey('lid-policy-switch'),
+                value: status.keepAwakeOnAc,
+                activeThumbColor: amethystAccent,
+                onChanged: isSwitchEnabled
+                    ? (val) => _handleLidPolicyToggle(val)
+                    : null,
+              ),
+            ],
+          ),
+          if (status.requiresLocalIntervention)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline, size: 15, color: errorRed),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      status.errorMessage ??
+                          'Intervenção local necessária: verifique as Opções de Energia no Windows.',
+                      style: const TextStyle(color: errorRed, fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (status.warningMessage != null &&
+              status.warningMessage!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                status.warningMessage!,
+                style: const TextStyle(color: warningAmber, fontSize: 11),
+              ),
+            ),
+          if (status.keepAwakeOnAc)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'Não guarde o notebook ligado em bolsa fechada.',
+                style: TextStyle(color: warningAmber, fontSize: 11),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return Container(
+      key: const ValueKey('lid-policy-section'),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: buttonBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.laptop_windows, size: 16, color: amethystAccent),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Ao fechar a tampa',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: amethystAccent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  'Somente na tomada',
+                  style: TextStyle(
+                    color: amethystAccent,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          content,
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -746,6 +1212,32 @@ class _PowerControlCardState extends State<PowerControlCard> {
             ),
             const SizedBox(height: 10),
 
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                key: const ValueKey('power-display-off-button'),
+                icon: const Icon(
+                  Icons.desktop_access_disabled_outlined,
+                  size: 18,
+                  color: amethystAccent,
+                ),
+                label: const Text('Desligar tela'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: buttonBg,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                  ),
+                ),
+                onPressed: (_isProcessing || _isLidUpdating)
+                    ? null
+                    : _handleDisplayOff,
+              ),
+            ),
+            const SizedBox(height: 10),
+
             Row(
               children: [
                 Expanded(
@@ -798,6 +1290,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                 ],
               ],
             ),
+            _buildLidPolicySection(),
             _buildWakeStatusBanner(),
           ],
         ),

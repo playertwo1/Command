@@ -28,6 +28,10 @@ namespace Command.Models
         public string FileName { get; set; } = string.Empty;
         public long BytesReceived { get; set; }
         public bool IsComplete { get; set; }
+        /// <summary>A sessão usa digest tardio (SHA-256 na finalização).</summary>
+        public bool LateDigest { get; set; }
+        /// <summary>Todos os bytes foram recebidos; falta a finalização com o digest.</summary>
+        public bool AwaitingDigest { get; set; }
         public TransferItemDto? Item { get; set; }
     }
 

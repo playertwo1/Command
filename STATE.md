@@ -1,6 +1,15 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-12-06 · **Marco ativo:** Onda v1.6 (release 1.6.2) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-12-07 · **Marco ativo:** Onda v1.6 (release 1.13.0) · **Estado:** IN_PROGRESS
+
+## Release 1.13.0 (2026-12-07)
+
+- Consolida as PRs integradas em `main` após a `command-v1.12.1`:
+  - **PR #23 (envio imediato):** início imediato da transferência e verificação SHA-256 na finalização para arquivos grandes.
+  - **PR #25 (limpeza Status):** remoção de Modos de Ambiente, Rotinas e Serviços do Windows da página Status.
+  - **PR #26 (energia tela/tampa):** apagar a tela e manter o notebook ativo com a tampa fechada.
+  - **PR #28 (remoção gh-aw):** remoção do workflow piloto `gh-aw` (`.github/workflows/ci-doctor-piloto.*`).
+- Versão Android atualizada para `1.13.0+1014` com release `command-v1.13.0` (`Command-v1.13.0.apk`).
 
 ## Tuya / Smart Life — agrupamento por cômodo, política segura e revogação (spec PR #8, 2026-12-06)
 
@@ -17,12 +26,11 @@
 - Evidência: `dotnet test Command.sln -c Release --filter "Category!=RequiresDesktop"` 593/593 PASS, `flutter test --no-pub` 343/343 PASS, `flutter analyze --no-pub --no-fatal-infos` PASS sem erros nem warnings (74 infos), `python scripts/check.py . --strict` PASS. Versão Android preparada em `1.12.1+1013`.
 - NOT_RUN: teste físico Android → Windows (LAN e Tailscale), host bloqueado ou sem sessão interativa. Sem publicação.
 
-## Piloto de CI com gh-aw (2026-12-04)
+## Piloto de CI com gh-aw (removido em 2026-12-07)
 
-- PR em rascunho, sem alteração no app, backend, CI ou release existentes. O piloto está desligado até que o proprietário defina explicitamente a variável Actions `GH_AW_CI_PILOT=true` e aprove a autenticação própria do motor Copilot. Sem configurar segredo ou variável nesta PR.
-- Manual pelo GitHub Actions com o campo reservado vazio; automático às segundas, 14h37 UTC, após opt-in. Para interromper, remova a variável (ou defina como `false`) e cancele manualmente eventual execução já iniciada.
-- Somente dois casos sintéticos (HTTP 504 no download e incompatibilidade Flutter/Gradle); nem código do Command nem logs reais são carregados pelo agente. O relatório público deve estar identificado como simulação. Uma issue por execução no máximo, deduplicação por título e substituição da issue anterior do mesmo piloto se houver uma nova. Não executar release, não abrir PR, não editar código e não usar dados reais.
-- Validado: `gh aw compile ci-doctor-piloto --strict --no-logo --no-check-update` com gh-aw v1.2.2 e inspeção de gatilhos, permissões e safe outputs no lock. A compilação avisa que o horário semanal é fixo. A execução do agente, credenciais, deduplicação e escrita da issue em Actions estão **NOT_RUN**. Antes de habilitar, aprove custo, confira escopo das credenciais e verifique se Issues e Actions permitem o piloto.
+- Os arquivos `.github/workflows/ci-doctor-piloto.md` e `.github/workflows/ci-doctor-piloto.lock.yml` foram removidos na implementação da spec [2026-12-07-remover-workflow-gh-aw](docs/specs/2026-12-07-remover-workflow-gh-aw.md).
+- O `playertwo1/Command` é público e não chama o workflow reutilizável privado de `playertwo1/gh-aw-ci-lab`; a execução do piloto sintético, quando houver, ocorre apenas no laboratório.
+- Conferido em `playertwo1/Command`: a variável `GH_AW_CI_PILOT` e os segredos exclusivos do piloto (`COPILOT_*`, `GH_AW_*`) estão ausentes; os quatro segredos Android (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`) permanecem intactos. Execução no Command permanece **NOT_RUN**.
 
 ## Transferência de arquivos por fluxo
 

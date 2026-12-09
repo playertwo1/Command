@@ -53,12 +53,8 @@ class HomePageState extends State<HomePage> {
     }
     final pageBody = Watch((context) {
         final deckOnly = ThemeController.instance.deckOnly.value;
-        // O deck tem carregamento e modo offline próprios; a espera aqui é só do áudio.
-        if (!deckOnly &&
-            controller.isLoading.value &&
-            controller.outputs.value.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
-        }
+        final isAudioLoading =
+            controller.isLoading.value && controller.outputs.value.isEmpty;
         final err = controller.error.value ?? '';
         // 401/403 = pareamento invalido: retry so falha de novo. Oferece voltar
         // ao pareamento pra nao prender o usuario nesta tela. Outros erros (PC
@@ -139,11 +135,13 @@ class HomePageState extends State<HomePage> {
                     ],
                   ),
                 Expanded(
-                  child: AudioPage(
-                    controller: controller,
-                    isFullscreen: controller.isFullscreen.value,
-                    onToggleFullscreen: controller.toggleFullscreen,
-                  ),
+                  child: isAudioLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : AudioPage(
+                          controller: controller,
+                          isFullscreen: controller.isFullscreen.value,
+                          onToggleFullscreen: controller.toggleFullscreen,
+                        ),
                 ),
               ],
             ),

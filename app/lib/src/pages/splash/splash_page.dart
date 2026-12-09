@@ -42,7 +42,11 @@ class SplashPageState extends State<SplashPage> {
       return;
     }
     // Lista de PCs pareados (migra o PC único das versões antigas).
-    await PcStore.load();
+    try {
+      await PcStore.load();
+    } catch (_) {
+      // Não trava na splash se o armazenamento local falhar após atualização.
+    }
     final sp = await SharedPreferences.getInstance();
     final ip = sp.getString(Constants.ipAddrKey);
     final port = sp.getString(Constants.portKey) ?? Constants.defaultPort;
@@ -55,9 +59,9 @@ class SplashPageState extends State<SplashPage> {
       client.setBaseUrl(baseUrl);
       client.setApiKey(apiKey);
 
-      // Initialize SignalR with the configured URL (use local variable, not client.baseUrl)
+      // Conecta em segundo plano para não prender a splash quando o PC está offline.
       final signalR = Injector.get<SignalRService>();
-      await signalR.init(baseUrl, apiKey: apiKey);
+      unawaited(signalR.init(baseUrl, apiKey: apiKey));
       unawaited(Injector.get<PcConnections>().restore()); // 2º PC não atrasa a abertura.
 
       if (!mounted) return; // o widget pode ter sido descartado durante o await

@@ -6,6 +6,8 @@ namespace Command.Services
     {
         NetworkWakeInfoDto GetWakeInfo();
         PowerActionResultDto ExecutePowerAction(PowerActionRequest request, string? deviceId = null);
+        LidPowerPolicyStatusDto GetLidPolicyStatus();
+        LidPowerPolicyStatusDto SetLidPolicy(LidPowerPolicyUpdateRequest request, string? deviceId = null);
         string FormatMacAddress(byte[]? physicalBytes);
         bool IsValidMacAddress(string? macAddress);
         string NormalizeMacAddress(string? macAddress);

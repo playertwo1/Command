@@ -84,14 +84,7 @@ class HealthReportGenerator {
                   })
               .toList() ??
           [],
-      'services': input.services
-          .map((s) => {
-                'name': s.name,
-                'displayName': s.displayName,
-                'status': s.status,
-                'isRunning': s.isRunning,
-              })
-          .toList(),
+      'services': const <Map<String, dynamic>>[],
       'topProcesses': {
         'byMemory': input.topProcesses?.byMemory
                 .map((p) => {
@@ -169,20 +162,7 @@ class HealthReportGenerator {
     }
     sb.writeln();
 
-    sb.writeln('## 3. Serviços do Windows');
-    sb.writeln();
-    if (input.services.isNotEmpty) {
-      sb.writeln('| Serviço | Nome de Exibição | Estado |');
-      sb.writeln('| :--- | :--- | :--- |');
-      for (final s in input.services) {
-        sb.writeln('| `${s.name}` | ${s.displayName} | **${s.status}** |');
-      }
-    } else {
-      sb.writeln('_Nenhum serviço monitorado na allowlist._');
-    }
-    sb.writeln();
-
-    sb.writeln('## 4. Top Processos em Execução');
+    sb.writeln('## 3. Top Processos em Execução');
     sb.writeln();
     final topMemory = input.topProcesses?.byMemory ?? [];
     if (topMemory.isNotEmpty) {

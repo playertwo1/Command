@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    'streams a 300 MiB file from a confirmed offset with bounded RSS',
+    'legacy PC: falls back to pre-hashed session and streams 300 MiB with bounded RSS',
     () async {
       const length = 300 * 1024 * 1024;
       const block = 4 * 1024 * 1024;
@@ -30,6 +30,14 @@ void main() {
           final meta =
               jsonDecode(await utf8.decoder.bind(request).join()) as Map;
           expect(meta['totalSize'], length);
+          if (meta['sha256'] == null) {
+            // PC anterior: exige o SHA-256 na preparação e rejeita o pedido de digest tardio.
+            request.response.statusCode = 400;
+            request.response.headers.contentType = ContentType.json;
+            request.response.write(jsonEncode({'code': 'INVALID_METADATA'}));
+            await request.response.close();
+            return;
+          }
           sha = meta['sha256'] as String;
         } else {
           expect(request.method, 'PUT');
@@ -57,6 +65,7 @@ void main() {
 
       final client = CommandClient(baseUrl: 'http://127.0.0.1:${server.port}');
       final progress = <int>[];
+      final phases = <UploadPhase>[];
       final result = await client.uploadStream(
         sessionId: 'c6675c64-269d-403a-91fd-06adb0968129',
         deviceId: 'bd15ad2b-59fd-4450-a279-b412e76cbf48',
@@ -65,6 +74,7 @@ void main() {
         openRead: file.openRead,
         rootId: 'inbound',
         cancelToken: CancelToken(),
+        onPhase: phases.add,
         onProgress: (bytes) {
           progress.add(bytes);
           final rss = ProcessInfo.currentRss;
@@ -72,6 +82,7 @@ void main() {
         },
       );
       expect(result.isComplete, isTrue);
+      expect(phases, contains(UploadPhase.legacyPreparing));
       expect(sha, matches(RegExp(r'^[0-9a-f]{64}$')));
       expect(progress.first, block);
       expect(progress.last, length);
