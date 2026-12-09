@@ -64,4 +64,5 @@ const Map<String, String> enCore = {
   'Falha ao verificar o pareamento': 'Failed to check the pairing',
   'Falha ao atualizar os dispositivos': 'Failed to refresh the devices',
   'Falha ao enviar o comando': 'Failed to send the command',
+  'Falha ao desvincular conta': 'Failed to unlink the account',
 };

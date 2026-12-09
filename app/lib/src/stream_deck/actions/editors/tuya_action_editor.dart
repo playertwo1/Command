@@ -70,6 +70,10 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
     }).catchError((_) {});
   }
 
+  /// A chave de agrupamento é fixa em português; só o rótulo exibido é traduzido.
+  static String _roomLabel(String room) =>
+      room == tuyaUnassignedRoom ? tr('Sem cômodo') : room;
+
   List<Map<String, dynamic>> _devices() =>
       (_signalR.tuyaState.value['devices'] as List? ?? const [])
           .whereType<Map>()
@@ -155,7 +159,7 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
           enabled: false,
           value: '__room__:${entry.key}',
           child: Text(
-            entry.key,
+            _roomLabel(entry.key),
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -211,7 +215,7 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
               ),
               ...grouped.entries.map((e) => DropdownMenuItem(
                     value: e.key,
-                    child: Text('${e.key} (${e.value.length})',
+                    child: Text('${_roomLabel(e.key)} (${e.value.length})',
                         overflow: TextOverflow.ellipsis),
                   )),
             ],

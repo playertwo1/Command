@@ -33,6 +33,7 @@ namespace Command.Services.Tuya
 
             foreach (var h in result.EnumerateArray())
             {
+                if (h.ValueKind != JsonValueKind.Object) continue; // entrada malformada: ignora, nao derruba a lista
                 homes.Add(new TuyaHome
                 {
                     Id = Str(h, "ownerId"),
@@ -55,6 +56,7 @@ namespace Command.Services.Tuya
 
                 foreach (var r in roomList.EnumerateArray())
                 {
+                    if (r.ValueKind != JsonValueKind.Object) continue;
                     var id = IdStr(r, "room_id");
                     if (string.IsNullOrEmpty(id)) id = IdStr(r, "id");
                     var name = Str(r, "name");
@@ -80,6 +82,7 @@ namespace Command.Services.Tuya
 
             foreach (var item in result.EnumerateArray())
             {
+                if (item.ValueKind != JsonValueKind.Object) continue;
                 var category = Str(item, "category");
                 if (!TuyaDevicePolicy.IsAllowedCategory(category))
                 {
@@ -114,8 +117,10 @@ namespace Command.Services.Tuya
                 {
                     foreach (var s in status.EnumerateArray())
                     {
-                        if (s.TryGetProperty("code", out var c) && s.TryGetProperty("value", out var v))
-                            device.Status[c.GetString() ?? ""] = ToClr(v);
+                        if (s.ValueKind != JsonValueKind.Object) continue;
+                        if (s.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String &&
+                            s.TryGetProperty("value", out var v))
+                            device.Status[Str(s, "code")] = ToClr(v);
                     }
                 }
 
@@ -142,6 +147,7 @@ namespace Command.Services.Tuya
             {
                 foreach (var f in functions.EnumerateArray())
                 {
+                    if (f.ValueKind != JsonValueKind.Object) continue;
                     var code = Str(f, "code");
                     if (string.IsNullOrEmpty(code)) continue;
                     var fn = new TuyaFunction
@@ -169,6 +175,7 @@ namespace Command.Services.Tuya
             {
                 foreach (var rel in rels.EnumerateArray())
                 {
+                    if (rel.ValueKind != JsonValueKind.Object) continue;
                     if (!(rel.TryGetProperty("supportLocal", out var sl) && sl.ValueKind == JsonValueKind.True))
                     {
                         // Um unico DP sem suporte local rebaixa o aparelho inteiro: e assim que
@@ -214,29 +221,38 @@ namespace Command.Services.Tuya
                 new Dictionary<string, object?> { ["commands"] = commands });
         }
 
+        // Os leitores abaixo nunca lancam: a nuvem pode devolver elemento de outro tipo ou texto
+        // com UTF-16 invalido, e uma entrada ruim nao pode derrubar a enumeracao inteira.
         private static string Str(JsonElement el, string name)
         {
-            if (!el.TryGetProperty(name, out var v)) return "";
-            return v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+            if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(name, out var v)) return "";
+            return SafeString(v);
         }
 
         private static string IdStr(JsonElement el, string name)
         {
-            if (!el.TryGetProperty(name, out var v)) return "";
+            if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(name, out var v)) return "";
             return v.ValueKind switch
             {
-                JsonValueKind.String => v.GetString() ?? "",
+                JsonValueKind.String => SafeString(v),
                 JsonValueKind.Number => v.GetRawText(),
                 _ => "",
             };
+        }
+
+        private static string SafeString(JsonElement v)
+        {
+            if (v.ValueKind != JsonValueKind.String) return "";
+            try { return v.GetString() ?? ""; }
+            catch (InvalidOperationException) { return ""; }
         }
 
         internal static object? ToClr(JsonElement v) => v.ValueKind switch
         {
             JsonValueKind.True => true,
             JsonValueKind.False => false,
-            JsonValueKind.Number => v.TryGetInt64(out var l) ? l : v.GetDouble(),
-            JsonValueKind.String => v.GetString(),
+            JsonValueKind.Number => v.TryGetInt64(out var l) ? l : v.TryGetDouble(out var d) ? d : v.GetRawText(),
+            JsonValueKind.String => SafeString(v),
             JsonValueKind.Null or JsonValueKind.Undefined => null,
             _ => v.GetRawText(),
         };

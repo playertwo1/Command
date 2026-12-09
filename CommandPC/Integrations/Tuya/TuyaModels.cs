@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -144,7 +145,28 @@ namespace Command.Services.Tuya
             return false;
         }
 
+        /// <summary>
+        /// Valida e normaliza o valor contra a especificacao declarada pelo aparelho. Nunca lanca:
+        /// valor ou especificacao malformados (JSON de outro tipo, numero fora do decimal, etc.)
+        /// voltam como <c>false</c> com uma mensagem, e nada e enviado.
+        /// </summary>
         public static bool TryPrepareCommand(TuyaDevice device, string code, object? value,
+            out object? preparedValue, out string? error)
+        {
+            try
+            {
+                return PrepareCommand(device, code, value, out preparedValue, out error);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException
+                                           or OverflowException or JsonException)
+            {
+                preparedValue = null;
+                error = "Valor ou especificacao Tuya invalidos.";
+                return false;
+            }
+        }
+
+        private static bool PrepareCommand(TuyaDevice device, string code, object? value,
             out object? preparedValue, out string? error)
         {
             preparedValue = null;
@@ -256,61 +278,87 @@ namespace Command.Services.Tuya
             _ => null,
         };
 
-        private static bool TryIntegerRange(string? values, decimal value)
+        /// <summary>Raiz do JSON de limites; so objeto serve (array, texto ou numero sao spec malformada).</summary>
+        private static bool TryParseObject(string? json, out JsonDocument? doc)
         {
+            doc = null;
+            if (string.IsNullOrWhiteSpace(json)) return false;
             try
             {
-                using var doc = JsonDocument.Parse(values ?? "");
-                var root = doc.RootElement;
-                if (!root.TryGetProperty("min", out var minElement) || !minElement.TryGetDecimal(out var min) ||
-                    !root.TryGetProperty("max", out var maxElement) || !maxElement.TryGetDecimal(out var max) ||
-                    value < min || value > max)
-                    return false;
-                var step = 1m;
-                if (root.TryGetProperty("step", out var stepElement) && stepElement.TryGetDecimal(out var declaredStep))
+                var parsed = JsonDocument.Parse(json);
+                if (parsed.RootElement.ValueKind != JsonValueKind.Object)
                 {
-                    if (declaredStep <= 0) return false;
-                    step = declaredStep;
+                    parsed.Dispose();
+                    return false;
                 }
-                return (value - min) % step == 0;
+                doc = parsed;
+                return true;
             }
-            catch (JsonException) { return false; }
+            catch (Exception ex) when (ex is JsonException or ArgumentException) { return false; }
+        }
+
+        /// <summary>Propriedade numerica de um objeto; outro tipo de valor nao e numero (e nao lanca).</summary>
+        private static bool TryGetNumber(JsonElement obj, string name, out decimal number)
+        {
+            number = 0;
+            return obj.ValueKind == JsonValueKind.Object &&
+                   obj.TryGetProperty(name, out var element) &&
+                   element.ValueKind == JsonValueKind.Number &&
+                   element.TryGetDecimal(out number);
+        }
+
+        private static bool TryIntegerRange(string? values, decimal value)
+        {
+            if (!TryParseObject(values, out var doc)) return false;
+            using (doc)
+            {
+                var root = doc!.RootElement;
+                if (!TryGetNumber(root, "min", out var min) || !TryGetNumber(root, "max", out var max) ||
+                    min > max || value < min || value > max)
+                    return false;
+
+                var step = 1m;
+                if (root.TryGetProperty("step", out _))
+                {
+                    // step declarado mas ilegivel (texto, null, estouro): spec malformada, recusa.
+                    if (!TryGetNumber(root, "step", out step) || step <= 0) return false;
+                }
+
+                try { return (value - min) % step == 0; }
+                catch (OverflowException) { return false; }
+            }
         }
 
         private static bool IsDeclaredEnumValue(string? values, string value)
         {
-            try
+            if (!TryParseObject(values, out var doc)) return false;
+            using (doc)
             {
-                using var doc = JsonDocument.Parse(values ?? "");
-                return doc.RootElement.TryGetProperty("range", out var range) &&
+                return doc!.RootElement.TryGetProperty("range", out var range) &&
                        range.ValueKind == JsonValueKind.Array &&
                        range.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String &&
                            string.Equals(item.GetString(), value, StringComparison.Ordinal));
             }
-            catch (JsonException) { return false; }
         }
 
         private static bool TryPrepareColor(object? value, out string json)
         {
             json = "";
-            var text = value is JsonElement element && element.ValueKind == JsonValueKind.Object
-                ? element.GetRawText()
+            var text = value is JsonElement element
+                ? element.ValueKind == JsonValueKind.Object ? element.GetRawText() : ScalarString(value)
                 : ScalarString(value);
-            if (text == null) return false;
-            try
+            if (!TryParseObject(text, out var doc)) return false;
+            using (doc)
             {
-                using var doc = JsonDocument.Parse(text);
-                var root = doc.RootElement;
-                if (root.ValueKind != JsonValueKind.Object ||
-                    root.EnumerateObject().Count() != 3 ||
-                    !root.TryGetProperty("h", out var hElement) || !hElement.TryGetDecimal(out var h) || h is < 0 or > 360 ||
-                    !root.TryGetProperty("s", out var sElement) || !sElement.TryGetDecimal(out var s) || s is < 0 or > 1000 ||
-                    !root.TryGetProperty("v", out var vElement) || !vElement.TryGetDecimal(out var v) || v is < 0 or > 1000)
+                var root = doc!.RootElement;
+                if (root.EnumerateObject().Count() != 3 ||
+                    !TryGetNumber(root, "h", out var h) || h is < 0 or > 360 ||
+                    !TryGetNumber(root, "s", out var s) || s is < 0 or > 1000 ||
+                    !TryGetNumber(root, "v", out var v) || v is < 0 or > 1000)
                     return false;
                 json = root.GetRawText();
                 return true;
             }
-            catch (JsonException) { return false; }
         }
 
         private static bool IsSwitchCode(string code)

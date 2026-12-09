@@ -70,21 +70,37 @@ namespace Command.Services.Tuya
         {
             try
             {
-                using var doc = JsonDocument.Parse(fn.Values ?? "");
+                if (double.IsNaN(percent) || string.IsNullOrWhiteSpace(fn.Values)) return null;
+                using var doc = JsonDocument.Parse(fn.Values);
                 var root = doc.RootElement;
-                if (!root.TryGetProperty("min", out var minEl) || !root.TryGetProperty("max", out var maxEl)) return null;
-                double min = minEl.GetDouble(), max = maxEl.GetDouble();
-                if (max <= min) return null;
-                double step = root.TryGetProperty("step", out var stEl) && stEl.GetDouble() > 0 ? stEl.GetDouble() : 1;
+                if (root.ValueKind != JsonValueKind.Object ||
+                    !TryGetDouble(root, "min", out var min) || !TryGetDouble(root, "max", out var max) ||
+                    max <= min)
+                    return null;
+
+                var step = 1.0;
+                if (root.TryGetProperty("step", out _) && (!TryGetDouble(root, "step", out step) || step <= 0))
+                    return null;
 
                 var p = Math.Clamp(percent, 0, 100) / 100.0;
-                var raw = min + Math.Round(p * (max - min) / step) * step;
-                return (long)Math.Clamp(raw, min, max);
+                var raw = Math.Clamp(min + Math.Round(p * (max - min) / step) * step, min, max);
+                // Fora do long, o cast seria indefinido: melhor nao enviar.
+                if (double.IsNaN(raw) || raw < long.MinValue || raw >= long.MaxValue) return null;
+                return (long)raw;
             }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException)
             {
                 return null;
             }
+        }
+
+        private static bool TryGetDouble(JsonElement obj, string name, out double number)
+        {
+            number = 0;
+            return obj.TryGetProperty(name, out var element) &&
+                   element.ValueKind == JsonValueKind.Number &&
+                   element.TryGetDouble(out number) &&
+                   double.IsFinite(number);
         }
 
         /// <summary>Define o brilho em %. So se o aparelho declara DP de brilho; o efeito so conta quando o push confirma.</summary>

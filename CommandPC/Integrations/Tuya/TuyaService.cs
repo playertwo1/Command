@@ -42,6 +42,13 @@ namespace Command.Services
         // Pareamento em andamento (o QR expira em 1-2 min, entao isso e efemero de proposito).
         private (string Token, string UserCode, DateTime Expires)? _pendingPairing;
 
+        // Revogacao x gravacao da sessao. _sessionEpoch sobe a cada revogacao; quem comecou antes
+        // dela (poll de pareamento, renovacao de token de uma conexao antiga) descobre aqui que
+        // a sessao nao existe mais e nao a regrava. _sessionLock serializa todo acesso ao
+        // tuya.json e as trocas de _config, para a gravacao nunca cruzar com a remocao.
+        private readonly object _sessionLock = new();
+        private int _sessionEpoch;
+
         public bool Connected => _api != null;
 
         public string Name => "tuya";
@@ -157,14 +164,28 @@ namespace Command.Services
                 throw new InvalidOperationException("QR expirado; gere outro.");
             }
 
+            int epoch;
+            lock (_sessionLock) epoch = _sessionEpoch;
+
             var auth = new TuyaAuth(_http, _logger);
             var token = await auth.TryCompleteLoginAsync(pending.Token, pending.UserCode, _config.ClientId);
             if (token == null) return false;
 
-            _pendingPairing = null;
-            _config.UserCode = pending.UserCode;
-            _config.Token = token;
-            SaveConfig();
+            lock (_sessionLock)
+            {
+                // Revogado (ou QR trocado) enquanto a Tuya respondia: descarta o login em vez de
+                // ressuscitar uma sessao que o usuario acabou de remover.
+                if (epoch != _sessionEpoch || _pendingPairing is not { } current || current.Token != pending.Token)
+                {
+                    _logger.LogInformation("Tuya: pareamento descartado (sessao revogada ou QR substituido)");
+                    return false;
+                }
+
+                _pendingPairing = null;
+                _config.UserCode = pending.UserCode;
+                _config.Token = token;
+                SaveConfig();
+            }
 
             _logger.LogInformation("Tuya: pareado (uid {Uid}, endpoint {Endpoint})", token.Uid, token.Endpoint);
 
@@ -182,14 +203,10 @@ namespace Command.Services
                 if (!_config.HasSession)
                     throw new InvalidOperationException("Tuya nao pareado.");
 
+                int epoch;
+                lock (_sessionLock) epoch = _sessionEpoch;
                 var api = new TuyaApiClient(_http, _logger, _config.Token!, _config.ClientId);
-                api.TokenRefreshed += token =>
-                {
-                    // O refresh token gira a cada renovacao; perder isso obriga o usuario a
-                    // parear de novo, entao a sessao e regravada na hora.
-                    _config.Token = token;
-                    SaveConfig();
-                };
+                api.TokenRefreshed += token => PersistRefreshedToken(epoch, token);
 
                 _api = api;
                 _repo = new TuyaDeviceRepository(api, _logger);
@@ -224,9 +241,19 @@ namespace Command.Services
         /// </summary>
         public async Task RefreshDevicesAsync()
         {
-            if (_repo == null) throw new InvalidOperationException("Tuya nao conectado.");
-            await RefreshDevicesInternalAsync();
-            await StartPushAsync();
+            // No mesmo lock da conexao e da revogacao: sem isso uma revogacao no meio zerava
+            // _repo sob os pes da reenumeracao (e ela repovoava os aparelhos ja revogados).
+            await _connectLock.WaitAsync();
+            try
+            {
+                if (_repo == null) throw new InvalidOperationException("Tuya nao conectado.");
+                await RefreshDevicesInternalAsync();
+                await StartPushAsync();
+            }
+            finally
+            {
+                _connectLock.Release();
+            }
             await BroadcastStateAsync();
         }
 
@@ -289,7 +316,7 @@ namespace Command.Services
 
         public async Task SendCommandAsync(string deviceId, string code, object? value, CancellationToken ct = default)
         {
-            if (_repo == null) throw new InvalidOperationException("Tuya nao conectado.");
+            var repo = _repo ?? throw new InvalidOperationException("Tuya nao conectado.");
             var device = GetDevice(deviceId) ?? throw new InvalidOperationException($"Dispositivo {deviceId} desconhecido.");
             if (!TuyaDevicePolicy.IsAllowedCategory(device.Category))
                 throw new InvalidOperationException("Categoria de dispositivo Tuya nao permitida.");
@@ -298,8 +325,23 @@ namespace Command.Services
             if (code.StartsWith("bright", StringComparison.Ordinal) && TuyaCommandCoordinator.BrightnessCode(device) == null)
                 throw new InvalidOperationException("Dispositivo nao suporta brilho.");
 
-            await _repo.SendCommandAsync(deviceId, code, preparedValue).WaitAsync(ct);
+            await repo.SendCommandAsync(deviceId, code, preparedValue).WaitAsync(ct);
         }
+
+        /// <summary>Renovacao de token de uma conexao: so grava se a sessao dela ainda e a vigente.</summary>
+        internal void PersistRefreshedToken(int epoch, TuyaToken token)
+        {
+            // O refresh token gira a cada renovacao; perder isso obriga o usuario a parear de
+            // novo, entao a sessao e regravada na hora -- exceto se foi revogada nesse meio tempo.
+            lock (_sessionLock)
+            {
+                if (epoch != _sessionEpoch) return;
+                _config.Token = token;
+                SaveConfig();
+            }
+        }
+
+        internal int SessionEpoch { get { lock (_sessionLock) return _sessionEpoch; } }
 
         /// <summary>Revoga a sessao local da Tuya sem desparear apps OEM.</summary>
         public async Task RevokeAsync()
@@ -308,22 +350,33 @@ namespace Command.Services
             Exception? cleanupError = null;
             try
             {
-                _pendingPairing = null;
-
-                foreach (var path in new[] { ConfigPath, ConfigPath + ".tmp" })
+                // 1) Invalida a sessao em memoria e no disco sob o mesmo lock que protege as
+                //    gravacoes: depois daqui nenhum poll/renovacao antigo consegue regravar.
+                lock (_sessionLock)
                 {
-                    try
+                    _sessionEpoch++;
+                    _pendingPairing = null;
+                    _api = null;
+                    _repo = null;
+                    _config.Token = null;
+                    _config.UserCode = null;
+
+                    foreach (var path in new[] { ConfigPath, ConfigPath + ".tmp" })
                     {
-                        File.Delete(path);
-                        if (File.Exists(path)) throw new IOException("O arquivo de sessão ainda existe.");
-                    }
-                    catch (Exception ex)
-                    {
-                        cleanupError ??= ex;
-                        _logger.LogWarning("Tuya: falha ao remover arquivo da sessão local ({Msg})", ex.Message);
+                        try
+                        {
+                            File.Delete(path);
+                            if (File.Exists(path)) throw new IOException("O arquivo de sessão ainda existe.");
+                        }
+                        catch (Exception ex)
+                        {
+                            cleanupError ??= ex;
+                            _logger.LogWarning("Tuya: falha ao remover arquivo da sessão local ({Msg})", ex.Message);
+                        }
                     }
                 }
 
+                // 2) Encerra o push e esvazia o cache de aparelhos.
                 if (_mqtt != null)
                 {
                     try { await _mqtt.DisposeAsync(); }
@@ -335,12 +388,8 @@ namespace Command.Services
                     finally { _mqtt = null; }
                 }
 
-                _api = null;
-                _repo = null;
                 _devices.Clear();
                 _homes.Clear();
-                _config.Token = null;
-                _config.UserCode = null;
             }
             finally
             {

@@ -100,12 +100,24 @@ namespace Command.Controllers
             catch (Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
         }
 
-        /// <summary>Revoga a sessao local da conta Tuya pelo configurador.</summary>
+        /// <summary>
+        /// Celular pareado com FullControl (autenticado) ou configurador local: os dois passam.
+        /// O IP de origem nao concede nada -- o celular chega por LAN/Tailscale, nunca por loopback,
+        /// e exigir loopback fazia a revogacao responder 403 sempre no Android. Visualizacao
+        /// (ViewerOnly) e requisicao sem autenticacao continuam recusadas.
+        /// </summary>
+        private bool CanRevoke =>
+            ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress) ||
+            (User?.Identity?.IsAuthenticated == true &&
+             (User.FindFirst("device_id") == null ||
+              string.Equals(User.FindFirst("device_role")?.Value, "FullControl", StringComparison.OrdinalIgnoreCase)));
+
+        /// <summary>Revoga a sessao local da conta Tuya (configurador local ou celular com controle total).</summary>
         [HttpPost("revoke")]
         public async Task<IActionResult> Revoke()
         {
-            if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress))
-                return StatusCode(403, new { error = L.T("Revogacao disponivel apenas no configurador local.") });
+            if (!CanRevoke)
+                return StatusCode(403, new { error = L.T("Revogacao exige o configurador local ou um dispositivo com controle total.") });
 
             try
             {
