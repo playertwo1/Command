@@ -1,6 +1,24 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-12-07 · **Marco ativo:** Onda v1.6 (release 1.13.0) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-12-09 · **Marco ativo:** Onda v1.6 (release 1.14.0) · **Estado:** IN_PROGRESS
+
+## Release 1.14.0 (2026-12-09)
+
+- Inclui a landing na identidade Amethyst, o visualizador de capturas e o backup no tema do app (alterações de 2026-12-07), os testes sem portas UDP e a atualização de nomes no roadmap.
+- Android `1.14.0+1016`, assinado com a mesma chave da 1.13.1. Windows `Command-Setup.exe` 1.14.0 gerado por `scripts/build-command-installer.ps1`. Publicação local (o workflow `Command Release` geraria versionCode 1000+run, abaixo do 1015 já instalado).
+- Gate: `flutter test --no-pub` 354/354 PASS; `flutter analyze --no-pub --no-fatal-infos` sem erros nem warnings (78 infos); `dotnet test Command.sln -c Release --filter "Category!=RequiresDesktop"` 607/607 PASS; `python scripts/check.py . --strict` PASS.
+
+## Landing page na identidade Amethyst (2026-12-09)
+
+- `website/landing/index.html` e `logo.svg` passam a usar os tokens e fontes do DESIGN.md (Roboto Flex, JetBrains Mono). O hero foi reformulado para "Seu PC no bolso" e os 9 cards viraram 3 faixas: controle do PC (com trackpad, energia e Wake-on-LAN), calls e lives, e casa/arquivos/dois PCs. Saíram os rótulos acima dos títulos, o brilho e as revelações ao rolar. O demo do celular usa botões acessíveis (`aria-pressed`) e uma entrada de conexão escalonada com caminho de movimento reduzido.
+- Corrigido: os links de download apontavam para `Command-win-x64.zip` e `Command.apk`, ausentes na release `command-v1.13.1` (404). Agora o Windows usa `releases/latest/download/Command-Setup.exe` e o APK, o tamanho, a versão e o SHA256SUMS vêm da API do GitHub, com fallback para a página da release. O passo 1 e as notas de instalação seguem o guia (SmartScreen, fontes desconhecidas).
+- Evidência: detector sem achados renderizados em 1440 e 390 px, EN e PT; detector de arquivo só com 12 diferenças esperadas de escala (fonte/raio) em relação aos tokens do app; Chrome headless confirma o demo conectado e os dados da v1.13.1. NOT_RUN: o flash dos botões de toque único (a ferramenta não captura animações iniciadas por timer), a escala `:active` e o aceite visual do proprietário. Sem publicação no GitHub Pages.
+- Pendente fora do escopo: `website/docs/*/getting-started/installation.md` ainda cita `Command.apk` e o zip opcional, que não estão na release atual.
+
+## Testes sem pedido de firewall (2026-12-09)
+
+- Os testes com `WebApplicationFactory<Command.Program>` subiam a descoberta UDP e o mDNS (UDP 5353 em todas as interfaces). Cada cópia do repositório (worktree T3, `%TEMP%`, scratchpad) gerava um `testhost.exe` num caminho novo e o Firewall do Windows pedia acesso de novo. `tests/Command.Tests/TestEnvironment.cs` agora define `EnableDiscovery=false` e `EnableMdns=false` no inicializador do módulo. O app instalado não muda.
+- Evidência: `dotnet test Command.sln -c Release --filter "Category!=RequiresDesktop"` 607/607 PASS (SDK do sistema 10.0.405 com runtime 8.0.34; a pasta `research/upstream/.tools` não existe mais neste PC). Ausência do aviso numa cópia nova: NOT_RUN.
 
 ## Release 1.13.0 (2026-12-07)
 
@@ -61,6 +79,8 @@
 - **Transferência Segura de Arquivos:** Envio e recebimento restritos a pastas autorizadas, validação de integridade por hash SHA-256 e suporte a transferências retomáveis.
 
 ## Última atividade
+- **Abas do backup criptografado (2026-11-08):** abas Exportar/Restaurar ampliadas para 88 dp, ícones para 24 dp e texto usando o estilo `titleMedium`. `dart format` e `git diff --check` PASS; testes Flutter e validação visual no dispositivo `NOT_RUN`.
+- **Editor de capturas (2026-11-08):** `ScreenshotViewerPage` explicita o fluxo de edição com ferramentas segmentadas, seletor de cor acessível e canvas enquadrado nas superfícies Command; desenho, zoom/movimento, desfazer, limpar e compartilhar permanecem no mesmo fluxo. `dart format`, `git diff --check` e detector Impeccable PASS. Testes Flutter e revisão visual em dispositivo `NOT_RUN` (emuladores disponíveis estavam desconectados).
 - **Release 1.8.0 (2026-11-07):** publicada em [GitHub](https://github.com/playertwo1/Command/releases/tag/command-v1.8.0), incluindo consulta manual de atualização Android em Configurações e os pacotes Windows. Workflow #5 PASS: .NET 412/412, Flutter 264/264, builds Windows e APK assinado. `flutter analyze --no-fatal-infos` PASS (73 infos preexistentes); build Android de release PASS. APK `br.com.guimaraesdona.companion`, versionName `1.8.0`, versionCode `1005` (`1000 + GITHUB_RUN_NUMBER`), SHA-256 `a3ab5a93bad61a317a7e944c2fab1e39b676ec2c467758f23accd6fdfd3ef508`, certificado SHA-256 `41ac07a5b272d0e96473b19d8faddbe7353349f69e8d732a4c8e532e6901e757`. Instalação no aparelho: `NOT_RUN` com segurança — o app instalado é `1.6.2+17`, assinado como Android Debug (`8d790199900940a2cae1f2071f121cfa3badf5e4d72b26c29a3002a272eabeaa`); o instalador oficial tem assinatura diferente e substituir exige desinstalar, o que pode apagar dados locais. Validação visual no celular: `NOT_RUN`.
 - **Release 1.7.1 (2026-11-07):** publicada em [GitHub](https://github.com/playertwo1/Command/releases/tag/command-v1.7.1) com APK Android, instalador/ZIP Windows e feed Velopack. Release pipeline: .NET 412/412 e Flutter 264/264; build Windows e APK Android assinado PASS. APK confirmado com versionName 1.7.1, versionCode 4 (1.7.0 era 3), mesmo applicationId e certificado de assinatura. APK SHA-256 `8d10347a1c2214ac3710276fb013ebeb9e316d748be4833b590c577a597fe906`; Setup SHA-256 `c8a4d1f950baddad0ae8729607381f78c0833695c7800c6fb36df0f3ff8be296`; assinatura Authenticode do Setup: `NotSigned`. Instalação real do APK e atualização automática do PC: NOT_RUN. GitHub Pages após o push da renomeação: deploy falhou com HTTP 404 ao criar o deployment; habilitação/configuração do GitHub Pages pendente; build estrito da documentação passou.
 - **Limpeza de marca e nomes internos (2026-11-06):** Projeto Windows renomeado para `CommandPC/CommandPC.csproj`, solução `Command.sln`, testes `Command.Tests` e cliente Flutter `CommandClient` no pacote `command`; nomes visíveis do app, tray, site e fluxos de desenvolvimento usam Command. Permanecem ativos os leitores/migradores dos formatos e identificadores antigos, além das atribuições legais e do histórico. `dotnet build Command.sln -c Release` PASS (um aviso anulável preexistente em `DeckSelectorOptionsTests.cs`); `flutter build web --release` PASS; `git diff --check` PASS. Verificações adicionais: dotnet test Command.sln -c Release --filter "Category!=RequiresDesktop" PASS (412/412); flutter analyze --no-fatal-infos PASS (73 infos, sem erros); flutter test PASS (264/264); python scripts/check.py . --strict PASS (0 falhas/avisos); python -m mkdocs build --strict PASS (aviso não fatal do Material sobre MkDocs 2.0).
