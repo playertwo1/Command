@@ -1,6 +1,14 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-12-09 · **Marco ativo:** Onda v1.6 (release 1.14.0) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-12-09 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
+
+## Release 1.15.0 (2026-12-09)
+
+- Publica a PR #8 (Tuya / Smart Life: cômodos, comandos tipados e validados, revogação local, correções da auditoria), integrada em `main` durante o build da 1.14.0.
+- Android `1.15.0+1017` com a mesma chave da 1.13.1; Windows `Command-Setup.exe` 1.15.0. Publicação local, como na 1.14.0.
+- Gate no código mesclado: `dotnet test Command.sln -c Release --filter "Category!=RequiresDesktop"` 702/702 PASS; `flutter test --no-pub` 361/361 PASS; `flutter analyze` sem erros nem warnings; `python scripts/check.py . --strict` PASS; CI de `main` PASS.
+- NOT_RUN: aceite físico Tuya (pareamento QR real, conta e aparelho autorizados, revogação real, Galaxy S25).
+- GitHub Pages ativado (origem GitHub Actions) em 2026-12-09; o site responde em `https://playertwo1.github.io/Command/`. `me.gf2.in/Command/` segue 404: o domínio é servido pelo GitHub Pages de outra conta, fora deste repositório.
 
 ## Release 1.14.0 (2026-12-09)
 
