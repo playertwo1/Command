@@ -3,141 +3,189 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Command — your phone is a Stream Deck</title>
-<meta name="description" content="Command turns an Android phone into a Stream Deck for your Windows PC: shortcuts, audio mixer, media, live monitors, Discord, OBS, soundboard and smart home. Free and open source.">
-<meta property="og:title" content="Command — your phone is a Stream Deck">
-<meta property="og:description" content="Turn an Android phone into a Stream Deck for your Windows PC. Free and open source.">
+<title>Command — your PC, in your pocket</title>
+<meta name="description" content="Command turns an Android phone into a control panel for your Windows PC: a button deck with live state, trackpad and keyboard, power and Wake-on-LAN, Discord, OBS and smart lights. Free and open source.">
+<meta property="og:title" content="Command — your PC, in your pocket">
+<meta property="og:description" content="Turn an Android phone into a control panel for your Windows PC. Free and open source.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://me.gf2.in/Command/">
-<meta name="theme-color" content="#0d0d0f">
+<meta name="theme-color" content="#050408">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="alternate" hreflang="en" href="https://me.gf2.in/Command/?lang=en">
 <link rel="alternate" hreflang="pt-BR" href="https://me.gf2.in/Command/?lang=pt">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400..600&family=Roboto+Flex:opsz,wdth,wght@8..144,80..100,400..700&display=swap" rel="stylesheet">
+<script>document.documentElement.classList.add("js")</script>
 <style>
 :root{
-  --bg:#0d0d0f; --bg2:#141417; --card:#18181c; --line:#26262c;
-  --fg:#f4f4f5; --muted:#a1a1aa; --amber:#FDD400; --amber2:#FFB300;
-  --radius:18px; --max:1120px;
+  /* Amethyst Command (DESIGN.md) */
+  --canvas:#050408; --shell:#13101B; --surface:#1E1829; --elevated:#271E35; --border:#352B45;
+  --fg:#F7F4FC; --muted:#A99FB8; --primary:#A78BFA; --secondary:#7C3AED; --accent:#C4B5FD;
+  --success:#34D5A0; --warning:#F0B65F; --danger:#F87171;
+  --on-primary:#13101B;
+  --sans:"Roboto Flex",system-ui,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px; --s8:64px; --s9:96px; --s10:128px;
+  --r-control:12px; --r-card:16px; --r-pill:9999px;
+  --max:1120px; --gutter:clamp(16px,4vw,24px);
+  --ease-out:cubic-bezier(.16,1,.3,1);
+  color-scheme:dark;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--fg);font:16px/1.6 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+html{scroll-behavior:smooth;scroll-padding-top:80px;scrollbar-color:var(--border) var(--canvas)}
+body{background:var(--canvas);color:var(--fg);font:400 1rem/1.65 var(--sans);letter-spacing:.005em;-webkit-font-smoothing:antialiased;overflow-x:hidden;caret-color:var(--primary)}
+::selection{background:color-mix(in srgb,var(--primary) 38%,transparent);color:var(--fg)}
 a{color:inherit;text-decoration:none}
-h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;letter-spacing:-.02em}
-.wrap{max-width:var(--max);margin:0 auto;padding:0 20px}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:12px;font-weight:600;transition:transform .15s,background .15s,border-color .15s}
-.btn:hover{transform:translateY(-1px)}
-.btn-primary{background:var(--amber);color:#111}
-.btn-primary:hover{background:#ffe03d}
-.btn-ghost{border:1px solid var(--line);color:var(--fg)}
-.btn-ghost:hover{border-color:#3f3f46}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+h1,h2,h3{font-family:var(--sans);text-wrap:balance}
+p{text-wrap:pretty}
+code{font:500 .875em var(--mono);background:var(--canvas);border:1px solid var(--border);padding:1px 6px;border-radius:6px;color:var(--accent)}
+svg{flex:none}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 var(--gutter)}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:48px;padding:0 var(--s5);border-radius:var(--r-control);font-weight:600;font-size:1rem;transition:background-color .15s,border-color .15s,color .15s}
 .btn svg{width:18px;height:18px}
+.btn-primary{background:var(--primary);color:var(--on-primary)}
+.btn-primary:hover{background:var(--accent)}
+.btn-primary:active{background:var(--secondary);color:var(--fg)}
+.link{display:inline-flex;align-items:center;gap:var(--s2);min-height:44px;color:var(--fg);font-weight:500;text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:5px;text-decoration-thickness:1px;transition:text-decoration-color .15s}
+.link:hover{text-decoration-color:var(--primary)}
+.link svg{width:18px;height:18px;color:var(--primary)}
 
 /* nav */
-header{position:sticky;top:0;z-index:20;background:rgba(13,13,15,.8);backdrop-filter:blur(12px);border-bottom:1px solid transparent;transition:border-color .2s}
-header.scrolled{border-color:var(--line)}
-.nav{display:flex;align-items:center;justify-content:space-between;height:64px}
-.brand{display:flex;align-items:center;gap:10px;font-family:"Space Grotesk";font-weight:700;font-size:20px}
+header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--canvas) 86%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid transparent;transition:border-color .2s}
+header.scrolled{border-color:var(--border)}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:1.25rem;font-variation-settings:"wdth" 92;letter-spacing:-.01em}
 .brand img{width:30px;height:30px}
-.nav-links{display:flex;align-items:center;gap:26px;font-size:15px;color:var(--muted)}
-.nav-links a:hover{color:var(--fg)}
-.lang{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.lang button{background:none;border:0;color:var(--muted);font:600 13px Inter;padding:6px 10px;cursor:pointer}
-.lang button[aria-pressed=true]{background:var(--amber);color:#111}
-@media (max-width:760px){.nav-links .hide-sm{display:none}.nav-links{gap:14px}}
+.nav-links{display:flex;align-items:center;gap:var(--s5);font-size:.9375rem;color:var(--muted)}
+.nav-links a:not(.nav-dl){display:inline-flex;align-items:center;min-height:44px;transition:color .15s}
+.nav-links a:hover,.nav-links a[aria-current=true]{color:var(--fg)}
+.nav-links a[aria-current=true]{text-decoration:underline;text-decoration-color:var(--primary);text-underline-offset:8px;text-decoration-thickness:2px}
+.nav-dl{display:inline-flex;align-items:center;min-height:40px;padding:0 var(--s4);border:1px solid var(--border);border-radius:var(--r-control);color:var(--fg);font-weight:600;transition:border-color .15s}
+.nav-dl:hover{border-color:var(--primary)}
+.lang{display:flex;border:1px solid var(--border);border-radius:var(--r-control);overflow:hidden}
+.lang button{background:none;border:0;color:var(--muted);font:600 .8125rem var(--mono);min-width:44px;min-height:40px;cursor:pointer;transition:color .15s,background-color .15s}
+.lang button:hover{color:var(--fg)}
+.lang button[aria-pressed=true]{background:var(--elevated);color:var(--fg)}
+@media (max-width:820px){.nav-links a.hide-sm{display:none}.nav-links{gap:var(--s3)}}
 
 /* hero */
-.hero{position:relative;padding:72px 0 96px}
-.hero::before{content:"";position:absolute;inset:-200px 0 auto;height:700px;background:radial-gradient(600px 380px at 75% 40%,rgba(253,212,0,.13),transparent 70%);pointer-events:none}
-.hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:56px;align-items:center}
-.hero-grid>*,.split>*{min-width:0}
-.badge{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:5px 12px;margin-bottom:22px}
-.badge b{color:var(--amber);font-weight:600}
-.hero h1{font-size:clamp(40px,6vw,66px);margin-bottom:20px}
-.hero h1 em{font-style:normal;color:var(--amber)}
-.hero p.lead{font-size:clamp(17px,2vw,19px);color:var(--muted);max-width:540px;margin-bottom:32px}
-.cta{display:flex;gap:12px;flex-wrap:wrap}
-.meta{margin-top:22px;font-size:13px;color:#71717a}
-@media (max-width:900px){.hero-grid{grid-template-columns:1fr}.hero{padding-top:40px}}
+.hero{padding:var(--s9) 0 var(--s10)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:var(--s8);align-items:center}
+.hero h1{font-size:clamp(2.75rem,1.5rem + 5vw,5rem);font-weight:640;font-variation-settings:"wdth" 86;line-height:1.02;letter-spacing:-.025em;margin-bottom:var(--s5)}
+.hero h1 em{font-style:normal;color:var(--primary)}
+.lead{font-size:clamp(1.0625rem,1rem + .4vw,1.25rem);line-height:1.6;color:var(--muted);max-width:34em;margin-bottom:var(--s6)}
+.cta{display:flex;align-items:center;gap:var(--s5);flex-wrap:wrap}
+.meta{margin-top:var(--s5);font:400 .8125rem/1.6 var(--mono);color:var(--muted)}
+@media (max-width:900px){
+  .hero{padding:var(--s7) 0 var(--s9)}
+  .hero-grid{grid-template-columns:1fr;gap:var(--s7)}
+}
+@media (max-width:560px){.cta .btn-primary{width:100%}}
 
-/* phone mockup */
-.phone{position:relative;margin:0 auto;width:min(360px,100%);aspect-ratio:9/16.5;background:#050506;border:10px solid #222226;border-radius:42px;box-shadow:0 40px 80px -20px rgba(0,0,0,.8),0 0 0 1px #333 inset;padding:22px 14px;display:flex;flex-direction:column}
-.phone-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);padding:0 4px 12px}
-.dot{width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block;margin-right:6px;box-shadow:0 0 8px #22c55e}
-.deck{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;flex:1;align-content:start}
-.key{aspect-ratio:1;border-radius:14px;background:#27272a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:500;color:#e4e4e7;transition:transform .12s,background .3s,box-shadow .3s;user-select:none;cursor:pointer;position:relative;text-align:center;padding:4px}
-.key svg{width:24px;height:24px}
-.key:active,.key.press{transform:scale(.92)}
-.key.blue{background:#1e3a8a}.key.purple{background:#4c1d95}.key.green{background:#14532d}.key.orange{background:#7c2d12}
-.key.on{background:#991b1b;box-shadow:0 0 0 2px #f87171 inset}
-.key.lamp.on{background:#a16207;box-shadow:0 0 18px rgba(253,212,0,.55),0 0 0 2px var(--amber) inset}
-.gauge{--v:42;width:40px;height:40px;border-radius:50%;background:conic-gradient(var(--c,#22c55e) calc(var(--v)*1%),#3f3f46 0);display:grid;place-items:center}
-.gauge span{width:30px;height:30px;border-radius:50%;background:#27272a;display:grid;place-items:center;font-size:10px;font-weight:600}
-.phone-nav{display:flex;justify-content:space-around;font-size:11px;color:var(--muted);padding-top:12px;border-top:1px solid #1f1f23;margin-top:10px}
-.phone-nav b{color:var(--amber);font-weight:600}
-.hint{text-align:center;font-size:12px;color:#71717a;margin-top:14px}
+/* phone demo */
+.demo{display:flex;flex-direction:column;align-items:center;gap:var(--s3)}
+.phone{width:min(340px,100%);aspect-ratio:9/17;background:var(--canvas);border:8px solid var(--surface);outline:1px solid var(--border);border-radius:40px;padding:var(--s5) var(--s3) var(--s3);display:flex;flex-direction:column}
+.phone-top{display:flex;justify-content:space-between;align-items:center;padding:0 var(--s1) var(--s3);font-size:.75rem;color:var(--muted)}
+.status{display:inline-flex;align-items:center;gap:6px;color:var(--fg);font-weight:500}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--success);transition:background-color .3s}
+.chip{font:500 .75rem var(--mono);padding:2px 8px;border-radius:var(--r-pill);border:1px solid var(--border);color:var(--muted)}
+.deck{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2);flex:1;align-content:start}
+.key{aspect-ratio:1;border-radius:14px;background:var(--elevated);border:0;color:var(--fg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:500 .75rem/1.2 var(--sans);text-align:center;padding:var(--s1);
+  transition:opacity .4s var(--ease-out),transform .12s var(--ease-out),background-color .2s,box-shadow .2s}
+.key svg{width:24px;height:24px;color:var(--accent);transition:color .2s}
+button.key{cursor:pointer}
+button.key:active{transform:scale(.94)}
+button.key:not([aria-pressed=true]):not(.flash):hover{background:color-mix(in srgb,var(--primary) 10%,var(--elevated))}
+.key[aria-pressed=true]{--st:var(--primary);background:color-mix(in srgb,var(--st) 24%,var(--elevated));box-shadow:inset 0 0 0 1.5px var(--st)}
+.key[aria-pressed=true] svg{color:var(--st)}
+.key[data-k=mic],.key[data-k=deaf],.key[data-k=rec]{--st:var(--danger)}
+.key[data-k=play]{--st:var(--success)}
+.key[data-k=lamp]{--st:var(--warning)}
+.key.flash{background:color-mix(in srgb,var(--primary) 28%,var(--elevated))}
+.data{font:500 .75rem/1.35 var(--mono);font-variant-numeric:tabular-nums;color:var(--fg)}
+.gauge{--v:42;--c:var(--success);width:44px;height:44px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--v)*1%),var(--border) 0);display:grid;place-items:center}
+.gauge span{width:34px;height:34px;border-radius:50%;background:var(--elevated);display:grid;place-items:center}
+.phone-nav{display:flex;justify-content:space-around;font-size:.75rem;color:var(--muted);padding-top:var(--s3);border-top:1px solid var(--border);margin-top:var(--s3)}
+.phone-nav b{color:var(--primary);font-weight:600}
+.hint{font-size:.875rem;color:var(--muted)}
+/* focal moment: the demo connects, then the deck comes alive */
+.js .phone:not(.live) .key{opacity:.28}
+.js .phone:not(.live) .status i{background:var(--warning)}
+.phone.live:not(.settled) .key{transition-delay:calc(var(--i,0) * 32ms)}
 
 /* sections */
-section{padding:88px 0}
-.sec-head{max-width:640px;margin-bottom:44px}
-.eyebrow{color:var(--amber);font-weight:600;font-size:13px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px}
-.sec-head h2{font-size:clamp(30px,4vw,42px);margin-bottom:14px}
-.sec-head p{color:var(--muted);font-size:17px}
-.alt{background:var(--bg2);border-block:1px solid var(--line)}
+section{padding:var(--s10) 0}
+.alt{background:var(--shell);border-block:1px solid var(--border)}
+.sec-head{max-width:40rem;margin-bottom:var(--s8)}
+h2{font-size:clamp(2rem,1.4rem + 2.4vw,3rem);font-weight:620;font-variation-settings:"wdth" 90;line-height:1.06;letter-spacing:-.025em}
+.sec-head p{margin-top:var(--s4);color:var(--muted);font-size:1.125rem;max-width:36em}
 
-.features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-@media (max-width:900px){.features{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:560px){.features{grid-template-columns:1fr}}
-.feature{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px;transition:border-color .2s,transform .2s}
-.feature:hover{border-color:#3f3f46;transform:translateY(-2px)}
-.ficon{width:42px;height:42px;border-radius:12px;background:rgba(253,212,0,.1);color:var(--amber);display:grid;place-items:center;margin-bottom:16px}
-.ficon svg{width:22px;height:22px}
-.feature h3{font-size:18px;margin-bottom:6px}
-.feature p{color:var(--muted);font-size:15px}
+/* capability bands */
+.band{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr);gap:var(--s7);padding:var(--s7) 0;border-top:1px solid var(--border)}
+.band:last-child{padding-bottom:0}
+.band h3{font-size:1.5rem;font-weight:620;font-variation-settings:"wdth" 92;line-height:1.2;letter-spacing:-.015em}
+.band-head p{margin-top:var(--s2);color:var(--muted)}
+.caps{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s6) var(--s6)}
+.caps li{display:grid;grid-template-columns:22px minmax(0,1fr);column-gap:var(--s3);align-items:start}
+.caps svg{width:22px;height:22px;color:var(--primary);margin-top:2px}
+.caps b{display:block;font-weight:600;font-size:1.0625rem;line-height:1.4}
+.caps p{grid-column:2;margin-top:var(--s1);color:var(--muted);font-size:.9375rem;line-height:1.6}
+@media (max-width:900px){.band{grid-template-columns:minmax(0,1fr);gap:var(--s5)}}
+@media (max-width:600px){.caps{grid-template-columns:1fr;gap:var(--s5)}}
 
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;counter-reset:s}
-.step{position:relative;padding:28px 24px 24px;border-radius:var(--radius);background:var(--card);border:1px solid var(--line)}
-.step::before{counter-increment:s;content:counter(s);font-family:"Space Grotesk";font-weight:700;font-size:15px;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--amber);color:#111;margin-bottom:16px}
-.step h3{font-size:19px;margin-bottom:6px}
-.step p{color:var(--muted);font-size:15px}
-.step code{font-size:13px;background:#0b0b0d;border:1px solid var(--line);padding:1px 6px;border-radius:6px;color:#e4e4e7}
-@media (max-width:820px){.steps{grid-template-columns:1fr}}
+/* steps: the order is the install order */
+.steps{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s6);counter-reset:s}
+.step{position:relative;padding-top:var(--s7);border-top:1px solid var(--border)}
+.step::before{counter-increment:s;content:counter(s);position:absolute;top:-17px;left:0;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--canvas);border:1px solid var(--primary);color:var(--primary);font:600 .875rem var(--mono)}
+.step h3{font-size:1.25rem;font-weight:620;margin-bottom:var(--s2)}
+.step p{color:var(--muted)}
+@media (max-width:820px){.steps{grid-template-columns:minmax(0,1fr);gap:var(--s7)}}
 
-.logos{display:flex;flex-wrap:wrap;gap:12px}
-.logo-chip{display:flex;align-items:center;gap:10px;padding:12px 18px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-weight:500}
-.logo-chip i{width:10px;height:10px;border-radius:3px;background:var(--c)}
-
-.split{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
-.checks{list-style:none;display:grid;gap:12px}
-.checks li{display:flex;gap:12px;color:var(--muted)}
-.checks li::before{content:"";flex:none;width:20px;height:20px;margin-top:3px;border-radius:6px;background:rgba(253,212,0,.12) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FDD400' stroke-width='3'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center/12px no-repeat}
+/* trust */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s8);align-items:start}
+.checks{list-style:none;display:grid;gap:var(--s5);margin-top:var(--s6)}
+.checks li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:var(--s3);color:var(--muted)}
+.checks svg{width:22px;height:22px;color:var(--success);margin-top:2px}
 .checks b{color:var(--fg);font-weight:600}
-.code{background:#0b0b0d;border:1px solid var(--line);border-radius:var(--radius);padding:22px;font:13px/1.7 ui-monospace,Consolas,monospace;color:#d4d4d8;overflow-x:auto}
-.code .k{color:var(--amber)}.code .s{color:#86efac}.code .c{color:#71717a}
-@media (max-width:820px){.split{grid-template-columns:1fr}}
+.api{background:var(--canvas);border:1px solid var(--border);border-radius:var(--r-card);padding:var(--s5)}
+.api h3{font-size:1.125rem;font-weight:620}
+.api p{color:var(--muted);margin:var(--s2) 0 var(--s4);font-size:.9375rem}
+.code{background:var(--shell);border:1px solid var(--border);border-radius:var(--r-control);padding:var(--s4);font:400 .8125rem/1.7 var(--mono);color:var(--fg);overflow-x:auto;margin-bottom:var(--s2)}
+.code .k{color:var(--primary)}.code .s{color:var(--success)}.code .c{color:var(--muted)}
+@media (max-width:860px){.split{grid-template-columns:minmax(0,1fr);gap:var(--s7)}}
 
-.final{text-align:center}
-.final h2{font-size:clamp(32px,5vw,50px);margin-bottom:16px}
-.final p{color:var(--muted);font-size:18px;margin-bottom:30px}
-.final .cta{justify-content:center}
-.dl{display:grid;grid-template-columns:repeat(2,minmax(0,280px));gap:14px;justify-content:center;margin-bottom:28px}
-.dl a{display:flex;gap:14px;align-items:center;text-align:left;padding:18px 20px;border-radius:var(--radius);border:1px solid var(--line);background:var(--card);transition:border-color .2s}
-.dl a:hover{border-color:var(--amber)}
-.dl svg{width:30px;height:30px;color:var(--amber);flex:none}
-.dl b{display:block}.dl small{color:var(--muted)}
-@media (max-width:620px){.dl{grid-template-columns:1fr}}
+/* download */
+.final h2{margin-bottom:var(--s4)}
+.final .sec-head{margin-bottom:var(--s6)}
+.dl{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4);max-width:52rem}
+.dl a{display:grid;grid-template-columns:32px minmax(0,1fr);gap:var(--s2) var(--s4);align-items:start;height:100%;padding:var(--s5);border-radius:var(--r-card);border:1px solid var(--border);background:var(--surface);transition:border-color .15s,background-color .15s}
+.dl a:hover{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 6%,var(--surface))}
+.dl svg{width:32px;height:32px;color:var(--primary);grid-row:span 3}
+.dl b{font-size:1.125rem;font-weight:620}
+.dl .file{font:400 .8125rem var(--mono);color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dl .note{font-size:.875rem;color:var(--muted);line-height:1.55}
+.release{margin-top:var(--s4);font:400 .8125rem var(--mono);color:var(--muted)}
+.release a{text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--border)}
+.release a:hover{text-decoration-color:var(--primary)}
+.final .cta{margin-top:var(--s6)}
+@media (max-width:640px){.dl{grid-template-columns:1fr}}
 
-footer{border-top:1px solid var(--line);padding:32px 0;color:#71717a;font-size:14px}
-.foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.foot nav{display:flex;gap:20px}
-.foot a:hover{color:var(--fg)}
+footer{border-top:1px solid var(--border);padding:var(--s6) 0;color:var(--muted);font-size:.875rem}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:var(--s4);flex-wrap:wrap}
+.foot nav{display:flex;gap:var(--s5);flex-wrap:wrap}
+.foot a{text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px;transition:color .15s,text-decoration-color .15s}
+.foot a:hover{color:var(--fg);text-decoration-color:var(--primary)}
 
-.reveal{opacity:0;transform:translateY(14px);transition:opacity .6s,transform .6s}
-.reveal.in{opacity:1;transform:none}
-@media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .key{transition:opacity .3s ease-out,background-color .2s,box-shadow .2s}
+  .phone.live:not(.settled) .key{transition-delay:0s}
+  button.key:active{transform:none}
+}
 </style>
 </head>
 <body>
@@ -145,17 +193,26 @@ footer{border-top:1px solid var(--line);padding:32px 0;color:#71717a;font-size:1
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></symbol>
   <symbol id="i-micoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.6M19 10a7 7 0 0 1-1.2 3.9M5 10a7 7 0 0 0 10.9 5.8M12 19v3"/></symbol>
-  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></symbol>
-  <symbol id="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
-  <symbol id="i-rec" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4v16l13-8z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor"/></symbol>
   <symbol id="i-bulb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/></symbol>
+  <symbol id="i-bulbon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z" fill="currentColor" fill-opacity=".35"/></symbol>
   <symbol id="i-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="i-headset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/></symbol>
+  <symbol id="i-headsetoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M3 18v-6a9 9 0 0 1 2.6-6.4M8.7 3.6A9 9 0 0 1 21 12v4"/><path d="M3 19a2 2 0 0 0 2 2h1v-6H3z"/></symbol>
   <symbol id="i-scene" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3z"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
   <symbol id="i-mixer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
-  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2l10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="i-pointer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M10 7l5 4-2.2.5 1.2 2.3-1.3.7-1.2-2.4L10 13z"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></symbol>
+  <symbol id="i-monitors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5M8.5 14v4"/><path d="M18 8h2.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H13"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></symbol>
   <symbol id="i-win" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5l7.5-1v7H3zM11.5 4.3L21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></symbol>
   <symbol id="i-android" viewBox="0 0 24 24" fill="currentColor"><path d="M6 9h12v8a1 1 0 0 1-1 1h-1v3a1.5 1.5 0 0 1-3 0v-3h-2v3a1.5 1.5 0 0 1-3 0v-3H7a1 1 0 0 1-1-1zM3.5 9A1.5 1.5 0 0 1 5 10.5v5a1.5 1.5 0 0 1-3 0v-5A1.5 1.5 0 0 1 3.5 9zm17 0a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-3 0v-5A1.5 1.5 0 0 1 20.5 9zM6 8a6 6 0 0 1 12 0zm3.5-2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5zm5 0a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5z"/></symbol>
   <symbol id="i-gh" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.5 9.5 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></symbol>
@@ -164,15 +221,16 @@ footer{border-top:1px solid var(--line);padding:32px 0;color:#71717a;font-size:1
 
 <header id="top">
   <div class="wrap nav">
-    <a class="brand" href="#top"><img src="logo.svg" alt="">Command</a>
-    <nav class="nav-links">
+    <a class="brand" href="#top"><img src="logo.svg" alt="" width="30" height="30">Command</a>
+    <nav class="nav-links" aria-label="Main">
       <a class="hide-sm" href="#features" data-i18n="nav.features">Features</a>
       <a class="hide-sm" href="#how" data-i18n="nav.how">How it works</a>
-      <a href="docs/" data-docs data-i18n="nav.docs">Docs</a>
+      <a class="hide-sm" href="docs/" data-docs data-i18n="nav.docs">Docs</a>
       <a class="hide-sm" href="https://github.com/playertwo1/Command">GitHub</a>
+      <a class="nav-dl" href="#download" data-i18n="nav.download">Download</a>
       <div class="lang" role="group" aria-label="Language">
-        <button type="button" data-lang="en" aria-pressed="true">EN</button>
-        <button type="button" data-lang="pt" aria-pressed="false">PT</button>
+        <button type="button" data-lang="en" lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="pt" lang="pt-BR" aria-pressed="false">PT</button>
       </div>
     </nav>
   </div>
@@ -182,34 +240,36 @@ footer{border-top:1px solid var(--line);padding:32px 0;color:#71717a;font-size:1
   <section class="hero">
     <div class="wrap hero-grid">
       <div>
-        <span class="badge"><b data-i18n="hero.badge">Free &amp; open source</b> · Windows + Android</span>
-        <h1 data-i18n-html="hero.title">Your phone is now a <em>Stream Deck</em>.</h1>
-        <p class="lead" data-i18n="hero.lead">Command turns the Android phone in your drawer into a control panel for your PC: shortcuts, audio, media, live stats, Discord, OBS, soundboard and smart lights, one tap away.</p>
+        <h1 data-i18n-html="hero.title">Your PC, <em>in your pocket</em>.</h1>
+        <p class="lead" data-i18n="hero.lead">Command turns the Android phone in your drawer into a control panel for your Windows PC: buttons with live state, trackpad and keyboard, power and Wake‑on‑LAN, Discord, OBS and smart lights. Think Stream Deck, on hardware you already own.</p>
         <div class="cta">
           <a class="btn btn-primary" href="#download"><svg><use href="#i-win"/></svg><span data-i18n="cta.download">Download for free</span></a>
-          <a class="btn btn-ghost" href="docs/" data-docs><svg><use href="#i-book"/></svg><span data-i18n="cta.docs">Read the docs</span></a>
+          <a class="link" href="docs/" data-docs><svg><use href="#i-book"/></svg><span data-i18n="cta.docs">Read the docs</span></a>
         </div>
-        <p class="meta" data-i18n="hero.meta">Windows 10/11 · Android 7+ · No account, no subscription, no hardware to buy.</p>
+        <p class="meta" data-i18n="hero.meta">Free and open source · Windows 10/11 · Android 7+ · No account or subscription</p>
       </div>
 
-      <div>
-        <div class="phone" aria-label="Command preview">
-          <div class="phone-top"><span><i class="dot"></i><span data-i18n="mock.connected">Connected</span></span><span>Stream</span></div>
-          <div class="deck">
-            <div class="key blue" data-toggle="mic"><svg><use href="#i-mic"/></svg><span data-i18n="mock.mute">Mute</span></div>
-            <div class="key"><div class="gauge" id="cpu" style="--v:38"><span>38%</span></div>CPU</div>
-            <div class="key orange" data-toggle="rec"><svg><use href="#i-rec"/></svg><span data-i18n="mock.rec">Record</span></div>
-            <div class="key purple"><svg><use href="#i-scene"/></svg><span data-i18n="mock.scene">Game scene</span></div>
-            <div class="key green" data-toggle="play"><svg><use href="#i-play"/></svg><span>Play/Pause</span></div>
-            <div class="key"><svg><use href="#i-sound"/></svg><span data-i18n="mock.sound">Airhorn</span></div>
-            <div class="key lamp" data-toggle="lamp"><svg><use href="#i-bulb"/></svg><span data-i18n="mock.lamp">Desk lamp</span></div>
-            <div class="key"><div class="gauge" id="gpu" style="--v:64;--c:#f97316"><span>64%</span></div>GPU</div>
-            <div class="key"><svg><use href="#i-key"/></svg><span>Ctrl+Shift+M</span></div>
-            <div class="key blue" data-toggle="deaf"><svg><use href="#i-sound"/></svg><span data-i18n="mock.deaf">Deafen</span></div>
-            <div class="key"><svg><use href="#i-chart"/></svg><span>↓ 4.2M<br>↑ 310K</span></div>
-            <div class="key green"><svg><use href="#i-mixer"/></svg><span>Spotify</span></div>
+      <div class="demo">
+        <div class="phone" role="group" aria-label="Interactive Command demo" data-i18n-aria="mock.label">
+          <div class="phone-top">
+            <span class="status" aria-live="polite"><i></i><span data-i18n="mock.connected">Connected</span></span>
+            <span class="chip" data-i18n="mock.demo">demo</span>
           </div>
-          <div class="phone-nav"><span data-i18n="mock.audio">Audio</span><b>Deck</b></div>
+          <div class="deck">
+            <button type="button" class="key" data-k="mic" aria-pressed="false" style="--i:0"><svg aria-hidden="true"><use href="#i-mic"/></svg><span data-i18n="mock.mute">Mute</span></button>
+            <div class="key" style="--i:1"><div class="gauge" id="cpu" style="--v:38"><span class="data">38%</span></div>CPU</div>
+            <button type="button" class="key" data-k="rec" aria-pressed="false" style="--i:2"><svg aria-hidden="true"><use href="#i-rec"/></svg><span data-i18n="mock.rec">Record</span></button>
+            <button type="button" class="key" style="--i:3"><svg aria-hidden="true"><use href="#i-scene"/></svg><span data-i18n="mock.scene">Game scene</span></button>
+            <button type="button" class="key" data-k="play" aria-pressed="false" style="--i:4"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Play/Pause</span></button>
+            <button type="button" class="key" style="--i:5"><svg aria-hidden="true"><use href="#i-sound"/></svg><span data-i18n="mock.sound">Airhorn</span></button>
+            <button type="button" class="key" data-k="lamp" aria-pressed="false" style="--i:6"><svg aria-hidden="true"><use href="#i-bulb"/></svg><span data-i18n="mock.lamp">Desk lamp</span></button>
+            <div class="key" style="--i:7"><div class="gauge" id="gpu" style="--v:64;--c:var(--warning)"><span class="data">64%</span></div>GPU</div>
+            <button type="button" class="key" style="--i:8"><svg aria-hidden="true"><use href="#i-key"/></svg><span>Ctrl+Shift+M</span></button>
+            <button type="button" class="key" data-k="deaf" aria-pressed="false" style="--i:9"><svg aria-hidden="true"><use href="#i-headset"/></svg><span data-i18n="mock.deaf">Deafen</span></button>
+            <div class="key" style="--i:10"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="data">↓ 4.2M<br>↑ 310K</span></div>
+            <button type="button" class="key" style="--i:11"><svg aria-hidden="true"><use href="#i-mixer"/></svg><span>Spotify</span></button>
+          </div>
+          <div class="phone-nav"><span data-i18n="mock.audio">Audio</span><b>Deck</b><span>Trackpad</span></div>
         </div>
         <p class="hint" data-i18n="mock.hint">Go on, tap the buttons.</p>
       </div>
@@ -218,80 +278,103 @@ footer{border-top:1px solid var(--line);padding:32px 0;color:#71717a;font-size:1
 
   <section id="features" class="alt">
     <div class="wrap">
-      <div class="sec-head reveal">
-        <p class="eyebrow" data-i18n="feat.eyebrow">Features</p>
-        <h2 data-i18n="feat.title">Everything a deck should do. On hardware you already own.</h2>
+      <div class="sec-head">
+        <h2 data-i18n="feat.title">One phone, the whole desk.</h2>
         <p data-i18n="feat.lead">Buttons sized to your screen, with live state: they light up when you are muted, recording or the lamp is on.</p>
       </div>
-      <div class="features">
-        <div class="feature reveal"><div class="ficon"><svg><use href="#i-key"/></svg></div><h3 data-i18n="f1.t">Shortcuts &amp; apps</h3><p data-i18n="f1.d">Key combos, open programs, files and links, and multi-actions that chain steps with delays.</p></div>
-        <div class="feature reveal"><div class="ficon"><svg><use href="#i-mixer"/></svg></div><h3 data-i18n="f2.t">Audio mixer</h3><p data-i18n="f2.d">Mute any app, control speakers and mic, plus a full per-app mixer on the phone.</p></div>
-        <div class="feature reveal"><div class="ficon"><svg><use href="#i-play"/></svg></div><h3 data-i18n="f3.t">Media</h3><p data-i18n="f3.d">Play, pause and skip on Spotify, YouTube or any player Windows knows about.</p></div>
-        <div class="feature reveal"><div class="ficon"><svg><use href="#i-chart"/></svg></div><h3 data-i18n="f4.t">Live monitors</h3><p data-i18n="f4.d">CPU, GPU, RAM and network gauges, refreshed every second.</p></div>
-        <div class="feature reveal"><div class="ficon"><svg><use href="#i-chat"/></svg></div><h3>Discord</h3><p data-i18n="f5.d">Mute, deafen, join channels, push-to-talk, per-user volume and the native soundboard.</p></div>
-        <div class="feature reveal"><div class="ficon"><svg><use href="#i-scene"/></svg></div><h3>OBS Studio</h3><p data-i18n="f6.d">Scenes, recording, streaming, virtual camera and replay buffer, in sync with OBS.</p></div>
-        <div class="feature reveal"><div class="ficon"><svg><use href="#i-sound"/></svg></div><h3 data-i18n="f7.t">Soundboard</h3><p data-i18n="f7.d">Search the MyInstants library and play sounds straight into your mic for calls and streams.</p></div>
-        <div class="feature reveal"><div class="ficon"><svg><use href="#i-bulb"/></svg></div><h3 data-i18n="f8.t">Smart home</h3><p data-i18n="f8.d">Tuya / Smart Life lights and plugs, with dimmers, colours and real state. No developer account needed.</p></div>
-        <div class="feature reveal"><div class="ficon"><svg><use href="#i-layers"/></svg></div><h3 data-i18n="f9.t">Profiles &amp; folders</h3><p data-i18n="f9.d">Swipe between pages, nest folders, and edit everything with drag and drop in the browser.</p></div>
+
+      <div class="band">
+        <div class="band-head"><h3 data-i18n="b1.t">Control the PC</h3><p data-i18n="b1.d">The everyday controls, from the couch or the desk.</p></div>
+        <ul class="caps">
+          <li><svg aria-hidden="true"><use href="#i-key"/></svg><b data-i18n="f1.t">Shortcuts &amp; apps</b><p data-i18n="f1.d">Key combos, open programs, files and links, and multi-actions that chain steps with delays.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-pointer"/></svg><b data-i18n="f10.t">Trackpad &amp; keyboard</b><p data-i18n="f10.d">Move the mouse and type on the PC, over a live preview of its screen.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-power"/></svg><b data-i18n="f11.t">Power</b><p data-i18n="f11.d">Lock, sleep, shut down or restart, each with a confirmation. Wake-on-LAN turns the PC back on.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-chart"/></svg><b data-i18n="f4.t">Live monitors</b><p data-i18n="f4.d">CPU, GPU, RAM, network and temperature, on deck buttons and in the PC card.</p></li>
+        </ul>
+      </div>
+
+      <div class="band">
+        <div class="band-head"><h3 data-i18n="b2.t">Calls &amp; streams</h3><p data-i18n="b2.d">Native Discord and OBS integrations, without plugins to hunt down.</p></div>
+        <ul class="caps">
+          <li><svg aria-hidden="true"><use href="#i-mixer"/></svg><b data-i18n="f2.t">Audio mixer</b><p data-i18n="f2.d">Mute any app, control speakers and mic, plus a full per-app mixer on the phone.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-play"/></svg><b data-i18n="f3.t">Media</b><p data-i18n="f3.d">Play, pause and skip on Spotify, YouTube or any player Windows knows about.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-chat"/></svg><b>Discord</b><p data-i18n="f5.d">Mute, deafen, join channels, push-to-talk, per-user volume and the native soundboard.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-scene"/></svg><b>OBS Studio</b><p data-i18n="f6.d">Scenes, recording, streaming, virtual camera and replay buffer, in sync with OBS.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-sound"/></svg><b data-i18n="f7.t">Soundboard</b><p data-i18n="f7.d">Search the MyInstants library and play sounds straight into your mic for calls and streams.</p></li>
+        </ul>
+      </div>
+
+      <div class="band">
+        <div class="band-head"><h3 data-i18n="b3.t">Home, files and more PCs</h3><p data-i18n="b3.d">The rest of the room, on the same phone.</p></div>
+        <ul class="caps">
+          <li><svg aria-hidden="true"><use href="#i-bulb"/></svg><b data-i18n="f8.t">Smart home</b><p data-i18n="f8.d">Tuya / Smart Life lights and plugs with dimmers, colours and real state, from brands like Nova Digital, Positivo and RSmart. You don't need a developer account.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-file"/></svg><b data-i18n="f12.t">File transfer</b><p data-i18n="f12.d">Send files from the phone to the PC folders you authorize, verified with SHA-256 when they land.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-monitors"/></svg><b data-i18n="f13.t">Two PCs</b><p data-i18n="f13.d">Keep two PCs paired, watch both and switch between them.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-layers"/></svg><b data-i18n="f9.t">Profiles &amp; folders</b><p data-i18n="f9.d">Swipe between pages, nest folders, and edit everything with drag and drop in the browser.</p></li>
+        </ul>
       </div>
     </div>
   </section>
 
   <section id="how">
     <div class="wrap">
-      <div class="sec-head reveal">
-        <p class="eyebrow" data-i18n="how.eyebrow">How it works</p>
-        <h2 data-i18n="how.title">Up and running in three minutes.</h2>
+      <div class="sec-head">
+        <h2 data-i18n="how.title">Three steps to the first button.</h2>
       </div>
-      <div class="steps">
-        <div class="step reveal"><h3 data-i18n="s1.t">Run it on the PC</h3><p data-i18n-html="s1.d">Unzip and open <code>Command.exe</code>. It sits quietly in the system tray. No installer, no .NET to install.</p></div>
-        <div class="step reveal"><h3 data-i18n="s2.t">Pair the phone</h3><p data-i18n="s2.d">Install the app, then scan the QR code from the tray menu. It reconnects by itself from then on.</p></div>
-        <div class="step reveal"><h3 data-i18n="s3.t">Build your deck</h3><p data-i18n-html="s3.d">Open <code>localhost:4787</code> in the PC browser, drag buttons around and pick actions. Changes reach the phone instantly.</p></div>
-      </div>
+      <ol class="steps">
+        <li class="step"><h3 data-i18n="s1.t">Install on the PC</h3><p data-i18n-html="s1.d">Run <code>Command-Setup.exe</code>. It installs for your user only, needs neither admin rights nor .NET, and waits in the system tray.</p></li>
+        <li class="step"><h3 data-i18n="s2.t">Pair the phone</h3><p data-i18n="s2.d">Install the Android app, then scan the QR code from the tray menu. It reconnects by itself from then on.</p></li>
+        <li class="step"><h3 data-i18n="s3.t">Build your deck</h3><p data-i18n-html="s3.d">Open <code>localhost:4787</code> in the PC browser, drag buttons around and pick actions. Changes reach the phone instantly.</p></li>
+      </ol>
     </div>
   </section>
 
   <section class="alt">
     <div class="wrap split">
-      <div class="reveal">
-        <p class="eyebrow" data-i18n="int.eyebrow">Integrations</p>
-        <h2 style="font-size:clamp(30px,4vw,42px);margin-bottom:14px" data-i18n="int.title">Plays well with your setup.</h2>
-        <p style="color:var(--muted);font-size:17px;margin-bottom:26px" data-i18n="int.lead">Native integrations, no plugins to hunt down. Works with any Tuya-based brand, such as Nova Digital, Positivo and RSmart.</p>
-        <div class="logos">
-          <span class="logo-chip"><i style="--c:#5865F2"></i>Discord</span>
-          <span class="logo-chip"><i style="--c:#e5e5e5"></i>OBS Studio</span>
-          <span class="logo-chip"><i style="--c:#FF4F00"></i>Tuya · Smart Life</span>
-          <span class="logo-chip"><i style="--c:#1DB954"></i>Spotify &amp; media</span>
-          <span class="logo-chip"><i style="--c:#ef4444"></i>MyInstants</span>
-          <span class="logo-chip"><i style="--c:#3b82f6"></i>Windows audio</span>
-        </div>
-      </div>
-      <div class="reveal">
+      <div>
+        <h2 data-i18n="trust.title">Local, paired and yours.</h2>
         <ul class="checks">
-          <li><span data-i18n-html="c1"><b>Local first.</b> Phone and PC talk directly over your own network. No account to create.</span></li>
-          <li><span data-i18n-html="c2"><b>Paired, not open.</b> Every request needs the key from your QR code; the browser editor only works on the PC itself.</span></li>
-          <li><span data-i18n-html="c3"><b>Light on the PC.</b> Stats are only collected while a phone is connected.</span></li>
-          <li><span data-i18n-html="c4"><b>Hackable.</b> A documented REST + SignalR API lets you script it or build your own client.</span></li>
+          <li><svg aria-hidden="true"><use href="#i-check"/></svg><span data-i18n-html="c1"><b>Local first.</b> Phone and PC talk directly over your own network, with no account in between.</span></li>
+          <li><svg aria-hidden="true"><use href="#i-check"/></svg><span data-i18n-html="c2"><b>Paired, not open.</b> Every request needs the key from your QR code; the browser editor only works on the PC itself.</span></li>
+          <li><svg aria-hidden="true"><use href="#i-check"/></svg><span data-i18n-html="c3"><b>Light on the PC.</b> Stats are only collected while a phone is connected.</span></li>
         </ul>
-        <pre class="code" style="margin-top:22px"><span class="c"># toggle Discord mute from anywhere</span>
+      </div>
+      <aside class="api" aria-labelledby="api-t">
+        <h3 id="api-t" data-i18n="api.t">For tinkerers</h3>
+        <p data-i18n="api.d">A documented REST + SignalR API lets you script Command or build your own client.</p>
+<pre class="code"><span class="c" data-i18n="api.c"># toggle Discord mute from a script</span>
 curl -X POST http://pc:4787/api/StreamDeck/execute \
   -H <span class="s">"X-API-KEY: $KEY"</span> \
   -d <span class="s">'{"type":"discord","parameters":{"operation":"toggleMute"}}'</span></pre>
-      </div>
+        <a class="link" href="docs/developers/architecture/" data-docs><svg><use href="#i-book"/></svg><span data-i18n="api.link">Developer docs</span></a>
+      </aside>
     </div>
   </section>
 
   <section id="download" class="final">
-    <div class="wrap reveal">
-      <h2 data-i18n="dl.title">Give that old phone a new job.</h2>
-      <p data-i18n="dl.lead">Free and open source. Download both parts from the latest release.</p>
-      <div class="dl">
-        <a href="https://github.com/playertwo1/Command/releases/latest/download/Command-win-x64.zip"><svg><use href="#i-win"/></svg><span><b data-i18n="dl.win">Windows app</b><small>Command-win-x64.zip</small></span></a>
-        <a href="https://github.com/playertwo1/Command/releases/latest/download/Command.apk"><svg><use href="#i-android"/></svg><span><b data-i18n="dl.android">Android app</b><small>Command.apk</small></span></a>
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 data-i18n="dl.title">Give that old phone a new job.</h2>
+        <p data-i18n="dl.lead">Free and open source. Install both parts from the same GitHub release.</p>
       </div>
+      <ul class="dl">
+        <li><a id="dl-win" href="https://github.com/playertwo1/Command/releases/latest/download/Command-Setup.exe">
+          <svg aria-hidden="true"><use href="#i-win"/></svg>
+          <b data-i18n="dl.win">Windows app</b>
+          <span class="file" id="dl-win-file">Command-Setup.exe</span>
+          <span class="note" data-i18n="dl.win.note">Not code-signed yet. If Windows says it protected your PC, choose More info, then Run anyway.</span>
+        </a></li>
+        <li><a id="dl-apk" href="https://github.com/playertwo1/Command/releases/latest">
+          <svg aria-hidden="true"><use href="#i-android"/></svg>
+          <b data-i18n="dl.android">Android app</b>
+          <span class="file" id="dl-apk-file" data-i18n="dl.apk.file">APK from the latest release</span>
+          <span class="note" data-i18n="dl.android.note">Open it on the phone. Android will ask you to allow installs from this source.</span>
+        </a></li>
+      </ul>
+      <p class="release" id="release"><a href="https://github.com/playertwo1/Command/releases/latest" data-i18n="dl.release">Latest release on GitHub</a></p>
       <div class="cta">
-        <a class="btn btn-ghost" href="docs/getting-started/installation/" data-docs><svg><use href="#i-book"/></svg><span data-i18n="dl.guide">Installation guide</span></a>
-        <a class="btn btn-ghost" href="https://github.com/playertwo1/Command"><svg><use href="#i-gh"/></svg><span data-i18n="dl.gh">Star on GitHub</span></a>
+        <a class="link" href="docs/getting-started/installation/" data-docs><svg><use href="#i-book"/></svg><span data-i18n="dl.guide">Installation guide</span></a>
+        <a class="link" href="https://github.com/playertwo1/Command"><svg><use href="#i-gh"/></svg><span data-i18n="dl.gh">Star on GitHub</span></a>
       </div>
     </div>
   </section>
@@ -300,7 +383,7 @@ curl -X POST http://pc:4787/api/StreamDeck/execute \
 <footer>
   <div class="wrap foot">
     <span>© Command · <a href="https://github.com/playertwo1/Command/blob/main/LICENSE">Apache 2.0</a> · <span data-i18n="foot.made">Made in Brazil</span></span>
-    <nav>
+    <nav aria-label="Footer">
       <a href="docs/" data-docs data-i18n="nav.docs">Docs</a>
       <a href="https://github.com/playertwo1/Command/releases" data-i18n="foot.releases">Releases</a>
       <a href="https://github.com/playertwo1/Command/issues" data-i18n="foot.issues">Report an issue</a>
@@ -310,51 +393,66 @@ curl -X POST http://pc:4787/api/StreamDeck/execute \
 
 <script>
 const PT = {
-  "nav.features":"Recursos","nav.how":"Como funciona","nav.docs":"Documentação",
-  "hero.badge":"Grátis e open source",
-  "hero.title":"Seu celular agora é um <em>Stream Deck</em>.",
-  "hero.lead":"O Command transforma aquele Android parado na gaveta num painel de controle para o PC: atalhos, áudio, mídia, monitores ao vivo, Discord, OBS, soundboard e lâmpadas inteligentes, a um toque.",
+  "nav.features":"Recursos","nav.how":"Como funciona","nav.docs":"Documentação","nav.download":"Baixar",
+  "hero.title":"Seu PC <em>no bolso</em>.",
+  "hero.lead":"O Command transforma aquele Android parado na gaveta num painel de controle para o seu PC com Windows: botões com estado ao vivo, trackpad e teclado, energia e Wake‑on‑LAN, Discord, OBS e lâmpadas inteligentes. Como um Stream Deck, no aparelho que você já tem.",
   "cta.download":"Baixar grátis","cta.docs":"Ler a documentação",
-  "hero.meta":"Windows 10/11 · Android 7+ · Sem conta, sem assinatura, sem hardware para comprar.",
-  "mock.connected":"Conectado","mock.mute":"Mutar","mock.rec":"Gravar","mock.scene":"Cena jogo","mock.sound":"Buzina","mock.lamp":"Luminária","mock.deaf":"Ensurdecer","mock.audio":"Áudio","mock.hint":"Pode apertar os botões.",
-  "feat.eyebrow":"Recursos","feat.title":"Tudo o que um deck faz. No aparelho que você já tem.",
+  "hero.meta":"Grátis e open source · Windows 10/11 · Android 7+ · Sem conta nem assinatura",
+  "mock.label":"Demonstração interativa do Command","mock.connected":"Conectado","mock.connecting":"Conectando…","mock.demo":"demo",
+  "mock.mute":"Mutar","mock.rec":"Gravar","mock.scene":"Cena jogo","mock.sound":"Buzina","mock.lamp":"Luminária","mock.deaf":"Ensurdecer","mock.audio":"Áudio","mock.hint":"Pode apertar os botões.",
+  "feat.title":"Um celular, a mesa inteira.",
   "feat.lead":"Botões do tamanho da sua tela e com estado ao vivo: acendem quando você está mutado, gravando ou com a luz ligada.",
+  "b1.t":"Controle o PC","b1.d":"Os controles do dia a dia, do sofá ou da mesa.",
+  "b2.t":"Calls e lives","b2.d":"Integrações nativas com Discord e OBS, sem caçar plugin.",
+  "b3.t":"Casa, arquivos e mais PCs","b3.d":"O resto do cômodo, no mesmo celular.",
   "f1.t":"Atalhos e apps","f1.d":"Combinações de teclas, abrir programas, arquivos e links, e multi-ações que encadeiam passos com intervalos.",
+  "f10.t":"Trackpad e teclado","f10.d":"Mova o mouse e digite no PC, por cima de uma prévia ao vivo da tela.",
+  "f11.t":"Energia","f11.d":"Bloquear, suspender, desligar ou reiniciar, cada um com confirmação. O Wake-on-LAN liga o PC de novo.",
+  "f4.t":"Monitores ao vivo","f4.d":"CPU, GPU, RAM, rede e temperatura, nos botões do deck e no card do PC.",
   "f2.t":"Mixer de áudio","f2.d":"Mute qualquer app, controle alto-falantes e microfone, e use um mixer completo por app no celular.",
   "f3.t":"Mídia","f3.d":"Tocar, pausar e pular no Spotify, YouTube ou qualquer player que o Windows reconheça.",
-  "f4.t":"Monitores ao vivo","f4.d":"Medidores de CPU, GPU, RAM e rede, atualizados a cada segundo.",
   "f5.d":"Mutar, ensurdecer, entrar em canais, push-to-talk, volume por usuário e a soundboard nativa.",
   "f6.d":"Cenas, gravação, transmissão, câmera virtual e replay buffer, sincronizados com o OBS.",
   "f7.t":"Soundboard","f7.d":"Busque na biblioteca do MyInstants e toque sons direto no seu microfone, em calls e lives.",
-  "f8.t":"Casa inteligente","f8.d":"Lâmpadas e tomadas Tuya / Smart Life, com dimmer, cores e estado real. Sem conta de desenvolvedor.",
+  "f8.t":"Casa inteligente","f8.d":"Lâmpadas e tomadas Tuya / Smart Life com dimmer, cores e estado real, de marcas como Nova Digital, Positivo e RSmart. Você não precisa de conta de desenvolvedor.",
+  "f12.t":"Envio de arquivos","f12.d":"Mande arquivos do celular para as pastas do PC que você autorizar, conferidos com SHA-256 na chegada.",
+  "f13.t":"Dois PCs","f13.d":"Deixe dois PCs pareados, acompanhe os dois e alterne entre eles.",
   "f9.t":"Perfis e pastas","f9.d":"Deslize entre páginas, crie pastas e edite tudo arrastando e soltando no navegador.",
-  "how.eyebrow":"Como funciona","how.title":"Funcionando em três minutos.",
-  "s1.t":"Rode no PC","s1.d":"Descompacte e abra o <code>Command.exe</code>. Ele fica quietinho na bandeja do sistema. Sem instalador, sem precisar instalar .NET.",
-  "s2.t":"Pareie o celular","s2.d":"Instale o app e escaneie o QR code do menu da bandeja. Daí em diante ele reconecta sozinho.",
+  "how.title":"Três passos até o primeiro botão.",
+  "s1.t":"Instale no PC","s1.d":"Rode o <code>Command-Setup.exe</code>. Ele instala só para o seu usuário, não pede administrador nem .NET e fica na bandeja do sistema.",
+  "s2.t":"Pareie o celular","s2.d":"Instale o app Android e escaneie o QR code do menu da bandeja. Daí em diante ele reconecta sozinho.",
   "s3.t":"Monte seu deck","s3.d":"Abra <code>localhost:4787</code> no navegador do PC, arraste os botões e escolha as ações. As mudanças chegam ao celular na hora.",
-  "int.eyebrow":"Integrações","int.title":"Combina com o seu setup.",
-  "int.lead":"Integrações nativas, sem caçar plugin. Funciona com qualquer marca baseada em Tuya, como Nova Digital, Positivo e RSmart.",
-  "c1":"<b>Local.</b> Celular e PC conversam direto pela sua própria rede. Sem conta para criar.",
+  "trust.title":"Local, pareado e seu.",
+  "c1":"<b>Local.</b> Celular e PC conversam direto pela sua própria rede, sem conta no meio.",
   "c2":"<b>Pareado, não aberto.</b> Toda requisição exige a chave do seu QR code; o editor no navegador só funciona no próprio PC.",
   "c3":"<b>Leve no PC.</b> As estatísticas só são coletadas enquanto há um celular conectado.",
-  "c4":"<b>Hackeável.</b> Uma API REST + SignalR documentada deixa você automatizar ou criar seu próprio cliente.",
-  "dl.title":"Dê um novo emprego àquele celular antigo.","dl.lead":"Grátis e open source. Baixe as duas partes na última versão.",
-  "dl.win":"App para Windows","dl.android":"App para Android","dl.guide":"Guia de instalação","dl.gh":"Estrela no GitHub",
+  "api.t":"Para quem gosta de mexer","api.d":"Uma API REST + SignalR documentada deixa você automatizar o Command ou criar seu próprio cliente.",
+  "api.c":"# alterna o mute do Discord a partir de um script","api.link":"Documentação para desenvolvedores",
+  "dl.title":"Dê um novo emprego àquele celular antigo.","dl.lead":"Grátis e open source. Instale as duas partes da mesma versão no GitHub.",
+  "dl.win":"App para Windows","dl.win.note":"Ainda sem assinatura de código. Se o Windows disser que protegeu o PC, escolha Mais informações e depois Executar assim mesmo.",
+  "dl.android":"App para Android","dl.android.note":"Abra no celular. O Android vai pedir para permitir instalações desta fonte.",
+  "dl.release":"Última versão no GitHub","dl.apk.file":"APK da última versão","dl.sums":"somas SHA-256",
+  "dl.guide":"Guia de instalação","dl.gh":"Estrela no GitHub",
   "foot.made":"Feito no Brasil","foot.releases":"Versões","foot.issues":"Reportar um problema"
 };
-const EN = {};
+const EN = {"mock.connecting":"Connecting…","dl.sums":"SHA-256 sums"};
 document.querySelectorAll("[data-i18n]").forEach(el => EN[el.dataset.i18n] = el.textContent);
 document.querySelectorAll("[data-i18n-html]").forEach(el => EN[el.dataset.i18nHtml] = el.innerHTML);
+document.querySelectorAll("[data-i18n-aria]").forEach(el => EN[el.dataset.i18nAria] = el.getAttribute("aria-label"));
 const META = {
   en:{title:document.title, desc:document.querySelector('meta[name=description]').content},
-  pt:{title:"Command — seu celular é um Stream Deck", desc:"O Command transforma um celular Android num Stream Deck para o PC Windows: atalhos, mixer, mídia, monitores, Discord, OBS, soundboard e casa inteligente. Grátis e open source."}
+  pt:{title:"Command — seu PC no bolso", desc:"O Command transforma um celular Android num painel de controle para o PC com Windows: botões com estado ao vivo, trackpad e teclado, energia e Wake-on-LAN, Discord, OBS e lâmpadas inteligentes. Grátis e open source."}
 };
+let dict = EN;
+let release = null;
+const t = k => dict[k] ?? EN[k];
 
 function setLang(lang){
-  const d = lang === "pt" ? PT : EN;
+  dict = lang === "pt" ? PT : EN;
   document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
-  document.querySelectorAll("[data-i18n]").forEach(el => { const v = d[el.dataset.i18n]; if (v != null) el.textContent = v; });
-  document.querySelectorAll("[data-i18n-html]").forEach(el => { const v = d[el.dataset.i18nHtml]; if (v != null) el.innerHTML = v; });
+  document.querySelectorAll("[data-i18n]").forEach(el => { const v = dict[el.dataset.i18n]; if (v != null) el.textContent = v; });
+  document.querySelectorAll("[data-i18n-html]").forEach(el => { const v = dict[el.dataset.i18nHtml]; if (v != null) el.innerHTML = v; });
+  document.querySelectorAll("[data-i18n-aria]").forEach(el => { const v = dict[el.dataset.i18nAria]; if (v != null) el.setAttribute("aria-label", v); });
   document.querySelectorAll("[data-docs]").forEach(a => {
     if (!a.dataset.base) a.dataset.base = a.getAttribute("href");
     a.setAttribute("href", lang === "pt" ? a.dataset.base.replace(/^docs\//, "docs/pt/") : a.dataset.base);
@@ -362,35 +460,77 @@ function setLang(lang){
   document.querySelectorAll(".lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
   document.title = META[lang].title;
   document.querySelector('meta[name=description]').content = META[lang].desc;
-  try { localStorage.setItem("dd-lang", lang); } catch (e) {}
+  if (!phone.classList.contains("live")) statusText.textContent = t("mock.connecting");
+  renderRelease();
+  try { localStorage.setItem("command-lang", lang); } catch (e) {}
 }
 
+const phone = document.querySelector(".phone");
+const statusText = phone.querySelector(".status span");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 let initial = new URLSearchParams(location.search).get("lang");
-if (!initial) { try { initial = localStorage.getItem("dd-lang"); } catch (e) {} }
+if (!initial) { try { initial = localStorage.getItem("command-lang") || localStorage.getItem("dd-lang"); } catch (e) {} }
 if (!initial) initial = (navigator.language || "").toLowerCase().startsWith("pt") ? "pt" : "en";
 setLang(initial === "pt" ? "pt" : "en");
 document.querySelectorAll(".lang button").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
 
-// mock deck interactions
-const icons = { mic:["#i-mic","#i-micoff"], play:["#i-play","#i-pause"] };
-document.querySelectorAll(".key").forEach(k => k.addEventListener("click", () => {
-  k.classList.add("press"); setTimeout(() => k.classList.remove("press"), 120);
-  const t = k.dataset.toggle; if (!t) return;
-  const on = k.classList.toggle("on");
-  if (icons[t]) k.querySelector("use").setAttribute("href", icons[t][on ? 1 : 0]);
+// focal moment: the demo pairs, then the deck comes alive key by key
+function goLive(){
+  phone.classList.add("live");
+  statusText.textContent = t("mock.connected");
+  setTimeout(() => phone.classList.add("settled"), reduce ? 0 : 900);
+}
+if (reduce) goLive(); else setTimeout(goLive, 700);
+
+// deck: toggles swap icon and pressed state; one-shot keys flash
+const icons = { mic:["#i-mic","#i-micoff"], play:["#i-play","#i-pause"], rec:["#i-rec","#i-stop"], lamp:["#i-bulb","#i-bulbon"], deaf:["#i-headset","#i-headsetoff"] };
+phone.querySelectorAll("button.key").forEach(k => k.addEventListener("click", () => {
+  const id = k.dataset.k;
+  if (!id) { k.classList.add("flash"); setTimeout(() => k.classList.remove("flash"), 180); return; }
+  const on = k.getAttribute("aria-pressed") !== "true";
+  k.setAttribute("aria-pressed", on);
+  k.querySelector("use").setAttribute("href", icons[id][on ? 1 : 0]);
 }));
 function tick(id, base, spread){
   const g = document.getElementById(id), v = Math.round(base + (Math.random() - .5) * spread);
-  g.style.setProperty("--v", v); g.style.setProperty("--c", v > 85 ? "#ef4444" : v > 60 ? "#f97316" : "#22c55e");
+  g.style.setProperty("--v", v);
+  g.style.setProperty("--c", v > 85 ? "var(--danger)" : v > 60 ? "var(--warning)" : "var(--success)");
   g.firstElementChild.textContent = v + "%";
 }
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => { tick("cpu", 35, 24); tick("gpu", 66, 30); }, 1000);
+if (!reduce) setInterval(() => { if (!document.hidden) { tick("cpu", 35, 24); tick("gpu", 66, 30); } }, 1000);
 
-// header border + reveal on scroll
+// latest release: real file names, sizes and checksums
+function mb(n){ return (n / 1048576).toFixed(0) + " MB"; }
+function renderRelease(){
+  if (!release) return;
+  const win = release.assets.find(a => a.name === "Command-Setup.exe");
+  const apk = release.assets.find(a => /\.apk$/i.test(a.name));
+  const sums = release.assets.find(a => /^SHA256SUMS/i.test(a.name));
+  if (win) document.getElementById("dl-win-file").textContent = `${win.name} · ${mb(win.size)}`;
+  if (apk) {
+    document.getElementById("dl-apk").href = apk.browser_download_url;
+    document.getElementById("dl-apk-file").textContent = `${apk.name} · ${mb(apk.size)}`;
+  }
+  const p = document.getElementById("release");
+  p.replaceChildren();
+  const a = document.createElement("a"); a.href = release.html_url; a.textContent = `${t("dl.release")} · ${release.tag_name.replace(/^command-/, "")}`;
+  p.append(a);
+  if (sums) { const s = document.createElement("a"); s.href = sums.browser_download_url; s.textContent = t("dl.sums"); p.append(" · ", s); }
+}
+fetch("https://api.github.com/repos/playertwo1/Command/releases/latest", { headers:{ Accept:"application/vnd.github+json" } })
+  .then(r => r.ok ? r.json() : null).then(j => { if (j && j.assets) { release = j; renderRelease(); } }).catch(() => {});
+
+// header border + current section in the nav
 const header = document.querySelector("header");
 addEventListener("scroll", () => header.classList.toggle("scrolled", scrollY > 8), { passive:true });
-const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold:.12 });
-document.querySelectorAll(".reveal").forEach(el => io.observe(el));
+const navLinks = [...document.querySelectorAll('.nav-links a[href^="#"]')];
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  navLinks.forEach(a => a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + e.target.id));
+  navLinks.forEach(a => { if (a.hasAttribute("aria-current")) a.setAttribute("aria-current", "true"); });
+}), { rootMargin:"-45% 0px -50% 0px" });
+["features","how","download"].forEach(id => io.observe(document.getElementById(id)));
 </script>
 </body>
 </html>
