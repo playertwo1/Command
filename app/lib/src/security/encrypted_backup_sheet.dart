@@ -7,10 +7,7 @@ import 'package:command/core/core.dart';
 class EncryptedBackupSheet extends StatefulWidget {
   final CommandClient client;
 
-  const EncryptedBackupSheet({
-    super.key,
-    required this.client,
-  });
+  const EncryptedBackupSheet({super.key, required this.client});
 
   static Future<void> show(BuildContext context, CommandClient client) {
     return showModalBottomSheet<void>(
@@ -67,7 +64,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
 
     try {
       final envelope = await widget.client.exportEncryptedBackup(passphrase);
-      final jsonStr = const JsonEncoder.withIndent('  ').convert(envelope.toJson());
+      final jsonStr = const JsonEncoder.withIndent(
+        '  ',
+      ).convert(envelope.toJson());
       if (mounted) {
         setState(() {
           _exportJsonResult = jsonStr;
@@ -111,19 +110,25 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     });
 
     try {
-      final Map<String, dynamic> parsed = jsonDecode(rawJson) as Map<String, dynamic>;
+      final Map<String, dynamic> parsed =
+          jsonDecode(rawJson) as Map<String, dynamic>;
       final envelope = EncryptedBackupEnvelopeModel.fromJson(parsed);
 
-      final result = await widget.client.restoreEncryptedBackup(envelope, passphrase);
+      final result = await widget.client.restoreEncryptedBackup(
+        envelope,
+        passphrase,
+      );
       if (mounted) {
         setState(() {
           _isProcessing = false;
           if (result.success) {
-            _restoreStatus = 'Restauração concluída com sucesso!\n'
+            _restoreStatus =
+                'Restauração concluída com sucesso!\n'
                 '• Rotinas restauradas: ${result.restoredRoutinesCount}\n'
                 '• Permissões restauradas: ${result.restoredPermissionsCount}';
           } else {
-            _restoreError = result.errorMessage ?? 'Falha na restauração do backup.';
+            _restoreError =
+                result.errorMessage ?? 'Falha na restauração do backup.';
           }
         });
       }
@@ -140,6 +145,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final tabLabelStyle = Theme.of(context).textTheme.titleMedium;
 
     return Container(
       constraints: BoxConstraints(
@@ -203,27 +209,30 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            const TabBar(
+            TabBar(
               indicatorColor: amethystAccent,
+              indicatorWeight: 3,
               labelColor: amethystAccent,
               unselectedLabelColor: Colors.white60,
+              labelStyle: tabLabelStyle?.copyWith(fontWeight: FontWeight.w600),
+              unselectedLabelStyle: tabLabelStyle,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 8),
               tabs: [
                 Tab(
-                  icon: Icon(Icons.security, size: 20),
+                  height: 88,
+                  icon: const Icon(Icons.security, size: 24),
                   text: 'Exportar Backup',
                 ),
                 Tab(
-                  icon: Icon(Icons.verified_user_outlined, size: 20),
+                  height: 88,
+                  icon: const Icon(Icons.verified_user_outlined, size: 24),
                   text: 'Restaurar Backup',
                 ),
               ],
             ),
             Flexible(
               child: TabBarView(
-                children: [
-                  _buildExportTab(),
-                  _buildRestoreTab(),
-                ],
+                children: [_buildExportTab(), _buildRestoreTab()],
               ),
             ),
           ],
@@ -291,7 +300,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                   )
                 : const Icon(Icons.shield_outlined),
             label: Text(
-              _isProcessing ? 'Gerando Cifra...' : 'Gerar Envelope Criptografado',
+              _isProcessing
+                  ? 'Gerando Cifra...'
+                  : 'Gerar Envelope Criptografado',
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
@@ -314,7 +325,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                     Clipboard.setData(ClipboardData(text: _exportJsonResult!));
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Envelope copiado para a área de transferência!'),
+                        content: Text(
+                          'Envelope copiado para a área de transferência!',
+                        ),
                         duration: Duration(seconds: 2),
                       ),
                     );
@@ -451,7 +464,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                   )
                 : const Icon(Icons.verified_user_outlined),
             label: Text(
-              _isProcessing ? 'Validando Integridade...' : 'Restaurar Dados Seguros',
+              _isProcessing
+                  ? 'Validando Integridade...'
+                  : 'Restaurar Dados Seguros',
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),

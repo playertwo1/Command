@@ -171,6 +171,8 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final hasAnnotations = _annotations.isNotEmpty;
 
     AnnotationItem? liveItem;
@@ -194,24 +196,27 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
     }
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.black.withValues(alpha: 0.85),
-        iconTheme: const IconThemeData(color: Colors.white),
+        backgroundColor: colors.surface,
+        foregroundColor: colors.onSurface,
+        surfaceTintColor: Colors.transparent,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
               'Captura de Tela',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontWeight: FontWeight.w600),
             ),
             Text(
-              '${widget.info.width}x${widget.info.height} · ${(widget.info.sizeBytes / 1024).toStringAsFixed(1)} KB',
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
+              'Editor · ${widget.info.width}x${widget.info.height} · ${(widget.info.sizeBytes / 1024).toStringAsFixed(1)} KB',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -233,13 +238,12 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.share_outlined),
-            tooltip: hasAnnotations ? 'Compartilhar Anotado' : 'Compartilhar',
+            tooltip: hasAnnotations
+                ? 'Exportar captura anotada'
+                : 'Exportar captura',
             onPressed: _isExporting ? null : _shareAnnotated,
           ),
         ],
@@ -247,163 +251,216 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
       body: Column(
         children: [
           Expanded(
-            child: _activeMode == AnnotationMode.none
-                ? Center(
-                    child: InteractiveViewer(
-                      minScale: 0.5,
-                      maxScale: 5.0,
-                      child: Image.memory(
-                        widget.imageBytes,
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                  )
-                : GestureDetector(
-                    key: const Key('annotation_canvas_gesture'),
-                    behavior: HitTestBehavior.opaque,
-                    onPanStart: (details) {
-                      final localPos = details.localPosition;
-                      if (_activeMode == AnnotationMode.rectangle) {
-                        setState(() {
-                          _dragStart = localPos;
-                          _dragCurrent = localPos;
-                        });
-                      } else if (_activeMode == AnnotationMode.pen) {
-                        setState(() {
-                          _penPoints.clear();
-                          _penPoints.add(localPos);
-                        });
-                      }
-                    },
-                    onPanUpdate: (details) {
-                      final localPos = details.localPosition;
-                      if (_activeMode == AnnotationMode.rectangle) {
-                        setState(() {
-                          _dragCurrent = localPos;
-                        });
-                      } else if (_activeMode == AnnotationMode.pen) {
-                        setState(() {
-                          _penPoints.add(localPos);
-                        });
-                      }
-                    },
-                    onPanEnd: (_) {
-                      if (_activeMode == AnnotationMode.rectangle &&
-                          _dragStart != null &&
-                          _dragCurrent != null) {
-                        final rect = Rect.fromPoints(
-                          _dragStart!,
-                          _dragCurrent!,
-                        );
-                        if (rect.width > 5 && rect.height > 5) {
-                          setState(() {
-                            _annotations.add(
-                              AnnotationItem(
-                                mode: AnnotationMode.rectangle,
-                                color: _selectedColor,
-                                strokeWidth: 3.5,
-                                points: const [],
-                                rect: rect,
-                              ),
-                            );
-                            _dragStart = null;
-                            _dragCurrent = null;
-                          });
-                        }
-                      } else if (_activeMode == AnnotationMode.pen &&
-                          _penPoints.length > 1) {
-                        setState(() {
-                          _annotations.add(
-                            AnnotationItem(
-                              mode: AnnotationMode.pen,
-                              color: _selectedColor,
-                              strokeWidth: 3.0,
-                              points: List.from(_penPoints),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: _activeMode == AnnotationMode.none
+                      ? Center(
+                          child: InteractiveViewer(
+                            minScale: 0.5,
+                            maxScale: 5.0,
+                            child: Image.memory(
+                              widget.imageBytes,
+                              fit: BoxFit.contain,
                             ),
-                          );
-                          _penPoints.clear();
-                        });
-                      }
-                    },
-                    child: SizedBox.expand(
-                      child: RepaintBoundary(
-                        key: _repaintBoundaryKey,
-                        child: CustomPaint(
-                          foregroundPainter: AnnotationPainter(
-                            items: _annotations,
-                            currentItem: liveItem,
                           ),
-                          child: Image.memory(
-                            widget.imageBytes,
-                            fit: BoxFit.contain,
+                        )
+                      : GestureDetector(
+                          key: const Key('annotation_canvas_gesture'),
+                          behavior: HitTestBehavior.opaque,
+                          onPanStart: (details) {
+                            final localPos = details.localPosition;
+                            if (_activeMode == AnnotationMode.rectangle) {
+                              setState(() {
+                                _dragStart = localPos;
+                                _dragCurrent = localPos;
+                              });
+                            } else if (_activeMode == AnnotationMode.pen) {
+                              setState(() {
+                                _penPoints.clear();
+                                _penPoints.add(localPos);
+                              });
+                            }
+                          },
+                          onPanUpdate: (details) {
+                            final localPos = details.localPosition;
+                            if (_activeMode == AnnotationMode.rectangle) {
+                              setState(() {
+                                _dragCurrent = localPos;
+                              });
+                            } else if (_activeMode == AnnotationMode.pen) {
+                              setState(() {
+                                _penPoints.add(localPos);
+                              });
+                            }
+                          },
+                          onPanEnd: (_) {
+                            if (_activeMode == AnnotationMode.rectangle &&
+                                _dragStart != null &&
+                                _dragCurrent != null) {
+                              final rect = Rect.fromPoints(
+                                _dragStart!,
+                                _dragCurrent!,
+                              );
+                              if (rect.width > 5 && rect.height > 5) {
+                                setState(() {
+                                  _annotations.add(
+                                    AnnotationItem(
+                                      mode: AnnotationMode.rectangle,
+                                      color: _selectedColor,
+                                      strokeWidth: 3.5,
+                                      points: const [],
+                                      rect: rect,
+                                    ),
+                                  );
+                                  _dragStart = null;
+                                  _dragCurrent = null;
+                                });
+                              }
+                            } else if (_activeMode == AnnotationMode.pen &&
+                                _penPoints.length > 1) {
+                              setState(() {
+                                _annotations.add(
+                                  AnnotationItem(
+                                    mode: AnnotationMode.pen,
+                                    color: _selectedColor,
+                                    strokeWidth: 3.0,
+                                    points: List.from(_penPoints),
+                                  ),
+                                );
+                                _penPoints.clear();
+                              });
+                            }
+                          },
+                          child: SizedBox.expand(
+                            child: RepaintBoundary(
+                              key: _repaintBoundaryKey,
+                              child: CustomPaint(
+                                foregroundPainter: AnnotationPainter(
+                                  items: _annotations,
+                                  currentItem: liveItem,
+                                ),
+                                child: Image.memory(
+                                  widget.imageBytes,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
+                ),
+              ),
+            ),
           ),
-
-          // Barra de Ferramentas de Edição e Anotação
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: Colors.black87,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.pan_tool_outlined),
-                  color: _activeMode == AnnotationMode.none
-                      ? const Color(0xFFA78BFA)
-                      : Colors.white60,
-                  tooltip: 'Modo Zoom & Pan',
-                  onPressed: () =>
-                      setState(() => _activeMode = AnnotationMode.none),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.crop_square),
-                  color: _activeMode == AnnotationMode.rectangle
-                      ? const Color(0xFFA78BFA)
-                      : Colors.white60,
-                  tooltip: 'Destaque Retangular',
-                  onPressed: () =>
-                      setState(() => _activeMode = AnnotationMode.rectangle),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined),
-                  color: _activeMode == AnnotationMode.pen
-                      ? const Color(0xFFA78BFA)
-                      : Colors.white60,
-                  tooltip: 'Caneta Livre',
-                  onPressed: () =>
-                      setState(() => _activeMode = AnnotationMode.pen),
-                ),
-                const SizedBox(width: 8),
-                // Seletor de Cores
-                for (final color in const [
-                  Color(0xFFA78BFA), // Amethyst
-                  Color(0xFFFBBF24), // Amarelo
-                  Color(0xFF34D5A0), // Verde
-                  Color(0xFFF87171), // Vermelho
-                ])
-                  InkWell(
-                    onTap: () => setState(() => _selectedColor = color),
-                    child: Container(
-                      width: 22,
-                      height: 22,
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _selectedColor == color
-                              ? Colors.white
-                              : Colors.transparent,
-                          width: 2,
+          Divider(height: 1, color: colors.outlineVariant),
+          Material(
+            color: colors.surface,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Ferramentas', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    SegmentedButton<AnnotationMode>(
+                      segments: const [
+                        ButtonSegment(
+                          value: AnnotationMode.none,
+                          icon: Icon(Icons.pan_tool_outlined),
+                          label: Text('Mover'),
                         ),
+                        ButtonSegment(
+                          value: AnnotationMode.rectangle,
+                          icon: Icon(Icons.crop_square),
+                          label: Text('Retângulo'),
+                        ),
+                        ButtonSegment(
+                          value: AnnotationMode.pen,
+                          icon: Icon(Icons.edit_outlined),
+                          label: Text('Caneta'),
+                        ),
+                      ],
+                      selected: {_activeMode},
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        foregroundColor: colors.onSurfaceVariant,
+                        selectedForegroundColor: colors.onPrimaryContainer,
+                        selectedBackgroundColor: colors.primaryContainer,
+                        side: BorderSide(color: colors.outlineVariant),
                       ),
+                      onSelectionChanged: (selection) =>
+                          setState(() => _activeMode = selection.first),
                     ),
-                  ),
-              ],
+                    const SizedBox(height: 12),
+                    Text('Cor do traço', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 4,
+                      children: [
+                        for (final swatch in const [
+                          MapEntry('Ametista', Color(0xFFA78BFA)),
+                          MapEntry('Amarelo', Color(0xFFFBBF24)),
+                          MapEntry('Verde', Color(0xFF34D5A0)),
+                          MapEntry('Vermelho', Color(0xFFF87171)),
+                        ])
+                          Semantics(
+                            label: swatch.key,
+                            button: true,
+                            selected: _selectedColor == swatch.value,
+                            child: ExcludeSemantics(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(24),
+                                onTap: () => setState(
+                                  () => _selectedColor = swatch.value,
+                                ),
+                                child: SizedBox.square(
+                                  dimension: 48,
+                                  child: Center(
+                                    child: Container(
+                                      width: 28,
+                                      height: 28,
+                                      decoration: BoxDecoration(
+                                        color: swatch.value,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: _selectedColor == swatch.value
+                                              ? colors.onSurface
+                                              : colors.outline,
+                                          width: _selectedColor == swatch.value
+                                              ? 2
+                                              : 1,
+                                        ),
+                                      ),
+                                      child: _selectedColor == swatch.value
+                                          ? Icon(
+                                              Icons.check,
+                                              size: 16,
+                                              color: Colors.black,
+                                            )
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
