@@ -20,6 +20,12 @@ namespace Command.Tests
         {
             var dir = Path.Combine(Path.GetTempPath(), "command-tests-" + Guid.NewGuid().ToString("N"));
             Environment.SetEnvironmentVariable(AppPaths.DataDirEnvVar, dir);
+
+            // O servidor de teste não abre portas UDP (descoberta e mDNS em todas as interfaces).
+            // Cada cópia do repositório gera um testhost.exe num caminho novo, e o Firewall do
+            // Windows pedia permissão de novo a cada vez. As variáveis valem mais que o appsettings.json.
+            Environment.SetEnvironmentVariable("EnableDiscovery", "false");
+            Environment.SetEnvironmentVariable("EnableMdns", "false");
         }
     }
 }
