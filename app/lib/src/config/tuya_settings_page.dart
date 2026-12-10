@@ -120,6 +120,43 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
     }
   }
 
+  Future<void> _revokeAccount() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Desvincular conta Tuya')),
+        content: Text(tr('Remove a sessão salva neste PC. Seus aparelhos continuam pareados no Smart Life.')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('Desvincular')),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      final state = await Injector.get<CommandClient>().revokeTuyaAccount();
+      Injector.get<SignalRService>().tuyaState.value =
+          Map<String, dynamic>.from(state);
+      setState(() {
+        _qrBase64 = null;
+        _userCodeCtrl.clear();
+      });
+      _snack(tr('Conta desvinculada.'));
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = Injector.get<SignalRService>().tuyaState.watch(context);
@@ -164,6 +201,12 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
               if (paired) ...[
                 const SizedBox(height: 16),
                 _devicesCard(devices),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _revokeAccount,
+                  icon: const Icon(Icons.link_off),
+                  label: Text(tr('Desvincular conta')),
+                ),
               ],
               const SizedBox(height: 16),
               _oemWarningCard(),
@@ -269,6 +312,8 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
           ...devices.map((d) {
             final device = d as Map;
             final online = device['online'] == true;
+            final room = (device['roomName'] as String?)?.trim();
+            final roomPart = (room != null && room.isNotEmpty) ? '$room · ' : '';
             return ListTile(
               dense: true,
               leading: Icon(
@@ -277,7 +322,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
               ),
               title: Text('${device['name']}'),
               subtitle: Text(
-                '${device['productName'] ?? device['category']} · '
+                '$roomPart${device['productName'] ?? device['category']} · '
                 '${online ? "online" : "offline"}',
                 style: const TextStyle(fontSize: 11),
               ),

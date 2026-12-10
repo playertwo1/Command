@@ -172,4 +172,14 @@ const Map<String, String> enEditors = {
       'Brightness range unreadable; command not sent.',
   'Faixa: {min} a {max}{unit}': 'Range: {min} to {max}{unit}',
   'Comando enviado.': 'Command sent.',
+  'Cômodo': 'Room',
+  'Todos os cômodos': 'All rooms',
+  'Sem cômodo': 'No room',
+  'Cor (HSV JSON)': 'Color (HSV JSON)',
+  'Formato Tuya: {"h":0,"s":1000,"v":1000}':
+      'Tuya format: {"h":0,"s":1000,"v":1000}',
+  'Função não permitida para este dispositivo.':
+      'Function not allowed for this device.',
+  'Este dispositivo não suporta controle de brilho.':
+      'This device does not support brightness control.',
 };
