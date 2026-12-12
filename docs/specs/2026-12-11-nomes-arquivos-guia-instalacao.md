@@ -1,5 +1,7 @@
 # Spec: corrigir os nomes dos arquivos de download no guia de instalação
 
+> **Implementada em #34** (2026-12-12). O texto abaixo é o registro da spec como foi escrita.
+
 **Repositório:** `playertwo1/Command`  
 **Tipo:** bug de documentação · tamanho P  
 **Estado:** READY (só especificação; a implementação fica para outro agente)  
