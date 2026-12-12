@@ -1,6 +1,12 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-12-09 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-12-12 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
+
+## Verificação de atualização do Android (2026-12-12)
+
+- Causa: `app/lib/src/config/app_update_checker.dart` só aceitava um anexo chamado `Command.apk`; as releases desde a 1.12.1 publicam `Command-vX.Y.Z.apk`, então "Procurar atualização" em Configurações falhava com "Command APK is missing from the release." (achado da spec da PR #29).
+- Agora procura `Command-v<versão da tag>.apk` e, se não houver, `Command.apk`; a URL precisa ser exatamente `github.com/playertwo1/Command/releases/download/<tag>/<nome>`. A leitura da resposta virou `parseAppUpdate`, coberta por `test/app_update_checker_test.dart` (6 testes).
+- Evidência: `flutter test --no-pub test/app_update_checker_test.dart` 6/6 PASS; `flutter analyze --no-pub --no-fatal-infos` 0 erros, 0 avisos, 79 infos. Teste no aparelho contra a release real: NOT_RUN.
 
 ## Release 1.15.0 (2026-12-09)
 
