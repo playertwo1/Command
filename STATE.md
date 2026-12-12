@@ -7,6 +7,13 @@
 - Causa: `app/lib/src/config/app_update_checker.dart` só aceitava um anexo chamado `Command.apk`; as releases desde a 1.12.1 publicam `Command-vX.Y.Z.apk`, então "Procurar atualização" em Configurações falhava com "Command APK is missing from the release." (achado da spec da PR #29).
 - Agora procura `Command-v<versão da tag>.apk` e, se não houver, `Command.apk`; a URL precisa ser exatamente `github.com/playertwo1/Command/releases/download/<tag>/<nome>`. A leitura da resposta virou `parseAppUpdate`, coberta por `test/app_update_checker_test.dart` (6 testes).
 - Evidência: `flutter test --no-pub test/app_update_checker_test.dart` 6/6 PASS; `flutter analyze --no-pub --no-fatal-infos` 0 erros, 0 avisos, 79 infos. Teste no aparelho contra a release real: NOT_RUN.
+## versionCode Android no workflow de release (2026-12-12)
+
+- Causa: `release.yml` gerava `1000 + GITHUB_RUN_NUMBER`, abaixo do 1017 publicado na 1.15.0; o Android recusa atualizar para um versionCode menor, por isso a 1.14.0 e a 1.15.0 saíram por publicação local.
+- Agora o versionCode vem da versão: `MAJOR*1000000 + MINOR*1000 + PATCH` (1.16.0 → 1016000), calculado por `scripts/android_version_code.py`, que recusa versão inválida, MINOR/PATCH ≥ 1000 e código ≤ 1017. Sem versão nova, o APK de ensaio usa `0.0.0+1` e nada é publicado.
+- Build local de release deve usar o mesmo código: `flutter build apk --release --build-name=X.Y.Z --build-number=$(python scripts/android_version_code.py X.Y.Z)`. O `+1017` do `pubspec.yaml` não serve mais para releases depois da próxima publicada pelo CI.
+- Evidência: `python scripts/test_android_version_code.py` 5/5 PASS; `actionlint` 1.7.7 sem achados em `release.yml`; `python scripts/check.py . --strict` PASS. Execução real do `Command Release` e atualização do APK 1.15.0 no S25: NOT_RUN.
+- Achado fora do escopo: as releases desde a `command-v1.12.1` não têm `releases.win.json`, `assets.win.json`, `RELEASES` nem o `.nupkg`; o `AppUpdater` (Velopack `GithubSource`) não encontra feed nessas releases. Os nomes `Command.apk` e `Command-win-x64.zip` do workflow também diferem dos assets publicados localmente (ver PR #29).
 
 ## Release 1.15.0 (2026-12-09)
 
