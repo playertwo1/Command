@@ -2,6 +2,14 @@
 
 **Atualizado:** 2026-12-12 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
 
+## Textos em inglês e erros legíveis no app (2026-12-12)
+
+- 127 textos fixos em português (Energia, Rotinas, Status, Transferências, Capturas, Trackpad, Dock, Backup) passam por `tr()`, e 270 chaves de `tr()` que não tinham tradução ganharam inglês em `app/lib/core/i18n/en/screens.dart`. Cinco chaves com interpolação (`Colunas: ${...}` e similares) nunca casavam com a tradução e agora usam `{n}`. Os presets de qualidade do vídeo também são traduzidos.
+- Oito avisos que mostravam a exceção crua (`$e`) usam `friendlyPcError`, movido para `app/lib/src/home/friendly_pc_error.dart` (reexportado por `status_page.dart`).
+- Novo `test/i18n_coverage_test.dart`: falha se alguma chave literal de `tr()` em `lib/` ficar sem inglês ou tiver interpolação.
+- Revisão: traduzidos também os textos que ainda ficavam em português nessas telas (mensagens de estado, confirmações, SnackBars, rótulos montados por variável) e `friendlyPcError` deixou de devolver a exceção crua para erros que não são do Dio.
+- Evidência: `flutter test --no-pub` 363/363 PASS; `flutter analyze --no-pub --no-fatal-infos` 0 erros, 0 avisos, 81 infos. Revisão visual em inglês no aparelho: NOT_RUN.
+
 ## Feed de atualização do Windows nas releases locais (2026-12-12)
 
 - Causa: `scripts/build-command-installer.ps1` copiava só o `Command-Setup.exe` para a saída e apagava a pasta temporária com `releases.win.json`, `assets.win.json`, `RELEASES` e o `.nupkg`. As releases `command-v1.12.1` a `command-v1.15.0` saíram sem esses arquivos, e o `AppUpdater` (Velopack `GithubSource`) não encontra versão nova nelas; os PCs instalados provavelmente ficam na 1.12.0 (hipótese, não conferida em PC real).

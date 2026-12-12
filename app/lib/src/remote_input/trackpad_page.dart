@@ -228,7 +228,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     if (_client == null) {
       setState(() {
         _status = RemoteInputStatus.error;
-        _statusMessage = 'Bridge não configurada.';
+        _statusMessage = tr('Bridge não configurada.');
       });
       return;
     }
@@ -272,7 +272,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       if (mounted) {
         setState(() {
           _status = RemoteInputStatus.error;
-          _statusMessage = 'Falha ao iniciar sessão de controle remoto.';
+          _statusMessage = tr('Falha ao iniciar sessão de controle remoto.');
         });
       }
     }
@@ -430,8 +430,8 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     if (text.isEmpty) return;
     if (text.length > 500) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Texto excede o limite máximo permitido de 500 caracteres.'),
+        SnackBar(
+          content: Text(tr('Texto excede o limite máximo permitido de 500 caracteres.')),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -455,12 +455,12 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     switch (_status) {
       case RemoteInputStatus.connecting:
         color = Colors.amber;
-        text = 'Conectando';
+        text = tr('Conectando');
         icon = Icons.sync;
         break;
       case RemoteInputStatus.connected:
         color = const Color(0xFF4ADE80);
-        text = 'Conectado';
+        text = tr('Conectado');
         icon = Icons.check_circle_outline;
         break;
       case RemoteInputStatus.locked:
@@ -480,7 +480,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         break;
       case RemoteInputStatus.error:
         color = const Color(0xFFEF4444);
-        text = 'Erro';
+        text = tr('Erro');
         icon = Icons.error_outline;
         break;
     }
@@ -539,7 +539,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
 
     return PopupMenuButton<SavedPc>(
       key: const Key('pc-selector-button'),
-      tooltip: 'Selecionar PC',
+      tooltip: tr('Selecionar PC'),
       color: surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
@@ -615,19 +615,19 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
 
     if (_status == RemoteInputStatus.locked) {
       bannerColor = const Color(0xFFF87171);
-      message = _statusMessage ?? 'Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.';
+      message = _statusMessage ?? tr('Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.');
       icon = Icons.lock_outline;
     } else if (_status == RemoteInputStatus.forbidden) {
       bannerColor = const Color(0xFFFBBF24);
-      message = _statusMessage ?? 'Dispositivo com permissão somente leitura (ViewerOnly). Controle remoto não permitido.';
+      message = _statusMessage ?? tr('Dispositivo com permissão somente leitura (ViewerOnly). Controle remoto não permitido.');
       icon = Icons.visibility_outlined;
     } else if (_status == RemoteInputStatus.conflict) {
       bannerColor = const Color(0xFFF87171);
-      message = _statusMessage ?? 'Outro dispositivo já está controlando esta sessão.';
+      message = _statusMessage ?? tr('Outro dispositivo já está controlando esta sessão.');
       icon = Icons.warning_amber_rounded;
     } else {
       bannerColor = const Color(0xFFEF4444);
-      message = _statusMessage ?? 'Ocorreu um erro na sessão remota.';
+      message = _statusMessage ?? tr('Ocorreu um erro na sessão remota.');
       icon = Icons.error_outline;
     }
 
@@ -657,7 +657,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
           IconButton(
             icon: const Icon(Icons.refresh, size: 18),
             color: bannerColor,
-            tooltip: 'Tentar reconectar',
+            tooltip: tr('Tentar reconectar'),
             onPressed: _startSession,
           ),
         ],
@@ -782,7 +782,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                     ),
                                     const SizedBox(height: 12),
                                     Text(
-                                      'Aguardando transmissão da tela...',
+                                      tr('Aguardando transmissão da tela...'),
                                       style: TextStyle(
                                         color: Colors.white.withValues(alpha: 0.6),
                                         fontSize: 13,
@@ -796,7 +796,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                     ),
                                     const SizedBox(height: 8),
                                     Text(
-                                      'Trackpad Tátil',
+                                      tr('Trackpad Tátil'),
                                       style: TextStyle(
                                         color: Colors.white.withValues(alpha: 0.6),
                                         fontSize: 14,
@@ -805,7 +805,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      'Arraste para mover · Toque para clique esquerdo\n2 dedos ou duplo toque para clique direito',
+                                      tr('Arraste para mover · Toque para clique esquerdo\n2 dedos ou duplo toque para clique direito'),
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         color: Colors.white.withValues(alpha: 0.3),
@@ -836,7 +836,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                     ),
                                     child: Text(
                                       _streamController.decodePreview
-                                          ? '${_streamController.renderedFps} FPS exib. · ${_streamController.fps} receb.'
+                                          ? tr('{rendered} FPS exib. · {received} receb.', {'rendered': _streamController.renderedFps, 'received': _streamController.fps})
                                           : '${_streamController.fps} FPS',
                                       style: const TextStyle(
                                         color: Color(0xFF34D5A0),
@@ -873,7 +873,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                         ),
                                         const SizedBox(width: 4),
                                         Text(
-                                          _directTouchMode ? 'Toque Direto' : 'Trackpad',
+                                          _directTouchMode ? tr('Toque Direto') : 'Trackpad',
                                           style: TextStyle(
                                             color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
                                             fontSize: 11,
@@ -919,9 +919,9 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
               onPressed: () => _sendMouseClick('left'),
-              child: const Text(
-                'Clique Esquerdo',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              child: Text(
+                tr('Clique Esquerdo'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
             ),
           ),
@@ -937,7 +937,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
               ),
               padding: const EdgeInsets.all(14),
             ),
-            tooltip: 'Alternar Teclado',
+            tooltip: tr('Alternar Teclado'),
             icon: const Icon(Icons.keyboard, size: 20),
             onPressed: () {
               setState(() {
@@ -959,9 +959,9 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
               onPressed: () => _sendMouseClick('right'),
-              child: const Text(
-                'Clique Direito',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              child: Text(
+                tr('Clique Direito'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
             ),
           ),
@@ -1032,7 +1032,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                   minLines: 1,
                   style: const TextStyle(color: Colors.white, fontSize: 14),
                   decoration: InputDecoration(
-                    hintText: 'Digite o texto para enviar ao PC...',
+                    hintText: tr('Digite o texto para enviar ao PC...'),
                     hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
                     filled: true,
                     fillColor: trackpadColor,
@@ -1064,7 +1064,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                   ),
                   padding: const EdgeInsets.all(12),
                 ),
-                tooltip: 'Enviar texto',
+                tooltip: tr('Enviar texto'),
                 icon: const Icon(Icons.send, size: 18),
                 onPressed: _sendText,
               ),
@@ -1083,11 +1083,11 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         backgroundColor: surface,
         elevation: 0,
         titleSpacing: 8,
-        title: const Text(
-          'Trackpad & Teclado',
+        title: Text(
+          tr('Trackpad & Teclado'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
             color: Colors.white,
@@ -1096,7 +1096,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         actions: [
           if (_streamEnabled)
             PopupMenuButton<StreamQualityPreset>(
-              tooltip: 'Qualidade do vídeo',
+              tooltip: tr('Qualidade do vídeo'),
               padding: EdgeInsets.zero,
               icon: const Icon(Icons.tune, size: 20),
               initialValue: _streamController.preset,
@@ -1107,7 +1107,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
               },
               itemBuilder: (_) => [
                 for (final preset in StreamQualityPreset.values)
-                  PopupMenuItem(value: preset, child: Text(preset.label)),
+                  PopupMenuItem(value: preset, child: Text(tr(preset.label))),
               ],
             ),
           IconButton(
@@ -1115,7 +1115,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            tooltip: _streamEnabled ? 'Pausar vídeo' : 'Transmitir vídeo',
+            tooltip: _streamEnabled ? tr('Pausar vídeo') : tr('Transmitir vídeo'),
             icon: Icon(
               _streamEnabled ? Icons.videocam : Icons.videocam_off,
               color: _streamEnabled ? const Color(0xFF34D5A0) : Colors.white60,
@@ -1137,7 +1137,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            tooltip: _directTouchMode ? 'Mudar para Trackpad' : 'Mudar para Toque Direto',
+            tooltip: _directTouchMode ? tr('Mudar para Trackpad') : tr('Mudar para Toque Direto'),
             icon: Icon(
               _directTouchMode ? Icons.touch_app : Icons.mouse,
               color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
