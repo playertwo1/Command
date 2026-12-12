@@ -35,8 +35,14 @@ Future<AppUpdate> checkForAppUpdate() async {
     throw const FormatException('GitHub release lookup failed.');
   }
 
-  final release = jsonDecode(response.body);
-  if (release is! Map<String, dynamic>) {
+  return parseAppUpdate(jsonDecode(response.body), currentVersion);
+}
+
+/// Lê a resposta de `releases/latest`. O APK é procurado como `Command-vX.Y.Z.apk`
+/// (nome das releases publicadas desde a 1.12.1) e, como alternativa, `Command.apk`
+/// (nome do workflow `Command Release`).
+AppUpdate parseAppUpdate(Object? release, String currentVersion) {
+  if (release is! Map) {
     throw const FormatException('Invalid GitHub release response.');
   }
   final tag = release['tag_name'];
@@ -46,30 +52,37 @@ Future<AppUpdate> checkForAppUpdate() async {
   if (versionMatch == null) {
     throw const FormatException('Invalid Command release tag.');
   }
+  final latestVersion = versionMatch.group(1)!;
 
   final assets = release['assets'];
   if (assets is! List) {
     throw const FormatException('Command APK is missing from the release.');
   }
-  Map<String, dynamic>? apk;
-  for (final value in assets) {
-    if (value is Map && value['name'] == 'Command.apk') {
-      apk = Map<String, dynamic>.from(value);
-      break;
+  final acceptedNames = ['Command-v$latestVersion.apk', 'Command.apk'];
+  Map? apk;
+  String? apkName;
+  for (final name in acceptedNames) {
+    for (final value in assets) {
+      if (value is Map && value['name'] == name) {
+        apk = value;
+        apkName = name;
+        break;
+      }
     }
+    if (apk != null) break;
   }
-  final rawUrl = apk?['browser_download_url'];
+  if (apk == null) {
+    throw const FormatException('Command APK is missing from the release.');
+  }
+  final rawUrl = apk['browser_download_url'];
   final apkUrl = rawUrl is String ? Uri.tryParse(rawUrl) : null;
   if (apkUrl == null ||
       apkUrl.scheme != 'https' ||
       apkUrl.host != 'github.com' ||
-      !apkUrl.path.startsWith('/playertwo1/Command/releases/download/') ||
-      apkUrl.pathSegments.isEmpty ||
-      apkUrl.pathSegments.last != 'Command.apk') {
+      apkUrl.path != '/playertwo1/Command/releases/download/$tag/$apkName') {
     throw const FormatException('Invalid Command APK download URL.');
   }
 
-  final latestVersion = versionMatch.group(1)!;
   _compareVersions(latestVersion, currentVersion);
   return AppUpdate(
     currentVersion: currentVersion,
