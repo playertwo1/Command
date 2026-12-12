@@ -75,6 +75,11 @@ Since 1.12.1, releases have been published locally, outside this workflow. The l
 (1.13.1 to 1.15.0) have `Command-Setup.exe`, `Command-vX.Y.Z.apk` and `SHA256SUMS-vX.Y.Z.txt`; none
 of them has `Command-win-x64.zip`, `Command.apk` or the Velopack feed.
 
+`scripts/build-command-installer.ps1` now writes the feed to `update-feed/` (`releases.win.json`,
+`assets.win.json`, `RELEASES` and `CommandPC-X.Y.Z-full.nupkg`): attach all four to the next release
+along with `Command-Setup.exe`, or installed PCs won't update. Attach the APK as `Command.apk` too,
+the only name the 1.15.0 Android app looks for when checking for updates.
+
 ## This website
 
 The landing page (`website/landing/`) and this documentation (`website/docs/`, MkDocs Material, English
