@@ -71,6 +71,10 @@ anexado: as cópias instaladas procuram por ele na última release para se atual
 esses arquivos**. Se não houver nenhum
 commit que gere release desde a última versão, nada é publicado.
 
+Desde a 1.12.1 as releases foram publicadas localmente, fora desse workflow. As mais recentes
+(1.13.1 a 1.15.0) trazem `Command-Setup.exe`, `Command-vX.Y.Z.apk` e `SHA256SUMS-vX.Y.Z.txt`; nenhuma
+delas tem `Command-win-x64.zip`, `Command.apk` nem o feed do Velopack.
+
 ## Este site
 
 A landing page (`website/landing/`) e esta documentação (`website/docs/`, MkDocs Material, em inglês

@@ -16,9 +16,8 @@ the background and applies them the next time it starts. To update right away, u
 atualização** in the tray menu. To uninstall, use Windows *Settings → Apps*.
 
 ??? note "Rather not install?"
-    The release also has **`Command-win-x64.zip`**. Extract it to a permanent folder and run
-    `Command.exe`. That copy doesn't update itself: the tray item **Baixar versão mais recente…**
-    opens the release page.
+    Current releases don't include the zip version (`Command-win-x64.zip`). Use
+    **`Command-Setup.exe`**, which installs for your user only and doesn't need administrator rights.
 
 The app has no window. It lives in the **system tray**; a notification confirms it is running at
 `http://localhost:4787/`. The build is self-contained, so you don't need to install .NET.
@@ -56,7 +55,10 @@ New-NetFirewallRule -DisplayName "Command discovery (UDP 7573)" -Direction Inbou
 
 ## Android
 
-1. On the phone, download **`Command.apk`** from the latest release.
+1. On the phone, open the [latest release](https://github.com/playertwo1/Command/releases/latest)
+   and download the APK, named **`Command-vX.Y.Z.apk`** (the version in place of `X.Y.Z`; for
+   example, `Command-v1.15.0.apk`). To check the download, compare the file's SHA-256 with the value
+   in **`SHA256SUMS-vX.Y.Z.txt`**, attached to the same release.
 2. Open it and allow installing from unknown sources when Android asks.
 3. Open **Command** and continue with [Pairing](pairing.md).
 

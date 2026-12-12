@@ -71,6 +71,10 @@ the `.nupkg` and friends) is attached too: installed copies look for it in the l
 themselves, so **don't delete those assets**.
 If there is no releasable commit since the last version, nothing is published.
 
+Since 1.12.1, releases have been published locally, outside this workflow. The latest ones
+(1.13.1 to 1.15.0) have `Command-Setup.exe`, `Command-vX.Y.Z.apk` and `SHA256SUMS-vX.Y.Z.txt`; none
+of them has `Command-win-x64.zip`, `Command.apk` or the Velopack feed.
+
 ## This website
 
 The landing page (`website/landing/`) and this documentation (`website/docs/`, MkDocs Material, English
