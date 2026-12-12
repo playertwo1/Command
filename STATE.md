@@ -6,8 +6,16 @@
 
 - Causa: `scripts/build-command-installer.ps1` copiava só o `Command-Setup.exe` para a saída e apagava a pasta temporária com `releases.win.json`, `assets.win.json`, `RELEASES` e o `.nupkg`. As releases `command-v1.12.1` a `command-v1.15.0` saíram sem esses arquivos, e o `AppUpdater` (Velopack `GithubSource`) não encontra versão nova nelas; os PCs instalados provavelmente ficam na 1.12.0 (hipótese, não conferida em PC real).
 - Agora o script copia o feed para `update-feed/` ao lado do Setup, falha se faltar `releases.win.json`, `RELEASES` ou o `-full.nupkg`, grava o SHA-256 de cada arquivo no manifesto e lista o que anexar à release.
-- Evidência: parser do PowerShell 7.4.6 sem erros; o bloco do feed rodou contra uma pasta sintética e copiou só os quatro arquivos do feed. Build real com `vpk` e atualização de um PC 1.12.0: NOT_RUN.
+- Evidência: build real com `vpk` 1.2.161 no Windows (`-Version 1.16.0`) gerou `Command-Setup.exe` e os quatro arquivos em `update-feed/`; um cliente Velopack de teste lendo essa pasta achou 1.16.0 a partir de 1.12.0 (com download verificado) e de 1.15.0, e nada a partir de 1.16.0. Atualização de um PC real pela release do GitHub: NOT_RUN.
 - Pendente com aprovação do proprietário: anexar o feed à release atual (ou publicar a próxima com ele) para os PCs voltarem a atualizar.
+
+## Verificação de atualização do Android (2026-12-12)
+
+- Causa: `app/lib/src/config/app_update_checker.dart` só aceitava um anexo chamado `Command.apk`; as releases desde a 1.12.1 publicam `Command-vX.Y.Z.apk`, então "Procurar atualização" em Configurações falhava com "Command APK is missing from the release." (achado da spec da PR #29).
+- Agora procura `Command-v<versão da tag>.apk` e, se não houver, `Command.apk`; a URL precisa ser exatamente `github.com/playertwo1/Command/releases/download/<tag>/<nome>`. A leitura da resposta virou `parseAppUpdate`, coberta por `test/app_update_checker_test.dart` (7 testes).
+- Atenção na próxima release: o app 1.15.0 já instalado só procura `Command.apk`; anexar o APK com os dois nomes (`Command.apk` e `Command-vX.Y.Z.apk`) para o botão de atualização dele funcionar.
+- Evidência: `flutter test --no-pub test/app_update_checker_test.dart` 6/6 PASS; `flutter analyze --no-pub --no-fatal-infos` 0 erros, 0 avisos, 79 infos. Teste no aparelho contra a release real: NOT_RUN.
+
 ## versionCode Android no workflow de release (2026-12-12)
 
 - Causa: `release.yml` gerava `1000 + GITHUB_RUN_NUMBER`, abaixo do 1017 publicado na 1.15.0; o Android recusa atualizar para um versionCode menor, por isso a 1.14.0 e a 1.15.0 saíram por publicação local.
