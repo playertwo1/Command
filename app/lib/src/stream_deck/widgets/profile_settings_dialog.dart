@@ -141,7 +141,7 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                 onChanged: (value) => setState(() => _customGrid = value),
               ),
               if (_customGrid) ...[
-                Text(tr('Colunas: ${_columns.round()}')),
+                Text(tr('Colunas: {n}', {'n': _columns.round()})),
                 Slider(
                   min: 2,
                   max: 8,
@@ -150,7 +150,7 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                   label: '${_columns.round()}',
                   onChanged: (value) => setState(() => _columns = value),
                 ),
-                Text(tr('Linhas: ${_rows.round()}')),
+                Text(tr('Linhas: {n}', {'n': _rows.round()})),
                 Slider(
                   min: 2,
                   max: 6,
@@ -160,7 +160,7 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                   onChanged: (value) => setState(() => _rows = value),
                 ),
               ],
-              Text(tr('Espaço entre botões: ${_gap.round()}')),
+              Text(tr('Espaço entre botões: {n}', {'n': _gap.round()})),
               Slider(
                 min: 4,
                 max: 24,
@@ -168,7 +168,7 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                 value: _gap,
                 onChanged: (value) => setState(() => _gap = value),
               ),
-              Text(tr('Margem da tela: ${_margin.round()}')),
+              Text(tr('Margem da tela: {n}', {'n': _margin.round()})),
               Slider(
                 min: 0,
                 max: 32,

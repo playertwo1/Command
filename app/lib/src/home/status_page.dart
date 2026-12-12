@@ -26,35 +26,15 @@ import '../remote_input/remote_input_card.dart';
 import '../remote_input/trackpad_page.dart';
 import '../dock/dock_dashboard_page.dart';
 import 'thermal_color.dart';
+import 'friendly_pc_error.dart';
+
+export 'friendly_pc_error.dart' show friendlyPcError;
 
 class _ActivityEntry {
   const _ActivityEntry({required this.pc, required this.job});
 
   final SavedPc pc;
   final CommandJob job;
-}
-
-/// Erro de rede em texto que diz o que fazer, sem despejar a exceção do Dio (ref. Command b4647a6).
-String friendlyPcError(Object e) {
-  if (e is DioException) {
-    final status = e.response?.statusCode;
-    if (status == 401) {
-      return tr(
-        'O PC não reconheceu este aparelho (a chave mudou ou é de outro PC).\nPareie de novo pelo QR.',
-      );
-    }
-    if (status == 403)
-      return tr('Este aparelho não tem permissão para isso neste PC.');
-    if (e.response == null) {
-      return tr(
-        'O PC não respondeu. Confira se o Command está aberto nele e se os dois estão na mesma rede.',
-      );
-    }
-    final data = e.response?.data;
-    if (data is Map && data['error'] != null) return data['error'].toString();
-    return tr('O PC recusou o pedido (HTTP {status}).', {'status': '$status'});
-  }
-  return e.toString();
 }
 
 /// Aba de Telemetria e Estado do PC (Command)
@@ -529,7 +509,7 @@ class _StatusPageState extends State<StatusPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Falha ao baixar arquivo (sem retry automático): $e'),
+            content: Text(tr('Falha ao baixar o arquivo: {error}', {'error': friendlyPcError(e)})),
             backgroundColor: const Color(0xFFF87171),
           ),
         );
@@ -2694,23 +2674,23 @@ class _StatusPageState extends State<StatusPage> {
                                     ),
                                   ),
                                   if (job.status == 'unknown')
-                                    const Padding(
-                                      padding: EdgeInsets.only(top: 2),
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
                                       child: Text(
-                                        'Estado indeterminado: verifique o PC antes de reenviar (sem retry automático).',
-                                        style: TextStyle(
-                                          color: Color(0xFFF0B65F),
+                                        tr('Estado indeterminado: verifique o PC antes de reenviar (sem retry automático).'),
+                                        style: const TextStyle(
+                                          color: const Color(0xFFF0B65F),
                                           fontSize: 10,
                                         ),
                                       ),
                                     )
                                   else if (isFailed)
-                                    const Padding(
-                                      padding: EdgeInsets.only(top: 2),
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
                                       child: Text(
-                                        'Falha: confira a conexão e o alvo antes de tentar novamente.',
-                                        style: TextStyle(
-                                          color: Color(0xFFF87171),
+                                        tr('Falha: confira a conexão e o alvo antes de tentar novamente.'),
+                                        style: const TextStyle(
+                                          color: const Color(0xFFF87171),
                                           fontSize: 10,
                                         ),
                                       ),

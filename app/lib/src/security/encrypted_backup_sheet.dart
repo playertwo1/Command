@@ -195,10 +195,10 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Backup Criptografado (AES-256)',
-                      style: TextStyle(
+                      tr('Backup Criptografado (AES-256)'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
                         fontSize: 17,
@@ -217,15 +217,15 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               labelStyle: tabLabelStyle?.copyWith(fontWeight: FontWeight.w600),
               unselectedLabelStyle: tabLabelStyle,
               labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-              tabs: [
+              tabs: const [
                 Tab(
                   height: 88,
-                  icon: const Icon(Icons.security, size: 24),
+                  icon: Icon(Icons.security, size: 24),
                   text: 'Exportar Backup',
                 ),
                 Tab(
                   height: 88,
-                  icon: const Icon(Icons.verified_user_outlined, size: 24),
+                  icon: Icon(Icons.verified_user_outlined, size: 24),
                   text: 'Restaurar Backup',
                 ),
               ],
@@ -247,10 +247,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Proteja rotinas, configurações e perfis com AES-256-GCM. '
-            'A chave é derivada da senha por PBKDF2/Argon2.',
-            style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+          Text(
+            tr('Proteja rotinas, configurações e perfis com AES-256-GCM. A chave é derivada da senha por PBKDF2/Argon2.'),
+            style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -258,7 +257,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             obscureText: true,
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
-              labelText: 'Senha Mestra (mínimo 6 caracteres)',
+              labelText: tr('Senha Mestra (mínimo 6 caracteres)'),
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: surfaceBg,
@@ -311,9 +310,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Envelope Gerado (JSON):',
-                  style: TextStyle(
+                Text(
+                  tr('Envelope Gerado (JSON):'),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
@@ -324,18 +323,18 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: _exportJsonResult!));
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         content: Text(
-                          'Envelope copiado para a área de transferência!',
+                          tr('Envelope copiado para a área de transferência!'),
                         ),
-                        duration: Duration(seconds: 2),
+                        duration: const Duration(seconds: 2),
                       ),
                     );
                   },
                   icon: const Icon(Icons.copy, size: 16, color: amethystAccent),
-                  label: const Text(
-                    'Copiar JSON',
-                    style: TextStyle(color: amethystAccent, fontSize: 12),
+                  label: Text(
+                    tr('Copiar JSON'),
+                    style: const TextStyle(color: amethystAccent, fontSize: 12),
                   ),
                 ),
               ],
@@ -370,9 +369,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Cole o envelope criptografado abaixo e digite a mesma senha utilizada no momento da exportação.',
-            style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+          Text(
+            tr('Cole o envelope criptografado abaixo e digite a mesma senha utilizada no momento da exportação.'),
+            style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -385,7 +384,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               fontSize: 12,
             ),
             decoration: InputDecoration(
-              labelText: 'JSON do Envelope Criptografado',
+              labelText: tr('JSON do Envelope Criptografado'),
               labelStyle: const TextStyle(color: Colors.white70),
               alignLabelWithHint: true,
               filled: true,
@@ -407,7 +406,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             obscureText: true,
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
-              labelText: 'Senha Mestra de Descriptografia',
+              labelText: tr('Senha Mestra de Descriptografia'),
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: surfaceBg,

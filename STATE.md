@@ -1,6 +1,13 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-12-09 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-12-12 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
+
+## Textos em inglês e erros legíveis no app (2026-12-12)
+
+- 127 textos fixos em português (Energia, Rotinas, Status, Transferências, Capturas, Trackpad, Dock, Backup) passam por `tr()`, e 270 chaves de `tr()` que não tinham tradução ganharam inglês em `app/lib/core/i18n/en/screens.dart`. Cinco chaves com interpolação (`Colunas: ${...}` e similares) nunca casavam com a tradução e agora usam `{n}`. Os presets de qualidade do vídeo também são traduzidos.
+- Oito avisos que mostravam a exceção crua (`$e`) usam `friendlyPcError`, movido para `app/lib/src/home/friendly_pc_error.dart` (reexportado por `status_page.dart`).
+- Novo `test/i18n_coverage_test.dart`: falha se alguma chave literal de `tr()` em `lib/` ficar sem inglês ou tiver interpolação.
+- Evidência: `flutter test --no-pub` 362/362 PASS; `flutter analyze --no-pub --no-fatal-infos` 0 erros, 0 avisos, 79 infos (igual à `main`). Revisão visual em inglês no aparelho: NOT_RUN.
 
 ## Release 1.15.0 (2026-12-09)
 

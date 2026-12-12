@@ -125,7 +125,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                                     else
                                       const SizedBox(width: 16),
                                     const SizedBox(width: 8),
-                                    Text(preset.label),
+                                    Text(tr(preset.label)),
                                   ],
                                 ),
                               ),
@@ -596,7 +596,7 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                         else
                                           const SizedBox(width: 16),
                                         const SizedBox(width: 8),
-                                        Text(preset.label),
+                                        Text(tr(preset.label)),
                                       ],
                                     ),
                                   ),

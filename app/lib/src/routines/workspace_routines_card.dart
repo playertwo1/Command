@@ -198,9 +198,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1A1829),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Excluir Rotina',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        title: Text(
+          tr('Excluir Rotina'),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         content: Text(
           'Tem certeza que deseja excluir a rotina "${routine.name}"? Esta ação não pode ser desfeita.',
@@ -209,7 +209,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar', style: TextStyle(color: Colors.white60)),
+            child: Text(tr('Cancelar'), style: const TextStyle(color: Colors.white60)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -218,7 +218,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Excluir', style: TextStyle(fontWeight: FontWeight.bold)),
+            child: Text(tr('Excluir'), style: const TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -235,7 +235,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Rotina "${routine.name}" excluída com sucesso.'),
+              content: Text(tr('Rotina "{name}" excluída com sucesso.', {'name': routine.name})),
               backgroundColor: const Color(0xFF1E1B2E),
             ),
           );
@@ -245,8 +245,8 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Não foi possível excluir a rotina no Bridge.'),
+            SnackBar(
+              content: Text(tr('Não foi possível excluir a rotina no Bridge.')),
               backgroundColor: Colors.redAccent,
             ),
           );
@@ -261,9 +261,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1A1829),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Confirmar Execução de Rotina',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        title: Text(
+          tr('Confirmar Execução de Rotina'),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -279,7 +279,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
             ),
             if (widget.targetPcName != null) ...[
               const SizedBox(height: 4),
-              Text('PC-alvo: ${widget.targetPcName}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              Text(tr('PC-alvo: {name}', {'name': widget.targetPcName}), style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ],
             const SizedBox(height: 6),
             Text(
@@ -287,9 +287,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
               style: const TextStyle(color: Colors.white70, fontSize: 13),
             ),
             const SizedBox(height: 12),
-            const Text(
-              'Passos sequenciais que serão executados:',
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12),
+            Text(
+              tr('Passos sequenciais que serão executados:'),
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12),
             ),
             const SizedBox(height: 8),
             Container(
@@ -325,7 +325,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar', style: TextStyle(color: Colors.white60)),
+            child: Text(tr('Cancelar'), style: const TextStyle(color: Colors.white60)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -334,7 +334,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Executar Rotina', style: TextStyle(fontWeight: FontWeight.bold)),
+            child: Text(tr('Executar Rotina'), style: const TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -356,8 +356,8 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Falha de comunicação com o PC-alvo. Confira a conexão e o pareamento.'),
+            SnackBar(
+              content: Text(tr('Falha de comunicação com o PC-alvo. Confira a conexão e o pareamento.')),
               backgroundColor: Colors.redAccent,
             ),
           );
@@ -384,7 +384,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1A1829),
-        title: const Text('Confirmar nos dois PCs'),
+        title: Text(tr('Confirmar nos dois PCs')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -412,15 +412,15 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
-          ElevatedButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Confirmar nos dois')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('Cancelar'))),
+          ElevatedButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(tr('Confirmar nos dois'))),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
     if (targets.any((target) => target.connection.connectionStatus.value != 'Connected')) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('A conexão de um dos PCs caiu. Nenhuma execução pareada foi iniciada.')),
+        SnackBar(content: Text(tr('A conexão de um dos PCs caiu. Nenhuma execução pareada foi iniciada.'))),
       );
       return;
     }
@@ -485,7 +485,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                       ),
                     ),
                   ),
-                TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Fechar')),
+                TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(tr('Fechar'))),
               ],
             ),
           ),
@@ -589,7 +589,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Fechar', style: TextStyle(fontWeight: FontWeight.bold)),
+                child: Text(tr('Fechar'), style: const TextStyle(fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -628,21 +628,21 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                     size: 24,
                   ),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Modos de Ambiente & Rotinas',
-                          style: TextStyle(
+                          tr('Modos de Ambiente & Rotinas'),
+                          style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 15,
                           ),
                         ),
                         Text(
-                          'Automações encadeadas seguras (Regra 3)',
-                          style: TextStyle(color: Colors.white60, fontSize: 11),
+                          tr('Automações encadeadas seguras (Regra 3)'),
+                          style: const TextStyle(color: Colors.white60, fontSize: 11),
                         ),
                       ],
                     ),
@@ -653,9 +653,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                       size: 16,
                       color: amethystAccent,
                     ),
-                    label: const Text(
-                      'Nova Rotina',
-                      style: TextStyle(color: amethystAccent, fontSize: 12),
+                    label: Text(
+                      tr('Nova Rotina'),
+                      style: const TextStyle(color: amethystAccent, fontSize: 12),
                     ),
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: amethystAccent),
@@ -685,7 +685,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                       ),
                       TextButton(
                         onPressed: _loadRoutines,
-                        child: const Text('Tentar novamente'),
+                        child: Text(tr('Tentar novamente')),
                       ),
                     ],
                   ),
@@ -698,9 +698,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                   ),
                 )
               else if (_routines.isEmpty)
-                const Text(
-                  'Nenhuma rotina salva neste PC.',
-                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                Text(
+                  tr('Nenhuma rotina salva neste PC.'),
+                  style: const TextStyle(color: Colors.white60, fontSize: 12),
                   textAlign: TextAlign.center,
                 )
               else
@@ -800,7 +800,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                         color: Colors.black,
                                       ),
                                     )
-                                  : const Text('Executar'),
+                                  : Text(tr('Executar')),
                             ),
                             PopupMenuButton<String>(
                               icon: const Icon(Icons.more_vert, color: Colors.white70, size: 20),
@@ -825,33 +825,33 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                 }
                               },
                               itemBuilder: (ctx) => [
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'edit',
                                   child: Row(
                                     children: [
-                                      Icon(Icons.edit_outlined, color: amethystAccent, size: 18),
-                                      SizedBox(width: 8),
-                                      Text('Editar', style: TextStyle(color: Colors.white, fontSize: 13)),
+                                      const Icon(Icons.edit_outlined, color: amethystAccent, size: 18),
+                                      const SizedBox(width: 8),
+                                      Text(tr('Editar'), style: const TextStyle(color: Colors.white, fontSize: 13)),
                                     ],
                                   ),
                                 ),
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'duplicate',
                                   child: Row(
                                     children: [
-                                      Icon(Icons.copy_outlined, color: amethystAccent, size: 18),
-                                      SizedBox(width: 8),
-                                      Text('Duplicar', style: TextStyle(color: Colors.white, fontSize: 13)),
+                                      const Icon(Icons.copy_outlined, color: amethystAccent, size: 18),
+                                      const SizedBox(width: 8),
+                                      Text(tr('Duplicar'), style: const TextStyle(color: Colors.white, fontSize: 13)),
                                     ],
                                   ),
                                 ),
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'delete',
                                   child: Row(
                                     children: [
-                                      Icon(Icons.delete_outline, color: Colors.redAccent, size: 18),
-                                      SizedBox(width: 8),
-                                      Text('Excluir', style: TextStyle(color: Colors.redAccent, fontSize: 13)),
+                                      const Icon(Icons.delete_outline, color: Colors.redAccent, size: 18),
+                                      const SizedBox(width: 8),
+                                      Text(tr('Excluir'), style: const TextStyle(color: Colors.redAccent, fontSize: 13)),
                                     ],
                                   ),
                                 ),
@@ -863,7 +863,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
                             icon: const Icon(Icons.devices, size: 16),
-                            label: const Text('Executar nos dois PCs'),
+                            label: Text(tr('Executar nos dois PCs')),
                             onPressed: isRunning || dualProblem != null
                                 ? null
                                 : () => _confirmAndExecuteBoth(routine),

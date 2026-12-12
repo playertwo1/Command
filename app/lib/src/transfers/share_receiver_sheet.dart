@@ -100,20 +100,20 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
   Future<String?> _askConflictPolicy() => showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Arquivo já existe'),
-      content: Text('"${widget.fileName}" já está nessa pasta do PC.'),
+      title: Text(tr('Arquivo já existe')),
+      content: Text(tr('"{name}" já está nessa pasta do PC.', {'name': widget.fileName})),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancelar'),
+          child: Text(tr('Cancelar')),
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, 'keepBoth'),
-          child: const Text('Manter os dois'),
+          child: Text(tr('Manter os dois')),
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, 'replace'),
-          child: const Text('Substituir'),
+          child: Text(tr('Substituir')),
         ),
       ],
     ),
@@ -294,9 +294,9 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Enviar Arquivo para o PC',
-                      style: TextStyle(
+                    Text(
+                      tr('Enviar Arquivo para o PC'),
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
@@ -368,7 +368,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
 
           if (_destinations.isNotEmpty) ...[
             Text(
-              'Enviar para',
+              tr('Enviar para'),
               style: TextStyle(
                 fontSize: 12,
                 color: theme.colorScheme.onSurfaceVariant,
@@ -381,7 +381,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
               children: [
                 ChoiceChip(
                   avatar: const Icon(Icons.inbox, size: 16),
-                  label: const Text('Padrão'),
+                  label: Text(tr('Padrão')),
                   selected: _selectedId == 'inbound',
                   onSelected: _isUploading
                       ? null
@@ -416,7 +416,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                 _isUploading = false;
                 _errorMessage = 'Envio cancelado.';
               }),
-              child: const Text('Cancelar envio'),
+              child: Text(tr('Cancelar envio')),
             ),
           ],
           if (_errorMessage != null) ...[

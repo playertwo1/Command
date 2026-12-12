@@ -45,7 +45,7 @@ class PcDashboardCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Meus 2 PCs',
+              tr('Meus 2 PCs'),
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -92,12 +92,12 @@ class PcDashboardCard extends StatelessWidget {
     SignalRService? connection,
   ) {
     if (pc == null) {
-      return const Card(
+      return Card(
         child: Padding(
-          padding: EdgeInsets.all(10),
+          padding: const EdgeInsets.all(10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [Text('Segundo PC'), Text('Desconectado')],
+            children: [Text(tr('Segundo PC')), Text(tr('Desconectado'))],
           ),
         ),
       );
@@ -166,10 +166,10 @@ class PcDashboardCard extends StatelessWidget {
                     ],
                   ),
                   if (_critical(stats.cpuTempC) || _critical(stats.gpuTempC))
-                    const Text(
-                      'Temperatura crítica',
-                      style: TextStyle(
-                        color: Color(0xFFF87171),
+                    Text(
+                      tr('Temperatura crítica'),
+                      style: const TextStyle(
+                        color: const Color(0xFFF87171),
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
@@ -188,9 +188,9 @@ class PcDashboardCard extends StatelessWidget {
                   ),
                 ),
                 if (selected)
-                  const Text(
-                    'Alvo',
-                    style: TextStyle(color: Color(0xFFA78BFA), fontSize: 11),
+                  Text(
+                    tr('Alvo'),
+                    style: const TextStyle(color: const Color(0xFFA78BFA), fontSize: 11),
                   ),
               ],
             ),

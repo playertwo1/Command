@@ -3,6 +3,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:command/core/core.dart';
+import '../home/friendly_pc_error.dart';
 
 class RemoteFileManagerPage extends StatefulWidget {
   final CommandClient client;
@@ -124,7 +125,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('${item.name} baixado com sucesso!'),
+            content: Text(tr('{name} baixado com sucesso!', {'name': item.name})),
             backgroundColor: const Color(0xFF34D5A0),
           ),
         );
@@ -136,7 +137,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Erro no download: $e'),
+            content: Text(tr('Erro no download: {error}', {'error': friendlyPcError(e)})),
             backgroundColor: const Color(0xFFF87171),
           ),
         );
@@ -195,9 +196,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Gerenciador de Arquivos',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Text(
+              tr('Gerenciador de Arquivos'),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             Text(
               widget.targetPcName == null
@@ -209,7 +210,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         ),
         actions: [
           PopupMenuButton<String>(
-            tooltip: 'Alterar Raiz',
+            tooltip: tr('Alterar Raiz'),
             icon: const Icon(Icons.folder_shared_outlined),
             onSelected: (newRoot) {
               if (_rootId == newRoot) return;
@@ -219,20 +220,20 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
               });
               _fetchDirectory();
             },
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'outbound',
-                child: Text('Pastas de Saída (outbound)'),
+                child: Text(tr('Pastas de Saída (outbound)')),
               ),
               PopupMenuItem(
                 value: 'inbound',
-                child: Text('Pastas de Entrada (inbound)'),
+                child: Text(tr('Pastas de Entrada (inbound)')),
               ),
             ],
           ),
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Atualizar',
+            tooltip: tr('Atualizar'),
             onPressed: _fetchDirectory,
           ),
         ],
@@ -248,7 +249,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                 if (_currentPath.isNotEmpty)
                   IconButton(
                     icon: const Icon(Icons.arrow_upward, size: 20),
-                    tooltip: 'Subir Nível',
+                    tooltip: tr('Subir Nível'),
                     onPressed: _navigateUp,
                   ),
                 InkWell(
@@ -304,22 +305,22 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                               const SizedBox(height: 16),
                               ElevatedButton(
                                 onPressed: _fetchDirectory,
-                                child: const Text('Tentar Novamente'),
+                                child: Text(tr('Tentar Novamente')),
                               ),
                             ],
                           ),
                         ),
                       )
                     : _items.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.folder_open, size: 48, color: Colors.white24),
-                                SizedBox(height: 12),
+                                const Icon(Icons.folder_open, size: 48, color: Colors.white24),
+                                const SizedBox(height: 12),
                                 Text(
-                                  'Esta pasta está vazia',
-                                  style: TextStyle(color: Colors.white54),
+                                  tr('Esta pasta está vazia'),
+                                  style: const TextStyle(color: Colors.white54),
                                 ),
                               ],
                             ),
@@ -342,7 +343,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                                     item.name,
                                     style: const TextStyle(fontWeight: FontWeight.bold),
                                   ),
-                                  subtitle: const Text('Pasta de arquivos', style: TextStyle(fontSize: 11)),
+                                  subtitle: Text(tr('Pasta de arquivos'), style: const TextStyle(fontSize: 11)),
                                   trailing: const Icon(Icons.chevron_right, color: Colors.white38),
                                   onTap: () => _navigateToSubfolder(item.relativePath),
                                 );
@@ -380,14 +381,14 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                                           else if (isDownloaded) ...[
                                             IconButton(
                                               icon: const Icon(Icons.share_outlined, color: Color(0xFFA78BFA)),
-                                              tooltip: 'Compartilhar',
+                                              tooltip: tr('Compartilhar'),
                                               onPressed: () => _shareFile(item),
                                             ),
                                             const Icon(Icons.check_circle, color: Color(0xFF34D5A0), size: 20),
                                           ] else
                                             IconButton(
                                               icon: const Icon(Icons.download_outlined),
-                                              tooltip: 'Baixar',
+                                              tooltip: tr('Baixar'),
                                               onPressed: () => _downloadFile(item),
                                             ),
                                         ],
