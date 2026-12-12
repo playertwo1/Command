@@ -135,6 +135,23 @@ try {
     $sha256 = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
     Set-Content -LiteralPath "$setupPath.sha256" -Value "$sha256  Command-Setup.exe" -Encoding Ascii
 
+    # Feed Velopack: o AppUpdater (GithubSource) so enxerga uma release que tenha
+    # releases.win.json e o .nupkg completo. Sem eles os PCs instalados nao atualizam.
+    $feedDir = Join-Path $outputDir 'update-feed'
+    New-Item -ItemType Directory -Path $feedDir -Force | Out-Null
+    $feedFiles = @(Get-ChildItem -LiteralPath $packageDir -File | Where-Object {
+        $_.Name -in @('releases.win.json', 'assets.win.json', 'RELEASES') -or $_.Name -like "$packageId-*-full.nupkg"
+    })
+    foreach ($required in @('releases.win.json', 'RELEASES')) {
+        if (-not ($feedFiles | Where-Object Name -eq $required)) { throw "Feed Velopack incompleto: falta $required" }
+    }
+    if (-not ($feedFiles | Where-Object Name -like '*-full.nupkg')) { throw 'Feed Velopack incompleto: falta o pacote -full.nupkg' }
+    $feedHashes = [ordered]@{}
+    foreach ($file in $feedFiles) {
+        Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $feedDir $file.Name)
+        $feedHashes[$file.Name] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+
     $commit = (& git -C $repoRoot rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel identificar o commit de origem.' }
     $dirtyEntries = @(& git -C $repoRoot status --porcelain)
@@ -152,6 +169,7 @@ try {
         updateFeed = 'https://github.com/playertwo1/Command/releases (stable channel)'
         authenticodeStatus = $signatureStatus
         installerSha256 = $sha256
+        updateFeedFiles = $feedHashes
     }
     $manifestJson = $manifest | ConvertTo-Json -Depth 4
     [System.IO.File]::WriteAllText(
@@ -163,6 +181,8 @@ try {
     Write-Host "Instalador gerado: $setupPath"
     Write-Host "SHA-256: $sha256"
     Write-Host "Assinatura Authenticode: $signatureStatus"
+    Write-Host "Feed de atualizacao em $feedDir. Anexe TODOS estes arquivos a release do GitHub junto com o Setup:"
+    $feedFiles | ForEach-Object { Write-Host "  $($_.Name)" }
 }
 finally {
     $env:PUB_CACHE = $previousPubCache
