@@ -7,7 +7,8 @@
 - 127 textos fixos em português (Energia, Rotinas, Status, Transferências, Capturas, Trackpad, Dock, Backup) passam por `tr()`, e 270 chaves de `tr()` que não tinham tradução ganharam inglês em `app/lib/core/i18n/en/screens.dart`. Cinco chaves com interpolação (`Colunas: ${...}` e similares) nunca casavam com a tradução e agora usam `{n}`. Os presets de qualidade do vídeo também são traduzidos.
 - Oito avisos que mostravam a exceção crua (`$e`) usam `friendlyPcError`, movido para `app/lib/src/home/friendly_pc_error.dart` (reexportado por `status_page.dart`).
 - Novo `test/i18n_coverage_test.dart`: falha se alguma chave literal de `tr()` em `lib/` ficar sem inglês ou tiver interpolação.
-- Evidência: `flutter test --no-pub` 362/362 PASS; `flutter analyze --no-pub --no-fatal-infos` 0 erros, 0 avisos, 79 infos (igual à `main`). Revisão visual em inglês no aparelho: NOT_RUN.
+- Revisão: traduzidos também os textos que ainda ficavam em português nessas telas (mensagens de estado, confirmações, SnackBars, rótulos montados por variável) e `friendlyPcError` deixou de devolver a exceção crua para erros que não são do Dio.
+- Evidência: `flutter test --no-pub` 363/363 PASS; `flutter analyze --no-pub --no-fatal-infos` 0 erros, 0 avisos, 81 infos. Revisão visual em inglês no aparelho: NOT_RUN.
 ## versionCode Android no workflow de release (2026-12-12)
 
 - Causa: `release.yml` gerava `1000 + GITHUB_RUN_NUMBER`, abaixo do 1017 publicado na 1.15.0; o Android recusa atualizar para um versionCode menor, por isso a 1.14.0 e a 1.15.0 saíram por publicação local.

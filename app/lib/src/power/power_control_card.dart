@@ -62,7 +62,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
   static const Color errorRed = Color(0xFFF87171);
 
   String get _effectivePcName =>
-      widget.targetPc?.name ?? widget.targetPcName ?? 'PC selecionado';
+      widget.targetPc?.name ?? widget.targetPcName ?? tr('PC selecionado');
 
   WakeOnLanConfig? get _effectiveWolConfig {
     if (_localSavedConfig != null && _localSavedConfig!.isConfigured) {
@@ -160,7 +160,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
       setState(() {
         _lidStatus = null;
         _lidLoading = false;
-        _lidFetchError = 'Não foi possível consultar a política da tampa: $e';
+        _lidFetchError = tr('Não foi possível consultar a política da tampa: {e}', {'e': friendlyPcError(e)});
       });
     }
   }
@@ -174,7 +174,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
         backgroundColor: const Color(0xFF1A1829),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          endsSession ? actionName : 'Confirmar Controle de Sessão',
+          endsSession ? actionName : tr('Confirmar Controle de Sessão'),
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         content: Column(
@@ -182,7 +182,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'PC-alvo: $pcName\nDeseja realmente executar "$actionName"?',
+              tr('PC-alvo: {pcName}\nDeseja realmente executar "{actionName}"?', {'pcName': pcName, 'actionName': actionName}),
               style: const TextStyle(
                 color: amethystAccent,
                 fontWeight: FontWeight.bold,
@@ -192,8 +192,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
             const SizedBox(height: 10),
             Text(
               endsSession
-                  ? 'A sessão será encerrada. A conexão com este PC cai e o trabalho não salvo pode ser perdido.'
-                  : 'Atenção: Ao bloquear ou suspender o PC, a captura de tela ficará indisponível até o desbloqueio local.',
+                  ? tr('A sessão será encerrada. A conexão com este PC cai e o trabalho não salvo pode ser perdido.')
+                  : tr('Atenção: Ao bloquear ou suspender o PC, a captura de tela ficará indisponível até o desbloqueio local.'),
               style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.3),
             ),
           ],
@@ -212,8 +212,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(
               endsSession
-                  ? (action == 'restart' ? 'Reiniciar agora' : 'Desligar agora')
-                  : 'Confirmar Agora',
+                  ? (action == 'restart' ? tr('Reiniciar agora') : tr('Desligar agora'))
+                  : tr('Confirmar Agora'),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
@@ -234,8 +234,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
             SnackBar(
               content: Text(
                 result.success
-                    ? 'Ação "$actionName" executada com sucesso!'
-                    : 'Falha: ${result.errorMessage ?? result.status}',
+                    ? tr('Ação "{actionName}" executada com sucesso!', {'actionName': actionName})
+                    : tr('Falha: {status}', {'status': result.errorMessage ?? result.status}),
               ),
               backgroundColor:
                   result.success ? const Color(0xFF2E7D32) : Colors.redAccent,
@@ -275,7 +275,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'PC-alvo: $pcName',
+              tr('PC-alvo: {pcName}', {'pcName': pcName}),
               style: const TextStyle(
                 color: amethystAccent,
                 fontWeight: FontWeight.bold,
@@ -328,8 +328,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
             SnackBar(
               content: Text(
                 result.success
-                    ? (result.message ?? 'Comando para desligar a tela enviado.')
-                    : 'Falha: ${result.errorMessage ?? result.status}',
+                    ? (result.message ?? tr('Comando para desligar a tela enviado.'))
+                    : tr('Falha: {status}', {'status': result.errorMessage ?? result.status}),
               ),
               backgroundColor:
                   result.success ? const Color(0xFF2E7D32) : Colors.redAccent,
@@ -359,7 +359,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
     if (client == null || current == null || !current.canModify) return;
 
     final pcName = _effectivePcName;
-    final prevLabel = current.previousAcActionLabel ?? 'política anterior';
+    final prevLabel = current.previousAcActionLabel ?? tr('política anterior');
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -367,8 +367,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           targetKeepAwake
-              ? 'Manter PC ligado com a tampa fechada'
-              : 'Restaurar política da tampa',
+              ? tr('Manter PC ligado com a tampa fechada')
+              : tr('Restaurar política da tampa'),
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         content: Column(
@@ -376,7 +376,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'PC-alvo: $pcName',
+              tr('PC-alvo: {pcName}', {'pcName': pcName}),
               style: const TextStyle(
                 color: amethystAccent,
                 fontWeight: FontWeight.bold,
@@ -386,8 +386,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
             const SizedBox(height: 10),
             Text(
               targetKeepAwake
-                  ? 'Configura "Não fazer nada" ao fechar a tampa somente na tomada, no plano de energia ativo. A configuração na bateria não será alterada.'
-                  : 'Restaura a política anterior na tomada ($prevLabel) sem alterar a configuração na bateria.',
+                  ? tr('Configura "Não fazer nada" ao fechar a tampa somente na tomada, no plano de energia ativo. A configuração na bateria não será alterada.')
+                  : tr('Restaura a política anterior na tomada ({prevLabel}) sem alterar a configuração na bateria.', {'prevLabel': prevLabel}),
               style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.3),
             ),
             if (targetKeepAwake) ...[
@@ -412,7 +412,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(
-              targetKeepAwake ? 'Ativar na tomada' : 'Restaurar agora',
+              targetKeepAwake ? tr('Ativar na tomada') : tr('Restaurar agora'),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
@@ -437,7 +437,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
       if (updated.hasError) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(updated.errorMessage ?? 'Falha ao atualizar política da tampa.'),
+            content: Text(updated.errorMessage ?? tr('Falha ao atualizar política da tampa.')),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -446,8 +446,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
           SnackBar(
             content: Text(
               updated.keepAwakeOnAc
-                  ? 'Tampa configurada para "Não fazer nada" na tomada.'
-                  : 'Política anterior da tampa restaurada na tomada.',
+                  ? tr('Tampa configurada para "Não fazer nada" na tomada.')
+                  : tr('Política anterior da tampa restaurada na tomada.'),
             ),
             backgroundColor: const Color(0xFF2E7D32),
           ),
@@ -486,7 +486,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
         inspectedInfo = await widget.client!.getWakeInfo();
       } catch (_) {
         inspectError =
-            'PC offline ou inacessível agora. Informe manualmente o MAC salvo da placa de rede deste PC.';
+            tr('PC offline ou inacessível agora. Informe manualmente o MAC salvo da placa de rede deste PC.');
       }
     }
 
@@ -544,13 +544,13 @@ class _PowerControlCardState extends State<PowerControlCard> {
     if (!WakeOnLanService.isValidMacAddress(trimmedMac)) {
       return (
         config: null,
-        error: 'MAC inválido. Use 6 octetos hexadecimais válidos (ex.: 02:1A:2B:3C:4D:5E).',
+        error: tr('MAC inválido. Use 6 octetos hexadecimais válidos (ex.: 02:1A:2B:3C:4D:5E).'),
       );
     }
 
     final port = int.tryParse(portText.trim());
     if (port == null || port < 1 || port > 65535) {
-      return (config: null, error: 'Porta UDP inválida (use 1 a 65535, padrão 9).');
+      return (config: null, error: tr('Porta UDP inválida (use 1 a 65535, padrão 9).'));
     }
 
     final broadcast = broadcastText.trim().isEmpty
@@ -638,7 +638,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
       _wakeStatus = WakeVerificationStatus.sending;
       _wakeAttempt = 0;
       _wakeMaxAttempts = widget.wolMaxAttempts;
-      _wakeSummary = 'Enviando pedido Wake-on-LAN para $pcName...';
+      _wakeSummary = tr('Enviando pedido Wake-on-LAN para {pcName}...', {'pcName': pcName});
       _wakeSteps = const [];
     });
 
@@ -709,8 +709,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
           Expanded(
             child: Text(
               configured
-                  ? 'WoL configurado: ${config.macAddress}$ifaceSuffix'
-                  : 'WoL não configurado para $_effectivePcName',
+                  ? tr('WoL configurado: {macAddress}{ifaceSuffix}', {'macAddress': config.macAddress, 'ifaceSuffix': ifaceSuffix})
+                  : tr('WoL não configurado para {effectivePcName}', {'effectivePcName': _effectivePcName}),
               style: TextStyle(
                 color: configured ? Colors.white : Colors.white70,
                 fontSize: 11,
@@ -742,27 +742,27 @@ class _PowerControlCardState extends State<PowerControlCard> {
 
     final (String title, Color color, IconData icon) = switch (_wakeStatus) {
       WakeVerificationStatus.sending => (
-          'Enviando pedido',
+          tr('Enviando pedido'),
           amethystAccent,
           Icons.wifi_tethering,
         ),
       WakeVerificationStatus.sentWaiting => (
-          'Pedido enviado',
+          tr('Pedido enviado'),
           amethystAccent,
           Icons.hourglass_top,
         ),
       WakeVerificationStatus.confirmed => (
-          'PC voltou a responder',
+          tr('PC voltou a responder'),
           successGreen,
           Icons.check_circle_outline,
         ),
       WakeVerificationStatus.unconfirmed => (
-          'Sem confirmação',
+          tr('Sem confirmação'),
           warningAmber,
           Icons.warning_amber_rounded,
         ),
       WakeVerificationStatus.error => (
-          'Falha no Wake-on-LAN',
+          tr('Falha no Wake-on-LAN'),
           errorRed,
           Icons.error_outline,
         ),
@@ -905,7 +905,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
     } else if (status.state == 'unsupported_old_backend') {
       content = Text(
         status.errorMessage ??
-            'Host desatualizado: atualize o Command no PC para controlar a tampa.',
+            tr('Host desatualizado: atualize o Command no PC para controlar a tampa.'),
         style: const TextStyle(color: Colors.white60, fontSize: 11),
       );
     } else if (!status.lidPresent || status.state == 'unsupported_no_lid') {
@@ -917,8 +917,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
         status.state == 'permission_denied') {
       final msg = status.errorMessage ??
           (status.state == 'blocked_by_policy'
-              ? 'Bloqueado por política corporativa (GPO) no Windows.'
-              : 'Sem permissão nativa para alterar a política da tampa.');
+              ? tr('Bloqueado por política corporativa (GPO) no Windows.')
+              : tr('Sem permissão nativa para alterar a política da tampa.'));
       content = Row(
         children: [
           const Icon(Icons.gpp_maybe_outlined, size: 16, color: warningAmber),
@@ -937,8 +937,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
           !_isProcessing &&
           !_isLidUpdating &&
           status.state != 'configured_externally';
-      final acLabel = status.acActionLabel ?? 'Desconhecido';
-      final dcLabel = status.dcActionLabel ?? 'Desconhecido';
+      final acLabel = status.acActionLabel ?? tr('Desconhecido');
+      final dcLabel = status.dcActionLabel ?? tr('Desconhecido');
 
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -993,7 +993,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                   Expanded(
                     child: Text(
                       status.errorMessage ??
-                          'Intervenção local necessária: verifique as Opções de Energia no Windows.',
+                          tr('Intervenção local necessária: verifique as Opções de Energia no Windows.'),
                       style: const TextStyle(color: errorRed, fontSize: 11),
                     ),
                   ),
@@ -1132,7 +1132,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                     ),
                     onPressed: _isProcessing
                         ? null
-                        : () => _handlePowerAction('lock', 'Bloquear PC'),
+                        : () => _handlePowerAction('lock', tr('Bloquear PC')),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1151,7 +1151,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                     ),
                     onPressed: _isProcessing
                         ? null
-                        : () => _handlePowerAction('sleep', 'Suspender PC'),
+                        : () => _handlePowerAction('sleep', tr('Suspender PC')),
                   ),
                 ),
               ],
@@ -1181,7 +1181,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                     ),
                     onPressed: _isProcessing
                         ? null
-                        : () => _handlePowerAction('shutdown', 'Desligar PC'),
+                        : () => _handlePowerAction('shutdown', tr('Desligar PC')),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1206,7 +1206,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                     ),
                     onPressed: _isProcessing
                         ? null
-                        : () => _handlePowerAction('restart', 'Reiniciar PC'),
+                        : () => _handlePowerAction('restart', tr('Reiniciar PC')),
                   ),
                 ),
               ],
@@ -1411,7 +1411,7 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
                     Text(
                       info.interfaceName.isNotEmpty
                           ? 'Interface: ${info.interfaceName} (${info.interfaceType.toUpperCase()})'
-                          : 'Diagnóstico da interface',
+                          : tr('Diagnóstico da interface'),
                       style: TextStyle(
                         color: diagColor,
                         fontWeight: FontWeight.bold,

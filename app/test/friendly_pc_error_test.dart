@@ -28,4 +28,9 @@ void main() {
     expect(friendlyPcError(withStatus(500, {'error': 'Falhou X'})), 'Falhou X');
     expect(friendlyPcError(withStatus(500)), contains('HTTP 500'));
   });
+
+  test('erro interno não vaza a exceção crua', () {
+    expect(friendlyPcError(const FormatException('boom')), 'Algo deu errado. Tente novamente.');
+    expect(friendlyPcError(StateError('PC não conectado.')), 'PC não conectado.');
+  });
 }

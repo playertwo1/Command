@@ -159,7 +159,7 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
               'command_screenshot_${widget.info.id}_annotated.png',
             ],
             subject:
-                'Command Screenshot Anotado (${widget.info.width}x${widget.info.height})',
+                tr('Command Screenshot Anotado ({width}x{height})', {'width': widget.info.width, 'height': widget.info.height}),
           ),
         );
       }
@@ -243,8 +243,8 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                   )
                 : const Icon(Icons.share_outlined),
             tooltip: hasAnnotations
-                ? 'Exportar captura anotada'
-                : 'Exportar captura',
+                ? tr('Exportar captura anotada')
+                : tr('Exportar captura'),
             onPressed: _isExporting ? null : _shareAnnotated,
           ),
         ],
@@ -417,7 +417,7 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                           MapEntry('Vermelho', Color(0xFFF87171)),
                         ])
                           Semantics(
-                            label: swatch.key,
+                            label: tr(swatch.key),
                             button: true,
                             selected: _selectedColor == swatch.value,
                             child: ExcludeSemantics(

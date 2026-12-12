@@ -24,31 +24,31 @@ class QuickCommandParser {
     final clean = input.trim().toLowerCase();
 
     if (clean == 'abrir obsidian') {
-      return const QuickCommandAction(
+      return QuickCommandAction(
         actionType: 'app.launch',
         targetId: 'obsidian',
-        title: 'Abrir Obsidian',
-        reason: 'Comando rápido local',
+        title: tr('Abrir Obsidian'),
+        reason: tr('Comando rápido local'),
         requiresConfirmation: true,
       );
     }
 
     if (clean == 'abrir orbit') {
-      return const QuickCommandAction(
+      return QuickCommandAction(
         actionType: 'app.launch',
         targetId: 'orbit',
-        title: 'Abrir Orbit',
-        reason: 'Comando rápido local',
+        title: tr('Abrir Orbit'),
+        reason: tr('Comando rápido local'),
         requiresConfirmation: true,
       );
     }
 
     if (clean == 'abrir bloco de notas' || clean == 'abrir notepad') {
-      return const QuickCommandAction(
+      return QuickCommandAction(
         actionType: 'app.launch',
         targetId: 'test_notepad',
-        title: 'Abrir Bloco de Notas',
-        reason: 'Comando rápido local',
+        title: tr('Abrir Bloco de Notas'),
+        reason: tr('Comando rápido local'),
         requiresConfirmation: true,
       );
     }
@@ -57,21 +57,21 @@ class QuickCommandParser {
         clean == 'encerrar notepad' ||
         clean == 'fechar notepad' ||
         clean == 'encerrar bloco de notas') {
-      return const QuickCommandAction(
+      return QuickCommandAction(
         actionType: 'app.kill',
         targetId: 'test_notepad',
-        title: 'Encerrar Bloco de Notas',
-        reason: 'Comando rápido local',
+        title: tr('Encerrar Bloco de Notas'),
+        reason: tr('Comando rápido local'),
         requiresConfirmation: true,
       );
     }
 
     if (clean == 'capturar tela' || clean == 'print' || clean == 'tirar print') {
-      return const QuickCommandAction(
+      return QuickCommandAction(
         actionType: 'screenshot.capture',
         targetId: 'primary_monitor',
-        title: 'Capturar Tela',
-        reason: 'Comando rápido local',
+        title: tr('Capturar Tela'),
+        reason: tr('Comando rápido local'),
         requiresConfirmation: true,
       );
     }
@@ -158,7 +158,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
             ),
             const SizedBox(height: 12),
             Text(
-              'PC-alvo: ${widget.targetPcName}',
+              tr('PC-alvo: {targetPcName}', {'targetPcName': widget.targetPcName}),
               style: const TextStyle(color: Colors.white70, fontSize: 13),
             ),
             const SizedBox(height: 8),
@@ -169,7 +169,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                'Ação: ${action.actionType} | Alvo: ${action.targetId}',
+                tr('Ação: {actionType} | Alvo: {targetId}', {'actionType': action.actionType, 'targetId': action.targetId}),
                 style: const TextStyle(color: Colors.white38, fontSize: 12),
               ),
             ),

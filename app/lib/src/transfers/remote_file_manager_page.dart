@@ -61,7 +61,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Falha ao listar pasta: $e';
+          _errorMessage = tr('Falha ao listar pasta: {e}', {'e': friendlyPcError(e)});
           _isLoading = false;
         });
       }
@@ -114,7 +114,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       final clientSha = sha256.convert(downloadData.bytes).toString().toLowerCase();
       if (downloadData.checksumSha256.isNotEmpty &&
           clientSha != downloadData.checksumSha256.toLowerCase()) {
-        throw Exception('Inconsistência de integridade SHA-256 no arquivo baixado.');
+        throw Exception(tr('Inconsistência de integridade SHA-256 no arquivo baixado.'));
       }
 
       if (mounted) {
@@ -157,7 +157,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         ),
       ],
       fileNameOverrides: [item.name],
-      subject: 'Arquivo baixado do PC: ${item.name}',
+      subject: tr('Arquivo baixado do PC: {name}', {'name': item.name}),
     ));
   }
 

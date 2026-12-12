@@ -20,5 +20,7 @@ String friendlyPcError(Object e) {
     if (data is Map && data['error'] != null) return data['error'].toString();
     return tr('O PC recusou o pedido (HTTP {status}).', {'status': '$status'});
   }
-  return e.toString();
+  // StateError é lançado pelo próprio app com texto já traduzido; o resto é interno.
+  if (e is StateError) return e.message;
+  return tr('Algo deu errado. Tente novamente.');
 }

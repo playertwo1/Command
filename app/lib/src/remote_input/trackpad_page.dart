@@ -228,7 +228,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     if (_client == null) {
       setState(() {
         _status = RemoteInputStatus.error;
-        _statusMessage = 'Bridge não configurada.';
+        _statusMessage = tr('Bridge não configurada.');
       });
       return;
     }
@@ -272,7 +272,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       if (mounted) {
         setState(() {
           _status = RemoteInputStatus.error;
-          _statusMessage = 'Falha ao iniciar sessão de controle remoto.';
+          _statusMessage = tr('Falha ao iniciar sessão de controle remoto.');
         });
       }
     }
@@ -455,12 +455,12 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     switch (_status) {
       case RemoteInputStatus.connecting:
         color = Colors.amber;
-        text = 'Conectando';
+        text = tr('Conectando');
         icon = Icons.sync;
         break;
       case RemoteInputStatus.connected:
         color = const Color(0xFF4ADE80);
-        text = 'Conectado';
+        text = tr('Conectado');
         icon = Icons.check_circle_outline;
         break;
       case RemoteInputStatus.locked:
@@ -480,7 +480,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         break;
       case RemoteInputStatus.error:
         color = const Color(0xFFEF4444);
-        text = 'Erro';
+        text = tr('Erro');
         icon = Icons.error_outline;
         break;
     }
@@ -615,19 +615,19 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
 
     if (_status == RemoteInputStatus.locked) {
       bannerColor = const Color(0xFFF87171);
-      message = _statusMessage ?? 'Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.';
+      message = _statusMessage ?? tr('Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.');
       icon = Icons.lock_outline;
     } else if (_status == RemoteInputStatus.forbidden) {
       bannerColor = const Color(0xFFFBBF24);
-      message = _statusMessage ?? 'Dispositivo com permissão somente leitura (ViewerOnly). Controle remoto não permitido.';
+      message = _statusMessage ?? tr('Dispositivo com permissão somente leitura (ViewerOnly). Controle remoto não permitido.');
       icon = Icons.visibility_outlined;
     } else if (_status == RemoteInputStatus.conflict) {
       bannerColor = const Color(0xFFF87171);
-      message = _statusMessage ?? 'Outro dispositivo já está controlando esta sessão.';
+      message = _statusMessage ?? tr('Outro dispositivo já está controlando esta sessão.');
       icon = Icons.warning_amber_rounded;
     } else {
       bannerColor = const Color(0xFFEF4444);
-      message = _statusMessage ?? 'Ocorreu um erro na sessão remota.';
+      message = _statusMessage ?? tr('Ocorreu um erro na sessão remota.');
       icon = Icons.error_outline;
     }
 
@@ -836,7 +836,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                     ),
                                     child: Text(
                                       _streamController.decodePreview
-                                          ? '${_streamController.renderedFps} FPS exib. · ${_streamController.fps} receb.'
+                                          ? tr('{rendered} FPS exib. · {received} receb.', {'rendered': _streamController.renderedFps, 'received': _streamController.fps})
                                           : '${_streamController.fps} FPS',
                                       style: const TextStyle(
                                         color: Color(0xFF34D5A0),
@@ -873,7 +873,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                         ),
                                         const SizedBox(width: 4),
                                         Text(
-                                          _directTouchMode ? 'Toque Direto' : 'Trackpad',
+                                          _directTouchMode ? tr('Toque Direto') : 'Trackpad',
                                           style: TextStyle(
                                             color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
                                             fontSize: 11,
@@ -1115,7 +1115,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            tooltip: _streamEnabled ? 'Pausar vídeo' : 'Transmitir vídeo',
+            tooltip: _streamEnabled ? tr('Pausar vídeo') : tr('Transmitir vídeo'),
             icon: Icon(
               _streamEnabled ? Icons.videocam : Icons.videocam_off,
               color: _streamEnabled ? const Color(0xFF34D5A0) : Colors.white60,
@@ -1137,7 +1137,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            tooltip: _directTouchMode ? 'Mudar para Trackpad' : 'Mudar para Toque Direto',
+            tooltip: _directTouchMode ? tr('Mudar para Trackpad') : tr('Mudar para Toque Direto'),
             icon: Icon(
               _directTouchMode ? Icons.touch_app : Icons.mouse,
               color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,

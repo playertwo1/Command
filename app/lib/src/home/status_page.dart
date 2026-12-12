@@ -287,7 +287,7 @@ class _StatusPageState extends State<StatusPage> {
 
   Future<void> _clearActivityFor(SavedPc pc) async {
     final client = _activityClientFor(pc);
-    if (client == null) throw StateError('PC indisponível');
+    if (client == null) throw StateError(tr('PC indisponível'));
     await client.clearJobs();
   }
 
@@ -295,13 +295,13 @@ class _StatusPageState extends State<StatusPage> {
     final client = _targetClient;
     if (client == null) {
       if (rethrowOnError) {
-        throw StateError('Nenhum PC conectado está selecionado.');
+        throw StateError(tr('Nenhum PC conectado está selecionado.'));
       }
       return;
     }
     if (_capturingScreenshot) {
       if (rethrowOnError) {
-        throw StateError('Já existe uma captura de tela em andamento.');
+        throw StateError(tr('Já existe uma captura de tela em andamento.'));
       }
       return;
     }
@@ -334,7 +334,8 @@ class _StatusPageState extends State<StatusPage> {
       }
     } catch (e) {
       if (mounted) {
-        String errStr = e.toString();
+        final raw = e.toString();
+        String errStr = friendlyPcError(e);
         if (e is DioException) {
           final data = e.response?.data;
           final code = (data is Map) ? data['code']?.toString() : null;
@@ -343,17 +344,16 @@ class _StatusPageState extends State<StatusPage> {
               code == 'SESSION_LOCKED' ||
               code == 'SECURE_DESKTOP') {
             errStr =
-                'Acesso Bloqueado: A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.';
+                tr('Acesso Bloqueado: A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.');
           } else if (status == 503 || code == 'NOT_INTERACTIVE') {
             errStr =
-                'Sessão do Windows não interativa ou monitor indisponível.';
+                tr('Sessão do Windows não interativa ou monitor indisponível.');
           } else if (data is Map && data['error'] != null) {
             errStr = data['error'].toString();
           }
-        } else if (errStr.contains('423') ||
-            errStr.contains('SESSION_LOCKED')) {
+        } else if (raw.contains('423') || raw.contains('SESSION_LOCKED')) {
           errStr =
-              'Acesso Bloqueado: A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.';
+              tr('Acesso Bloqueado: A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.');
         }
         setState(() {
           _screenshotError = errStr;
@@ -455,7 +455,7 @@ class _StatusPageState extends State<StatusPage> {
     } catch (e) {
       if (mounted && generation == _targetGeneration) {
         setState(() {
-          _transferError = e.toString();
+          _transferError = friendlyPcError(e);
         });
       }
     } finally {
@@ -488,7 +488,7 @@ class _StatusPageState extends State<StatusPage> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                '${file.fileName}: Download concluído! SHA-256 verificado (${calculatedHash.substring(0, 8)}...)',
+                tr('{fileName}: Download concluído! SHA-256 verificado ({v}...)', {'fileName': file.fileName, 'v': calculatedHash.substring(0, 8)}),
               ),
               backgroundColor: const Color(0xFF34D5A0),
             ),
@@ -497,7 +497,7 @@ class _StatusPageState extends State<StatusPage> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'AVISO DE SEGURANÇA: Divergência de checksum SHA-256 no arquivo ${file.fileName}!',
+                tr('AVISO DE SEGURANÇA: Divergência de checksum SHA-256 no arquivo {fileName}!', {'fileName': file.fileName}),
               ),
               backgroundColor: Colors.redAccent,
             ),
@@ -558,7 +558,7 @@ class _StatusPageState extends State<StatusPage> {
         final client = _targetClient;
         if (client == null) {
           await _shareUpload.invokeMethod<void>('release', {'id': source['id']});
-          _showShareError('Pareie um PC e compartilhe o arquivo novamente.');
+          _showShareError(tr('Pareie um PC e compartilhe o arquivo novamente.'));
         } else {
           await _showAndroidUpload(source, client, _targetPc);
         }
@@ -567,7 +567,7 @@ class _StatusPageState extends State<StatusPage> {
       // A entrada por Compartilhar funciona pelo Android.
     } on PlatformException {
       _showShareError(
-        'A origem não permite retomar a leitura. Salve uma cópia local e escolha-a no Command.',
+        tr('A origem não permite retomar a leitura. Salve uma cópia local e escolha-a no Command.'),
       );
     } finally {
       if (mounted) setState(() => _uploadingInbound = false);
@@ -648,7 +648,7 @@ class _StatusPageState extends State<StatusPage> {
         },
       );
     } catch (_) {
-      _showShareError('Não foi possível abrir o arquivo escolhido.');
+      _showShareError(tr('Não foi possível abrir o arquivo escolhido.'));
     } finally {
       if (mounted) {
         setState(() => _uploadingInbound = false);
@@ -943,7 +943,7 @@ class _StatusPageState extends State<StatusPage> {
                                 ShareParams(
                                   text: reportText,
                                   subject:
-                                      'Command Diagnostico - ${_currentPc?.name ?? "PC"} ($ext)',
+                                      tr('Command Diagnostico - {name} ({ext})', {'name': _currentPc?.name ?? "PC", 'ext': ext}),
                                 ),
                               );
                             },
@@ -1696,7 +1696,7 @@ class _StatusPageState extends State<StatusPage> {
                     subtitle: Text(
                       '${pc.ip}:${pc.port}' +
                           (pc.lastConnectedAt != null
-                              ? ' · Visto às ${pc.lastConnectedAt!.hour.toString().padLeft(2, '0')}:${pc.lastConnectedAt!.minute.toString().padLeft(2, '0')}'
+                              ? tr(' · Visto às {v}:{v2}', {'v': pc.lastConnectedAt!.hour.toString().padLeft(2, '0'), 'v2': pc.lastConnectedAt!.minute.toString().padLeft(2, '0')})
                               : ''),
                       style: TextStyle(
                         fontSize: 12,
@@ -2740,14 +2740,14 @@ class _StatusPageState extends State<StatusPage> {
   Future<void> _executeConfirmedQuickCommand(QuickCommandAction action) async {
     final client = _targetClient;
     if (client == null) {
-      throw StateError('Nenhum PC conectado está selecionado.');
+      throw StateError(tr('Nenhum PC conectado está selecionado.'));
     }
     final reqId = 'quick_${DateTime.now().microsecondsSinceEpoch}';
     if (action.actionType == 'app.launch') {
       final job = await client.launchApp(action.targetId, requestId: reqId);
       await _fetchJobs();
       if (job.status != 'succeeded') {
-        throw StateError(job.errorMessage ?? 'O Bridge não confirmou a abertura do aplicativo.');
+        throw StateError(job.errorMessage ?? tr('O Bridge não confirmou a abertura do aplicativo.'));
       }
     } else if (action.actionType == 'app.kill') {
       final job = await client.killApp(
@@ -2757,12 +2757,12 @@ class _StatusPageState extends State<StatusPage> {
       );
       await _fetchJobs();
       if (job.status != 'succeeded') {
-        throw StateError(job.errorMessage ?? 'O Bridge não confirmou o encerramento do aplicativo.');
+        throw StateError(job.errorMessage ?? tr('O Bridge não confirmou o encerramento do aplicativo.'));
       }
     } else if (action.actionType == 'screenshot.capture') {
       await _captureScreenshot(rethrowOnError: true);
     } else {
-      throw StateError('Ação local não autorizada.');
+      throw StateError(tr('Ação local não autorizada.'));
     }
   }
 
@@ -3108,7 +3108,7 @@ class _StatusPageState extends State<StatusPage> {
               ),
             ),
             Text(
-              'PC-alvo: ${_targetPc?.name ?? "Selecione um PC"}',
+              tr('PC-alvo: {name}', {'name': _targetPc?.name ?? tr('Selecione um PC')}),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: const Color(0xFFA78BFA),
               ),

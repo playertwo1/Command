@@ -122,17 +122,17 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
   }
 
   String? _dualExecutionProblem(RoutineDefinitionData routine, {required bool connected}) {
-    if (!connected) return 'Os dois PCs precisam estar conectados.';
-    if (_dualRoutinesLoading) return 'Verificando as rotinas nos dois PCs…';
-    if (_dualRoutinesFailed) return 'Não foi possível ler as rotinas dos dois PCs.';
+    if (!connected) return tr('Os dois PCs precisam estar conectados.');
+    if (_dualRoutinesLoading) return tr('Verificando as rotinas nos dois PCs…');
+    if (_dualRoutinesFailed) return tr('Não foi possível ler as rotinas dos dois PCs.');
     final definitions = widget.dualTargets.map((target) =>
       _dualRoutinesByPc[target.pcId]?.where((item) => item.id == routine.id).firstOrNull,
     ).toList();
     for (var i = 0; i < definitions.length; i++) {
-      if (definitions[i] == null) return 'Rotina ausente em ${widget.dualTargets[i].pcName}.';
+      if (definitions[i] == null) return tr('Rotina ausente em {pcName}.', {'pcName': widget.dualTargets[i].pcName});
     }
     if (jsonEncode(definitions.first!.toJson()) != jsonEncode(definitions.last!.toJson())) {
-      return 'As definições diferem entre ${widget.dualTargets[0].pcName} e ${widget.dualTargets[1].pcName}.';
+      return tr('As definições diferem entre {pcName} e {pcName2}.', {'pcName': widget.dualTargets[0].pcName, 'pcName2': widget.dualTargets[1].pcName});
     }
     return null;
   }
@@ -143,7 +143,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
       if (mounted) {
         setState(() {
           _routines = [];
-          _routineLoadError = 'Nenhum PC conectado foi selecionado.';
+          _routineLoadError = tr('Nenhum PC conectado foi selecionado.');
           _isLoading = false;
         });
       }
@@ -167,7 +167,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
       if (mounted) {
         setState(() {
           _routines = [];
-          _routineLoadError = 'Não foi possível carregar as rotinas do Bridge.';
+          _routineLoadError = tr('Não foi possível carregar as rotinas do Bridge.');
         });
       }
     } finally {
@@ -203,7 +203,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         content: Text(
-          'Tem certeza que deseja excluir a rotina "${routine.name}"? Esta ação não pode ser desfeita.',
+          tr('Tem certeza que deseja excluir a rotina "{name}"? Esta ação não pode ser desfeita.', {'name': routine.name}),
           style: const TextStyle(color: Colors.white70, fontSize: 13),
         ),
         actions: [
@@ -227,7 +227,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
     if (confirmed == true) {
       try {
         final client = widget.client;
-        if (client == null) throw StateError('PC não conectado.');
+        if (client == null) throw StateError(tr('PC não conectado.'));
         await client.deleteRoutine(routine.id);
         setState(() {
           _routines.removeWhere((r) => r.id == routine.id);
@@ -475,7 +475,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                           Text(target.pcName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                           const SizedBox(height: 4),
                           Text(
-                            result == null ? 'Falha de comunicação. Confira o PC e o pareamento.' : 'Status: ${result.overallStatus}',
+                            result == null ? tr('Falha de comunicação. Confira o PC e o pareamento.') : 'Status: ${result.overallStatus}',
                             style: TextStyle(color: result == null ? Colors.redAccent : Colors.white70),
                           ),
                           if (result != null)
@@ -534,7 +534,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Status Geral: ${result.overallStatus}',
+                tr('Status Geral: {status}', {'status': result.overallStatus}),
                 style: const TextStyle(color: Colors.white70, fontSize: 13),
               ),
               const SizedBox(height: 14),
@@ -762,7 +762,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    '${routine.steps.length} passos configurados',
+                                    tr('{n} passos configurados', {'n': routine.steps.length}),
                                     style: const TextStyle(
                                       color: amethystAccent,
                                       fontSize: 10,
@@ -816,7 +816,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                   _openBuilder(
                                     routine.copyWith(
                                       id: 'routine_${DateTime.now().millisecondsSinceEpoch}',
-                                      name: '${routine.name} (Cópia)',
+                                      name: tr('{name} (Cópia)', {'name': routine.name}),
                                       isPreset: false,
                                     ),
                                   );

@@ -5,6 +5,7 @@ import 'package:command/core/i18n/i18n.dart';
 import 'package:command/core/command_client/command_client.dart';
 import 'desktop_stream_controller.dart';
 import 'screen_coordinate_mapper.dart';
+import '../home/friendly_pc_error.dart';
 
 class DesktopLiveStreamViewer extends StatelessWidget {
   final DesktopStreamController controller;
@@ -414,7 +415,7 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
     } on RemoteInputConflictException catch (e) {
       _setStatusMessage(e.message, isError: true);
     } catch (e) {
-      _setStatusMessage('${tr("Falha ao enviar clique")}: $e', isError: true);
+      _setStatusMessage('${tr("Falha ao enviar clique")}: ${friendlyPcError(e)}', isError: true);
     }
   }
 

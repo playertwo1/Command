@@ -53,8 +53,8 @@ class PcDashboardCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               targetName == null
-                  ? 'Escolha um PC-alvo'
-                  : 'PC-alvo: $targetName',
+                  ? tr('Escolha um PC-alvo')
+                  : tr('PC-alvo: {targetName}', {'targetName': targetName}),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: const Color(0xFFA78BFA),
               ),
@@ -141,7 +141,7 @@ class PcDashboardCard extends StatelessWidget {
                   online
                       ? 'Online'
                       : revoked
-                      ? 'Revogado'
+                      ? tr('Revogado')
                       : 'Offline',
                   style: TextStyle(
                     color: online
@@ -177,7 +177,7 @@ class PcDashboardCard extends StatelessWidget {
                 ],
                 const SizedBox(height: 4),
                 Text(
-                  pc.hasWakeOnLan ? 'WoL configurado' : 'WoL não configurado',
+                  pc.hasWakeOnLan ? tr('WoL configurado') : tr('WoL não configurado'),
                   key: ValueKey('pc-wol-status-${pc.id}'),
                   style: TextStyle(
                     color: pc.hasWakeOnLan

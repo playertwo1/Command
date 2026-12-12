@@ -213,20 +213,20 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
       }
       setState(() {
         _errorMessage = switch (error.response?.statusCode) {
-          401 || 403 => 'Permissão expirada. Confira o pareamento e o destino.',
+          401 || 403 => tr('Permissão expirada. Confira o pareamento e o destino.'),
           404 || 405 =>
-            'Este PC precisa de uma versão do Command que aceite envio por blocos.',
+            tr('Este PC precisa de uma versão do Command que aceite envio por blocos.'),
           _ =>
             data is Map && data['message'] is String
                 ? data['message'] as String
-                : 'Envio interrompido. Tente novamente para retomar.',
+                : tr('Envio interrompido. Tente novamente para retomar.'),
         };
       });
     } catch (_) {
       if (mounted && !token.isCancelled) {
         setState(
           () => _errorMessage =
-              'Não foi possível ler ou confirmar o arquivo. Se ele mudou, escolha-o novamente.',
+              tr('Não foi possível ler ou confirmar o arquivo. Se ele mudou, escolha-o novamente.'),
         );
       }
     } finally {
@@ -238,32 +238,30 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
 
   /// Texto da etapa real do envio; o progresso só conta bytes confirmados pelo PC.
   String _phaseText() => switch (_phase) {
-    UploadPhase.connecting => 'Conectando ao PC…',
+    UploadPhase.connecting => tr('Conectando ao PC…'),
     UploadPhase.resuming =>
-      'Preparando a retomada (${_formatSize(_confirmed)} já confirmados)…',
+      tr('Preparando a retomada ({confirmed} já confirmados)…', {'confirmed': _formatSize(_confirmed)}),
     UploadPhase.legacyPreparing =>
-      'PC com versão anterior do Command: lendo o arquivo inteiro antes de '
-          'enviar. Isso pode demorar; atualize o Command no PC para começar na hora.',
+      tr('PC com versão anterior do Command: lendo o arquivo inteiro antes de enviar. Isso pode demorar; atualize o Command no PC para começar na hora.'),
     UploadPhase.sending =>
-      'Enviando ${_formatSize(_confirmed)} de ${_formatSize(widget.fileSize)} '
-          '(confirmados pelo PC)',
+      tr('Enviando {confirmed} de {fileSize} (confirmados pelo PC)', {'confirmed': _formatSize(_confirmed), 'fileSize': _formatSize(widget.fileSize)}),
     UploadPhase.validating =>
-      'Validando no PC: ${_formatSize(widget.fileSize)} enviados, conferindo a integridade…',
-    UploadPhase.done => 'Concluído',
+      tr('Validando no PC: {fileSize} enviados, conferindo a integridade…', {'fileSize': _formatSize(widget.fileSize)}),
+    UploadPhase.done => tr('Concluído'),
   };
 
   String _buttonText() => switch (_phase) {
-    UploadPhase.connecting => 'Conectando…',
-    UploadPhase.resuming || UploadPhase.legacyPreparing => 'Preparando…',
-    UploadPhase.sending => 'Enviando…',
-    UploadPhase.validating => 'Validando no PC…',
-    UploadPhase.done => 'Concluído',
+    UploadPhase.connecting => tr('Conectando…'),
+    UploadPhase.resuming || UploadPhase.legacyPreparing => tr('Preparando…'),
+    UploadPhase.sending => tr('Enviando…'),
+    UploadPhase.validating => tr('Validando no PC…'),
+    UploadPhase.done => tr('Concluído'),
   };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final pcName = widget.targetPc?.name ?? 'PC Pareado (Command)';
+    final pcName = widget.targetPc?.name ?? tr('PC Pareado (Command)');
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -407,14 +405,14 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                       _confirmed == 0
                   ? (_phase == UploadPhase.validating ? 1 : null)
                   : _confirmed / widget.fileSize,
-              semanticsLabel: 'Progresso confirmado pelo Windows',
+              semanticsLabel: tr('Progresso confirmado pelo Windows'),
             ),
             Text(_phaseText()),
             TextButton(
               onPressed: () => setState(() {
                 _cancel();
                 _isUploading = false;
-                _errorMessage = 'Envio cancelado.';
+                _errorMessage = tr('Envio cancelado.');
               }),
               child: Text(tr('Cancelar envio')),
             ),
@@ -467,8 +465,8 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                   Expanded(
                     child: Text(
                       _selected == null
-                          ? 'Arquivo enviado com sucesso para a pasta inbound do PC!'
-                          : 'Arquivo enviado com sucesso para "${_selected!.name}" no PC!',
+                          ? tr('Arquivo enviado com sucesso para a pasta inbound do PC!')
+                          : tr('Arquivo enviado com sucesso para "{name}" no PC!', {'name': _selected!.name}),
                       style: const TextStyle(
                         color: Color(0xFF34D5A0),
                         fontSize: 12,
@@ -509,10 +507,10 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                 _isUploading
                     ? _buttonText()
                     : _isSuccess
-                    ? 'Concluído'
+                    ? tr('Concluído')
                     : _errorMessage != null
-                    ? 'Tentar novamente'
-                    : 'Confirmar e Enviar para o PC',
+                    ? tr('Tentar novamente')
+                    : tr('Confirmar e Enviar para o PC'),
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               onPressed: _isUploading
