@@ -34,6 +34,27 @@ void main() {
     expect(update.isAvailable, isFalse);
   });
 
+  test('ignora anexos incompatíveis da mesma release', () {
+    final update = parseAppUpdate(
+      release('command-v1.16.0', [
+        'Command-Setup.exe',
+        'Command-win-x64.zip',
+        'CommandPC-1.16.0-full.nupkg',
+        'releases.win.json',
+        'assets.win.json',
+        'RELEASES',
+        'SHA256SUMS-v1.16.0.txt',
+        'Command-v1.16.0.apk.sha256',
+        'Command-v1.16.0-armeabi-v7a.apk',
+        'Command-v1.16.0-x86_64.apk',
+        'Command-v1.16.0-debug.apk',
+        'Command-v1.16.0.apk',
+      ]),
+      '1.15.0',
+    );
+    expect(update.apkUrl.pathSegments.last, 'Command-v1.16.0.apk');
+  });
+
   test('recusa APK de outra versão ou sem APK', () {
     expect(
       () => parseAppUpdate(release('command-v1.15.0', ['Command-v1.14.0.apk']), '1.14.0'),
