@@ -1,5 +1,6 @@
 import 'package:command/src/services/signalr_service.dart';
 import 'package:flutter/material.dart';
+import 'package:command/core/i18n/i18n.dart';
 
 /// Painel horizontal compacto de alto contraste para uso do celular em dock/mesa (Onda v0.6 - W3).
 class DockDashboardPage extends StatelessWidget {
@@ -95,7 +96,7 @@ class DockDashboardPage extends StatelessWidget {
                       const SizedBox(width: 10),
                       IconButton(
                         icon: const Icon(Icons.fullscreen_exit, color: Colors.white70),
-                        tooltip: 'Sair do Dock',
+                        tooltip: tr('Sair do Dock'),
                         onPressed: () => Navigator.of(context).maybePop(),
                       ),
                     ],
@@ -160,7 +161,7 @@ class DockDashboardPage extends StatelessWidget {
                   Expanded(
                     child: ElevatedButton.icon(
                       icon: const Icon(Icons.lock_outline, size: 16),
-                      label: const Text('Bloquear PC'),
+                      label: Text(tr('Bloquear PC')),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: buttonBg,
                         foregroundColor: Colors.white,
@@ -178,7 +179,7 @@ class DockDashboardPage extends StatelessWidget {
                   Expanded(
                     child: ElevatedButton.icon(
                       icon: const Icon(Icons.screenshot, size: 16),
-                      label: const Text('Capturar Tela'),
+                      label: Text(tr('Capturar Tela')),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: buttonBg,
                         foregroundColor: Colors.white,
@@ -196,7 +197,7 @@ class DockDashboardPage extends StatelessWidget {
                   Expanded(
                     child: ElevatedButton.icon(
                       icon: const Icon(Icons.close, size: 16),
-                      label: const Text('Sair do Dock'),
+                      label: Text(tr('Sair do Dock')),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2E2438),
                         foregroundColor: Colors.white70,

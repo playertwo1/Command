@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
+import '../home/friendly_pc_error.dart';
 
 /// Construtor visual de rotinas seguras e macros encadeadas (v1.6 - Fase R4).
 class RoutineBuilderPage extends StatefulWidget {
@@ -147,12 +148,12 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
   Future<void> _handleSave() async {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
-      setState(() => _errorMessage = 'O nome da rotina é obrigatório.');
+      setState(() => _errorMessage = tr('O nome da rotina é obrigatório.'));
       return;
     }
 
     if (_steps.isEmpty) {
-      setState(() => _errorMessage = 'Adicione pelo menos um passo na rotina.');
+      setState(() => _errorMessage = tr('Adicione pelo menos um passo na rotina.'));
       return;
     }
 
@@ -180,7 +181,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = 'Falha ao salvar rotina: $e');
+        setState(() => _errorMessage = tr('Falha ao salvar rotina: {e}', {'e': friendlyPcError(e)}));
       }
     } finally {
       if (mounted) {
@@ -201,7 +202,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             const Icon(Icons.auto_mode, color: amethystAccent, size: 22),
             const SizedBox(width: 8),
             Text(
-              widget.initialRoutine == null ? 'Nova Rotina' : 'Editar Rotina',
+              widget.initialRoutine == null ? tr('Nova Rotina') : tr('Editar Rotina'),
               style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
@@ -234,9 +235,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               enabled: !_isSaving,
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
-                labelText: 'Nome da Rotina',
+                labelText: tr('Nome da Rotina'),
                 labelStyle: const TextStyle(color: Colors.white70),
-                hintText: 'ex: Modo Estudo & Vault',
+                hintText: tr('ex: Modo Estudo & Vault'),
                 hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
                 filled: true,
                 fillColor: surfaceCard,
@@ -263,9 +264,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               enabled: !_isSaving,
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
-                labelText: 'Descrição',
+                labelText: tr('Descrição'),
                 labelStyle: const TextStyle(color: Colors.white70),
-                hintText: 'ex: Abre apps de anotação e organiza foco',
+                hintText: tr('ex: Abre apps de anotação e organiza foco'),
                 hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
                 filled: true,
                 fillColor: surfaceCard,
@@ -291,7 +292,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Passos da Sequência (${_steps.length})',
+                  tr('Passos da Sequência ({length})', {'length': _steps.length}),
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -300,7 +301,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                 ),
                 ElevatedButton.icon(
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Adicionar Passo'),
+                  label: Text(tr('Adicionar Passo')),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: amethystAccent,
                     foregroundColor: Colors.black,
@@ -327,7 +328,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                       Icon(Icons.playlist_add, size: 40, color: Colors.white.withValues(alpha: 0.3)),
                       const SizedBox(height: 10),
                       Text(
-                        'Nenhum passo adicionado ainda.',
+                        tr('Nenhum passo adicionado ainda.'),
                         style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 13),
                       ),
                     ],
@@ -383,9 +384,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                       width: 20,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
                     )
-                  : const Text(
-                      'Salvar Rotina',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  : Text(
+                      tr('Salvar Rotina'),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                     ),
             ),
           ],
@@ -423,7 +424,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Passo ${index + 1}',
+                  tr('Passo {n}', {'n': index + 1}),
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -445,7 +446,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             dropdownColor: surfaceCard,
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
-              labelText: 'Tipo de Ação',
+              labelText: tr('Tipo de Ação'),
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: surfaceCard,
@@ -455,7 +456,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             items: _allowedActionTypes.map((type) {
               return DropdownMenuItem<String>(
                 value: type,
-                child: Text(_actionTypeLabels[type] ?? type),
+                child: Text(tr(_actionTypeLabels[type] ?? type)),
               );
             }).toList(),
             onChanged: (val) {
@@ -492,7 +493,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               const Icon(Icons.timer_outlined, color: amethystAccent, size: 18),
               const SizedBox(width: 8),
               Text(
-                'Delay após ação: ${step.delayMs} ms',
+                tr('Delay após ação: {delayMs} ms', {'delayMs': step.delayMs}),
                 style: const TextStyle(color: Colors.white70, fontSize: 12),
               ),
             ],
@@ -515,9 +516,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Continuar se falhar',
-                style: TextStyle(color: Colors.white, fontSize: 13),
+              Text(
+                tr('Continuar se falhar'),
+                style: const TextStyle(color: Colors.white, fontSize: 13),
               ),
               Switch(
                 activeColor: amethystAccent,
@@ -544,9 +545,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
         ),
-        child: const Text(
-          'Pausa temporal (ajuste os milissegundos no controle abaixo)',
-          style: TextStyle(color: Colors.white60, fontSize: 12),
+        child: Text(
+          tr('Pausa temporal (ajuste os milissegundos no controle abaixo)'),
+          style: const TextStyle(color: Colors.white60, fontSize: 12),
         ),
       );
     }
@@ -557,15 +558,15 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
         dropdownColor: surfaceCard,
         style: const TextStyle(color: Colors.white, fontSize: 13),
         decoration: InputDecoration(
-          labelText: 'Monitor de Captura',
+          labelText: tr('Monitor de Captura'),
           labelStyle: const TextStyle(color: Colors.white70),
           filled: true,
           fillColor: surfaceCard,
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
         ),
-        items: const [
-          DropdownMenuItem(value: 'primary', child: Text('Monitor Principal')),
+        items: [
+          DropdownMenuItem(value: 'primary', child: Text(tr('Monitor Principal'))),
         ],
         onChanged: (_) {},
       );
@@ -580,7 +581,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
         dropdownColor: surfaceCard,
         style: const TextStyle(color: Colors.white, fontSize: 13),
         decoration: InputDecoration(
-          labelText: 'Comando de Mídia',
+          labelText: tr('Comando de Mídia'),
           labelStyle: const TextStyle(color: Colors.white70),
           filled: true,
           fillColor: surfaceCard,
@@ -590,7 +591,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
         items: _mediaCommands.map((item) {
           return DropdownMenuItem<String>(
             value: item['id'],
-            child: Text(item['label']!),
+            child: Text(tr(item['label']!)),
           );
         }).toList(),
         onChanged: (val) {
@@ -612,7 +613,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
         dropdownColor: surfaceCard,
         style: const TextStyle(color: Colors.white, fontSize: 13),
         decoration: InputDecoration(
-          labelText: 'Ação de Energia',
+          labelText: tr('Ação de Energia'),
           labelStyle: const TextStyle(color: Colors.white70),
           filled: true,
           fillColor: surfaceCard,
@@ -622,7 +623,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
         items: _powerCommands.map((item) {
           return DropdownMenuItem<String>(
             value: item['id'],
-            child: Text(item['label']!),
+            child: Text(tr(item['label']!)),
           );
         }).toList(),
         onChanged: (val) {
@@ -646,7 +647,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             dropdownColor: surfaceCard,
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
-              labelText: 'Atalhos Predefinidos',
+              labelText: tr('Atalhos Predefinidos'),
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: surfaceCard,
@@ -672,7 +673,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             initialValue: step.targetId,
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
-              labelText: 'Ou digite tecla/atalho personalizado (ex: Ctrl+Shift+Esc)',
+              labelText: tr('Ou digite tecla/atalho personalizado (ex: Ctrl+Shift+Esc)'),
               labelStyle: const TextStyle(color: Colors.white60, fontSize: 11),
               filled: true,
               fillColor: surfaceCard,
@@ -700,7 +701,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
       dropdownColor: surfaceCard,
       style: const TextStyle(color: Colors.white, fontSize: 13),
       decoration: InputDecoration(
-        labelText: step.actionType == 'app.kill' ? 'Aplicativo a Encerrar' : 'Aplicativo a Iniciar',
+        labelText: step.actionType == 'app.kill' ? tr('Aplicativo a Encerrar') : 'Aplicativo a Iniciar',
         labelStyle: const TextStyle(color: Colors.white70),
         filled: true,
         fillColor: surfaceCard,
