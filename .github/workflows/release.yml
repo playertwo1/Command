@@ -137,13 +137,25 @@ jobs:
             "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > key.properties
           echo "Assinatura: chave de release"
 
+      # O versionCode sai da versão (1.16.0 -> 1016000), não do número da execução:
+      # 1000 + execução ficava abaixo do 1017 já instalado e o Android recusava a atualização.
+      # Sem versão nova nada é publicado; o APK de ensaio usa 0.0.0+1.
       - name: Build do APK
         working-directory: app
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           flutter pub get
           flutter test
-          android_build_number=$((1000 + GITHUB_RUN_NUMBER))
-          flutter build apk --release --build-name=${{ needs.version.outputs.version || '0.0.0' }} --build-number=$android_build_number
+          if [ -n "$VERSION" ]; then
+            build_name="$VERSION"
+            build_number=$(python3 ../scripts/android_version_code.py "$VERSION")
+          else
+            build_name="0.0.0"
+            build_number=1
+          fi
+          echo "Android: versionName $build_name, versionCode $build_number"
+          flutter build apk --release --build-name="$build_name" --build-number="$build_number"
 
       - name: Renomeia o APK
         run: cp app/build/app/outputs/flutter-apk/app-release.apk Command.apk
