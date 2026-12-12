@@ -390,7 +390,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
           ChoiceChip(label: Text(tr('Pílula')), selected: _radius == 40, onSelected: (_) => setState(() => _radius = 40)),
         ],
       ),
-      Text(tr('Espessura da borda: ${_border.round()}')),
+      Text(tr('Espessura da borda: {n}', {'n': _border.round()})),
       Slider(
         min: 0,
         max: 6,

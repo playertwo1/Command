@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:command/core/command_client/models/screenshot_models.dart';
+import 'package:command/core/i18n/i18n.dart';
 
 enum AnnotationMode { none, pen, rectangle }
 
@@ -158,7 +159,7 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
               'command_screenshot_${widget.info.id}_annotated.png',
             ],
             subject:
-                'Command Screenshot Anotado (${widget.info.width}x${widget.info.height})',
+                tr('Command Screenshot Anotado ({width}x{height})', {'width': widget.info.width, 'height': widget.info.height}),
           ),
         );
       }
@@ -204,11 +205,11 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Captura de Tela',
+            Text(
+              tr('Captura de Tela'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontWeight: FontWeight.w600),
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             Text(
               'Editor · ${widget.info.width}x${widget.info.height} · ${(widget.info.sizeBytes / 1024).toStringAsFixed(1)} KB',
@@ -224,12 +225,12 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
           if (hasAnnotations) ...[
             IconButton(
               icon: const Icon(Icons.undo),
-              tooltip: 'Desfazer Anotação',
+              tooltip: tr('Desfazer Anotação'),
               onPressed: _undo,
             ),
             IconButton(
               icon: const Icon(Icons.clear_all),
-              tooltip: 'Limpar Todas',
+              tooltip: tr('Limpar Todas'),
               onPressed: _clearAll,
             ),
           ],
@@ -242,8 +243,8 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                   )
                 : const Icon(Icons.share_outlined),
             tooltip: hasAnnotations
-                ? 'Exportar captura anotada'
-                : 'Exportar captura',
+                ? tr('Exportar captura anotada')
+                : tr('Exportar captura'),
             onPressed: _isExporting ? null : _shareAnnotated,
           ),
         ],
@@ -370,24 +371,24 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Ferramentas', style: theme.textTheme.titleSmall),
+                    Text(tr('Ferramentas'), style: theme.textTheme.titleSmall),
                     const SizedBox(height: 8),
                     SegmentedButton<AnnotationMode>(
-                      segments: const [
+                      segments: [
                         ButtonSegment(
                           value: AnnotationMode.none,
-                          icon: Icon(Icons.pan_tool_outlined),
-                          label: Text('Mover'),
+                          icon: const Icon(Icons.pan_tool_outlined),
+                          label: Text(tr('Mover')),
                         ),
                         ButtonSegment(
                           value: AnnotationMode.rectangle,
-                          icon: Icon(Icons.crop_square),
-                          label: Text('Retângulo'),
+                          icon: const Icon(Icons.crop_square),
+                          label: Text(tr('Retângulo')),
                         ),
                         ButtonSegment(
                           value: AnnotationMode.pen,
-                          icon: Icon(Icons.edit_outlined),
-                          label: Text('Caneta'),
+                          icon: const Icon(Icons.edit_outlined),
+                          label: Text(tr('Caneta')),
                         ),
                       ],
                       selected: {_activeMode},
@@ -404,7 +405,7 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                           setState(() => _activeMode = selection.first),
                     ),
                     const SizedBox(height: 12),
-                    Text('Cor do traço', style: theme.textTheme.titleSmall),
+                    Text(tr('Cor do traço'), style: theme.textTheme.titleSmall),
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 4,
@@ -416,7 +417,7 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                           MapEntry('Vermelho', Color(0xFFF87171)),
                         ])
                           Semantics(
-                            label: swatch.key,
+                            label: tr(swatch.key),
                             button: true,
                             selected: _selectedColor == swatch.value,
                             child: ExcludeSemantics(
@@ -444,7 +445,7 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                                         ),
                                       ),
                                       child: _selectedColor == swatch.value
-                                          ? Icon(
+                                          ? const Icon(
                                               Icons.check,
                                               size: 16,
                                               color: Colors.black,

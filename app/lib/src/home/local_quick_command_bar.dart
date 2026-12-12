@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:command/core/i18n/i18n.dart';
+import 'friendly_pc_error.dart';
 
 class QuickCommandAction {
   final String actionType;
@@ -22,31 +24,31 @@ class QuickCommandParser {
     final clean = input.trim().toLowerCase();
 
     if (clean == 'abrir obsidian') {
-      return const QuickCommandAction(
+      return QuickCommandAction(
         actionType: 'app.launch',
         targetId: 'obsidian',
-        title: 'Abrir Obsidian',
-        reason: 'Comando rápido local',
+        title: tr('Abrir Obsidian'),
+        reason: tr('Comando rápido local'),
         requiresConfirmation: true,
       );
     }
 
     if (clean == 'abrir orbit') {
-      return const QuickCommandAction(
+      return QuickCommandAction(
         actionType: 'app.launch',
         targetId: 'orbit',
-        title: 'Abrir Orbit',
-        reason: 'Comando rápido local',
+        title: tr('Abrir Orbit'),
+        reason: tr('Comando rápido local'),
         requiresConfirmation: true,
       );
     }
 
     if (clean == 'abrir bloco de notas' || clean == 'abrir notepad') {
-      return const QuickCommandAction(
+      return QuickCommandAction(
         actionType: 'app.launch',
         targetId: 'test_notepad',
-        title: 'Abrir Bloco de Notas',
-        reason: 'Comando rápido local',
+        title: tr('Abrir Bloco de Notas'),
+        reason: tr('Comando rápido local'),
         requiresConfirmation: true,
       );
     }
@@ -55,21 +57,21 @@ class QuickCommandParser {
         clean == 'encerrar notepad' ||
         clean == 'fechar notepad' ||
         clean == 'encerrar bloco de notas') {
-      return const QuickCommandAction(
+      return QuickCommandAction(
         actionType: 'app.kill',
         targetId: 'test_notepad',
-        title: 'Encerrar Bloco de Notas',
-        reason: 'Comando rápido local',
+        title: tr('Encerrar Bloco de Notas'),
+        reason: tr('Comando rápido local'),
         requiresConfirmation: true,
       );
     }
 
     if (clean == 'capturar tela' || clean == 'print' || clean == 'tirar print') {
-      return const QuickCommandAction(
+      return QuickCommandAction(
         actionType: 'screenshot.capture',
         targetId: 'primary_monitor',
-        title: 'Capturar Tela',
-        reason: 'Comando rápido local',
+        title: tr('Capturar Tela'),
+        reason: tr('Comando rápido local'),
         requiresConfirmation: true,
       );
     }
@@ -119,7 +121,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Comando não reconhecido localmente: "$text"'),
+            content: Text(tr('Comando não reconhecido localmente: "{text}"', {'text': text})),
             backgroundColor: const Color(0xFF2E2A40),
           ),
         );
@@ -133,9 +135,9 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1A1829),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Confirmar Ação Rápida',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        title: Text(
+          tr('Confirmar Ação Rápida'),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -156,7 +158,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
             ),
             const SizedBox(height: 12),
             Text(
-              'PC-alvo: ${widget.targetPcName}',
+              tr('PC-alvo: {targetPcName}', {'targetPcName': widget.targetPcName}),
               style: const TextStyle(color: Colors.white70, fontSize: 13),
             ),
             const SizedBox(height: 8),
@@ -167,7 +169,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                'Ação: ${action.actionType} | Alvo: ${action.targetId}',
+                tr('Ação: {actionType} | Alvo: {targetId}', {'actionType': action.actionType, 'targetId': action.targetId}),
                 style: const TextStyle(color: Colors.white38, fontSize: 12),
               ),
             ),
@@ -176,7 +178,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar', style: TextStyle(color: Colors.white60)),
+            child: Text(tr('Cancelar'), style: const TextStyle(color: Colors.white60)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -185,7 +187,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Executar Agora', style: TextStyle(fontWeight: FontWeight.bold)),
+            child: Text(tr('Executar Agora'), style: const TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -198,7 +200,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Ação "${action.title}" executada com sucesso!'),
+              content: Text(tr('Ação "{title}" executada com sucesso!', {'title': action.title})),
               backgroundColor: const Color(0xFF2E7D32),
             ),
           );
@@ -207,7 +209,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Falha ao executar ação: $e'),
+              content: Text(tr('Falha ao executar ação: {error}', {'error': friendlyPcError(e)})),
               backgroundColor: Colors.redAccent,
             ),
           );
@@ -245,7 +247,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
               controller: _controller,
               style: const TextStyle(color: Colors.white, fontSize: 14),
               decoration: InputDecoration(
-                hintText: 'Comando rápido (ex: abrir obsidian, capturar tela)...',
+                hintText: tr('Comando rápido (ex: abrir obsidian, capturar tela)...'),
                 hintStyle: TextStyle(
                   color: Colors.white.withValues(alpha: 0.35),
                   fontSize: 13,

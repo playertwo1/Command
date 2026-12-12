@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:command/core/core.dart';
+import '../home/friendly_pc_error.dart';
 
 /// Modal BottomSheet para Exportação e Restauração de Backups Criptografados (Onda P1).
 class EncryptedBackupSheet extends StatefulWidget {
@@ -50,7 +51,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     final passphrase = _exportPassphraseCtrl.text.trim();
     if (passphrase.length < 6) {
       setState(() {
-        _exportError = 'A senha mestra deve conter ao menos 6 caracteres.';
+        _exportError = tr('A senha mestra deve conter ao menos 6 caracteres.');
         _exportJsonResult = null;
       });
       return;
@@ -76,7 +77,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _exportError = 'Erro ao exportar backup: $e';
+          _exportError = tr('Erro ao exportar backup: {e}', {'e': friendlyPcError(e)});
           _isProcessing = false;
         });
       }
@@ -89,7 +90,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
 
     if (rawJson.isEmpty) {
       setState(() {
-        _restoreError = 'Insira o JSON do envelope criptografado.';
+        _restoreError = tr('Insira o JSON do envelope criptografado.');
         _restoreStatus = null;
       });
       return;
@@ -97,7 +98,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
 
     if (passphrase.isEmpty) {
       setState(() {
-        _restoreError = 'Digite a senha do backup.';
+        _restoreError = tr('Digite a senha do backup.');
         _restoreStatus = null;
       });
       return;
@@ -123,12 +124,10 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
           _isProcessing = false;
           if (result.success) {
             _restoreStatus =
-                'Restauração concluída com sucesso!\n'
-                '• Rotinas restauradas: ${result.restoredRoutinesCount}\n'
-                '• Permissões restauradas: ${result.restoredPermissionsCount}';
+                tr('Restauração concluída com sucesso!\n• Rotinas restauradas: {restoredRoutinesCount}\n• Permissões restauradas: {restoredPermissionsCount}', {'restoredRoutinesCount': result.restoredRoutinesCount, 'restoredPermissionsCount': result.restoredPermissionsCount});
           } else {
             _restoreError =
-                result.errorMessage ?? 'Falha na restauração do backup.';
+                result.errorMessage ?? tr('Falha na restauração do backup.');
           }
         });
       }
@@ -136,7 +135,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       if (mounted) {
         setState(() {
           _isProcessing = false;
-          _restoreError = 'Formato inválido ou erro de decodificação: $e';
+          _restoreError = tr('Formato inválido ou erro de decodificação: {e}', {'e': friendlyPcError(e)});
         });
       }
     }
@@ -195,10 +194,10 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Backup Criptografado (AES-256)',
-                      style: TextStyle(
+                      tr('Backup Criptografado (AES-256)'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
                         fontSize: 17,
@@ -220,13 +219,13 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               tabs: [
                 Tab(
                   height: 88,
-                  icon: const Icon(Icons.security, size: 24),
-                  text: 'Exportar Backup',
+                  icon: Icon(Icons.security, size: 24),
+                  text: tr('Exportar Backup'),
                 ),
                 Tab(
                   height: 88,
-                  icon: const Icon(Icons.verified_user_outlined, size: 24),
-                  text: 'Restaurar Backup',
+                  icon: Icon(Icons.verified_user_outlined, size: 24),
+                  text: tr('Restaurar Backup'),
                 ),
               ],
             ),
@@ -247,10 +246,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Proteja rotinas, configurações e perfis com AES-256-GCM. '
-            'A chave é derivada da senha por PBKDF2/Argon2.',
-            style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+          Text(
+            tr('Proteja rotinas, configurações e perfis com AES-256-GCM. A chave é derivada da senha por PBKDF2/Argon2.'),
+            style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -258,7 +256,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             obscureText: true,
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
-              labelText: 'Senha Mestra (mínimo 6 caracteres)',
+              labelText: tr('Senha Mestra (mínimo 6 caracteres)'),
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: surfaceBg,
@@ -301,8 +299,8 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                 : const Icon(Icons.shield_outlined),
             label: Text(
               _isProcessing
-                  ? 'Gerando Cifra...'
-                  : 'Gerar Envelope Criptografado',
+                  ? tr('Gerando Cifra...')
+                  : tr('Gerar Envelope Criptografado'),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
@@ -311,9 +309,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Envelope Gerado (JSON):',
-                  style: TextStyle(
+                Text(
+                  tr('Envelope Gerado (JSON):'),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
@@ -324,18 +322,18 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: _exportJsonResult!));
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         content: Text(
-                          'Envelope copiado para a área de transferência!',
+                          tr('Envelope copiado para a área de transferência!'),
                         ),
-                        duration: Duration(seconds: 2),
+                        duration: const Duration(seconds: 2),
                       ),
                     );
                   },
                   icon: const Icon(Icons.copy, size: 16, color: amethystAccent),
-                  label: const Text(
-                    'Copiar JSON',
-                    style: TextStyle(color: amethystAccent, fontSize: 12),
+                  label: Text(
+                    tr('Copiar JSON'),
+                    style: const TextStyle(color: amethystAccent, fontSize: 12),
                   ),
                 ),
               ],
@@ -370,9 +368,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Cole o envelope criptografado abaixo e digite a mesma senha utilizada no momento da exportação.',
-            style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+          Text(
+            tr('Cole o envelope criptografado abaixo e digite a mesma senha utilizada no momento da exportação.'),
+            style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -385,7 +383,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               fontSize: 12,
             ),
             decoration: InputDecoration(
-              labelText: 'JSON do Envelope Criptografado',
+              labelText: tr('JSON do Envelope Criptografado'),
               labelStyle: const TextStyle(color: Colors.white70),
               alignLabelWithHint: true,
               filled: true,
@@ -407,7 +405,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             obscureText: true,
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
-              labelText: 'Senha Mestra de Descriptografia',
+              labelText: tr('Senha Mestra de Descriptografia'),
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: surfaceBg,
@@ -465,8 +463,8 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                 : const Icon(Icons.verified_user_outlined),
             label: Text(
               _isProcessing
-                  ? 'Validando Integridade...'
-                  : 'Restaurar Dados Seguros',
+                  ? tr('Validando Integridade...')
+                  : tr('Restaurar Dados Seguros'),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
