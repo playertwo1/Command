@@ -1,6 +1,13 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-12-09 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-12-12 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
+
+## Feed de atualização do Windows nas releases locais (2026-12-12)
+
+- Causa: `scripts/build-command-installer.ps1` copiava só o `Command-Setup.exe` para a saída e apagava a pasta temporária com `releases.win.json`, `assets.win.json`, `RELEASES` e o `.nupkg`. As releases `command-v1.12.1` a `command-v1.15.0` saíram sem esses arquivos, e o `AppUpdater` (Velopack `GithubSource`) não encontra versão nova nelas; os PCs instalados provavelmente ficam na 1.12.0 (hipótese, não conferida em PC real).
+- Agora o script copia o feed para `update-feed/` ao lado do Setup, falha se faltar `releases.win.json`, `RELEASES` ou o `-full.nupkg`, grava o SHA-256 de cada arquivo no manifesto e lista o que anexar à release.
+- Evidência: parser do PowerShell 7.4.6 sem erros; o bloco do feed rodou contra uma pasta sintética e copiou só os quatro arquivos do feed. Build real com `vpk` e atualização de um PC 1.12.0: NOT_RUN.
+- Pendente com aprovação do proprietário: anexar o feed à release atual (ou publicar a próxima com ele) para os PCs voltarem a atualizar.
 
 ## Release 1.15.0 (2026-12-09)
 
