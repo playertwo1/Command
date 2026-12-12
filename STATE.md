@@ -8,6 +8,13 @@
 - Oito avisos que mostravam a exceção crua (`$e`) usam `friendlyPcError`, movido para `app/lib/src/home/friendly_pc_error.dart` (reexportado por `status_page.dart`).
 - Novo `test/i18n_coverage_test.dart`: falha se alguma chave literal de `tr()` em `lib/` ficar sem inglês ou tiver interpolação.
 - Evidência: `flutter test --no-pub` 362/362 PASS; `flutter analyze --no-pub --no-fatal-infos` 0 erros, 0 avisos, 79 infos (igual à `main`). Revisão visual em inglês no aparelho: NOT_RUN.
+## Verificação de atualização do Android (2026-12-12)
+
+- Causa: `app/lib/src/config/app_update_checker.dart` só aceitava um anexo chamado `Command.apk`; as releases desde a 1.12.1 publicam `Command-vX.Y.Z.apk`, então "Procurar atualização" em Configurações falhava com "Command APK is missing from the release." (achado da spec da PR #29).
+- Agora procura `Command-v<versão da tag>.apk` e, se não houver, `Command.apk`; a URL precisa ser exatamente `github.com/playertwo1/Command/releases/download/<tag>/<nome>`. A leitura da resposta virou `parseAppUpdate`, coberta por `test/app_update_checker_test.dart` (7 testes).
+- Atenção na próxima release: o app 1.15.0 já instalado só procura `Command.apk`; anexar o APK com os dois nomes (`Command.apk` e `Command-vX.Y.Z.apk`) para o botão de atualização dele funcionar.
+- Evidência: `flutter test --no-pub test/app_update_checker_test.dart` 6/6 PASS; `flutter analyze --no-pub --no-fatal-infos` 0 erros, 0 avisos, 79 infos. Teste no aparelho contra a release real: NOT_RUN.
+
 ## versionCode Android no workflow de release (2026-12-12)
 
 - Causa: `release.yml` gerava `1000 + GITHUB_RUN_NUMBER`, abaixo do 1017 publicado na 1.15.0; o Android recusa atualizar para um versionCode menor, por isso a 1.14.0 e a 1.15.0 saíram por publicação local.
