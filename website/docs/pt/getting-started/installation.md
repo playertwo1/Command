@@ -17,9 +17,8 @@ baixa em segundo plano e aplica a atualização na próxima vez que abrir. Para 
 Windows.
 
 ??? note "Prefere sem instalar?"
-    A release também traz o **`Command-win-x64.zip`**. Extraia em uma pasta definitiva e execute o
-    `Command.exe`. Essa cópia não se atualiza sozinha: o item **Baixar versão mais recente…** da
-    bandeja abre a página da release.
+    As releases atuais não trazem a versão em zip (`Command-win-x64.zip`). Use o
+    **`Command-Setup.exe`**, que instala só para o seu usuário e não pede administrador.
 
 O app não tem janela. Ele fica na **bandeja do sistema**, e uma notificação confirma que está rodando
 em `http://localhost:4787/`. O build é autocontido, então você não precisa instalar o .NET.
@@ -57,7 +56,10 @@ New-NetFirewallRule -DisplayName "Command discovery (UDP 7573)" -Direction Inbou
 
 ## Android
 
-1. No celular, baixe o **`Command.apk`** da release mais recente.
+1. No celular, abra a [release mais recente](https://github.com/playertwo1/Command/releases/latest)
+   e baixe o APK, que tem o nome **`Command-vX.Y.Z.apk`** (a versão no lugar de `X.Y.Z`; por
+   exemplo, `Command-v1.15.0.apk`). Para conferir o download, compare o SHA-256 do arquivo com o
+   valor em **`SHA256SUMS-vX.Y.Z.txt`**, anexado à mesma release.
 2. Abra o arquivo e permita a instalação de fontes desconhecidas quando o Android pedir.
 3. Abra o **Command** e siga para o [Pareamento](pairing.md).
 
