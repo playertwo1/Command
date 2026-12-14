@@ -1,6 +1,6 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-12-12 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-12-12 · **Marco ativo:** Onda v1.6 (release 1.15.1) · **Estado:** IN_PROGRESS
 
 ## Textos em inglês e erros legíveis no app (2026-12-12)
 
@@ -31,6 +31,13 @@
 - Build local de release deve usar o mesmo código: `flutter build apk --release --build-name=X.Y.Z --build-number=$(python scripts/android_version_code.py X.Y.Z)`. O `+1017` do `pubspec.yaml` não serve mais para releases depois da próxima publicada pelo CI.
 - Evidência: `python scripts/test_android_version_code.py` 5/5 PASS; `actionlint` 1.7.7 sem achados em `release.yml`; `python scripts/check.py . --strict` PASS. Execução real do `Command Release` e atualização do APK 1.15.0 no S25: NOT_RUN.
 - Achado fora do escopo: as releases desde a `command-v1.12.1` não têm `releases.win.json`, `assets.win.json`, `RELEASES` nem o `.nupkg`; o `AppUpdater` (Velopack `GithubSource`) não encontra feed nessas releases. Os nomes `Command.apk` e `Command-win-x64.zip` do workflow também diferem dos assets publicados localmente (ver PR #29).
+
+## Release 1.15.1 (2026-12-14)
+
+- Patch com correções já em `main` desde a 1.15.0: versionCode derivado da versão (#30), feed Velopack na saída do build local (#31), textos em inglês faltantes e erros sem exceção crua (#32), verificação de atualização acha `Command-vX.Y.Z.apk` (#33), nomes reais dos arquivos nos guias (#34, #29).
+- Android `1.15.1+1015001` (fórmula de `scripts/android_version_code.py`), mesma chave das versões anteriores; Windows `Command-Setup.exe` 1.15.1 com feed de atualização. Publicação local.
+- Gate em `main` limpa: `dotnet test` 702/702 PASS; `flutter test` 370/370 PASS; `flutter analyze` 0 erros e 0 warnings (81 infos); `python scripts/check.py . --strict` PASS.
+- NOT_RUN: teste em hardware real.
 
 ## Release 1.15.0 (2026-12-09)
 
