@@ -1,13 +1,21 @@
-import 'package:command/src/connection/pc_store.dart';
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:command/src/connection/pc_store.dart';
 import 'package:command/core/core.dart'; // Contains CommandClient, DeckProfile, etc.
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class StreamDeckController {
-  final CommandClient _client = Injector.get<CommandClient>();
+  StreamDeckController({
+    CommandClient? client,
+    this.failureHighlightDuration = const Duration(milliseconds: 1400),
+  }) : _clientOverride = client;
+
+  final CommandClient? _clientOverride;
+  final Duration failureHighlightDuration;
+  CommandClient get _client => _clientOverride ?? Injector.get<CommandClient>();
 
   // Signals state
   final isLoading = signal(false);
@@ -19,12 +27,69 @@ class StreamDeckController {
   final offline = signal(false);
   final actionFailure = signal<String?>(null);
 
+  /// Botão que acabou de falhar na execução (para destaque breve de erro no bloco).
+  final failedButtonId = signal<String?>(null);
+  Timer? _failedButtonTimer;
+
+  void dispose() {
+    _failedButtonTimer?.cancel();
+    _failedButtonTimer = null;
+  }
+
+  void _markButtonFailed(String buttonId) {
+    _failedButtonTimer?.cancel();
+    failedButtonId.value = buttonId;
+    if (failureHighlightDuration > Duration.zero) {
+      _failedButtonTimer = Timer(failureHighlightDuration, () {
+        if (failedButtonId.value == buttonId) {
+          failedButtonId.value = null;
+        }
+      });
+    }
+  }
+
   static String? notFoundAppFeedback(Object error) {
     if (error is! DioException || error.response?.data is! Map) return null;
     final payload = error.response!.data as Map;
     return payload['errorCode'] == 'APP_NOT_FOUND'
         ? tr('App não encontrado. Edite o botão para escolher outro aplicativo.')
         : null;
+  }
+
+  /// Extrai `{ errorCode, error }` de uma resposta HTTP de falha do PC.
+  static ({String? errorCode, String? message})? parseActionError(Object error) {
+    if (error is! DioException || error.response == null) return null;
+    final raw = error.response!.data;
+    Map<dynamic, dynamic>? payload;
+    if (raw is Map) {
+      payload = raw;
+    } else if (raw is String && raw.trim().startsWith('{')) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) payload = decoded;
+      } catch (_) {}
+    }
+    if (payload == null) return null;
+    final errorCode =
+        payload['errorCode'] is String ? payload['errorCode'] as String : null;
+    final rawMessage =
+        payload['error'] is String ? (payload['error'] as String).trim() : null;
+    if (errorCode == 'APP_NOT_FOUND') {
+      return (
+        errorCode: errorCode,
+        message: tr('App não encontrado. Edite o botão para escolher outro aplicativo.'),
+      );
+    }
+    if (rawMessage != null && rawMessage.isNotEmpty) {
+      return (errorCode: errorCode, message: rawMessage);
+    }
+    if (errorCode != null && errorCode.isNotEmpty) {
+      return (
+        errorCode: errorCode,
+        message: tr('Não foi possível executar a ação.'),
+      );
+    }
+    return null;
   }
 
   // Cada PC pareado tem o seu deck guardado.
@@ -129,20 +194,27 @@ class StreamDeckController {
 
     try {
       actionFailure.value = null;
+      if (failedButtonId.value == button.id) {
+        _failedButtonTimer?.cancel();
+        failedButtonId.value = null;
+      }
       await _client.pressButton(owner.id, button.id, gesture: gesture, confirmed: confirmed);
       return true;
     } catch (e) {
       debugPrint('Error executing action: $e');
       if (e is DioException && e.response != null) {
-        final message = notFoundAppFeedback(e);
-        if (message != null) {
-          actionFailure.value = message;
-          return false;
-        }
         // O PC respondeu, mas o botão não existe mais lá: o deck daqui está velho.
-        if (e.response!.statusCode == 404) loadProfiles();
-        return true;
+        if (e.response!.statusCode == 404) {
+          loadProfiles();
+          return true;
+        }
+        final parsed = parseActionError(e);
+        actionFailure.value =
+            parsed?.message ?? notFoundAppFeedback(e) ?? tr('Não foi possível executar a ação.');
+        _markButtonFailed(button.id);
+        return false;
       }
+      _markButtonFailed(button.id);
       return false;
     }
   }

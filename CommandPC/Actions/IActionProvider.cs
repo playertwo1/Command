@@ -37,17 +37,41 @@ namespace Command.Actions
         object GetState();
     }
 
+    /// <summary>Resultado estruturado da execução de uma ação do deck.</summary>
+    public sealed record ActionExecutionResult(
+        bool Success,
+        string? ErrorCode = null,
+        string? ErrorMessage = null)
+    {
+        public const string UnknownActionCode = "UNKNOWN_ACTION";
+        public const string ExecutionFailedCode = "ACTION_EXECUTION_FAILED";
+
+        public static ActionExecutionResult Ok() => new(true);
+
+        public static ActionExecutionResult Fail(string errorCode, string errorMessage) =>
+            new(false, errorCode, errorMessage);
+    }
+
     /// <summary>Uma execucao: a acao, o botao que a disparou (se houver) e utilitarios.</summary>
     public class ActionContext
     {
-        public ActionContext(DeckAction action, string? buttonId, Func<DeckAction, string?, Task> execute)
+        public ActionContext(DeckAction action, string? buttonId, Func<DeckAction, string?, Task<ActionExecutionResult>> execute)
         {
             Action = action;
             ButtonId = buttonId;
             _execute = execute;
         }
 
-        private readonly Func<DeckAction, string?, Task> _execute;
+        public ActionContext(DeckAction action, string? buttonId, Func<DeckAction, string?, Task> execute)
+            : this(action, buttonId, async (next, id) =>
+            {
+                await execute(next, id);
+                return ActionExecutionResult.Ok();
+            })
+        {
+        }
+
+        private readonly Func<DeckAction, string?, Task<ActionExecutionResult>> _execute;
 
         public DeckAction Action { get; }
 
@@ -72,6 +96,6 @@ namespace Command.Actions
             double.TryParse(Get(key), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : fallback;
 
         /// <summary>Executa outra acao (multi-acao). O botao de origem e preservado.</summary>
-        public Task ExecuteAsync(DeckAction action) => _execute(action, ButtonId);
+        public Task<ActionExecutionResult> ExecuteAsync(DeckAction action) => _execute(action, ButtonId);
     }
 }
