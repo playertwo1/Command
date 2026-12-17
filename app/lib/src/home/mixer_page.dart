@@ -111,13 +111,17 @@ class MixerDeviceCard extends StatelessWidget {
                 ),
               );
             }),
-            IconButton(
+            AccessibleIconButton(
               icon: Icon(
                 device.mute
                     ? (isInput ? Icons.mic_off : Icons.volume_off)
                     : (isInput ? Icons.mic : Icons.volume_up),
                 color: device.mute ? CommandColors.of(context).danger : null,
               ),
+              tooltip: device.mute
+                  ? tr('Desmutar {name}', {'name': device.title ?? item.id ?? tr('Desconhecido')})
+                  : tr('Mutar {name}', {'name': device.title ?? item.id ?? tr('Desconhecido')}),
+              toggled: device.mute,
               onPressed: () => controller.toggleMute(
                 item.id!,
                 device.mute,
@@ -129,6 +133,7 @@ class MixerDeviceCard extends StatelessWidget {
           ],
         ),
         subtitle: _ResponsiveSlider(
+          label: device.title ?? item.id ?? tr('Desconhecido'),
           initialVolume: device.volume,
           isMuted: device.mute,
           onVolumeChange: (val) => controller.setVolume(
@@ -265,12 +270,14 @@ class MixerList extends StatelessWidget {
 }
 
 class _ResponsiveSlider extends StatefulWidget {
+  final String label;
   final int initialVolume;
   final bool isMuted;
   final ValueChanged<int> onVolumeChange;
   final bool showLabel;
 
   const _ResponsiveSlider({
+    required this.label,
     required this.initialVolume,
     required this.isMuted,
     required this.onVolumeChange,
@@ -333,11 +340,13 @@ class _ResponsiveSliderState extends State<_ResponsiveSlider> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Expanded(
-          child: Slider(
+          child: LabeledSlider(
+            label: tr('Volume de {name}', {'name': widget.label}),
             value: _currentVolume.toDouble(),
             min: 0,
             max: 100,
-            label: _currentVolume.toString(),
+            valueLabel: '$_currentVolume%',
+            semanticFormatterCallback: (val) => '${val.round()}%',
             onChanged: _onVolumeChanged,
             onChangeEnd: _onVolumeChangeEnd,
           ),

@@ -173,9 +173,10 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
                               _update(() => step['type'] = v ?? 'hotkey'),
                         ),
                       ),
-                      IconButton(
+                      AccessibleIconButton(
                         icon: Icon(Icons.delete_outline,
                             color: CommandColors.of(context).danger),
+                        tooltip: tr('Remover passo'),
                         onPressed: () => _update(() => _steps.remove(step)),
                       ),
                     ],
@@ -269,7 +270,7 @@ class _RecordingDialogState extends State<_RecordingDialog> {
           _seconds = s.seconds;
           _max = s.maxSeconds;
         });
-        if (!s.recording) _stop();
+        if (!s.recording) unawaited(_stop());
       } catch (_) {}
     });
   }

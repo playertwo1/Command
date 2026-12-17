@@ -2,11 +2,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/home/media_command_error.dart';
+import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 
 class HomeController {
-  final CommandClient _client = Injector.get<CommandClient>();
-  final SignalRService _signalR = Injector.get<SignalRService>();
+  final CommandClient _client;
+  final SignalRService _signalR;
+  final MobileNotificationService _notifications;
 
   late final outputs = signal<List<MixerEntity>>([]);
   late final inputs = signal<List<MixerEntity>>([]);
@@ -21,9 +23,19 @@ class HomeController {
   Timer? _mediaRefreshDebounce;
   void Function()? _volumeSubDispose;
   void Function()? _mediaSubDispose;
+  void Function()? _connectionSubDispose;
+  void Function()? _mediaSessionsSubDispose;
+  String? _activeMediaNotificationSessionId;
   void Function()? _windowsStateSubDispose;
 
-  HomeController() {
+  HomeController({
+    CommandClient? client,
+    SignalRService? signalR,
+    MobileNotificationService? notificationService,
+  })  : _client = client ?? Injector.get<CommandClient>(),
+        _signalR = signalR ?? Injector.get<SignalRService>(),
+        _notifications =
+            notificationService ?? MobileNotificationService.instance {
     // Subscribe to SignalR volume updates and refresh when they arrive.
     // Guarda o dispose da assinatura pra cancelar no dispose() — senao o callback
     // continua vivo e dispara fetch num controller ja descartado (leak + erro).
@@ -46,6 +58,16 @@ class HomeController {
         fetchInputs();
       });
     });
+
+    _connectionSubDispose = _signalR.connectionStatus.subscribe((_) {
+      _syncMediaControlsNotification();
+    });
+
+    _mediaSessionsSubDispose = mediaSessions.subscribe((_) {
+      _syncMediaControlsNotification();
+    });
+
+    _notifications.onMediaAction = _handleMediaNotificationAction;
 
     _signalR.listenState('ReceiveWindowsState');
     _windowsStateSubDispose = _signalR.actionStates.subscribe((states) {
@@ -161,11 +183,11 @@ class HomeController {
       final data = MixerData(volume: volume);
       if (isInput) {
         await _client.setInput(id, data);
-        fetchInputs();
+        unawaited(fetchInputs());
       } else {
         await _client.setOutput(id, data);
         // Refresh immediately - slider won't jump because of _isDragging flag
-        fetchOutputs();
+        unawaited(fetchOutputs());
       }
     } catch (e) {
       error.value = e.toString();
@@ -178,11 +200,11 @@ class HomeController {
       final data = MixerData(mute: !currentMute);
       if (isInput) {
         await _client.setInput(id, data);
-        fetchInputs();
+        unawaited(fetchInputs());
       } else {
         await _client.setOutput(id, data);
         // Refresh immediately on mute for instant feedback
-        fetchOutputs();
+        unawaited(fetchOutputs());
       }
     } catch (e) {
       error.value = e.toString();
@@ -196,11 +218,11 @@ class HomeController {
       final data = MixerData(session: sessionId, volume: volume);
       if (isInput) {
         await _client.setInput(deviceId, data);
-        fetchInputs();
+        unawaited(fetchInputs());
       } else {
         await _client.setOutput(deviceId, data);
         // Refresh immediately - slider won't jump because of _isDragging flag
-        fetchOutputs();
+        unawaited(fetchOutputs());
       }
     } catch (e) {
       error.value = e.toString();
@@ -214,10 +236,10 @@ class HomeController {
       final data = MixerData(session: sessionId, mute: !currentMute);
       if (isInput) {
         await _client.setInput(deviceId, data);
-        fetchInputs();
+        unawaited(fetchInputs());
       } else {
         await _client.setOutput(deviceId, data);
-        fetchOutputs();
+        unawaited(fetchOutputs());
       }
     } catch (e) {
       error.value = e.toString();
@@ -232,8 +254,67 @@ class HomeController {
     _volumeSubDispose = null;
     _mediaSubDispose?.call();
     _mediaSubDispose = null;
+    _connectionSubDispose?.call();
+    _connectionSubDispose = null;
+    _mediaSessionsSubDispose?.call();
+    _mediaSessionsSubDispose = null;
+    if (_notifications.onMediaAction == _handleMediaNotificationAction) {
+      _notifications.onMediaAction = null;
+    }
+    _activeMediaNotificationSessionId = null;
+    unawaited(_notifications.cancelMediaControlsNotification());
     _windowsStateSubDispose?.call();
     _windowsStateSubDispose = null;
+  }
+
+  MediaSession? _pickActiveMediaSession() {
+    final sessions = mediaSessions.value.values
+        .where((s) => s.id != null && (!s.ambiguous || s.resolvedByPlaying))
+        .toList();
+    if (sessions.isEmpty) return null;
+    for (final s in sessions) {
+      if (s.isPlaying) return s;
+    }
+    return sessions.first;
+  }
+
+  void _syncMediaControlsNotification() {
+    final connected = _signalR.connectionStatus.value == 'Connected';
+    if (!connected) {
+      if (_activeMediaNotificationSessionId != null) {
+        _activeMediaNotificationSessionId = null;
+        unawaited(_notifications.cancelMediaControlsNotification());
+      }
+      return;
+    }
+
+    final active = _pickActiveMediaSession();
+    if (active == null || active.id == null) {
+      if (_activeMediaNotificationSessionId != null) {
+        _activeMediaNotificationSessionId = null;
+        unawaited(_notifications.cancelMediaControlsNotification());
+      }
+      return;
+    }
+
+    _activeMediaNotificationSessionId = active.id;
+    unawaited(
+      _notifications.showMediaControlsNotification(
+        title: active.title ?? 'Mídia no PC',
+        artist: active.artist,
+        isPlaying: active.isPlaying,
+        canGoPrevious: active.canGoPrevious,
+        canPlayPause: active.canPlayPause,
+        canGoNext: active.canGoNext,
+      ),
+    );
+  }
+
+  void _handleMediaNotificationAction(String command) {
+    final sessionId =
+        _activeMediaNotificationSessionId ?? _pickActiveMediaSession()?.id;
+    if (sessionId == null) return;
+    unawaited(sendMediaCommand(sessionId, command));
   }
 
   void toggleFullscreen() {
@@ -288,12 +369,12 @@ class HomeController {
       }
 
       // Recarrega para pegar faixa/capa novas (next/previous trocam a musica).
-      fetchMediaSessions();
+      unawaited(fetchMediaSessions());
       return null;
     } catch (e) {
       debugPrint('DEBUG ERROR (send media command): $e');
       // A lista pode estar velha (sessão fechada, aba nova): recarrega.
-      fetchMediaSessions();
+      unawaited(fetchMediaSessions());
       return describeMediaCommandError(e);
     }
   }

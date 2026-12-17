@@ -1,3 +1,4 @@
+import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 import '../../core/core.dart';
 import '../services/health_alert_service.dart';
@@ -103,6 +104,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             divisions: 50,
             icon: Icons.memory,
             activeColor: theme.colorScheme.primary,
+            semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _cpu = v),
           ),
           const Divider(),
@@ -117,6 +119,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             divisions: 50,
             icon: Icons.storage,
             activeColor: colors.info,
+            semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _ram = v),
           ),
           const Divider(),
@@ -131,6 +134,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             divisions: 45,
             icon: Icons.thermostat,
             activeColor: colors.warning,
+            semanticFormatterCallback: (v) => '${v.round()}°C',
             onChanged: (v) => setState(() => _temp = v),
           ),
           const Divider(),
@@ -145,6 +149,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             divisions: 29,
             icon: Icons.disc_full_outlined,
             activeColor: colors.danger,
+            semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _disk = v),
           ),
           const Divider(),
@@ -159,6 +164,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             divisions: 25,
             icon: Icons.battery_alert,
             activeColor: colors.danger,
+            semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _battery = v.toInt()),
           ),
           const Divider(),
@@ -173,6 +179,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             divisions: 19,
             icon: Icons.timer_outlined,
             activeColor: theme.colorScheme.primary,
+            semanticFormatterCallback: (v) => '${v.round()} s',
             onChanged: (v) => setState(() => _cooldown = v.toInt()),
           ),
 
@@ -196,6 +203,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
     required int divisions,
     required IconData icon,
     required Color activeColor,
+    required SemanticFormatterCallback semanticFormatterCallback,
     required ValueChanged<double> onChanged,
   }) {
     return Column(
@@ -222,12 +230,14 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             ),
           ],
         ),
-        Slider(
+        LabeledSlider(
+          label: title,
           value: value,
           min: min,
           max: max,
           divisions: divisions,
           activeColor: activeColor,
+          semanticFormatterCallback: semanticFormatterCallback,
           onChanged: onChanged,
         ),
       ],

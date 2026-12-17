@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/android_shortcut_service.dart';
+import '../services/mobile_notification_service.dart';
 import '../services/signalr_service.dart';
 import '../stream_deck/stream_deck_page.dart';
 import 'actions_page.dart';
@@ -15,11 +19,17 @@ import 'status_page.dart';
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
+    this.controller,
+    this.shortcutService,
+    this.notificationService,
     this.overviewController,
     this.signalRService,
     this.client,
   });
 
+  final HomeController? controller;
+  final AndroidShortcutService? shortcutService;
+  final MobileNotificationService? notificationService;
   final PcOverviewController? overviewController;
   final SignalRService? signalRService;
   final CommandClient? client;
@@ -29,11 +39,17 @@ class HomePage extends StatefulWidget {
 }
 
 class HomePageState extends State<HomePage> {
-  final controller = HomeController();
+  late final HomeController controller;
+  late final bool _ownsController;
+  late final AndroidShortcutService _shortcutService;
+  late final MobileNotificationService _notificationService;
   final PageController _pageController = PageController();
+  final ValueNotifier<AndroidShortcutRequest?> _shortcutRequestNotifier =
+      ValueNotifier<AndroidShortcutRequest?>(null);
   PcOverviewController? _ownedOverviewController;
   int selectedIndex = 0;
   void Function()? _deckOnlyCleanup;
+  StreamSubscription<AndroidShortcutRequest>? _shortcutSub;
 
   PcOverviewController get overviewController =>
       widget.overviewController ?? _ownedOverviewController!;
@@ -41,6 +57,11 @@ class HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _ownsController = widget.controller == null;
+    controller = widget.controller ?? HomeController();
+    _shortcutService = widget.shortcutService ?? AndroidShortcutService.instance;
+    _notificationService =
+        widget.notificationService ?? MobileNotificationService.instance;
     if (widget.overviewController == null) {
       _ownedOverviewController = PcOverviewController(
         signalRServiceOverride: widget.signalRService,
@@ -57,13 +78,47 @@ class HomePageState extends State<HomePage> {
     if (!kIsWeb) {
       controller.startPolling();
       overviewController.initialize();
+      _initAndroidBridges();
     }
+  }
+
+  void _initAndroidBridges() {
+    _notificationService.onNotificationTap = (payload) {
+      _shortcutService.emitUri(
+        payload ?? MobileNotificationService.statusTapPayload,
+      );
+    };
+    unawaited(_notificationService.initialize(requestPermission: true));
+
+    _shortcutService.startListening();
+    _shortcutSub = _shortcutService.requests.listen(_handleShortcutRequest);
+    unawaited(_consumeInitialShortcut());
+  }
+
+  Future<void> _consumeInitialShortcut() async {
+    final initial = await _shortcutService.consumeInitialShortcut();
+    if (initial != null && mounted) {
+      _handleShortcutRequest(initial);
+    }
+  }
+
+  void _handleShortcutRequest(AndroidShortcutRequest request) {
+    if (!mounted) return;
+    if (selectedIndex != 0) {
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
+      setState(() => selectedIndex = 0);
+    }
+    _shortcutRequestNotifier.value = request;
   }
 
   @override
   void dispose() {
+    _shortcutSub?.cancel();
+    _shortcutRequestNotifier.dispose();
     _deckOnlyCleanup?.call();
-    controller.dispose();
+    if (_ownsController) controller.dispose();
     _ownedOverviewController?.dispose();
     _pageController.dispose();
     super.dispose();
@@ -146,6 +201,7 @@ class HomePageState extends State<HomePage> {
             controller: overviewController,
             isFullscreen: controller.isFullscreen.value,
             onToggleFullscreen: controller.toggleFullscreen,
+            shortcutRequestNotifier: _shortcutRequestNotifier,
           ),
           ActionsPage(
             controller: overviewController,

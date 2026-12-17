@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
 import 'package:crypto/crypto.dart';
@@ -134,7 +133,8 @@ class PcOverviewController extends ChangeNotifier {
     if (signalRServiceOverride != null) return signalRServiceOverride;
     try {
       return Injector.get<SignalRService>();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[PcOverviewController] SignalRService unavailable in Injector: $e');
       return null;
     }
   }
@@ -143,7 +143,8 @@ class PcOverviewController extends ChangeNotifier {
     if (clientOverride != null) return clientOverride;
     try {
       return Injector.get<CommandClient>();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[PcOverviewController] CommandClient unavailable in Injector: $e');
       return null;
     }
   }
@@ -152,7 +153,10 @@ class PcOverviewController extends ChangeNotifier {
     if (fallbackServiceOverride != null) return fallbackServiceOverride!;
     try {
       return Injector.get<ReconnectionFallbackService>();
-    } catch (_) {
+    } catch (e) {
+      debugPrint(
+        '[PcOverviewController] ReconnectionFallbackService unavailable in Injector: $e',
+      );
       return ReconnectionFallbackService();
     }
   }
@@ -164,7 +168,9 @@ class PcOverviewController extends ChangeNotifier {
     PcConnections? connections;
     try {
       connections = Injector.get<PcConnections>();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[PcOverviewController] PcConnections unavailable in Injector: $e');
+    }
     return connections?.secondaryPc ??
         _savedPcs.where((pc) => pc.id != _currentPc?.id).firstOrNull;
   }
@@ -172,7 +178,8 @@ class PcOverviewController extends ChangeNotifier {
   SignalRService? get secondaryConnection {
     try {
       return Injector.get<PcConnections>().secondary;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[PcOverviewController] PcConnections secondary unavailable: $e');
       return null;
     }
   }
@@ -183,7 +190,9 @@ class PcOverviewController extends ChangeNotifier {
     SavedPc? secondary;
     try {
       secondary = Injector.get<PcConnections>().secondaryPc;
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[PcOverviewController] PcConnections secondaryPc unavailable: $e');
+    }
     secondary ??= _savedPcs.where((pc) => pc.id != _currentPc?.id).firstOrNull;
     if (secondary != null && !pcs.any((pc) => pc.id == secondary!.id)) {
       pcs.add(secondary);
@@ -272,7 +281,9 @@ class PcOverviewController extends ChangeNotifier {
         _targetPcId = _currentPc?.id;
       }
       _notify();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[PcOverviewController] Failed to load saved PCs: $e');
+    }
   }
 
   Future<void> loadAppsAndJobs() async {
@@ -313,8 +324,11 @@ class PcOverviewController extends ChangeNotifier {
           if (resolvedIp != null && resolvedIp.isNotEmpty) {
             targetIp = resolvedIp;
           }
-        } catch (_) {
+        } catch (e) {
           // Mantém o IP salvo se a resolução falhar.
+          debugPrint(
+            '[PcOverviewController] Reconnection address resolution failed: $e',
+          );
         }
       }
       final targetBaseUrl = 'http://$targetIp:${activePc.port}';
@@ -357,7 +371,10 @@ class PcOverviewController extends ChangeNotifier {
       await loadPc(resetTarget: true);
       try {
         await Injector.get<PcConnections>().onFocusChanged(previous);
-      } catch (_) {} // Widget tests may run without PcConnections binding.
+      } catch (e) {
+        // Widget tests may run without PcConnections binding.
+        debugPrint('[PcOverviewController] PcConnections.onFocusChanged skipped: $e');
+      }
       await loadAppsAndJobs();
       return true;
     } finally {
@@ -399,7 +416,8 @@ class PcOverviewController extends ChangeNotifier {
           }
           final jobs = await c.getJobs();
           return (pc: pc, jobs: jobs, available: true);
-        } catch (_) {
+        } catch (e) {
+          debugPrint('[PcOverviewController] Failed to fetch jobs for ${pc.id}: $e');
           return (pc: pc, jobs: const <CommandJob>[], available: false);
         }
       }),
@@ -433,7 +451,8 @@ class PcOverviewController extends ChangeNotifier {
       try {
         await clearActivityFor(pc);
         cleared.add(pc.id);
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[PcOverviewController] Failed to clear jobs for ${pc.id}: $e');
         failed.add(pc.id);
       }
     }
@@ -627,8 +646,9 @@ class PcOverviewController extends ChangeNotifier {
         _previousLatencyMs = currentLatency;
         _notify();
       }
-    } catch (_) {
+    } catch (e) {
       // Silent latency measurement failure when offline.
+      debugPrint('[PcOverviewController] Latency ping failed: $e');
     } finally {
       if (!_disposed) {
         _measuringLatency = false;

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/command_colors.dart';
@@ -133,11 +134,15 @@ class _VolumeControlState extends State<VolumeControl> {
                     ],
                   ),
                 ),
-                IconButton(
+                AccessibleIconButton(
                   icon: Icon(
                     _currentMute ? Icons.volume_off : Icons.volume_up,
                     color: _currentMute ? CommandColors.of(context).danger : null,
                   ),
+                  tooltip: _currentMute
+                      ? tr('Desmutar {name}', {'name': widget.label})
+                      : tr('Mutar {name}', {'name': widget.label}),
+                  toggled: _currentMute,
                   onPressed: _handleMuteToggle,
                 ),
               ],
@@ -145,11 +150,13 @@ class _VolumeControlState extends State<VolumeControl> {
             Row(
               children: [
                 Expanded(
-                  child: Slider(
+                  child: LabeledSlider(
+                    label: tr('Volume de {name}', {'name': widget.label}),
                     value: _currentVolume.toDouble(),
                     min: 0,
                     max: 100,
-                    label: _currentVolume.toString(),
+                    valueLabel: '$_currentVolume%',
+                    semanticFormatterCallback: (val) => '${val.round()}%',
                     onChanged: (val) {
                       setState(() {
                         _isDragging = true;

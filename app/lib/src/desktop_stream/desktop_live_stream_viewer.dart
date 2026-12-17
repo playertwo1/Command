@@ -522,8 +522,9 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                     children: [
                       CircleAvatar(
                         backgroundColor: colors.scrim,
-                        child: IconButton(
+                        child: AccessibleIconButton(
                           icon: Icon(Icons.arrow_back, color: colors.onScrim),
+                          tooltip: tr('Voltar'),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ),
@@ -609,11 +610,15 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
 
                           CircleAvatar(
                             backgroundColor: colors.scrim,
-                            child: IconButton(
+                            child: AccessibleIconButton(
                               icon: Icon(
                                 widget.controller.isPlaying ? Icons.pause : Icons.play_arrow,
                                 color: colors.onScrim,
                               ),
+                              tooltip: widget.controller.isPlaying
+                                  ? tr('Pausar transmissão')
+                                  : tr('Iniciar transmissão'),
+                              toggled: widget.controller.isPlaying,
                               onPressed: () {
                                 if (widget.controller.isPlaying) {
                                   widget.controller.stop();

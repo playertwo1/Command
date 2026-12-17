@@ -389,13 +389,15 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
         const SizedBox(height: 12),
         Text(tr('Brilho: {value}%', {'value': pct.round()}),
             style: const TextStyle(fontSize: 12)),
-        Slider(
-          key: const ValueKey('tuya-brightness-slider'),
+        LabeledSlider(
+          sliderKey: const ValueKey('tuya-brightness-slider'),
+          label: tr('Brilho'),
           min: 0,
           max: 100,
           divisions: 100,
           value: pct,
-          label: '${pct.round()}%',
+          valueLabel: '${pct.round()}%',
+          semanticFormatterCallback: (val) => '${val.round()}%',
           onChanged: (v) => _update(() => _value = '${v.round()}'),
         ),
       ],
@@ -414,13 +416,15 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
       const SizedBox(height: 12),
       Text(tr('Valor: {value}{unit}', {'value': clamped.round(), 'unit': unit}),
           style: const TextStyle(fontSize: 12)),
-      Slider(
+      LabeledSlider(
+        label: tr('Valor'),
         min: min,
         max: max,
         // Faixas grandes (brilho vai de 10 a 1000) ficariam travadas com poucas
         // divisoes; sem divisions o slider e continuo e arredondamos no fim.
         value: clamped.toDouble(),
-        label: '${clamped.round()}',
+        valueLabel: '${clamped.round()}',
+        semanticFormatterCallback: (val) => '${val.round()}$unit',
         onChanged: (v) => _update(() => _value = '${v.round()}'),
       ),
       EditorHint(tr('Faixa: {min} a {max}{unit}', {'min': min.round(), 'max': max.round(), 'unit': unit})),

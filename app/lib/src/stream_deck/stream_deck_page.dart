@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
@@ -233,9 +235,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         _offlineNotice(messenger);
         return;
       }
-      controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
-        if (!ok && mounted) _actionFailureNotice(messenger);
-      });
+      unawaited(
+        controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
+          if (!ok && mounted) _actionFailureNotice(messenger);
+        }),
+      );
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
@@ -243,9 +247,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       _offlineNotice(messenger);
       return;
     }
-    controller.executeButtonAction(b, gesture: gesture).then((ok) {
-      if (!ok) _actionFailureNotice(messenger);
-    });
+    unawaited(
+      controller.executeButtonAction(b, gesture: gesture).then((ok) {
+        if (!ok) _actionFailureNotice(messenger);
+      }),
+    );
   }
 
   bool _needsPowerConfirm(DeckAction? action) {
@@ -824,16 +830,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       },
       child: Scaffold(
         backgroundColor: DeckTheme.of(context).background,
-        floatingActionButton: FloatingActionButton(
-          onPressed: widget.onToggleFullscreen,
-          mini: true,
-          backgroundColor: Theme.of(
-            context,
-          ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
-          foregroundColor: Theme.of(context).colorScheme.onSurface,
-          child: Icon(
-            widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-          ),
+        floatingActionButton: FullscreenFab(
+          isFullscreen: widget.isFullscreen,
+          onToggle: widget.onToggleFullscreen,
         ),
         appBar: widget.isFullscreen
             ? null
@@ -903,7 +902,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                   color: Theme.of(context).colorScheme.surface,
                                   width: 2,
                                 ),
-                                boxShadow: [
+                                boxShadow: const [
                                   BoxShadow(
                                     color: Theme.of(context).shadowColor.withValues(alpha: 0.26),
                                     blurRadius: 2,
@@ -1100,11 +1099,12 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                  IconButton(
+                                  AccessibleIconButton(
                                     icon: Icon(
                                       Icons.refresh,
                                       color: colors.onDanger,
                                     ),
+                                    tooltip: tr('Atualizar'),
                                     onPressed: controller.loadProfiles,
                                   ),
                                 ],
@@ -1176,7 +1176,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       onApplied: (created) async {
         await controller.loadProfiles();
         controller.switchProfile(created.id);
-        controller.rememberProfile(created.id);
+        await controller.rememberProfile(created.id);
       },
     );
   }

@@ -11,6 +11,9 @@ import 'src/config/config_page.dart';
 import 'src/welcome/welcome_page.dart';
 import 'src/remote_input/trackpad_page.dart';
 
+export 'src/services/android_background_bridge.dart'
+    show commandBackgroundEntryPoint;
+
 SemanticsHandle? _webSemanticsHandle;
 
 Future<void> main() async {

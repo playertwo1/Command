@@ -8,6 +8,7 @@
         android:shortcutLongLabel="@string/shortcut_status_pc_long">
         <intent
             android:action="android.intent.action.VIEW"
+            android:data="command://shortcut/status_pc"
             android:targetPackage="br.com.guimaraesdona.companion"
             android:targetClass="br.com.guimaraesdona.companion.MainActivity" />
     </shortcut>
@@ -20,6 +21,7 @@
         android:shortcutLongLabel="@string/shortcut_capture_screen_long">
         <intent
             android:action="android.intent.action.VIEW"
+            android:data="command://shortcut/capture_screen"
             android:targetPackage="br.com.guimaraesdona.companion"
             android:targetClass="br.com.guimaraesdona.companion.MainActivity" />
     </shortcut>
@@ -32,6 +34,7 @@
         android:shortcutLongLabel="@string/shortcut_work_mode_long">
         <intent
             android:action="android.intent.action.VIEW"
+            android:data="command://shortcut/work_mode"
             android:targetPackage="br.com.guimaraesdona.companion"
             android:targetClass="br.com.guimaraesdona.companion.MainActivity" />
     </shortcut>
@@ -44,6 +47,7 @@
         android:shortcutLongLabel="@string/shortcut_wake_on_lan_long">
         <intent
             android:action="android.intent.action.VIEW"
+            android:data="command://shortcut/wake_on_lan"
             android:targetPackage="br.com.guimaraesdona.companion"
             android:targetClass="br.com.guimaraesdona.companion.MainActivity" />
     </shortcut>

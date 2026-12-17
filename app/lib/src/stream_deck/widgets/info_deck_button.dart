@@ -127,10 +127,9 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
           _big(time),
           if (date)
             // Dia/mês em português, mês/dia em inglês.
-            _small('${tr(_weekdays[now.weekday - 1])}, ' +
-                (AppLanguage.current.value == 'en'
+            _small('${tr(_weekdays[now.weekday - 1])}, ${AppLanguage.current.value == 'en'
                     ? '${two(now.month)}/${two(now.day)}'
-                    : '${two(now.day)}/${two(now.month)}')),
+                    : '${two(now.day)}/${two(now.month)}'}'),
         ],
       ),
     );
@@ -252,12 +251,23 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _mediaButton(Icons.skip_previous, 'previous'),
+              _mediaButton(
+                Icons.skip_previous,
+                'previous',
+                tooltip: tr('Faixa anterior'),
+              ),
               _mediaButton(
                 np['playing'] == true ? Icons.pause : Icons.play_arrow,
                 'playpause',
+                tooltip:
+                    np['playing'] == true ? tr('Pausar') : tr('Reproduzir'),
+                toggled: np['playing'] == true,
               ),
-              _mediaButton(Icons.skip_next, 'next'),
+              _mediaButton(
+                Icons.skip_next,
+                'next',
+                tooltip: tr('Próxima faixa'),
+              ),
             ],
           ),
         ],
@@ -265,13 +275,20 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
     );
   }
 
-  Widget _mediaButton(IconData icon, String command) {
+  Widget _mediaButton(
+    IconData icon,
+    String command, {
+    required String tooltip,
+    bool? toggled,
+  }) {
     return SizedBox(
       width: 28,
       height: 22,
-      child: IconButton(
+      child: AccessibleIconButton(
         padding: EdgeInsets.zero,
         iconSize: 16,
+        tooltip: tooltip,
+        toggled: toggled,
         onPressed: () async {
           try {
             await Injector.get<CommandClient>().executeDeckAction(

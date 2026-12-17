@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:command/core/core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../connection/pc_store.dart';
+import '../services/mobile_notification_service.dart';
 
 class ShareReceiverSheet extends StatefulWidget {
   final String fileName;
@@ -12,6 +13,7 @@ class ShareReceiverSheet extends StatefulWidget {
   final CommandClient client;
   final SavedPc? targetPc;
   final VoidCallback? onCompleted;
+  final MobileNotificationService? notificationService;
 
   const ShareReceiverSheet({
     super.key,
@@ -21,6 +23,7 @@ class ShareReceiverSheet extends StatefulWidget {
     required this.client,
     this.targetPc,
     this.onCompleted,
+    this.notificationService,
   });
 
   @override
@@ -188,6 +191,18 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
       );
       if (mounted && !token.isCancelled) {
         setState(() => _isSuccess = true);
+        final notifications =
+            widget.notificationService ?? MobileNotificationService.instance;
+        final pcName = widget.targetPc?.name ?? tr('PC Pareado (Command)');
+        final destination = _selected?.name ?? 'inbound';
+        notifications.notifyJobCompleted(
+          title: tr('Transferência concluída'),
+          message: tr('"{fileName}" enviado para {pcName} ({destination}).', {
+            'fileName': widget.fileName,
+            'pcName': pcName,
+            'destination': destination,
+          }),
+        );
         widget.onCompleted?.call();
       }
     } on DioException catch (error) {
@@ -311,8 +326,9 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                   ],
                 ),
               ),
-              IconButton(
+              AccessibleIconButton(
                 icon: const Icon(Icons.close),
+                tooltip: tr('Fechar'),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],

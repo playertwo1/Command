@@ -123,8 +123,10 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
               floatingLabelBehavior:
                   _secretSaved ? FloatingLabelBehavior.always : null,
               border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
+              suffixIcon: AccessibleIconButton(
                 icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                tooltip: _obscure ? tr('Mostrar segredo') : tr('Ocultar segredo'),
+                toggled: !_obscure,
                 onPressed: () => setState(() => _obscure = !_obscure),
               ),
             ),
@@ -235,15 +237,15 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
                 color: CommandColors.of(context).elevated,
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: Row(
+              child: const Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: SelectableText(
                       redirectUri,
                       style: TextStyle(fontFamily: 'monospace'),
                     ),
                   ),
-                  const Icon(Icons.copy, size: 18),
+                  Icon(Icons.copy, size: 18),
                 ],
               ),
             ),

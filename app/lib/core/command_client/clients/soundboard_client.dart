@@ -15,7 +15,8 @@ class SoundboardClient {
       return (r.data as List)
           .map((e) => SoundResult.fromJson((e as Map).cast<String, dynamic>()))
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _transport.logWarning('searchSounds', e);
       return [];
     }
   }
@@ -27,7 +28,8 @@ class SoundboardClient {
       return (r.data as List)
           .map((e) => SoundResult.fromJson((e as Map).cast<String, dynamic>()))
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _transport.logWarning('getTrendingSounds', e);
       return [];
     }
   }
@@ -50,7 +52,8 @@ class SoundboardClient {
       return (r.data as List)
           .map((e) => SoundDevice.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _transport.logWarning('getSoundDevices', e);
       return [];
     }
   }
@@ -60,7 +63,8 @@ class SoundboardClient {
     try {
       final r = await _transport.dio.get('/api/Soundboard/config');
       return SoundboardConfig.fromJson(Map<String, dynamic>.from(r.data as Map));
-    } catch (_) {
+    } catch (e) {
+      _transport.logWarning('getSoundboardConfig', e);
       return null;
     }
   }

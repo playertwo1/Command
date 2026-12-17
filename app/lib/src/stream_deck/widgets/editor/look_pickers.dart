@@ -181,8 +181,10 @@ class _HexColorFieldState extends State<HexColorField> {
           children: [
             Text(tr('Opacidade'), style: const TextStyle(fontSize: 12)),
             Expanded(
-              child: Slider(
+              child: LabeledSlider(
+                label: tr('Opacidade'),
                 value: alpha,
+                semanticFormatterCallback: (val) => '${(val * 100).round()}%',
                 onChanged: (value) => widget.onChanged(widget.color.withValues(alpha: value)),
               ),
             ),
