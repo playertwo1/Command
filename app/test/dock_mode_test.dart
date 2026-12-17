@@ -13,10 +13,10 @@ class _FakeDockCommandClient extends CommandClient {
   String? lastAction;
   bool? lastConfirmed;
   PowerActionResult? lockResult;
-  Object? lockError;
+  Exception? lockError;
 
   int captureCalls = 0;
-  Object? captureError;
+  Exception? captureError;
 
   _FakeDockCommandClient() : super(baseUrl: 'http://127.0.0.1:4787');
 
@@ -346,7 +346,7 @@ void main() {
       signalR.systemStats.value = SystemStats(cpuUsage: 25.0, cpuTempC: 55.0);
 
       Completer<void>? captureCompleter;
-      Object? nextCaptureError;
+      Exception? nextCaptureError;
 
       await tester.pumpWidget(
         MaterialApp(
