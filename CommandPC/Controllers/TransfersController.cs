@@ -100,11 +100,11 @@ namespace Command.Controllers
         /// Lista os arquivos autorizados na raiz de saída ('outbound').
         /// </summary>
         [HttpGet("{rootId}")]
-        public IActionResult ListFiles([FromRoute] string rootId)
+        public async Task<IActionResult> ListFiles([FromRoute] string rootId)
         {
             try
             {
-                var files = _transferService.ListFiles(rootId, GetRequestingDeviceId());
+                var files = await _transferService.ListFilesAsync(rootId, GetRequestingDeviceId(), HttpContext.RequestAborted);
                 return Ok(files);
             }
             catch (InvalidOperationException ex)
@@ -145,7 +145,7 @@ namespace Command.Controllers
         /// Baixa um arquivo localizado em qualquer subpasta autorizada de 'outbound'.
         /// </summary>
         [HttpGet("{rootId}/download")]
-        public IActionResult DownloadFileByPath(
+        public Task<IActionResult> DownloadFileByPath(
             [FromRoute] string rootId,
             [FromQuery] string path,
             [FromQuery] long? offset = null,
@@ -153,7 +153,8 @@ namespace Command.Controllers
         {
             if (string.IsNullOrWhiteSpace(path))
             {
-                return BadRequest(new { code = "EMPTY_PATH", message = "O parâmetro path é obrigatório." });
+                return Task.FromResult<IActionResult>(
+                    BadRequest(new { code = "EMPTY_PATH", message = "O parâmetro path é obrigatório." }));
             }
 
             return DownloadFile(rootId, path, offset, length);
@@ -164,13 +165,19 @@ namespace Command.Controllers
         /// Suporta fatiamento por bloco com offset e length.
         /// </summary>
         [HttpGet("{rootId}/{fileName}")]
-        public IActionResult DownloadFile(
+        public async Task<IActionResult> DownloadFile(
             [FromRoute] string rootId,
             [FromRoute] string fileName,
             [FromQuery] long? offset = null,
             [FromQuery] long? length = null)
         {
-            var result = _transferService.GetFileForDownload(rootId, fileName, GetRequestingDeviceId(), offset, length);
+            var result = await _transferService.GetFileForDownloadAsync(
+                rootId,
+                fileName,
+                GetRequestingDeviceId(),
+                offset,
+                length,
+                HttpContext.RequestAborted);
             if (!result.Success)
             {
                 return result.ErrorCode switch

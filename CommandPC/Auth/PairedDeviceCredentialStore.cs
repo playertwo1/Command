@@ -14,9 +14,19 @@ namespace Command.Auth
         private readonly string _path;
         private List<DeviceCredentialRecord>? _records;
 
+        public static PairedDeviceCredentialStore Shared { get; } = new();
+
         public PairedDeviceCredentialStore() : this(Path.Combine(AppPaths.LocalDir, "paired-devices")) { }
 
         internal PairedDeviceCredentialStore(string path) => _path = path;
+
+        public bool HasPairedDevices()
+        {
+            lock (_sync)
+            {
+                return Load().Count > 0;
+            }
+        }
 
         public (string DeviceId, string Credential) Create()
         {

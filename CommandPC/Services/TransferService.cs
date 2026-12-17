@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Command.Models;
 using Microsoft.Extensions.Logging;
@@ -54,13 +55,17 @@ namespace Command.Services
 
             EnsureDirectoryExists(_inboundRoot);
             EnsureDirectoryExists(_outboundRoot);
+            HydrateSessionIndex();
             CleanOrphanedParts();
         }
 
         public string InboundRootPath => _inboundRoot;
         public string OutboundRootPath => _outboundRoot;
 
-        public IEnumerable<TransferItemDto> ListFiles(string rootId, string requestingDeviceId)
+        public async Task<IEnumerable<TransferItemDto>> ListFilesAsync(
+            string rootId,
+            string requestingDeviceId,
+            CancellationToken cancellationToken = default)
         {
             if (!string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase))
             {
@@ -68,15 +73,22 @@ namespace Command.Services
             }
 
             var dir = new DirectoryInfo(_outboundRoot);
-            if (!dir.Exists) return Enumerable.Empty<TransferItemDto>();
+            if (!dir.Exists)
+            {
+                PruneDeletedOutboundTopLevelEntries(new HashSet<string>(PathComparer));
+                return Enumerable.Empty<TransferItemDto>();
+            }
 
             var items = new List<TransferItemDto>();
+            var seenPaths = new HashSet<string>(PathComparer);
             foreach (var fi in dir.EnumerateFiles())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if ((fi.Attributes & FileAttributes.ReparsePoint) != 0) continue; // Ignora symlinks
                 if (fi.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
 
-                string sha = ComputeFileSha256(fi.FullName);
+                seenPaths.Add(Path.GetFullPath(fi.FullName));
+                string sha = await GetOrComputeFileSha256Async(fi, cancellationToken).ConfigureAwait(false);
                 items.Add(new TransferItemDto
                 {
                     Name = fi.Name,
@@ -86,6 +98,7 @@ namespace Command.Services
                 });
             }
 
+            PruneDeletedOutboundTopLevelEntries(seenPaths);
             return items.OrderBy(i => i.Name);
         }
 
@@ -235,12 +248,13 @@ namespace Command.Services
             }
         }
 
-        public FileDownloadResult GetFileForDownload(
+        public async Task<FileDownloadResult> GetFileForDownloadAsync(
             string rootId,
             string fileName,
             string requestingDeviceId,
             long? offset = null,
-            long? length = null)
+            long? length = null,
+            CancellationToken cancellationToken = default)
         {
             if (!string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase))
             {
@@ -312,6 +326,7 @@ namespace Command.Services
             var fi = new FileInfo(targetPath);
             if (!fi.Exists)
             {
+                PrunePathFromHashCache(targetPath);
                 return new FileDownloadResult
                 {
                     Success = false,
@@ -346,6 +361,8 @@ namespace Command.Services
             long remaining = fileLength - actualOffset;
             long actualChunkLength = length.HasValue ? Math.Min(length.Value, remaining) : remaining;
 
+            string sha256 = await GetOrComputeFileSha256Async(fi, cancellationToken).ConfigureAwait(false);
+
             var fs = new FileStream(targetPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (actualOffset > 0)
             {
@@ -355,8 +372,6 @@ namespace Command.Services
             Stream resultStream = (offset.HasValue || length.HasValue)
                 ? new BoundedReadStream(fs, actualChunkLength)
                 : fs;
-
-            string sha256 = ComputeFileSha256(targetPath);
 
             var job = _jobHistoryService.GetOrCreateJob(Guid.NewGuid().ToString("N"), "transfer.download", cleanName, requestingDeviceId, out _);
             _jobHistoryService.UpdateJob(job.Id, "succeeded");
@@ -537,14 +552,6 @@ namespace Command.Services
             }
 
             return fullCandidate.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static string ComputeFileSha256(string filePath)
-        {
-            using var sha = SHA256.Create();
-            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            byte[] hash = sha.ComputeHash(fs);
-            return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
         }
 
         private static string GetMimeType(string fileName)
@@ -811,7 +818,7 @@ namespace Command.Services
                         };
                     }
 
-                    string computedSha = ComputeFileSha256(partPath);
+                    string computedSha = await ComputeFileSha256Async(partPath, CancellationToken.None).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(expectedSha256))
                     {
                         string normalized = expectedSha256.Trim().ToLowerInvariant();
@@ -936,15 +943,7 @@ namespace Command.Services
 
         public int CleanOrphanedParts(TimeSpan? olderThan = null)
         {
-            _streamingGate.Wait();
-            try
-            {
-                return ExpireSessions(DateTime.UtcNow - (olderThan ?? SessionLifetime));
-            }
-            finally
-            {
-                _streamingGate.Release();
-            }
+            return ExpireSessions(DateTime.UtcNow - (olderThan ?? SessionLifetime));
         }
         private static void TryDeleteFile(string path)
         {

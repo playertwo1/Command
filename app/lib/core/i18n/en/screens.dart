@@ -106,7 +106,7 @@ const Map<String, String> enScreens = {
   'Alternar PC ativo': 'Switch active PC',
   'Exportar Diagnóstico': 'Export Diagnostics',
   'Command Bridge Desconectado': 'Command Bridge Disconnected',
-  'Verifique se o aplicativo está aberto no PC. Sem retry automático.': 'Check that the app is open on the PC. No automatic retry.',
+  'Tentando reconectar automaticamente. Verifique se o aplicativo está aberto no PC ou abra as configurações.': 'Retrying connection automatically. Check that the app is open on the PC or open settings.',
   'Reconectar': 'Reconnect',
   'Volumes de Disco': 'Disk Volumes',
   'Atividade Recente': 'Recent Activity',
