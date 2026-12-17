@@ -12,6 +12,8 @@ class HomeController {
 
   late final outputs = signal<List<MixerEntity>>([]);
   late final inputs = signal<List<MixerEntity>>([]);
+  late final defaultOutputId = signal<String?>(null);
+  late final defaultInputId = signal<String?>(null);
   late final isLoading = signal(false);
   late final error = signal<String?>(null);
   late final isFullscreen = signal(false);
@@ -24,6 +26,7 @@ class HomeController {
   void Function()? _connectionSubDispose;
   void Function()? _mediaSessionsSubDispose;
   String? _activeMediaNotificationSessionId;
+  void Function()? _windowsStateSubDispose;
 
   HomeController({
     CommandClient? client,
@@ -65,18 +68,36 @@ class HomeController {
     });
 
     _notifications.onMediaAction = _handleMediaNotificationAction;
+
+    _signalR.listenState('ReceiveWindowsState');
+    _windowsStateSubDispose = _signalR.actionStates.subscribe((states) {
+      final ws = states['ReceiveWindowsState'];
+      if (ws == null) return;
+      _applyDefaultDevices(ws);
+    });
+  }
+
+  void _applyDefaultDevices(Map<String, dynamic> state) {
+    if (state.containsKey('defaultOutput')) {
+      defaultOutputId.value = state['defaultOutput'] as String?;
+    }
+    if (state.containsKey('defaultInput')) {
+      defaultInputId.value = state['defaultInput'] as String?;
+    }
   }
 
   void startPolling() {
     // Initial fetch
     fetchOutputs();
     fetchInputs();
+    fetchDefaultDevices();
     fetchMediaSessions();
 
     // Poll every 60 seconds (SignalR handles real-time updates)
     _pollingTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       fetchOutputs();
       fetchInputs();
+      fetchDefaultDevices();
       fetchMediaSessions();
     });
   }
@@ -84,6 +105,25 @@ class HomeController {
   void stopPolling() {
     _pollingTimer?.cancel();
     _pollingTimer = null;
+  }
+
+  Future<void> fetchDefaultDevices() async {
+    try {
+      final defaults = await _client.getDefaultDevices();
+      _applyDefaultDevices(defaults);
+    } catch (e) {
+      debugPrint('DEBUG ERROR (default devices): $e');
+    }
+  }
+
+  Future<void> setDefaultDevice(String id) async {
+    try {
+      final defaults = await _client.setDefaultDevice(id);
+      _applyDefaultDevices(defaults);
+    } catch (e) {
+      error.value = e.toString();
+      debugPrint('DEBUG ERROR (set default device): $e');
+    }
   }
 
   Future<void> fetchOutputs() async {
@@ -138,44 +178,69 @@ class HomeController {
   }
 
   // Send volume change and refresh immediately
-  Future<void> setVolume(String id, int volume) async {
+  Future<void> setVolume(String id, int volume, {bool isInput = false}) async {
     try {
-      await _client.setOutput(id, MixerData(volume: volume));
-      // Refresh immediately - slider won't jump because of _isDragging flag
-      fetchOutputs();
+      final data = MixerData(volume: volume);
+      if (isInput) {
+        await _client.setInput(id, data);
+        fetchInputs();
+      } else {
+        await _client.setOutput(id, data);
+        // Refresh immediately - slider won't jump because of _isDragging flag
+        fetchOutputs();
+      }
     } catch (e) {
       error.value = e.toString();
     }
   }
 
-  Future<void> toggleMute(String id, bool currentMute) async {
+  Future<void> toggleMute(String id, bool currentMute,
+      {bool isInput = false}) async {
     try {
-      await _client.setOutput(id, MixerData(mute: !currentMute));
-      // Refresh immediately on mute for instant feedback
-      fetchOutputs();
+      final data = MixerData(mute: !currentMute);
+      if (isInput) {
+        await _client.setInput(id, data);
+        fetchInputs();
+      } else {
+        await _client.setOutput(id, data);
+        // Refresh immediately on mute for instant feedback
+        fetchOutputs();
+      }
     } catch (e) {
       error.value = e.toString();
     }
   }
 
   Future<void> setChannelVolume(
-      String deviceId, int sessionId, int volume) async {
+      String deviceId, int sessionId, int volume,
+      {bool isInput = false}) async {
     try {
-      await _client.setOutput(
-          deviceId, MixerData(session: sessionId, volume: volume));
-      // Refresh immediately - slider won't jump because of _isDragging flag
-      fetchOutputs();
+      final data = MixerData(session: sessionId, volume: volume);
+      if (isInput) {
+        await _client.setInput(deviceId, data);
+        fetchInputs();
+      } else {
+        await _client.setOutput(deviceId, data);
+        // Refresh immediately - slider won't jump because of _isDragging flag
+        fetchOutputs();
+      }
     } catch (e) {
       error.value = e.toString();
     }
   }
 
   Future<void> toggleChannelMute(
-      String deviceId, int sessionId, bool currentMute) async {
+      String deviceId, int sessionId, bool currentMute,
+      {bool isInput = false}) async {
     try {
-      await _client.setOutput(
-          deviceId, MixerData(session: sessionId, mute: !currentMute));
-      fetchOutputs();
+      final data = MixerData(session: sessionId, mute: !currentMute);
+      if (isInput) {
+        await _client.setInput(deviceId, data);
+        fetchInputs();
+      } else {
+        await _client.setOutput(deviceId, data);
+        fetchOutputs();
+      }
     } catch (e) {
       error.value = e.toString();
     }
@@ -198,6 +263,8 @@ class HomeController {
     }
     _activeMediaNotificationSessionId = null;
     unawaited(_notifications.cancelMediaControlsNotification());
+    _windowsStateSubDispose?.call();
+    _windowsStateSubDispose = null;
   }
 
   MediaSession? _pickActiveMediaSession() {
