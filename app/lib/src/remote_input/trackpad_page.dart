@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
@@ -93,6 +94,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   bool _createdLocalController = false;
   bool _directTouchMode = false;
   bool _streamEnabled = true;
+  bool _clipboardBusy = false;
   Offset? _tapRipplePosition;
   Timer? _rippleTimer;
 
@@ -444,6 +446,95 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       _textFocusNode.unfocus();
     } catch (e) {
       _handleException(e);
+    }
+  }
+
+  String _clipboardPreview(String text) {
+    final compact = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (compact.length <= 48) return compact;
+    return '${compact.substring(0, 48)}…';
+  }
+
+  void _showClipboardSnackBar(String message, {bool isSuccess = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isSuccess ? const Color(0xFF34D5A0) : null,
+      ),
+    );
+  }
+
+  Future<void> _sendClipboardToPc() async {
+    if (_clipboardBusy || _client == null) return;
+    setState(() => _clipboardBusy = true);
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text;
+      if (text == null || text.isEmpty) {
+        _showClipboardSnackBar(
+          tr('A área de transferência deste dispositivo está vazia.'),
+        );
+        return;
+      }
+      if (utf8.encode(text).length > kMaxClipboardUtf8Bytes) {
+        _showClipboardSnackBar(tr('O texto excede o limite de 64 KiB.'));
+        return;
+      }
+      await _client!.setClipboardText(text);
+      _showClipboardSnackBar(
+        tr('Área de transferência enviada para o PC ({chars} caracteres).', {
+          'chars': '${text.length}',
+        }),
+        isSuccess: true,
+      );
+    } on ClipboardTooLargeException {
+      _showClipboardSnackBar(tr('O texto excede o limite de 64 KiB.'));
+    } on ClipboardUnauthorizedException {
+      _showClipboardSnackBar(
+        tr('Permissão expirada. Confira o pareamento com o PC.'),
+      );
+    } catch (_) {
+      _showClipboardSnackBar(
+        tr('Não foi possível enviar o texto para o PC. Confira a conexão.'),
+      );
+    } finally {
+      if (mounted) setState(() => _clipboardBusy = false);
+    }
+  }
+
+  Future<void> _pullPcClipboard() async {
+    if (_clipboardBusy || _client == null) return;
+    setState(() => _clipboardBusy = true);
+    try {
+      final payload = await _client!.getClipboardText();
+      if (!payload.hasText || payload.text == null || payload.text!.isEmpty) {
+        _showClipboardSnackBar(
+          tr('A área de transferência do PC não contém texto.'),
+        );
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: payload.text!));
+      _showClipboardSnackBar(
+        tr('Texto do PC copiado: "{preview}"', {
+          'preview': _clipboardPreview(payload.text!),
+        }),
+        isSuccess: true,
+      );
+    } on ClipboardTooLargeException {
+      _showClipboardSnackBar(
+        tr('A área de transferência do PC excede o limite de 64 KiB.'),
+      );
+    } on ClipboardUnauthorizedException {
+      _showClipboardSnackBar(
+        tr('Permissão expirada. Confira o pareamento com o PC.'),
+      );
+    } catch (_) {
+      _showClipboardSnackBar(
+        tr('Não foi possível ler a área de transferência do PC. Confira a conexão.'),
+      );
+    } finally {
+      if (mounted) setState(() => _clipboardBusy = false);
     }
   }
 
@@ -1018,6 +1109,54 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                     .toList(),
               ),
             ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('trackpad-send-clipboard-button'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: borderColor),
+                    backgroundColor: buttonBg,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  icon: const Icon(Icons.upload_rounded, size: 16, color: amethystAccent),
+                  label: Text(
+                    tr('Enviar área de transferência'),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  onPressed: _clipboardBusy || _client == null ? null : _sendClipboardToPc,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('trackpad-pull-clipboard-button'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: borderColor),
+                    backgroundColor: buttonBg,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  icon: const Icon(Icons.download_rounded, size: 16, color: Color(0xFF34D5A0)),
+                  label: Text(
+                    tr('Trazer do PC'),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  onPressed: _clipboardBusy || _client == null ? null : _pullPcClipboard,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:command/core/core.dart';
@@ -19,6 +20,7 @@ import '../desktop_stream/desktop_live_stream_viewer.dart';
 import 'package:file_picker/file_picker.dart';
 import '../transfers/remote_file_manager_page.dart';
 import '../transfers/share_receiver_sheet.dart';
+import '../transfers/share_text_sheet.dart';
 import 'local_quick_command_bar.dart';
 import '../power/power_control_card.dart';
 import '../security/security_center_card.dart';
@@ -84,6 +86,7 @@ class _StatusPageState extends State<StatusPage> {
   String? _transferError;
   final Set<String> _pendingDownloads = {};
   bool _uploadingInbound = false;
+  bool _clipboardBusy = false;
 
   TopProcessesData? _topProcesses;
   bool _loadingProcesses = false;
@@ -555,10 +558,27 @@ class _StatusPageState extends State<StatusPage> {
       while (mounted) {
         final source = await _shareUpload.invokeMapMethod<String, dynamic>('next');
         if (source == null) break;
+        final isText = source['type'] == 'text';
         final client = _targetClient;
         if (client == null) {
-          await _shareUpload.invokeMethod<void>('release', {'id': source['id']});
-          _showShareError(tr('Pareie um PC e compartilhe o arquivo novamente.'));
+          if (!isText && source['id'] != null) {
+            await _shareUpload.invokeMethod<void>('release', {'id': source['id']});
+          }
+          _showShareError(
+            isText
+                ? tr('Pareie um PC e compartilhe o texto novamente.')
+                : tr('Pareie um PC e compartilhe o arquivo novamente.'),
+          );
+        } else if (isText) {
+          final text = source['text'] as String? ?? '';
+          if (text.isNotEmpty && mounted) {
+            await _showTextShareSheet(
+              client: client,
+              target: _targetPc,
+              text: text,
+              subject: source['subject'] as String?,
+            );
+          }
         } else {
           await _showAndroidUpload(source, client, _targetPc);
         }
@@ -572,6 +592,224 @@ class _StatusPageState extends State<StatusPage> {
     } finally {
       if (mounted) setState(() => _uploadingInbound = false);
     }
+  }
+
+  Future<void> _showTextShareSheet({
+    required CommandClient client,
+    required SavedPc? target,
+    required String text,
+    String? subject,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => ShareTextSheet(
+        text: text,
+        subject: subject,
+        client: client,
+        targetPc: target,
+      ),
+    );
+  }
+
+  String _clipboardPreview(String text) {
+    final compact = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (compact.length <= 48) return compact;
+    return '${compact.substring(0, 48)}…';
+  }
+
+  Future<void> _sendClipboardToPc() async {
+    if (_clipboardBusy) return;
+    final client = _targetClient;
+    if (client == null) {
+      _showShareError(
+        tr('Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.'),
+      );
+      return;
+    }
+
+    setState(() => _clipboardBusy = true);
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text;
+      if (text == null || text.isEmpty) {
+        _showShareError(tr('A área de transferência deste dispositivo está vazia.'));
+        return;
+      }
+      if (utf8.encode(text).length > kMaxClipboardUtf8Bytes) {
+        _showShareError(tr('O texto excede o limite de 64 KiB.'));
+        return;
+      }
+      await client.setClipboardText(text);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('Área de transferência enviada para o PC ({chars} caracteres).', {
+                'chars': '${text.length}',
+              }),
+            ),
+            backgroundColor: const Color(0xFF34D5A0),
+          ),
+        );
+      }
+    } on ClipboardTooLargeException {
+      _showShareError(tr('O texto excede o limite de 64 KiB.'));
+    } on ClipboardUnauthorizedException {
+      _showShareError(tr('Permissão expirada. Confira o pareamento com o PC.'));
+    } catch (_) {
+      _showShareError(
+        tr('Não foi possível enviar o texto para o PC. Confira a conexão.'),
+      );
+    } finally {
+      if (mounted) setState(() => _clipboardBusy = false);
+    }
+  }
+
+  Future<void> _pullPcClipboard() async {
+    if (_clipboardBusy) return;
+    final client = _targetClient;
+    if (client == null) {
+      _showShareError(
+        tr('Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.'),
+      );
+      return;
+    }
+
+    setState(() => _clipboardBusy = true);
+    try {
+      final payload = await client.getClipboardText();
+      if (!payload.hasText || payload.text == null || payload.text!.isEmpty) {
+        _showShareError(tr('A área de transferência do PC não contém texto.'));
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: payload.text!));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('Texto do PC copiado: "{preview}"', {
+                'preview': _clipboardPreview(payload.text!),
+              }),
+            ),
+            backgroundColor: const Color(0xFF34D5A0),
+          ),
+        );
+      }
+    } on ClipboardTooLargeException {
+      _showShareError(tr('A área de transferência do PC excede o limite de 64 KiB.'));
+    } on ClipboardUnauthorizedException {
+      _showShareError(tr('Permissão expirada. Confira o pareamento com o PC.'));
+    } catch (_) {
+      _showShareError(
+        tr('Não foi possível ler a área de transferência do PC. Confira a conexão.'),
+      );
+    } finally {
+      if (mounted) setState(() => _clipboardBusy = false);
+    }
+  }
+
+  Widget _buildClipboardCard(ThemeData theme) {
+    return Card(
+      key: const Key('clipboard-sync-card'),
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.content_paste_rounded,
+                  size: 20,
+                  color: Color(0xFFA78BFA),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('Área de Transferência'),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        tr('Envie ou traga texto sob demanda (até 64 KiB)'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_clipboardBusy)
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    key: const Key('home-send-clipboard-button'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFA78BFA),
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.upload_rounded, size: 16),
+                    label: Text(
+                      tr('Enviar área de transferência'),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                    onPressed: _clipboardBusy ? null : _sendClipboardToPc,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('home-pull-clipboard-button'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.download_rounded, size: 16),
+                    label: Text(
+                      tr('Trazer do PC'),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                    onPressed: _clipboardBusy ? null : _pullPcClipboard,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _showAndroidUpload(
@@ -2404,6 +2642,11 @@ class _StatusPageState extends State<StatusPage> {
 
               // Comandos determinísticos com confirmação explícita.
               _buildLocalQuickCommands(),
+
+              const SizedBox(height: 12),
+
+              // Sincronização explícita da área de transferência (até 64 KiB)
+              _buildClipboardCard(theme),
 
               const SizedBox(height: 12),
 
