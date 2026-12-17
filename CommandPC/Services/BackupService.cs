@@ -34,7 +34,7 @@ namespace Command.Services
 
         public byte[] Export()
         {
-            var profiles = _config.GetProfiles();
+            var profiles = _config.GetProfilesSnapshot();
             using var ms = new MemoryStream();
             using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
             {

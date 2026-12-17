@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Command.Hubs;
 using Command.Lib;
+using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -119,13 +120,16 @@ namespace Command.Controllers
             var isLocal = ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress);
             if (!isLocal)
             {
+                DeckProfile? FindExistingProfile(string id) =>
+                    _config.TryGetProfile(id, out var existing) ? existing : null;
+
                 var hasViolation = parsed.Profiles.Any(p =>
-                    ActionPolicy.FindRemoteViolation(p, _config.GetProfile(p.Id)) != null);
+                    ActionPolicy.FindRemoteViolation(p, FindExistingProfile(p.Id)) != null);
 
                 if (hasViolation && !stripPrivileged)
                 {
                     var (privilegedCount, safeButtonCount, privilegedLabels) =
-                        BackupService.InspectRemoteViolations(parsed.Profiles, _config.GetProfile);
+                        BackupService.InspectRemoteViolations(parsed.Profiles, FindExistingProfile);
 
                     return StatusCode(StatusCodes.Status403Forbidden, new
                     {
@@ -142,12 +146,12 @@ namespace Command.Controllers
                 if (hasViolation && stripPrivileged)
                 {
                     strippedPrivileged = BackupService.StripPrivilegedForRemote(
-                        parsed.Profiles, _config.GetProfile, parsed.SkippedActions);
+                        parsed.Profiles, FindExistingProfile, parsed.SkippedActions);
 
                     // Garantia defensiva: nenhuma acao privilegiada pode passar apos o filtro.
                     foreach (var p in parsed.Profiles)
                     {
-                        if (ActionPolicy.FindRemoteViolation(p, _config.GetProfile(p.Id)) != null)
+                        if (ActionPolicy.FindRemoteViolation(p, FindExistingProfile(p.Id)) != null)
                         {
                             return StatusCode(StatusCodes.Status403Forbidden, new
                             {

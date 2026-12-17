@@ -109,6 +109,24 @@ class CommandClient {
     return MixerMaster.fromJson(response.data as Map<String, dynamic>);
   }
 
+  Future<Map<String, String?>> getDefaultDevices() async {
+    final response = await _dio.get('/api/v1/Mixer/default');
+    final data = response.data is Map ? response.data as Map : const {};
+    return {
+      'defaultOutput': data['defaultOutput'] as String?,
+      'defaultInput': data['defaultInput'] as String?,
+    };
+  }
+
+  Future<Map<String, String?>> setDefaultDevice(String id) async {
+    final response = await _dio.put('/api/v1/Mixer/default/$id');
+    final data = response.data is Map ? response.data as Map : const {};
+    return {
+      'defaultOutput': data['defaultOutput'] as String?,
+      'defaultInput': data['defaultInput'] as String?,
+    };
+  }
+
   Future<Map<String, dynamic>> mute(AudioTarget target) async {
     final response = await _dio.post(
       '/api/Software/mute',
