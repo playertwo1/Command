@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:command/core/command_client/models/json_parse_helpers.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/signalr_client.dart';
 import 'package:signalr_netcore/iretry_policy.dart';
@@ -345,7 +346,58 @@ class SignalRService {
   /// Parada deliberada (updateUrl/dispose): nao reagendar reconexao.
   bool _stopped = false;
 
-  SignalRService();
+  final Future<String?> Function(SavedPc pc)? _addressResolver;
+  final Future<SavedPc?> Function()? _activePcLoader;
+  final void Function(String baseUrl, {String? apiKey})? _onBaseUrlResolved;
+  final List<int> _retryDelaysMs;
+
+  @visibleForTesting
+  String? get lastBaseUrl => _lastBaseUrl;
+
+  SignalRService({
+    Future<String?> Function(SavedPc pc)? addressResolver,
+    Future<SavedPc?> Function()? activePcLoader,
+    void Function(String baseUrl, {String? apiKey})? onBaseUrlResolved,
+    List<int> retryDelaysMs = const [2000, 5000, 10000, 20000, 30000],
+  }) : _addressResolver = addressResolver,
+       _activePcLoader = activePcLoader,
+       _onBaseUrlResolved = onBaseUrlResolved,
+       _retryDelaysMs = retryDelaysMs;
+
+  Future<String> _resolveRetryBaseUrl(String currentUrl) async {
+    if (kIsWeb || isRevoked.value || _addressResolver == null) {
+      return currentUrl;
+    }
+    try {
+      final activePc = await (_activePcLoader?.call() ?? PcStore.current());
+      if (activePc == null) return currentUrl;
+
+      final resolvedIp = await _addressResolver(activePc);
+      if (resolvedIp == null || resolvedIp.isEmpty) return currentUrl;
+
+      final resolvedBaseUrl = 'http://$resolvedIp:${activePc.port}';
+      _lastBaseUrl = resolvedBaseUrl;
+      final apiKey = activePc.apiKey ?? _lastApiKey;
+      if (_onBaseUrlResolved != null) {
+        _onBaseUrlResolved(resolvedBaseUrl, apiKey: apiKey);
+      } else {
+        try {
+          final client = Injector.get<CommandClient>();
+          client.setBaseUrl(resolvedBaseUrl);
+          if (apiKey != null) client.setApiKey(apiKey);
+        } catch (e) {
+          // Injector pode não estar inicializado em testes isolados.
+          _logger.fine(
+            'CommandClient indisponivel ao atualizar URL resolvida: ${_redactUrl('$e')}',
+          );
+        }
+      }
+      return resolvedBaseUrl;
+    } catch (e) {
+      _logger.warning('Fallback address resolution failed: $e');
+      return currentUrl;
+    }
+  }
 
   void _scheduleRetry() {
     if (_stopped) return;
@@ -353,13 +405,16 @@ class SignalRService {
     if (url == null || url.isEmpty) return;
     if (_retryTimer?.isActive ?? false) return; // ja tem uma tentativa agendada
 
-    const steps = [2000, 5000, 10000, 20000, 30000];
+    final steps = _retryDelaysMs.isNotEmpty
+        ? _retryDelaysMs
+        : const [2000, 5000, 10000, 20000, 30000];
     final delay =
         steps[_retryCount < steps.length ? _retryCount : steps.length - 1];
     _retryCount++;
     connectionStatus.value = 'Reconnecting in ${delay ~/ 1000}s...';
 
     _retryTimer = Timer(Duration(milliseconds: delay), () async {
+      if (_stopped) return;
       // init() e no-op enquanto _hubConnection nao for null, entao a instancia
       // morta precisa sair da frente antes da nova tentativa.
       final dead = _hubConnection;
@@ -372,7 +427,9 @@ class SignalRService {
           'Ignorando erro ao encerrar conexao SignalR morta antes de reconectar (${_redactUrl(url)}): ${_redactUrl('$e')}',
         );
       }
-      await init(url, apiKey: _lastApiKey);
+      final targetUrl = await _resolveRetryBaseUrl(_lastBaseUrl ?? url);
+      if (_stopped) return;
+      await init(targetUrl, apiKey: _lastApiKey);
     });
   }
 
