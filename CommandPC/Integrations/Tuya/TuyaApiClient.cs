@@ -52,19 +52,19 @@ namespace Command.Services.Tuya
         /// <summary>Disparado quando o token e renovado, para o chamador persistir a sessao.</summary>
         public event Action<TuyaToken>? TokenRefreshed;
 
-        public Task<JsonElement> GetAsync(string path, IDictionary<string, object?>? query = null)
-            => RequestAsync(HttpMethod.Get, path, query, null);
+        public Task<JsonElement> GetAsync(string path, IDictionary<string, object?>? query = null, CancellationToken ct = default)
+            => RequestAsync(HttpMethod.Get, path, query, null, allowRefresh: true, ct: ct);
 
         public Task<JsonElement> PostAsync(string path, IDictionary<string, object?>? query = null,
-                                           IDictionary<string, object?>? body = null)
-            => RequestAsync(HttpMethod.Post, path, query, body);
+                                           IDictionary<string, object?>? body = null, CancellationToken ct = default)
+            => RequestAsync(HttpMethod.Post, path, query, body, allowRefresh: true, ct: ct);
 
         private async Task<JsonElement> RequestAsync(
             HttpMethod method, string path,
             IDictionary<string, object?>? query, IDictionary<string, object?>? body,
-            bool allowRefresh = true)
+            bool allowRefresh = true, CancellationToken ct = default)
         {
-            if (allowRefresh) await RefreshIfNeededAsync();
+            if (allowRefresh) await RefreshIfNeededAsync(ct);
 
             var rid = Guid.NewGuid().ToString();
             const string sid = "";
@@ -106,8 +106,8 @@ namespace Command.Services.Tuya
                 req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             }
 
-            using var resp = await _http.SendAsync(req);
-            var raw = await resp.Content.ReadAsStringAsync();
+            using var resp = await _http.SendAsync(req, ct);
+            var raw = await resp.Content.ReadAsStringAsync(ct);
 
             if (!resp.IsSuccessStatusCode)
                 throw new TuyaApiException((int)resp.StatusCode, $"HTTP {(int)resp.StatusCode}: {raw}");
@@ -138,13 +138,13 @@ namespace Command.Services.Tuya
             }
         }
 
-        private async Task RefreshIfNeededAsync()
+        private async Task RefreshIfNeededAsync(CancellationToken ct = default)
         {
             // 60s de folga, igual ao SDK de origem: evita corrida com um token no limite.
             if (_token.ExpiresAtMs - 60_000 > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
                 return;
 
-            await _refreshLock.WaitAsync();
+            await _refreshLock.WaitAsync(ct);
             try
             {
                 if (_token.ExpiresAtMs - 60_000 > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
@@ -155,7 +155,7 @@ namespace Command.Services.Tuya
                 // allowRefresh:false corta a recursao -- esta chamada ainda assina com o
                 // refresh token atual, que e o que a Tuya espera aqui.
                 var result = await RequestAsync(
-                    HttpMethod.Get, "/v1.0/m/token/" + _token.RefreshToken, null, null, allowRefresh: false);
+                    HttpMethod.Get, "/v1.0/m/token/" + _token.RefreshToken, null, null, allowRefresh: false, ct: ct);
 
                 var refreshed = new TuyaToken
                 {

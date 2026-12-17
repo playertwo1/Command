@@ -1,6 +1,9 @@
 import 'package:command/src/binding/app_binding.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import 'src/pages/splash/splash_page.dart';
 import 'src/home/home_page.dart';
@@ -8,11 +11,17 @@ import 'src/config/config_page.dart';
 import 'src/welcome/welcome_page.dart';
 import 'src/remote_input/trackpad_page.dart';
 
+SemanticsHandle? _webSemanticsHandle;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) {
+    _webSemanticsHandle ??= SemanticsBinding.instance.ensureSemantics();
+  }
   // Carrega o tema antes do primeiro frame para não piscar o padrão.
   await ThemeController.instance.load();
   await AppLanguage.load();
+  await BiometricGuardService.instance.load();
   runApp(const MyApp());
 }
 

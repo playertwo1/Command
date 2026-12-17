@@ -1,3 +1,5 @@
+import 'json_parse_helpers.dart';
+
 /// Modelos de dados para Rotinas, Modos de Ambiente e Macros Encadeadas (Onda v0.5 - M1/M2)
 class RoutineStepData {
   final String stepId;
@@ -15,18 +17,16 @@ class RoutineStepData {
   });
 
   factory RoutineStepData.fromJson(Map<String, dynamic> json) {
-    int parseInt(dynamic val) {
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 0;
-      return 0;
-    }
-
     return RoutineStepData(
       stepId: (json['stepId'] ?? json['StepId'] ?? '').toString(),
       actionType: (json['actionType'] ?? json['ActionType'] ?? '').toString(),
       targetId: (json['targetId'] ?? json['TargetId'] ?? '').toString(),
-      delayMs: parseInt(json['delayMs'] ?? json['DelayMs'] ?? json['delayAfterMs'] ?? json['DelayAfterMs']),
+      delayMs: parseJsonInt(
+        json['delayMs'] ??
+            json['DelayMs'] ??
+            json['delayAfterMs'] ??
+            json['DelayAfterMs'],
+      ),
       continueOnError: json['continueOnError'] == true || json['ContinueOnError'] == true,
     );
   }
@@ -152,13 +152,6 @@ class RoutineStepResultData {
   });
 
   factory RoutineStepResultData.fromJson(Map<String, dynamic> json) {
-    int parseInt(dynamic val) {
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 0;
-      return 0;
-    }
-
     return RoutineStepResultData(
       stepId: (json['stepId'] ?? json['StepId'] ?? '').toString(),
       actionType: (json['actionType'] ?? json['ActionType'] ?? '').toString(),
@@ -166,7 +159,7 @@ class RoutineStepResultData {
       status: (json['status'] ?? json['Status'] ?? 'unknown').toString(),
       jobId: json['jobId']?.toString() ?? json['JobId']?.toString(),
       errorMessage: json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
-      durationMs: parseInt(json['durationMs'] ?? json['DurationMs']),
+      durationMs: parseJsonInt(json['durationMs'] ?? json['DurationMs']),
     );
   }
 

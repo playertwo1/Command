@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
@@ -25,6 +24,7 @@ class MockRemoteInputClient extends CommandClient {
   Exception? startException;
   Future<void> Function(double dx, double dy)? onMove;
   Future<void> Function(int deltaX, int deltaY)? onScroll;
+  Exception? inputException;
 
   @override
   Future<RemoteControlSessionInfo> startRemoteInputSession({String? deviceId}) async {
@@ -63,6 +63,9 @@ class MockRemoteInputClient extends CommandClient {
     String? deviceId,
   }) async {
     calls.add('sendMouseClick');
+    if (inputException != null) {
+      throw inputException!;
+    }
     final map = <String, dynamic>{'button': button, 'action': action};
     if (normalizedX != null) map['normalizedX'] = normalizedX;
     if (normalizedY != null) map['normalizedY'] = normalizedY;
@@ -317,12 +320,68 @@ void main() {
       await tester.pumpAndSettle();
       expect(client.clickCalls.last, {'button': 'left', 'action': 'click'});
 
-      // Duplo toque no trackpad -> clique direito
+      // Duplo toque no trackpad -> clique duplo esquerdo
       await tester.tap(find.byKey(const Key('trackpad-gesture-area')));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.tap(find.byKey(const Key('trackpad-gesture-area')));
       await tester.pumpAndSettle();
-      expect(client.clickCalls.last, {'button': 'right', 'action': 'click'});
+      expect(client.clickCalls.last, {'button': 'left', 'action': 'double_click'});
+    });
+
+    testWidgets('two-finger tap triggers right-click without stray left-click', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final center = tester.getCenter(find.byKey(const Key('trackpad-gesture-area')));
+      final finger1 = await tester.startGesture(center - const Offset(20, 0), pointer: 1);
+      await tester.pump(const Duration(milliseconds: 20));
+      final finger2 = await tester.startGesture(center + const Offset(20, 0), pointer: 2);
+      await tester.pump(const Duration(milliseconds: 60));
+      await finger1.up();
+      await tester.pump(const Duration(milliseconds: 20));
+      await finger2.up();
+      await tester.pumpAndSettle();
+
+      expect(client.clickCalls, [{'button': 'right', 'action': 'click'}]);
+    });
+
+    testWidgets('two-finger scroll does not trigger right-click', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final center = tester.getCenter(find.byKey(const Key('trackpad-gesture-area')));
+      final finger1 = await tester.startGesture(center - const Offset(20, 0), pointer: 1);
+      final finger2 = await tester.startGesture(center + const Offset(20, 0), pointer: 2);
+      await tester.pump(const Duration(milliseconds: 20));
+      await finger1.moveBy(const Offset(0, 40));
+      await finger2.moveBy(const Offset(0, 40));
+      await tester.pump(const Duration(milliseconds: 20));
+      await finger1.up();
+      await finger2.up();
+      await tester.pumpAndSettle();
+
+      expect(client.scrollCalls, isNotEmpty);
+      expect(client.clickCalls, isEmpty);
     });
 
     testWidgets('drag gesture on trackpad sends mouse move deltas', (tester) async {
@@ -393,6 +452,72 @@ void main() {
       expect(find.text('Hello PC'), findsNothing); // limpo após envio
     });
 
+    testWidgets('expanded shortcut groups and modifier toggles build combos and reset', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      // Novos grupos de teclas disponíveis
+      expect(find.byKey(const Key('shortcut-Up')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-Left')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-Home')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-PgUp')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-Delete')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-F1')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-F4')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-F12')), findsOneWidget);
+
+      // Combina Alt + F4 e verifica reset dos modificadores após o envio
+      await tester.ensureVisible(find.byKey(const Key('modifier-Alt')));
+      await tester.tap(find.byKey(const Key('modifier-Alt')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('shortcut-F4')));
+      await tester.tap(find.byKey(const Key('shortcut-F4')));
+      await tester.pump();
+      expect(client.keyCalls.last, 'Alt+F4');
+
+      // Próximo toque em F4 não deve carregar o modificador Alt anterior
+      await tester.tap(find.byKey(const Key('shortcut-F4')));
+      await tester.pump();
+      expect(client.keyCalls.last, 'F4');
+
+      // Combina Ctrl + Shift + Left
+      await tester.ensureVisible(find.byKey(const Key('modifier-Ctrl')));
+      await tester.tap(find.byKey(const Key('modifier-Ctrl')));
+      await tester.tap(find.byKey(const Key('modifier-Shift')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('shortcut-Left')));
+      await tester.tap(find.byKey(const Key('shortcut-Left')));
+      await tester.pump();
+      expect(client.keyCalls.last, 'Ctrl+Shift+Left');
+
+      // Fechar o painel deve limpar modificadores ativos
+      await tester.ensureVisible(find.byKey(const Key('modifier-Win')));
+      await tester.tap(find.byKey(const Key('modifier-Win')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('shortcut-Home')));
+      await tester.tap(find.byKey(const Key('shortcut-Home')));
+      await tester.pump();
+      expect(client.keyCalls.last, 'Home');
+    });
+
     testWidgets('switching target PC manages remote session lifecycle', (tester) async {
       final clientA = MockRemoteInputClient(baseUrl: 'https://pc-a.local');
       final clientB = MockRemoteInputClient(baseUrl: 'https://pc-b.local');
@@ -461,6 +586,63 @@ void main() {
 
       expect(find.text('ViewerOnly (403)'), findsOneWidget);
       expect(find.text('Permissão insuficiente (ViewerOnly).'), findsOneWidget);
+    });
+
+    testWidgets('conflict session displays 409 conflict banner and badge', (tester) async {
+      final client = MockRemoteInputClient();
+      client.throwOnStart = true;
+      client.startException = const RemoteInputConflictException('Outro dispositivo já está controlando esta sessão.', 'tablet-01');
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Conflito (409)'), findsOneWidget);
+      expect(find.text('Outro dispositivo já está controlando esta sessão.'), findsOneWidget);
+    });
+
+    testWidgets('expired session shows idle-timeout banner and reconnects cleanly', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Conectado'), findsOneWidget);
+
+      // Simula expiração por inatividade (HTTP 409 NO_ACTIVE_SESSION) ao enviar clique
+      client.inputException = const RemoteInputSessionExpiredException('NO_ACTIVE_SESSION');
+      await tester.tap(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Expirada'), findsOneWidget);
+      expect(find.text('Conflito (409)'), findsNothing);
+      expect(find.text('Sessão expirada por inatividade (60s). Toque para reconectar.'), findsOneWidget);
+
+      // Reconecta usando o botão do banner
+      client.inputException = null;
+      final startCountBefore = client.calls.where((c) => c == 'startRemoteInputSession').length;
+      await tester.tap(find.byTooltip('Tentar reconectar'));
+      await tester.pumpAndSettle();
+
+      final startCountAfter = client.calls.where((c) => c == 'startRemoteInputSession').length;
+      expect(startCountAfter, startCountBefore + 1);
+      expect(find.text('Conectado'), findsOneWidget);
+      expect(find.text('Expirada'), findsNothing);
     });
 
     testWidgets('mode toggle switches between trackpad and direct touch', (tester) async {

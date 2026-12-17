@@ -1,0 +1,224 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:command/core/core.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _ScriptedUploadAdapter implements HttpClientAdapter {
+  final Future<ResponseBody> Function(RequestOptions options) handler;
+  final List<RequestOptions> requests = [];
+
+  _ScriptedUploadAdapter(this.handler);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    if (requestStream != null) {
+      await requestStream.drain<void>();
+    }
+    return handler(options);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+ResponseBody _jsonResponse(int statusCode, Map<String, Object?> body) =>
+    ResponseBody.fromString(
+      jsonEncode(body),
+      statusCode,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+
+void main() {
+  group('TransferUploadCoordinator', () {
+    test('uploadInboundFile sends X-Device-Id header and parses TransferItem', () async {
+      final dio = Dio();
+      final adapter = _ScriptedUploadAdapter((options) async {
+        expect(options.path, '/api/transfers/upload');
+        expect(options.headers['X-Device-Id'], 'dev-upload-1');
+        return _jsonResponse(200, {
+          'name': 'notes.txt',
+          'sizeBytes': 5,
+          'sha256': 'abc123',
+          'modifiedAtUtc': '2026-01-01T00:00:00Z',
+        });
+      });
+      dio.httpClientAdapter = adapter;
+
+      final transport = CommandHttpTransport(baseUrl: 'http://pc.local', dio: dio);
+      final coordinator = TransferUploadCoordinator(transport);
+
+      final result = await coordinator.uploadInboundFile(
+        fileName: 'notes.txt',
+        bytes: Uint8List.fromList(utf8.encode('hello')),
+        deviceId: 'dev-upload-1',
+        conflictPolicy: 'replace',
+      );
+
+      expect(result.success, isTrue);
+      expect(result.item?.name, 'notes.txt');
+      expect(result.item?.sizeBytes, 5);
+    });
+
+    test('uploadStream throws FormatException when PC returns invalid progress', () async {
+      final dio = Dio();
+      dio.httpClientAdapter = _ScriptedUploadAdapter((options) async {
+        return _jsonResponse(200, {
+          'success': true,
+          'lateDigest': true,
+          'bytesReceived': 999,
+          'isComplete': false,
+        });
+      });
+
+      final coordinator = TransferUploadCoordinator(
+        CommandHttpTransport(baseUrl: 'http://pc.local', dio: dio),
+      );
+
+      await expectLater(
+        coordinator.uploadStream(
+          sessionId: 'sess-bad',
+          deviceId: 'dev-1',
+          fileName: 'a.bin',
+          length: 10,
+          openRead: (s, e) => const Stream.empty(),
+          rootId: 'inbound',
+          cancelToken: CancelToken(),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('uploadStream falls back to legacy flow on 400 INVALID_METADATA', () async {
+      final data = Uint8List.fromList(utf8.encode('legacy-payload'));
+      final expectedDigest = sha256.convert(data).toString();
+      var prepareCalls = 0;
+
+      final dio = Dio();
+      final adapter = _ScriptedUploadAdapter((options) async {
+        expect(options.headers['X-Device-Id'], 'dev-legacy');
+        expect(options.headers['X-Upload-Session'], 'sess-legacy');
+
+        if (options.method == 'POST') {
+          prepareCalls++;
+          if (prepareCalls == 1) {
+            return _jsonResponse(400, {'code': 'INVALID_METADATA'});
+          }
+          expect((options.data as Map)['sha256'], expectedDigest);
+          return _jsonResponse(200, {
+            'success': true,
+            'bytesReceived': 0,
+            'isComplete': false,
+          });
+        }
+
+        expect(options.method, 'PUT');
+        expect(options.queryParameters['offset'], 0);
+        return _jsonResponse(200, {
+          'success': true,
+          'bytesReceived': data.length,
+          'isComplete': true,
+        });
+      });
+      dio.httpClientAdapter = adapter;
+
+      final coordinator = TransferUploadCoordinator(
+        CommandHttpTransport(baseUrl: 'http://pc.local', dio: dio),
+      );
+
+      final phases = <UploadPhase>[];
+      final res = await coordinator.uploadStream(
+        sessionId: 'sess-legacy',
+        deviceId: 'dev-legacy',
+        fileName: 'legacy.bin',
+        length: data.length,
+        openRead: (s, e) => Stream.value(data.sublist(s, e)),
+        rootId: 'inbound',
+        cancelToken: CancelToken(),
+        onPhase: phases.add,
+      );
+
+      expect(res.isComplete, isTrue);
+      expect(res.bytesReceived, data.length);
+      expect(phases, [
+        UploadPhase.connecting,
+        UploadPhase.legacyPreparing,
+        UploadPhase.sending,
+      ]);
+    });
+
+    test('cancelStreamUpload sends DELETE with X-Device-Id and X-Upload-Session', () async {
+      final dio = Dio();
+      final adapter = _ScriptedUploadAdapter((options) async {
+        expect(options.method, 'DELETE');
+        expect(options.path, '/api/transfers/upload/session');
+        expect(options.headers['X-Device-Id'], 'dev-c');
+        expect(options.headers['X-Upload-Session'], 'sess-c');
+        return _jsonResponse(200, {});
+      });
+      dio.httpClientAdapter = adapter;
+
+      final coordinator = TransferUploadCoordinator(
+        CommandHttpTransport(baseUrl: 'http://pc.local', dio: dio),
+      );
+
+      await coordinator.cancelStreamUpload('sess-c', 'dev-c');
+      expect(adapter.requests, hasLength(1));
+    });
+
+    test('uploadFileResumable resumes from server offset and finishes cleanly', () async {
+      final payload = Uint8List.fromList(List.generate(10, (i) => i));
+      final chunkOffsets = <int>[];
+      final progress = <int>[];
+
+      final dio = Dio();
+      dio.httpClientAdapter = _ScriptedUploadAdapter((options) async {
+        expect(options.headers['X-Device-Id'], 'dev-r');
+        if (options.path == '/api/transfers/upload/status') {
+          return _jsonResponse(200, {
+            'exists': true,
+            'isComplete': false,
+            'bytesReceived': 4,
+          });
+        }
+        expect(options.path, '/api/transfers/upload/chunk');
+        final form = options.data as FormData;
+        final fields = Map<String, String>.fromEntries(form.fields);
+        final offset = int.parse(fields['offset']!);
+        chunkOffsets.add(offset);
+        final isLast = fields['isLastChunk'] == 'true';
+        return _jsonResponse(200, {
+          'success': true,
+          'isComplete': isLast,
+          'bytesReceived': isLast ? payload.length : offset + 4,
+        });
+      });
+
+      final coordinator = TransferUploadCoordinator(
+        CommandHttpTransport(baseUrl: 'http://pc.local', dio: dio),
+      );
+
+      final result = await coordinator.uploadFileResumable(
+        fileName: 'resume.bin',
+        bytes: payload,
+        uploadId: 'upl-1',
+        chunkSize: 4,
+        deviceId: 'dev-r',
+        onProgress: (sent, _) => progress.add(sent),
+      );
+
+      expect(result.success, isTrue);
+      expect(result.isComplete, isTrue);
+      expect(chunkOffsets, [4, 8]);
+      expect(progress, [4, 8, 10]);
+    });
+  });
+}

@@ -1,0 +1,256 @@
+import 'dart:typed_data';
+
+import 'package:command/core/core.dart';
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'screenshot_viewer.dart';
+
+/// Card for on-demand desktop screenshot capture, preview, full-screen viewing,
+/// and sharing.
+class StatusScreenshotCard extends StatelessWidget {
+  final ScreenshotInfo? lastScreenshot;
+  final Uint8List? lastScreenshotBytes;
+  final bool capturing;
+  final String? error;
+  final VoidCallback onCapture;
+
+  const StatusScreenshotCard({
+    super.key,
+    required this.lastScreenshot,
+    required this.lastScreenshotBytes,
+    required this.capturing,
+    required this.error,
+    required this.onCapture,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.photo_camera_outlined,
+                      size: 20,
+                      color: Color(0xFFA78BFA),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      tr('Captura de Tela'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                if (lastScreenshot != null && !capturing)
+                  IconButton(
+                    icon: const Icon(Icons.refresh, size: 20),
+                    tooltip: tr('Nova Captura'),
+                    onPressed: onCapture,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              tr('Captura sob demanda do monitor principal · expira em 10 min'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            if (error != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0xFFF87171).withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.lock_outline,
+                      color: Color(0xFFF87171),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        error!,
+                        style: const TextStyle(
+                          color: Color(0xFFF87171),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+
+            if (lastScreenshot != null && lastScreenshotBytes != null) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: Colors.black26,
+                    border: Border.all(
+                      color: theme.colorScheme.outlineVariant.withValues(
+                        alpha: 0.4,
+                      ),
+                    ),
+                  ),
+                  child: Image.memory(
+                    lastScreenshotBytes!,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '${lastScreenshot!.width}x${lastScreenshot!.height} · ${(lastScreenshot!.sizeBytes / 1024).toStringAsFixed(1)} KB',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                    ),
+                  ),
+                  Text(
+                    lastScreenshot!.isExpired
+                        ? tr('Expirado')
+                        : tr('Válido por 10 min'),
+                    style: TextStyle(
+                      color: lastScreenshot!.isExpired
+                          ? const Color(0xFFF87171)
+                          : const Color(0xFF34D5A0),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      icon: const Icon(Icons.zoom_in, size: 16),
+                      label: Text(tr('Visualizar')),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ScreenshotViewerPage(
+                              info: lastScreenshot!,
+                              imageBytes: lastScreenshotBytes!,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      icon: const Icon(Icons.share_outlined, size: 16),
+                      label: Text(tr('Compartilhar')),
+                      onPressed: () async {
+                        await SharePlus.instance.share(
+                          ShareParams(
+                            files: [
+                              XFile.fromData(
+                                lastScreenshotBytes!,
+                                name:
+                                    'command_screenshot_${lastScreenshot!.id}.jpg',
+                                mimeType: 'image/jpeg',
+                              ),
+                            ],
+                            fileNameOverrides: [
+                              'command_screenshot_${lastScreenshot!.id}.jpg',
+                            ],
+                            subject:
+                                'Command Screenshot (${lastScreenshot!.width}x${lastScreenshot!.height})',
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ] else ...[
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFA78BFA),
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: capturing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.black,
+                          ),
+                        )
+                      : const Icon(Icons.camera_alt, size: 18),
+                  label: Text(
+                    capturing
+                        ? tr('Capturando tela...')
+                        : tr('Capturar Tela Agora'),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: capturing ? null : onCapture,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

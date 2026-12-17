@@ -7,6 +7,17 @@ const Map<String, String> enCore = {
   'Âmbar': 'Amber',
   'Synthwave': 'Synthwave',
   'Ametista': 'Amethyst',
+  // Cores de destaque
+  'Azul': 'Blue',
+  'Ciano': 'Cyan',
+  'Verde-água': 'Teal',
+  'Verde': 'Green',
+  'Laranja': 'Orange',
+  'Vermelho': 'Red',
+  'Rosa': 'Pink',
+  'Roxo': 'Purple',
+  'Violeta': 'Violet',
+  'Cor personalizada': 'Custom color',
   // Status e Telemetria
   'Status': 'Status',
   'Disco': 'Disk',
@@ -33,6 +44,7 @@ const Map<String, String> enCore = {
   'A senha deve conter pelo menos 7 caracteres.':
       'The password must be at least 7 characters long.',
   // Mídia
+  'Definir padrão': 'Set default',
   'Faixa desconhecida': 'Unknown track',
   'Artista desconhecido': 'Unknown artist',
   'Mais de uma aba ou janela usa este player e o Windows não as distingue. Nenhuma (ou mais de uma) está tocando, então os controles ficam desligados para não pausar a errada.':

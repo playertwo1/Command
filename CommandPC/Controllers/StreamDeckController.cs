@@ -41,16 +41,15 @@ namespace Command.Controllers
         }
 
         [HttpGet("profiles")]
-        public ActionResult<List<DeckProfile>> GetProfiles()
+        public ActionResult<IReadOnlyList<DeckProfile>> GetProfiles()
         {
-            return Ok(_configService.GetProfiles());
+            return Ok(_configService.GetProfilesSnapshot());
         }
 
         [HttpGet("profiles/{id}")]
         public ActionResult<DeckProfile> GetProfile(string id)
         {
-            var profile = _configService.GetProfile(id);
-            if (profile == null) return NotFound();
+            if (!_configService.TryGetProfile(id, out var profile)) return NotFound();
             return Ok(profile);
         }
 
@@ -114,6 +113,25 @@ namespace Command.Controllers
             return Ok();
         }
 
+        [HttpPost("profiles/reorder")]
+        public async Task<ActionResult<List<DeckProfile>>> ReorderProfiles([FromBody] ReorderProfilesRequest? request)
+        {
+            if (!CanEdit) return ViewerForbidden();
+            if (request?.ProfileIds == null)
+                return BadRequest(new { error = L.T("Lista de perfis inválida.") });
+
+            try
+            {
+                var reordered = _configService.ReorderProfiles(request.ProfileIds);
+                await _hubContext.Clients.All.SendAsync("ReceiveDeckUpdate", new { reordered = true });
+                return Ok(reordered);
+            }
+            catch (DeckEditException ex)
+            {
+                return StatusCode(ex.Status, new { error = L.T(ex.Message) });
+            }
+        }
+
         /// <summary>
         /// Aperta um botao salvo: o servidor le a acao do perfil, entao o cliente nao escolhe
         /// o que roda. E o caminho do celular para qualquer tipo de acao.
@@ -124,9 +142,8 @@ namespace Command.Controllers
             if (request == null || string.IsNullOrEmpty(request.ProfileId) || string.IsNullOrEmpty(request.ButtonId))
                 return BadRequest();
 
-            var button = _configService.GetProfile(request.ProfileId)?.Buttons?
-                .Find(b => b.Id == request.ButtonId);
-            if (button == null) return NotFound();
+            if (!_configService.TryGetButton(request.ProfileId, request.ButtonId, out var button))
+                return NotFound();
 
             // Botao de dois estados: o toque alterna e escolhe a acao do estado.
             var tap = string.IsNullOrEmpty(request.Gesture) || request.Gesture.Equals("tap", System.StringComparison.OrdinalIgnoreCase);
