@@ -190,7 +190,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                     Switch(
                       key: const Key('switch_biometric_guard'),
                       value: _guard.isGuardEnabled,
-                      activeColor: amethystAccent,
+                      activeThumbColor: amethystAccent,
                       activeTrackColor: amethystAccent.withValues(alpha: 0.35),
                       onChanged: (val) {
                         setState(() {
