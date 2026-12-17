@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
-import 'package:command/src/home/status_page.dart';
+import 'package:command/src/home/actions_page.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/transfers/share_text_sheet.dart';
@@ -231,7 +231,7 @@ void main() {
     });
   });
 
-  group('StatusPage & TrackpadPage explicit clipboard actions', () {
+  group('ActionsPage & TrackpadPage explicit clipboard actions', () {
     late _MockCommandClient client;
     String? mockDeviceClipboard;
 
@@ -259,7 +259,7 @@ void main() {
           .setMockMethodCallHandler(SystemChannels.platform, null);
     });
 
-    testWidgets('StatusPage sends and pulls clipboard text > 500 chars', (tester) async {
+    testWidgets('ActionsPage sends and pulls clipboard text > 500 chars', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -286,7 +286,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: StatusPage(
+          home: ActionsPage(
             isFullscreen: false,
             onToggleFullscreen: () {},
             signalRService: signalR,
@@ -319,7 +319,7 @@ void main() {
       expect(mockDeviceClipboard, 'https://example.com/from-pc');
     });
 
-    testWidgets('StatusPage reports non-error empty state when PC clipboard has no text', (tester) async {
+    testWidgets('ActionsPage reports non-error empty state when PC clipboard has no text', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -336,7 +336,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: StatusPage(
+          home: ActionsPage(
             isFullscreen: false,
             onToggleFullscreen: () {},
             signalRService: signalR,
@@ -359,7 +359,7 @@ void main() {
       expect(find.text('A área de transferência do PC não contém texto.'), findsOneWidget);
     });
 
-    testWidgets('StatusPage shows clear message when no PC is paired', (tester) async {
+    testWidgets('ActionsPage shows clear message when no PC is paired', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -372,7 +372,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: StatusPage(
+          home: ActionsPage(
             isFullscreen: false,
             onToggleFullscreen: () {},
             signalRService: signalR,
