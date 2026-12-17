@@ -170,12 +170,8 @@ void main() {
     expect(find.text('Orbit PJ'), findsNothing);
     expect(find.text('Bloco de Notas (Teste)'), findsNothing);
 
-    // Rola para exibir o card de Atividade Recente (ListView)
-    await tester.scrollUntilVisible(
-      find.text('Atividade Recente'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    // Alterna para a sub-aba Atividade
+    await tester.tap(find.byKey(const ValueKey('status_subtab_atividade')));
     await tester.pumpAndSettle();
 
     expect(find.text('Atividade Recente'), findsOneWidget);
@@ -238,11 +234,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Atividade Recente'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.tap(find.byKey(const ValueKey('status_subtab_atividade')));
+    await tester.pumpAndSettle();
 
     expect(find.text('app.launch (obsidian)'), findsOneWidget);
     expect(find.text('app.launch (orbit)'), findsOneWidget);

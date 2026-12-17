@@ -119,7 +119,10 @@ void main() {
       expect(find.text('92%'), findsOneWidget);
       expect(find.byIcon(Icons.bolt), findsOneWidget);
 
-      // Verifica card de volumes de disco
+      // Alterna para a sub-aba Telemetria e verifica card de volumes de disco
+      await tester.tap(find.byKey(const ValueKey('status_subtab_telemetria')));
+      await tester.pumpAndSettle();
+
       expect(find.text('Volumes de Disco'), findsOneWidget);
       expect(find.text('C:'), findsOneWidget);
       expect(find.text('Sistema'), findsOneWidget);

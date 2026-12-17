@@ -437,4 +437,11 @@ const Map<String, String> enScreens = {
   'Gerar Envelope Criptografado': 'Generate Encrypted Envelope',
   'Progresso confirmado pelo Windows': 'Progress confirmed by Windows',
   'Envio cancelado.': 'Upload cancelled.',
+  'Resumo': 'Summary',
+  'Telemetria': 'Telemetry',
+  'Controles': 'Controls',
+  'Atividade': 'Activity',
+  'Alternar': 'Switch',
+  'Offline · Indisponível': 'Offline · Unavailable',
+  'Offline · {time}': 'Offline · {time}',
 };

@@ -190,6 +190,10 @@ void main() {
 
       await tester.pumpAndSettle();
 
+      // Alterna para a sub-aba Telemetria
+      await tester.tap(find.byKey(const ValueKey('status_subtab_telemetria')));
+      await tester.pumpAndSettle();
+
       // Card de Histórico 60s
       expect(find.text('Histórico de Carga (60s)'), findsOneWidget);
       expect(find.byType(MetricSparkline), findsNWidgets(2)); // CPU e RAM
@@ -237,6 +241,8 @@ void main() {
           expect(find.text('Modos de Ambiente & Rotinas'), findsNothing);
           expect(find.text('Tailscale Service'), findsNothing);
 
+          await tester.tap(find.byKey(const ValueKey('status_subtab_telemetria')));
+          await tester.pumpAndSettle();
           await tester.scrollUntilVisible(
             find.text('Top Processos'),
             300,
@@ -244,11 +250,8 @@ void main() {
           );
           expect(find.text('Top Processos'), findsOneWidget);
 
-          await tester.scrollUntilVisible(
-            find.byType(PowerControlCard),
-            300,
-            scrollable: find.byType(Scrollable).first,
-          );
+          await tester.tap(find.byKey(const ValueKey('status_subtab_controles')));
+          await tester.pumpAndSettle();
           expect(find.byType(PowerControlCard), findsOneWidget);
 
           // Desconecta e garante que continua sem os blocos removidos
@@ -293,7 +296,9 @@ void main() {
 
       await tester.pump();
 
-      // Rola para exibir o Card de Top Processos
+      // Alterna para a sub-aba Telemetria e rola para exibir o Card de Top Processos
+      await tester.tap(find.byKey(const ValueKey('status_subtab_telemetria')));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Top Processos'),
         300,

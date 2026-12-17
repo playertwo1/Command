@@ -87,7 +87,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      margin: EdgeInsets.zero,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: cardBg,

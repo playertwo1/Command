@@ -142,12 +142,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Rola até o card de Atividade Recente
-      await tester.scrollUntilVisible(
-        find.text('Atividade Recente'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      // Alterna para a sub-aba Atividade
+      await tester.tap(find.byKey(const ValueKey('status_subtab_atividade')));
       await tester.pumpAndSettle();
 
       expect(find.text('Atividade Recente'), findsOneWidget);

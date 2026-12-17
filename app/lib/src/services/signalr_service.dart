@@ -250,9 +250,18 @@ class SignalRService {
   final _logger = Logger('SignalRService');
   // Signals
   final systemStats = signal<SystemStats>(SystemStats());
+  final lastStatsAt = signal<DateTime?>(null);
   final connectionStatus = signal<String>("Disconnected");
   final isRevoked = signal<bool>(false);
   final lastSeen = signal<DateTime?>(null);
+
+  /// Updates [systemStats] and records the client-side collection timestamp.
+  void recordSystemStats(SystemStats stats, {DateTime? collectedAt}) {
+    final timestamp = collectedAt ?? DateTime.now();
+    systemStats.value = stats;
+    lastStatsAt.value = timestamp;
+    lastSeen.value = timestamp;
+  }
   final lastDebugData = signal<String>("No Data");
   final currentUrl = signal<String>(
     "Not Initialized",
@@ -483,8 +492,7 @@ class SignalRService {
 
           // SignalR parses JSON for us roughly, but we check type
           final data = arguments[0] as Map<String, dynamic>;
-          systemStats.value = SystemStats.fromJson(data);
-          lastSeen.value = DateTime.now();
+          recordSystemStats(SystemStats.fromJson(data));
         } catch (e) {
           _logger.warning('Error parsing stats: $e');
           lastDebugData.value = "Parse Error: $e";
