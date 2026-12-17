@@ -46,6 +46,8 @@ class CommandClient {
   Future<List<MixerEntity>> getInputs() => mixer.getInputs();
   Future<MixerEntity> getInput(String id) => mixer.getInput(id);
   Future<MixerMaster> setInput(String id, MixerData data) => mixer.setInput(id, data);
+  Future<Map<String, String?>> getDefaultDevices() => mixer.getDefaultDevices();
+  Future<Map<String, String?>> setDefaultDevice(String id) => mixer.setDefaultDevice(id);
   Future<Map<String, dynamic>> mute(AudioTarget target) async => (await mixer.mute(target)).toJson();
   Future<Map<String, dynamic>> toggleMute(AudioTarget target) async => (await mixer.toggleMute(target)).toJson();
   Future<bool?> getMuteState(String process) => mixer.getMuteState(process);

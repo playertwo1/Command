@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'core.dart';
+import 'i18n/web_lang.dart';
 import '../src/connection/pc_connections.dart';
 import '../src/remote_input/trackpad_page.dart';
 import 'package:flutter/foundation.dart';
@@ -39,6 +40,10 @@ class CommandAppConfig extends StatelessWidget {
                 final theme = ThemeController.instance.settings.value;
                 // Trocar o idioma remonta o app inteiro (os textos vêm de tr()).
                 final language = AppLanguage.current.value;
+                syncDocumentLang(language);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  syncDocumentLang(AppLanguage.current.value);
+                });
                 return MaterialApp(
                   key: ValueKey(language),
                   locale: Locale(language),

@@ -94,7 +94,7 @@ namespace Command.Services
             {
                 try
                 {
-                    var buttons = _config.GetProfiles()
+                    var buttons = _config.GetProfilesSnapshot()
                         .SelectMany(p => p.Buttons ?? new List<DeckButton>())
                         .Where(b => !string.IsNullOrEmpty(b.DynamicType))
                         .ToList();

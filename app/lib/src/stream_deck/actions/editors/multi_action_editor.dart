@@ -154,7 +154,8 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: step['type'] as String,
+                          key: ValueKey('t$k'),
+                          initialValue: step['type'] as String,
                           isDense: true,
                           decoration: InputDecoration(
                               labelText: tr('Tipo'), border: const OutlineInputBorder()),

@@ -104,7 +104,7 @@ namespace Command.Actions.Providers
         }
 
         private DeckAction? FindButtonAction(string buttonId) =>
-            _config.GetProfiles()
+            _config.GetProfilesSnapshot()
                 .SelectMany(pr => pr.Buttons ?? new List<DeckButton>())
                 .FirstOrDefault(b => b.Id == buttonId)?.Action;
 
@@ -112,7 +112,7 @@ namespace Command.Actions.Providers
         public List<FieldOption> Targets()
         {
             var options = new List<FieldOption> { new(Self, L.T("Este botão")) };
-            foreach (var profile in _config.GetProfiles())
+            foreach (var profile in _config.GetProfilesSnapshot())
             {
                 foreach (var b in profile.Buttons ?? new List<DeckButton>())
                 {
