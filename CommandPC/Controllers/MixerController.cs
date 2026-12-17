@@ -129,5 +129,44 @@ namespace Command.Controllers
 
             return Ok(result);
         }
+
+        [HttpGet("default")]
+        public IActionResult GetDefaultDevices()
+        {
+            _logger.LogDebug("GetDefaultDevices called");
+            return Ok(new
+            {
+                defaultOutput = _mixerService.GetDefaultDevice(input: false),
+                defaultInput = _mixerService.GetDefaultDevice(input: true),
+            });
+        }
+
+        [HttpPut("default/{id}")]
+        public async Task<IActionResult> SetDefaultDevice(string id)
+        {
+            _logger.LogDebug("SetDefaultDevice called for {id}", id);
+            var device = _mixerService.FindOne(id);
+            if (device == null) return NotFound();
+
+            try
+            {
+                _mixerService.SetDefaultDevice(id);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "SetDefaultDevice falhou para {id}", id);
+                return BadRequest();
+            }
+
+            var state = new
+            {
+                defaultOutput = _mixerService.GetDefaultDevice(input: false),
+                defaultInput = _mixerService.GetDefaultDevice(input: true),
+            };
+
+            await _hubContext.Clients.All.SendAsync("ReceiveWindowsState", state);
+
+            return Ok(state);
+        }
     }
 }

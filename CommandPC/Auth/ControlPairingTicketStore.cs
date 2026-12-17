@@ -7,7 +7,7 @@ namespace Command.Auth
 {
     public sealed class ControlPairingTicketStore
     {
-        private static readonly TimeSpan TicketLifetime = TimeSpan.FromMinutes(2);
+        public static readonly TimeSpan TicketLifetime = TimeSpan.FromMinutes(2);
         private readonly ConcurrentDictionary<string, DateTimeOffset> _tickets = new(StringComparer.Ordinal);
         private readonly TimeProvider _timeProvider;
 
