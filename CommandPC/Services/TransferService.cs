@@ -54,6 +54,7 @@ namespace Command.Services
 
             EnsureDirectoryExists(_inboundRoot);
             EnsureDirectoryExists(_outboundRoot);
+            HydrateSessionIndex();
             CleanOrphanedParts();
         }
 
@@ -936,15 +937,7 @@ namespace Command.Services
 
         public int CleanOrphanedParts(TimeSpan? olderThan = null)
         {
-            _streamingGate.Wait();
-            try
-            {
-                return ExpireSessions(DateTime.UtcNow - (olderThan ?? SessionLifetime));
-            }
-            finally
-            {
-                _streamingGate.Release();
-            }
+            return ExpireSessions(DateTime.UtcNow - (olderThan ?? SessionLifetime));
         }
         private static void TryDeleteFile(string path)
         {

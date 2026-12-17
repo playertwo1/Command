@@ -1,4 +1,6 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/config/pairing_flow.dart';
+import 'package:command/src/config/qr_scan_page.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,12 +11,29 @@ import 'package:url_launcher/url_launcher.dart';
 /// Command rodando no PC. Boa parte das instalações chega pelo APK solto, sem passar
 /// pelo README, e caía direto numa tela pedindo "IP do Servidor".
 class WelcomePage extends StatelessWidget {
-  const WelcomePage({super.key});
+  final Future<String?> Function(BuildContext context)? scanQr;
+  final PairingFlow pairingFlow;
+
+  const WelcomePage({
+    super.key,
+    this.scanQr,
+    this.pairingFlow = const PairingFlow(),
+  });
 
   static String get _shareText =>
       tr('Baixe o Command para Windows: {url}', {'url': Constants.siteUrl});
 
-  void _goToPairing(BuildContext context) {
+  Future<void> _goToPairing(BuildContext context) async {
+    final result = scanQr != null
+        ? await scanQr!(context)
+        : await Navigator.of(context).push<String>(
+            MaterialPageRoute(builder: (_) => const QrScanPage()),
+          );
+    if (result == null || !context.mounted) return;
+    await pairingFlow.handleScannedQr(context, result);
+  }
+
+  void _goToManualConfig(BuildContext context) {
     // Aberta a partir da configuração, só volta; no primeiro uso, segue para ela.
     final nav = Navigator.of(context);
     if (nav.canPop()) {
@@ -144,6 +163,10 @@ class WelcomePage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
+              TextButton(
+                onPressed: () => _goToManualConfig(context),
+                child: Text(tr('Configurar IP manualmente')),
+              ),
               TextButton(
                 onPressed: () => _openSite(context),
                 child: Text(tr('Ver o site neste celular')),
