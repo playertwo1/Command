@@ -1,5 +1,4 @@
 import 'package:command/core/core.dart';
-import 'package:command/core/command_client/models/mixer_entity.dart';
 import 'package:flutter/material.dart';
 
 /// "Mostrar no botão": monitor do PC ou informação (relógio, clima, comando, URL...),
