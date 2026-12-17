@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:command/core/i18n/i18n.dart';
-import 'package:command/core/command_client/command_client.dart';
+import 'package:command/core/core.dart';
 import 'desktop_stream_controller.dart';
 import 'screen_coordinate_mapper.dart';
 import '../home/friendly_pc_error.dart';
@@ -528,8 +527,9 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                     children: [
                       CircleAvatar(
                         backgroundColor: Colors.black54,
-                        child: IconButton(
+                        child: AccessibleIconButton(
                           icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          tooltip: tr('Voltar'),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ),
@@ -615,11 +615,15 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
 
                           CircleAvatar(
                             backgroundColor: Colors.black54,
-                            child: IconButton(
+                            child: AccessibleIconButton(
                               icon: Icon(
                                 widget.controller.isPlaying ? Icons.pause : Icons.play_arrow,
                                 color: Colors.white,
                               ),
+                              tooltip: widget.controller.isPlaying
+                                  ? tr('Pausar transmissão')
+                                  : tr('Iniciar transmissão'),
+                              toggled: widget.controller.isPlaying,
                               onPressed: () {
                                 if (widget.controller.isPlaying) {
                                   widget.controller.stop();
