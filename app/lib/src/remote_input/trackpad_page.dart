@@ -50,7 +50,15 @@ enum RemoteInputStatus {
   locked,
   forbidden,
   conflict,
+  expired,
   error,
+}
+
+class _ShortcutItem {
+  final String key;
+  final String label;
+
+  const _ShortcutItem(this.key, {String? label}) : label = label ?? key;
 }
 
 /// Tela de Controle Remoto via Trackpad e Teclado Virtual (Fase R1 + R3 Live Screen).
@@ -94,20 +102,64 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   bool _showKeyboardPanel = false;
   int _pointerCount = 0;
 
+  static const Duration _twoFingerTapTimeout = Duration(milliseconds: 300);
+  final Map<int, Offset> _pointerDownPositions = <int, Offset>{};
+  int _maxPointerCountInGesture = 0;
+  bool _twoFingerTapCandidate = false;
+  bool _pointerMovedBeyondSlop = false;
+  Duration? _gestureStartTimestamp;
+  bool _suppressNextSingleTap = false;
+
   final TextEditingController _textController = TextEditingController();
   final FocusNode _textFocusNode = FocusNode();
 
-  static const List<String> _shortcuts = [
-    'Esc',
-    'Tab',
-    'Alt+Tab',
-    'Win',
-    'Ctrl+C',
-    'Ctrl+V',
-    'Ctrl+Z',
-    'Ctrl+A',
-    'Enter',
-    'Backspace',
+  static const List<String> _modifierOrder = ['Ctrl', 'Alt', 'Shift', 'Win'];
+  final Set<String> _activeModifiers = <String>{};
+
+  static const List<_ShortcutItem> _commonShortcuts = [
+    _ShortcutItem('Esc'),
+    _ShortcutItem('Tab'),
+    _ShortcutItem('Alt+Tab'),
+    _ShortcutItem('Win'),
+    _ShortcutItem('Ctrl+C'),
+    _ShortcutItem('Ctrl+V'),
+    _ShortcutItem('Ctrl+Z'),
+    _ShortcutItem('Ctrl+A'),
+    _ShortcutItem('Enter'),
+    _ShortcutItem('Backspace'),
+  ];
+
+  static const List<_ShortcutItem> _arrowShortcuts = [
+    _ShortcutItem('Up', label: '↑'),
+    _ShortcutItem('Down', label: '↓'),
+    _ShortcutItem('Left', label: '←'),
+    _ShortcutItem('Right', label: '→'),
+  ];
+
+  static const List<_ShortcutItem> _navigationShortcuts = [
+    _ShortcutItem('Home'),
+    _ShortcutItem('End'),
+    _ShortcutItem('PgUp'),
+    _ShortcutItem('PgDn'),
+    _ShortcutItem('Delete', label: 'Del'),
+    _ShortcutItem('Insert', label: 'Ins'),
+    _ShortcutItem('Space'),
+    _ShortcutItem('PrtSc'),
+  ];
+
+  static const List<_ShortcutItem> _functionShortcuts = [
+    _ShortcutItem('F1'),
+    _ShortcutItem('F2'),
+    _ShortcutItem('F3'),
+    _ShortcutItem('F4'),
+    _ShortcutItem('F5'),
+    _ShortcutItem('F6'),
+    _ShortcutItem('F7'),
+    _ShortcutItem('F8'),
+    _ShortcutItem('F9'),
+    _ShortcutItem('F10'),
+    _ShortcutItem('F11'),
+    _ShortcutItem('F12'),
   ];
 
   @override
@@ -254,6 +306,13 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
           _statusMessage = e.message;
         });
       }
+    } on RemoteInputSessionExpiredException catch (e) {
+      if (mounted) {
+        setState(() {
+          _status = RemoteInputStatus.expired;
+          _statusMessage = _formatExpiredMessage(e.message);
+        });
+      }
     } on RemoteInputConflictException catch (e) {
       if (mounted) {
         setState(() {
@@ -313,6 +372,11 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         _status = RemoteInputStatus.forbidden;
         _statusMessage = e.message;
       });
+    } else if (e is RemoteInputSessionExpiredException) {
+      setState(() {
+        _status = RemoteInputStatus.expired;
+        _statusMessage = _formatExpiredMessage(e.message);
+      });
     } else if (e is RemoteInputConflictException) {
       setState(() {
         _status = RemoteInputStatus.conflict;
@@ -337,8 +401,150 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     }
   }
 
+  String _formatExpiredMessage(String rawMessage) {
+    if (rawMessage.trim().isEmpty || rawMessage.toUpperCase() == 'NO_ACTIVE_SESSION') {
+      return tr('Sessão expirada por inatividade (60s). Toque para reconectar.');
+    }
+    return rawMessage;
+  }
+
+  bool get _isInputBlocked =>
+      _client == null ||
+      _status == RemoteInputStatus.locked ||
+      _status == RemoteInputStatus.forbidden ||
+      _status == RemoteInputStatus.expired;
+
+  bool get _shouldShowStatusBanner =>
+      _statusMessage != null ||
+      _status == RemoteInputStatus.locked ||
+      _status == RemoteInputStatus.forbidden ||
+      _status == RemoteInputStatus.conflict ||
+      _status == RemoteInputStatus.expired;
+
+  String _buildKeyCombo(String key) {
+    if (_activeModifiers.isEmpty) return key;
+
+    final parts = key.split('+').map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return key;
+
+    final baseKey = parts.last;
+    final existingModsLower = parts
+        .sublist(0, parts.length - 1)
+        .map((m) => m.toLowerCase())
+        .toSet();
+    final combinedModsLower = {
+      ...existingModsLower,
+      ..._activeModifiers.map((m) => m.toLowerCase()),
+    };
+
+    final orderedMods = _modifierOrder
+        .where((mod) => combinedModsLower.contains(mod.toLowerCase()))
+        .toList();
+
+    if (orderedMods.isEmpty) return key;
+    return '${orderedMods.join('+')}+$baseKey';
+  }
+
+  void _handleShortcutTap(String key) {
+    final combo = _buildKeyCombo(key);
+    if (_activeModifiers.isNotEmpty) {
+      setState(() {
+        _activeModifiers.clear();
+      });
+    }
+    _sendKey(combo);
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (_pointerDownPositions.isEmpty) {
+      _maxPointerCountInGesture = 0;
+      _twoFingerTapCandidate = false;
+      _pointerMovedBeyondSlop = false;
+      _gestureStartTimestamp = event.timeStamp;
+      _suppressNextSingleTap = false;
+    }
+
+    _pointerDownPositions[event.pointer] = event.position;
+    final count = _pointerDownPositions.length;
+    if (count > _maxPointerCountInGesture) {
+      _maxPointerCountInGesture = count;
+    }
+
+    if (!_directTouchMode && _maxPointerCountInGesture == 2 && !_pointerMovedBeyondSlop) {
+      _twoFingerTapCandidate = true;
+    } else if (_maxPointerCountInGesture > 2) {
+      _twoFingerTapCandidate = false;
+    }
+
+    setState(() {
+      _pointerCount = count;
+    });
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    final start = _pointerDownPositions[event.pointer];
+    if (start != null && (event.position - start).distance > kTouchSlop) {
+      _pointerMovedBeyondSlop = true;
+      _twoFingerTapCandidate = false;
+    }
+  }
+
+  void _handlePointerUp(PointerUpEvent event) {
+    _pointerDownPositions.remove(event.pointer);
+    final count = _pointerDownPositions.length;
+
+    bool shouldSendTwoFingerRightClick = false;
+    if (count == 0) {
+      final elapsed = _gestureStartTimestamp != null
+          ? event.timeStamp - _gestureStartTimestamp!
+          : Duration.zero;
+      if (!_directTouchMode &&
+          _twoFingerTapCandidate &&
+          _maxPointerCountInGesture == 2 &&
+          !_pointerMovedBeyondSlop &&
+          elapsed <= _twoFingerTapTimeout) {
+        shouldSendTwoFingerRightClick = true;
+        _suppressNextSingleTap = true;
+      }
+      _maxPointerCountInGesture = 0;
+      _twoFingerTapCandidate = false;
+      _pointerMovedBeyondSlop = false;
+      _gestureStartTimestamp = null;
+    }
+
+    setState(() {
+      _pointerCount = count;
+    });
+
+    if (shouldSendTwoFingerRightClick) {
+      _sendMouseClick('right');
+    }
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    _pointerDownPositions.remove(event.pointer);
+    _twoFingerTapCandidate = false;
+    final count = _pointerDownPositions.length;
+    if (count == 0) {
+      _maxPointerCountInGesture = 0;
+      _pointerMovedBeyondSlop = false;
+      _gestureStartTimestamp = null;
+    }
+    setState(() {
+      _pointerCount = count;
+    });
+  }
+
+  void _handleTrackpadTap() {
+    if (_suppressNextSingleTap) {
+      _suppressNextSingleTap = false;
+      return;
+    }
+    _sendMouseClick('left');
+  }
+
   Future<void> _sendMouseMove(double dx, double dy) async {
-    if (_client == null || _status == RemoteInputStatus.locked || _status == RemoteInputStatus.forbidden) {
+    if (_isInputBlocked) {
       return;
     }
     try {
@@ -349,7 +555,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   }
 
   Future<void> _sendMouseClick(String button, {String action = 'click'}) async {
-    if (_client == null || _status == RemoteInputStatus.locked || _status == RemoteInputStatus.forbidden) {
+    if (_isInputBlocked) {
       return;
     }
     try {
@@ -360,7 +566,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   }
 
   Future<void> _handleDirectTapAt(Offset localPosition, Size containerSize, {String button = 'left'}) async {
-    if (_client == null || _status == RemoteInputStatus.locked || _status == RemoteInputStatus.forbidden) {
+    if (_isInputBlocked) {
       return;
     }
 
@@ -399,7 +605,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   }
 
   Future<void> _sendMouseScroll(int deltaX, int deltaY) async {
-    if (_client == null || _status == RemoteInputStatus.locked || _status == RemoteInputStatus.forbidden) {
+    if (_isInputBlocked) {
       return;
     }
     try {
@@ -410,7 +616,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   }
 
   Future<void> _sendKey(String key) async {
-    if (_client == null || _status == RemoteInputStatus.locked || _status == RemoteInputStatus.forbidden) {
+    if (_isInputBlocked) {
       return;
     }
     try {
@@ -477,6 +683,11 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         color = colors.danger;
         text = 'Conflito (409)';
         icon = Icons.warning_amber_rounded;
+        break;
+      case RemoteInputStatus.expired:
+        color = colors.warning;
+        text = tr('Expirada');
+        icon = Icons.timer_off_outlined;
         break;
       case RemoteInputStatus.error:
         color = colors.danger;
@@ -605,10 +816,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   }
 
   Widget _buildErrorBanner() {
-    if (_statusMessage == null &&
-        _status != RemoteInputStatus.locked &&
-        _status != RemoteInputStatus.forbidden &&
-        _status != RemoteInputStatus.conflict) {
+    if (!_shouldShowStatusBanner) {
       return const SizedBox.shrink();
     }
 
@@ -629,6 +837,10 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       bannerColor = colors.danger;
       message = _statusMessage ?? tr('Outro dispositivo já está controlando esta sessão.');
       icon = Icons.warning_amber_rounded;
+    } else if (_status == RemoteInputStatus.expired) {
+      bannerColor = colors.warning;
+      message = _statusMessage ?? tr('Sessão expirada por inatividade (60s). Toque para reconectar.');
+      icon = Icons.timer_off_outlined;
     } else {
       bannerColor = colors.danger;
       message = _statusMessage ?? tr('Ocorreu um erro na sessão remota.');
@@ -692,9 +904,10 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                 final containerSize = Size(constraints.maxWidth, constraints.maxHeight);
 
                 return Listener(
-                  onPointerDown: (_) => setState(() => _pointerCount++),
-                  onPointerUp: (_) => setState(() => _pointerCount = (_pointerCount - 1).clamp(0, 10)),
-                  onPointerCancel: (_) => setState(() => _pointerCount = (_pointerCount - 1).clamp(0, 10)),
+                  onPointerDown: _handlePointerDown,
+                  onPointerMove: _handlePointerMove,
+                  onPointerUp: _handlePointerUp,
+                  onPointerCancel: _handlePointerCancel,
                   onPointerSignal: (signal) {
                     if (signal is PointerScrollEvent) {
                       _sendMouseScroll(signal.scrollDelta.dx.round(), signal.scrollDelta.dy.round());
@@ -724,9 +937,9 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                             _handleDirectTapAt(details.localPosition, containerSize, button: 'right');
                           }
                         : null,
-                    onTap: _directTouchMode ? null : () => _sendMouseClick('left'),
+                    onTap: _directTouchMode ? null : _handleTrackpadTap,
                     onSecondaryTap: _directTouchMode ? null : () => _sendMouseClick('right'),
-                    onDoubleTap: _directTouchMode ? null : () => _sendMouseClick('right'),
+                    onDoubleTap: _directTouchMode ? null : () => _sendMouseClick('left', action: 'double_click'),
                     onLongPress: _directTouchMode ? null : () => _sendMouseClick('right'),
                     child: Builder(
                       builder: (context) {
@@ -770,129 +983,144 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                   ),
                               ] else ...[
                                 Center(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (_streamEnabled && _streamController.isPlaying) ...[
-                                        SizedBox(
-                                          width: 28,
-                                          height: 28,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.5,
-                                            color: accent,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        Text(
-                                          tr('Aguardando transmissão da tela...'),
-                                          style: TextStyle(
-                                            color: colors.muted,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ] else ...[
-                                        Icon(
-                                          Icons.touch_app,
-                                          size: 40,
-                                          color: accent.withValues(alpha: 0.45),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          tr('Trackpad Tátil'),
-                                          style: TextStyle(
-                                            color: colors.foreground,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          tr('Arraste para mover · Toque para clique esquerdo\n2 dedos ou duplo toque para clique direito'),
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: ensureMinContrast(
-                                              colors.muted,
-                                              colors.shell,
-                                              minRatio: kWcagMinNormalTextContrast,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(8),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (_streamEnabled && _streamController.isPlaying) ...[
+                                            SizedBox(
+                                              width: 28,
+                                              height: 28,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2.5,
+                                                color: accent,
+                                              ),
                                             ),
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
+                                            const SizedBox(height: 12),
+                                            Text(
+                                              tr('Aguardando transmissão da tela...'),
+                                              style: TextStyle(
+                                                color: colors.muted,
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                          ] else ...[
+                                            Icon(
+                                              Icons.touch_app,
+                                              size: 40,
+                                              color: accent.withValues(alpha: 0.35),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              tr('Trackpad Tátil'),
+                                              style: TextStyle(
+                                                color: colors.muted,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              tr('Arraste: mover · Toque: esquerdo · Duplo: abrir\n2 dedos: direito · Arraste 2 dedos: rolar'),
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                color: ensureMinContrast(
+                                                  scheme.onSurfaceVariant,
+                                                  colors.shell,
+                                                  minRatio: kWcagMinNormalTextContrast,
+                                                ),
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
 
-                              // Indicador de modo e FPS no canto superior direito
-                              Positioned(
-                                top: 8,
-                                right: 8,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (hasFrame && _streamController.fps > 0)
-                                      Container(
-                                        margin: const EdgeInsets.only(right: 6),
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                                        decoration: BoxDecoration(
-                                          color: colors.scrim,
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(color: colors.success.withValues(alpha: 0.5)),
+                          // Indicador de modo e FPS no canto superior direito
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (hasFrame && _streamController.fps > 0)
+                                  Container(
+                                    margin: const EdgeInsets.only(right: 6),
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: colors.scrim,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: colors.success.withValues(alpha: 0.5)),
+                                    ),
+                                    child: Text(
+                                      _streamController.decodePreview
+                                          ? tr('{rendered} FPS exib. · {received} receb.', {'rendered': _streamController.renderedFps, 'received': _streamController.fps})
+                                          : '${_streamController.fps} FPS',
+                                      style: TextStyle(
+                                        color: colors.success,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                AccessibleSurface(
+                                  key: const Key('mode-pill-toggle'),
+                                  minHeight: 28,
+                                  toggled: _directTouchMode,
+                                  semanticLabel: _directTouchMode
+                                      ? tr('Modo: Toque Direto. Alternar para Trackpad')
+                                      : tr('Modo: Trackpad. Alternar para Toque Direto'),
+                                  excludeSemantics: true,
+                                  borderRadius: BorderRadius.circular(10),
+                                  focusBackgroundColor: hasFrame ? colors.mediaCanvas : colors.elevated,
+                                  onTap: () {
+                                    setState(() {
+                                      _directTouchMode = !_directTouchMode;
+                                    });
+                                  },
+                                  child: Container(
+                                    constraints: const BoxConstraints(minHeight: 28),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: hasFrame ? colors.scrim : colors.elevated,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: _directTouchMode
+                                            ? colors.success.withValues(alpha: 0.6)
+                                            : accent.withValues(alpha: 0.6),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          _directTouchMode ? Icons.touch_app : Icons.mouse,
+                                          size: 13,
+                                          color: _directTouchMode ? colors.success : accent,
                                         ),
-                                        child: Text(
-                                          _streamController.decodePreview
-                                              ? tr('{rendered} FPS exib. · {received} receb.', {'rendered': _streamController.renderedFps, 'received': _streamController.fps})
-                                              : '${_streamController.fps} FPS',
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          _directTouchMode ? tr('Toque Direto') : 'Trackpad',
                                           style: TextStyle(
-                                            color: colors.success,
-                                            fontSize: 10,
+                                            color: _directTouchMode ? colors.success : accent,
+                                            fontSize: 11,
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
-                                      ),
-                                    GestureDetector(
-                                      key: const Key('mode-pill-toggle'),
-                                      onTap: () {
-                                        setState(() {
-                                          _directTouchMode = !_directTouchMode;
-                                        });
-                                      },
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: hasFrame ? colors.scrim : colors.elevated,
-                                          borderRadius: BorderRadius.circular(10),
-                                          border: Border.all(
-                                            color: _directTouchMode
-                                                ? colors.success.withValues(alpha: 0.6)
-                                                : accent.withValues(alpha: 0.6),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              _directTouchMode ? Icons.touch_app : Icons.mouse,
-                                              size: 13,
-                                              color: _directTouchMode ? colors.success : accent,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              _directTouchMode ? tr('Toque Direto') : 'Trackpad',
-                                              style: TextStyle(
-                                                color: _directTouchMode ? colors.success : accent,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
+                                      ],
                                     ),
-                                  ],
+                                  ),
                                 ),
-                              ),
+                              ],
+                            ),
+                          ),
                             ],
                           ),
                         );
@@ -954,6 +1182,9 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             onPressed: () {
               setState(() {
                 _showKeyboardPanel = !_showKeyboardPanel;
+                if (!_showKeyboardPanel) {
+                  _activeModifiers.clear();
+                }
               });
             },
           ),
@@ -983,29 +1214,111 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     );
   }
 
-  Widget _buildKeyboardPanel({bool wrapShortcuts = false}) {
-    if (!_showKeyboardPanel) return const SizedBox.shrink();
-
-    final scheme = Theme.of(context).colorScheme;
+  Widget _buildShortcutGroup({
+    required String title,
+    required List<Widget> chips,
+    required bool wrapShortcuts,
+  }) {
     final colors = CommandColors.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            title,
+            style: TextStyle(
+              color: colors.muted,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.4,
+            ),
+          ),
+        ),
+        if (wrapShortcuts)
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: chips,
+          )
+        else
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: chips
+                  .map((chip) => Padding(padding: const EdgeInsets.only(right: 6), child: chip))
+                  .toList(),
+            ),
+          ),
+      ],
+    );
+  }
 
-    final shortcutChips = _shortcuts.map((shortcut) {
+  List<Widget> _buildShortcutChips(List<_ShortcutItem> items) {
+    final colors = CommandColors.of(context);
+    return items.map((item) {
       return ActionChip(
-        key: Key('shortcut-$shortcut'),
+        key: Key('shortcut-${item.key}'),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
         backgroundColor: colors.elevated,
         side: BorderSide(color: colors.border),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
         ),
         label: Text(
-          shortcut,
+          item.label,
           style: TextStyle(
             color: colors.foreground,
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
         ),
-        onPressed: () => _sendKey(shortcut),
+        onPressed: () => _handleShortcutTap(item.key),
+      );
+    }).toList();
+  }
+
+  Widget _buildKeyboardPanel({bool wrapShortcuts = false}) {
+    if (!_showKeyboardPanel) return const SizedBox.shrink();
+
+    final scheme = Theme.of(context).colorScheme;
+    final colors = CommandColors.of(context);
+
+    final modifierChips = _modifierOrder.map((modifier) {
+      final selected = _activeModifiers.contains(modifier);
+      return FilterChip(
+        key: Key('modifier-$modifier'),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+        showCheckmark: false,
+        selected: selected,
+        backgroundColor: colors.elevated,
+        selectedColor: scheme.primary.withValues(alpha: 0.25),
+        side: BorderSide(color: selected ? scheme.primary : colors.border),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+        label: Text(
+          modifier,
+          style: TextStyle(
+            color: selected ? scheme.primary : colors.foreground,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        onSelected: (isSelected) {
+          setState(() {
+            if (isSelected) {
+              _activeModifiers.add(modifier);
+            } else {
+              _activeModifiers.remove(modifier);
+            }
+          });
+        },
       );
     }).toList();
 
@@ -1019,22 +1332,6 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (wrapShortcuts)
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: shortcutChips,
-            )
-          else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: shortcutChips
-                    .map((chip) => Padding(padding: const EdgeInsets.only(right: 6), child: chip))
-                    .toList(),
-              ),
-            ),
-          const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1085,6 +1382,36 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                 onPressed: _sendText,
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          _buildShortcutGroup(
+            title: tr('Modificadores'),
+            chips: modifierChips,
+            wrapShortcuts: wrapShortcuts,
+          ),
+          const SizedBox(height: 8),
+          _buildShortcutGroup(
+            title: tr('Atalhos'),
+            chips: _buildShortcutChips(_commonShortcuts),
+            wrapShortcuts: wrapShortcuts,
+          ),
+          const SizedBox(height: 8),
+          _buildShortcutGroup(
+            title: tr('Setas'),
+            chips: _buildShortcutChips(_arrowShortcuts),
+            wrapShortcuts: wrapShortcuts,
+          ),
+          const SizedBox(height: 8),
+          _buildShortcutGroup(
+            title: tr('Navegação'),
+            chips: _buildShortcutChips(_navigationShortcuts),
+            wrapShortcuts: wrapShortcuts,
+          ),
+          const SizedBox(height: 8),
+          _buildShortcutGroup(
+            title: tr('Teclas F1-F12'),
+            chips: _buildShortcutChips(_functionShortcuts),
+            wrapShortcuts: wrapShortcuts,
           ),
         ],
       ),
@@ -1188,13 +1515,17 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                 (constraints.maxWidth >= 600 || constraints.maxHeight < 300);
             final trackpad = Column(
               children: [
-                if (_statusMessage != null)
+                if (_shouldShowStatusBanner)
                   ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.32),
                     child: SingleChildScrollView(child: _buildErrorBanner()),
                   ),
                 _buildTrackpadArea(),
-                if (!sideKeyboard) _buildKeyboardPanel(),
+                if (!sideKeyboard && _showKeyboardPanel)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.45),
+                    child: SingleChildScrollView(child: _buildKeyboardPanel()),
+                  ),
                 if (constraints.maxHeight >= 100) _buildBottomActions(),
               ],
             );

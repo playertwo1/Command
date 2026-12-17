@@ -39,6 +39,25 @@ namespace Command.Tests
             Assert.NotNull(list);
             Assert.Single(list);
             Assert.Equal("device-1", list[0].Id);
+            Assert.NotNull(list[0].Config);
+            Assert.True(list[0].Config.Enabled);
+            Assert.Equal("Device 1", list[0].Config.CustomName);
+        }
+
+        [Fact]
+        public void MixerEntity_NullTitle_UsesEmptyCustomName()
+        {
+            var master = new MixerMaster
+            {
+                Id = "device-null-title",
+                Title = null
+            };
+
+            var entity = new MixerEntity(master);
+
+            Assert.NotNull(entity.Config);
+            Assert.True(entity.Config.Enabled);
+            Assert.Equal(string.Empty, entity.Config.CustomName);
         }
     }
 }
