@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
+using Microsoft.Extensions.Logging;
 using NAudio.CoreAudioApi;
 
 namespace Command.Services
@@ -8,10 +10,14 @@ namespace Command.Services
     public class AudioControlService : IAudioControlService
     {
         private readonly Command.Audio.IAudioDeviceEnumerator _enumerator;
+        private readonly ILogger<AudioControlService> _logger;
 
-        public AudioControlService(Command.Audio.IAudioDeviceEnumerator enumerator)
+        public AudioControlService(
+            Command.Audio.IAudioDeviceEnumerator enumerator,
+            ILogger<AudioControlService> logger)
         {
             _enumerator = enumerator;
+            _logger = logger;
         }
 
         public int MuteByProcessName(string processName, bool mute)
@@ -42,11 +48,30 @@ namespace Command.Services
                                         affected++;
                                     }
                                 }
-                                catch { }
+                                catch (ArgumentException ex)
+                                {
+                                    // Processo ja encerrou entre a leitura do PID da sessao e o lookup.
+                                    _logger.LogDebug(ex, "Processo de sessao de audio ja encerrado durante {Operation} ({ProcessName})", nameof(MuteByProcessName), processName);
+                                }
+                                catch (InvalidOperationException ex)
+                                {
+                                    _logger.LogDebug(ex, "Processo de sessao de audio indisponivel durante {Operation} ({ProcessName})", nameof(MuteByProcessName), processName);
+                                }
+                                catch (Win32Exception ex)
+                                {
+                                    _logger.LogDebug(ex, "Sem acesso ao processo de sessao de audio durante {Operation} ({ProcessName})", nameof(MuteByProcessName), processName);
+                                }
+                                catch (Exception ex)
+                                {
+                                    _logger.LogWarning(ex, "Falha ao alterar mudo de sessao de audio em {Operation} para {ProcessName}", nameof(MuteByProcessName), processName);
+                                }
                             }
                         }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Falha ao enumerar sessoes de audio em {Operation} para {ProcessName}", nameof(MuteByProcessName), processName);
+                    }
                 }
             }
 
@@ -83,11 +108,30 @@ namespace Command.Services
                                         return s.Mute;
                                     }
                                 }
-                                catch { }
+                                catch (ArgumentException ex)
+                                {
+                                    // Processo ja encerrou entre a leitura do PID da sessao e o lookup.
+                                    _logger.LogDebug(ex, "Processo de sessao de audio ja encerrado durante {Operation} ({ProcessName})", nameof(GetMuteStateByProcessName), processName);
+                                }
+                                catch (InvalidOperationException ex)
+                                {
+                                    _logger.LogDebug(ex, "Processo de sessao de audio indisponivel durante {Operation} ({ProcessName})", nameof(GetMuteStateByProcessName), processName);
+                                }
+                                catch (Win32Exception ex)
+                                {
+                                    _logger.LogDebug(ex, "Sem acesso ao processo de sessao de audio durante {Operation} ({ProcessName})", nameof(GetMuteStateByProcessName), processName);
+                                }
+                                catch (Exception ex)
+                                {
+                                    _logger.LogWarning(ex, "Falha ao consultar mudo de sessao de audio em {Operation} para {ProcessName}", nameof(GetMuteStateByProcessName), processName);
+                                }
                             }
                         }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Falha ao enumerar sessoes de audio em {Operation} para {ProcessName}", nameof(GetMuteStateByProcessName), processName);
+                    }
                 }
             }
             return null;

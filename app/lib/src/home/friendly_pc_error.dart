@@ -9,8 +9,9 @@ String friendlyPcError(Object e) {
         'O PC não reconheceu este aparelho (a chave mudou ou é de outro PC).\nPareie de novo pelo QR.',
       );
     }
-    if (status == 403)
+    if (status == 403) {
       return tr('Este aparelho não tem permissão para isso neste PC.');
+    }
     if (e.response == null) {
       return tr(
         'O PC não respondeu. Confira se o Command está aberto nele e se os dois estão na mesma rede.',

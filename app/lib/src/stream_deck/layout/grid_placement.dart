@@ -54,8 +54,9 @@ class GridLayout {
     for (final button in sorted) {
       final row = button.row;
       final column = button.column;
-      if (row < 0 || row >= safeRows || column < 0 || column >= safeColumns)
+      if (row < 0 || row >= safeRows || column < 0 || column >= safeColumns) {
         continue;
+      }
       if (covered.contains(_key(row, column))) continue;
 
       final maxRows = button.rowSpan.clamp(1, safeRows - row).toInt();
@@ -71,8 +72,9 @@ class GridLayout {
           for (var c = column; c < column + columnSpan; c++) {
             final key = _key(r, c);
             if ((r != row || c != column) &&
-                (covered.contains(key) || anchors.contains(key)))
+                (covered.contains(key) || anchors.contains(key))) {
               return false;
+            }
           }
         }
         return true;

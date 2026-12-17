@@ -59,7 +59,8 @@ class IntegrationsClient {
     try {
       final response = await _transport.dio.get('/api/discord/state');
       return DiscordState.fromJson(Map<String, dynamic>.from(response.data as Map));
-    } catch (_) {
+    } catch (e) {
+      _transport.logWarning('getDiscordState', e);
       return null;
     }
   }
@@ -71,7 +72,8 @@ class IntegrationsClient {
       return (r.data as List)
           .map((e) => DiscordGuild.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _transport.logWarning('getDiscordGuilds', e);
       return [];
     }
   }
@@ -83,7 +85,8 @@ class IntegrationsClient {
       return (r.data as List)
           .map((e) => DiscordChannel.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _transport.logWarning('getDiscordChannels', e);
       return [];
     }
   }
@@ -117,7 +120,8 @@ class IntegrationsClient {
           .map((e) =>
               DiscordSoundboardSound.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _transport.logWarning('getDiscordSoundboardSounds', e);
       return [];
     }
   }
@@ -135,7 +139,8 @@ class IntegrationsClient {
     try {
       final r = await _transport.dio.get('/api/obs/state');
       return ObsState.fromJson(Map<String, dynamic>.from(r.data as Map));
-    } catch (_) {
+    } catch (e) {
+      _transport.logWarning('getObsState', e);
       return null;
     }
   }
@@ -167,7 +172,8 @@ class IntegrationsClient {
     try {
       final r = await _transport.dio.get('/api/tuya/state');
       return TuyaState.fromJson(Map<String, dynamic>.from(r.data as Map));
-    } catch (_) {
+    } catch (e) {
+      _transport.logWarning('getTuyaState', e);
       return null;
     }
   }

@@ -40,8 +40,9 @@ class _BackupButtonsState extends State<BackupButtons> {
   static String _errorText(Object e) {
     if (e is DioException) {
       final data = e.response?.data;
-      if (data is Map && data['error'] is String)
+      if (data is Map && data['error'] is String) {
         return data['error'] as String;
+      }
       if (e.response == null) return tr('O PC não respondeu.');
     }
     return tr('Não deu certo: {error}', {'error': e});

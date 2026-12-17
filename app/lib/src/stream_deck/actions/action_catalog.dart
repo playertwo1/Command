@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
@@ -46,9 +48,11 @@ class ActionCatalog {
         signalR.listenState(s.stateEvent!);
         // O PC manda o estado ao conectar, antes de o handler existir: busca uma vez.
         if (signalR.stateOf(s.stateEvent!).isEmpty) {
-          client.getActionState(s.type).then((state) {
-            if (state != null) signalR.seedState(s.stateEvent!, state);
-          }).catchError((_) {});
+          unawaited(
+            client.getActionState(s.type).then((state) {
+              if (state != null) signalR.seedState(s.stateEvent!, state);
+            }).catchError((_) {}),
+          );
         }
       }
     } catch (_) {

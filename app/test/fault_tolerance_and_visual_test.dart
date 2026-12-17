@@ -24,7 +24,7 @@ void main() {
 
   group('F7 - Falhas, Tolerância a Quedas e Fidelidade Visual', () {
     test('F7-01: Tema padrão é Ametista Dark (#050408, #A78BFA) conforme DESIGN.md', () {
-      final defaultSettings = const ThemeSettings();
+      const defaultSettings = ThemeSettings();
       expect(defaultSettings.presetId, 'ametista');
       expect(defaultSettings.mode, ThemeMode.dark);
       expect(defaultSettings.preset.accent, const Color(0xFFA78BFA));
