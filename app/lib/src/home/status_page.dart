@@ -406,16 +406,9 @@ class _StatusPageState extends State<StatusPage> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton(
-        onPressed: widget.onToggleFullscreen,
-        mini: true,
-        backgroundColor: theme.colorScheme.surfaceContainerHighest.withValues(
-          alpha: 0.7,
-        ),
-        foregroundColor: theme.colorScheme.onSurface,
-        child: Icon(
-          widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-        ),
+      floatingActionButton: FullscreenFab(
+        isFullscreen: widget.isFullscreen,
+        onToggle: widget.onToggleFullscreen,
       ),
       appBar: widget.isFullscreen
           ? null

@@ -217,12 +217,13 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     )
-                  : Slider(
+                  : LabeledSlider(
+                      label: label,
                       value: volume,
                       min: 0,
                       max: 100,
                       divisions: 100,
-                      label: '${volume.round()}%',
+                      valueLabel: '${volume.round()}%',
                       semanticFormatterCallback: (value) => '${value.round()}%',
                       onChanged: _failed ? null : _queueVolume,
                       onChangeEnd: _failed

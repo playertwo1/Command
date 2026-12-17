@@ -202,12 +202,14 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
         if (isDevice && _operation == 'setVolume') ...[
           const SizedBox(height: 16),
           Text(tr('Volume: {value}%', {'value': _volume})),
-          Slider(
+          LabeledSlider(
+            label: tr('Volume'),
             value: _volume.toDouble(),
             min: 0,
             max: 100,
             divisions: 100,
-            label: '$_volume%',
+            valueLabel: '$_volume%',
+            semanticFormatterCallback: (val) => '${val.round()}%',
             onChanged: (v) => _update(() => _volume = v.round()),
           ),
         ],
@@ -215,12 +217,15 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
             (_operation == 'volumeUp' || _operation == 'volumeDown')) ...[
           const SizedBox(height: 16),
           Text(tr('Passo: {n} pontos', {'n': _step})),
-          Slider(
+          LabeledSlider(
+            label: tr('Passo de volume'),
             value: _step.toDouble(),
             min: 1,
             max: 25,
             divisions: 24,
-            label: '$_step',
+            valueLabel: '$_step',
+            semanticFormatterCallback: (val) =>
+                tr('{n} pontos', {'n': val.round()}),
             onChanged: (v) => _update(() => _step = v.round()),
           ),
         ],
