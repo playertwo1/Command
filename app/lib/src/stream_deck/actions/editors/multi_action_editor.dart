@@ -172,9 +172,10 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
                               _update(() => step['type'] = v ?? 'hotkey'),
                         ),
                       ),
-                      IconButton(
+                      AccessibleIconButton(
                         icon: const Icon(Icons.delete_outline,
                             color: Colors.redAccent),
+                        tooltip: tr('Remover passo'),
                         onPressed: () => _update(() => _steps.remove(step)),
                       ),
                     ],

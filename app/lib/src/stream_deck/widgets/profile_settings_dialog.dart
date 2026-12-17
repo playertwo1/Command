@@ -142,38 +142,46 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
               ),
               if (_customGrid) ...[
                 Text(tr('Colunas: {n}', {'n': _columns.round()})),
-                Slider(
+                LabeledSlider(
+                  label: tr('Colunas'),
                   min: 2,
                   max: 8,
                   divisions: 6,
                   value: _columns,
-                  label: '${_columns.round()}',
+                  valueLabel: '${_columns.round()}',
+                  semanticFormatterCallback: (val) => '${val.round()}',
                   onChanged: (value) => setState(() => _columns = value),
                 ),
                 Text(tr('Linhas: {n}', {'n': _rows.round()})),
-                Slider(
+                LabeledSlider(
+                  label: tr('Linhas'),
                   min: 2,
                   max: 6,
                   divisions: 4,
                   value: _rows,
-                  label: '${_rows.round()}',
+                  valueLabel: '${_rows.round()}',
+                  semanticFormatterCallback: (val) => '${val.round()}',
                   onChanged: (value) => setState(() => _rows = value),
                 ),
               ],
               Text(tr('Espaço entre botões: {n}', {'n': _gap.round()})),
-              Slider(
+              LabeledSlider(
+                label: tr('Espaço entre botões'),
                 min: 4,
                 max: 24,
                 divisions: 20,
                 value: _gap,
+                semanticFormatterCallback: (val) => '${val.round()} px',
                 onChanged: (value) => setState(() => _gap = value),
               ),
               Text(tr('Margem da tela: {n}', {'n': _margin.round()})),
-              Slider(
+              LabeledSlider(
+                label: tr('Margem da tela'),
                 min: 0,
                 max: 32,
                 divisions: 16,
                 value: _margin,
+                semanticFormatterCallback: (val) => '${val.round()} px',
                 onChanged: (value) => setState(() => _margin = value),
               ),
               const SizedBox(height: 8),

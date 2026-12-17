@@ -344,12 +344,14 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
       ),
       if (!_hideLabel) ...[
         Text(tr('Tamanho: ${_fontSize ?? tr('automático')}')),
-        Slider(
+        LabeledSlider(
+          label: tr('Tamanho do rótulo'),
           min: 8,
           max: 18,
           divisions: 10,
           value: (_fontSize ?? 12).toDouble(),
-          label: '${_fontSize ?? 12}',
+          valueLabel: '${_fontSize ?? 12}',
+          semanticFormatterCallback: (val) => '${val.round()}',
           onChanged: (value) => setState(() => _fontSize = value.round()),
         ),
         TextButton(
@@ -391,11 +393,13 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
         ],
       ),
       Text(tr('Espessura da borda: {n}', {'n': _border.round()})),
-      Slider(
+      LabeledSlider(
+        label: tr('Espessura da borda'),
         min: 0,
         max: 6,
         divisions: 6,
         value: _border,
+        semanticFormatterCallback: (val) => '${val.round()} px',
         onChanged: (value) => setState(() => _border = value),
       ),
       if (_border > 0) HexColorField(color: _borderColor, onChanged: (c) => setState(() => _borderColor = c)),

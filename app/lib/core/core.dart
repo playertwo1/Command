@@ -29,6 +29,9 @@ export 'command_client/models/power_models.dart';
 export 'command_client/models/security_update_models.dart';
 export 'command_client/models/remote_input_models.dart';
 
+export 'ui/atoms/accessible_icon_button.dart';
+export 'ui/atoms/fullscreen_fab.dart';
+export 'ui/atoms/labeled_slider.dart';
 export 'ui/molecules/volume_control.dart';
 export 'ui/molecules/media_control_widget.dart';
 

@@ -671,16 +671,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       },
       child: Scaffold(
         backgroundColor: DeckTheme.of(context).background,
-        floatingActionButton: FloatingActionButton(
-          onPressed: widget.onToggleFullscreen,
-          mini: true,
-          backgroundColor: Theme.of(
-            context,
-          ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
-          foregroundColor: Theme.of(context).colorScheme.onSurface,
-          child: Icon(
-            widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-          ),
+        floatingActionButton: FullscreenFab(
+          isFullscreen: widget.isFullscreen,
+          onToggle: widget.onToggleFullscreen,
         ),
         appBar: widget.isFullscreen
             ? null
@@ -862,11 +855,12 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              IconButton(
+                              AccessibleIconButton(
                                 icon: const Icon(
                                   Icons.refresh,
                                   color: Colors.white,
                                 ),
+                                tooltip: tr('Atualizar'),
                                 onPressed: controller.loadProfiles,
                               ),
                             ],
