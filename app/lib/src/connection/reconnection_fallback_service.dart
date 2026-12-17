@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 /// Serviço de resolução e ordem de fallback de conexão (D0.3).
@@ -48,15 +49,19 @@ class ReconnectionFallbackService {
     }
 
     // 1. LAN mDNS descoberto com correspondência de certificado
-    final discovered = discoveredDevices ??
-        await _discoveryService.discoverDevices(timeout: const Duration(milliseconds: 1500));
+    if (!kIsWeb && pc.controlCertificatePin != null) {
+      final discovered = discoveredDevices ??
+          await _discoveryService.discoverDevices(
+            timeout: const Duration(milliseconds: 1500),
+          );
 
-    for (final dev in discovered) {
-      if (pc.controlCertificatePin != null &&
-          dev.certPin != null &&
-          pc.controlCertificatePin!.toLowerCase() == dev.certPin!.toLowerCase()) {
-        addCandidate(dev.ip);
-        break;
+      for (final dev in discovered) {
+        if (dev.certPin != null &&
+            pc.controlCertificatePin!.toLowerCase() ==
+                dev.certPin!.toLowerCase()) {
+          addCandidate(dev.ip);
+          break;
+        }
       }
     }
 
@@ -114,14 +119,14 @@ class ReconnectionFallbackService {
   }) async {
     try {
       final cleanIp = ip.replaceAll(RegExp(r'^https?://'), '').replaceAll('/', '');
-      final uri = Uri.parse('http://$cleanIp:$port/api/system/health');
+      final uri = Uri.parse('http://$cleanIp:$port/api/ping');
       final request = http.Request('GET', uri);
       if (apiKey != null && apiKey.isNotEmpty) {
         request.headers['X-API-KEY'] = apiKey;
       }
 
       final streamedResponse = await _httpClient.send(request).timeout(timeout);
-      return streamedResponse.statusCode >= 200 && streamedResponse.statusCode < 500;
+      return streamedResponse.statusCode >= 200 && streamedResponse.statusCode < 300;
     } catch (_) {
       return false;
     }
