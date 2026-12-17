@@ -9,8 +9,11 @@ import 'package:share_plus/share_plus.dart';
 import '../connection/pc_store.dart';
 import '../connection/pc_connections.dart';
 import '../services/signalr_service.dart';
+import '../services/android_background_bridge.dart';
+import '../services/android_shortcut_service.dart';
 import '../services/health_alert_service.dart';
 import '../services/health_report_generator.dart';
+import '../services/wake_on_lan_service.dart';
 import 'pc_dashboard_card.dart';
 import 'metric_sparkline.dart';
 import 'screenshot_viewer.dart';
@@ -45,6 +48,8 @@ class StatusPage extends StatefulWidget {
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
   final HealthAlertService? healthAlertService;
+  final ValueNotifier<AndroidShortcutRequest?>? shortcutRequestNotifier;
+  final WakePacketSender? wakePacketSender;
 
   const StatusPage({
     super.key,
@@ -54,6 +59,8 @@ class StatusPage extends StatefulWidget {
     this.client,
     this.clientForPc,
     this.healthAlertService,
+    this.shortcutRequestNotifier,
+    this.wakePacketSender,
   });
 
   @override
@@ -185,6 +192,7 @@ class _StatusPageState extends State<StatusPage> {
     _healthAlertService =
         widget.healthAlertService ?? HealthAlertService.instance;
     _healthAlertService.loadThresholds();
+    widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
     if (!kIsWeb && Platform.isAndroid) {
       _shareUpload.setMethodCallHandler((call) async {
         if (call.method == 'pending' && _shareReady) await _receiveSharedFiles();
@@ -194,19 +202,131 @@ class _StatusPageState extends State<StatusPage> {
   }
 
   bool _shareReady = false;
+  bool _shortcutReady = false;
 
   Future<void> _initialize() async {
     await _loadPc();
     _shareReady = true;
+    _shortcutReady = true;
     if (!kIsWeb && Platform.isAndroid) unawaited(_receiveSharedFiles());
+    _consumePendingShortcutRequest();
     await _loadAppsAndJobs();
   }
 
   @override
+  void didUpdateWidget(covariant StatusPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shortcutRequestNotifier != widget.shortcutRequestNotifier) {
+      oldWidget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
+      widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
+      if (_shortcutReady) _consumePendingShortcutRequest();
+    }
+  }
+
+  @override
   void dispose() {
+    widget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
     if (!kIsWeb && Platform.isAndroid) _shareUpload.setMethodCallHandler(null);
     _streamController.dispose();
     super.dispose();
+  }
+
+  void _onShortcutRequestChanged() {
+    if (!_shortcutReady) return;
+    _consumePendingShortcutRequest();
+  }
+
+  void _consumePendingShortcutRequest() {
+    final notifier = widget.shortcutRequestNotifier;
+    final request = notifier?.value;
+    if (request == null || !mounted) return;
+    notifier!.value = null;
+    unawaited(_executeShortcutRequest(request));
+  }
+
+  Future<void> _executeShortcutRequest(AndroidShortcutRequest request) async {
+    if (!mounted) return;
+    switch (request.action) {
+      case AndroidShortcutAction.statusPc:
+        await _loadPc();
+        await _loadAppsAndJobs();
+        return;
+      case AndroidShortcutAction.captureScreen:
+        if (_targetClient == null) {
+          _showShareError(tr('Nenhum PC conectado está selecionado.'));
+          return;
+        }
+        await _captureScreenshot();
+        return;
+      case AndroidShortcutAction.workMode:
+        await _executeWorkModeShortcut(routineId: request.routineId);
+        return;
+      case AndroidShortcutAction.wakeOnLan:
+        await _executeWakeOnLanShortcut();
+        return;
+    }
+  }
+
+  Future<void> _executeWorkModeShortcut({String? routineId}) async {
+    final client = _targetClient;
+    if (client == null) {
+      _showShareError(tr('Nenhum PC pareado para executar a rotina.'));
+      return;
+    }
+    try {
+      final routines = await client.getRoutines();
+      if (routines.isEmpty) {
+        _showShareError(tr('Nenhuma rotina salva encontrada no PC.'));
+        return;
+      }
+      final target = BackgroundActionExecutor.selectWorkModeRoutine(
+        routines,
+        preferredId: routineId,
+      );
+      await client.executeRoutine(
+        target.id,
+        confirmed: true,
+        deviceId: _targetPc?.id,
+      );
+      _showShareError(tr('Rotina "{name}" executada.', {'name': target.name}));
+      unawaited(_fetchJobs());
+    } catch (e) {
+      _showShareError(
+        tr('Falha ao executar rotina: {error}', {'error': friendlyPcError(e)}),
+      );
+    }
+  }
+
+  Future<void> _executeWakeOnLanShortcut() async {
+    final pc = _targetPc;
+    if (pc == null) {
+      _showShareError(tr('Nenhum PC pareado para enviar Wake-on-LAN.'));
+      return;
+    }
+    final wol = pc.wolConfig;
+    if (wol == null || !wol.isConfigured) {
+      _showShareError(
+        tr('Wake-on-LAN não configurado para {name}.', {'name': pc.name}),
+      );
+      return;
+    }
+    try {
+      final sent = await WakeOnLanService.sendWakeOnLan(
+        macAddress: wol.macAddress,
+        broadcastIp: wol.broadcastIp,
+        port: wol.wolPort,
+        sender: widget.wakePacketSender,
+      );
+      _showShareError(
+        sent
+            ? tr('Pacote Wake-on-LAN enviado para {name}.', {'name': pc.name})
+            : tr('Falha ao enviar Wake-on-LAN para {name}.', {'name': pc.name}),
+      );
+    } catch (e) {
+      _showShareError(
+        tr('Falha ao enviar Wake-on-LAN para {name}.', {'name': pc.name}),
+      );
+    }
   }
 
   Future<void> _loadPc({bool resetTarget = false}) async {

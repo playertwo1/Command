@@ -1,29 +1,54 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/android_shortcut_service.dart';
+import '../services/mobile_notification_service.dart';
 import 'home_controller.dart';
 import 'audio_page.dart';
 import 'status_page.dart';
 import '../stream_deck/stream_deck_page.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({
+    super.key,
+    this.controller,
+    this.shortcutService,
+    this.notificationService,
+  });
+
+  final HomeController? controller;
+  final AndroidShortcutService? shortcutService;
+  final MobileNotificationService? notificationService;
 
   @override
   HomePageState createState() => HomePageState();
 }
 
 class HomePageState extends State<HomePage> {
-  final controller = HomeController();
+  late final HomeController controller;
+  late final bool _ownsController;
+  late final AndroidShortcutService _shortcutService;
+  late final MobileNotificationService _notificationService;
   final PageController _pageController = PageController();
+  final ValueNotifier<AndroidShortcutRequest?> _shortcutRequestNotifier =
+      ValueNotifier<AndroidShortcutRequest?>(null);
   int selectedIndex = 0;
   void Function()? _deckOnlyCleanup;
+  StreamSubscription<AndroidShortcutRequest>? _shortcutSub;
 
   @override
   void initState() {
     super.initState();
+    _ownsController = widget.controller == null;
+    controller = widget.controller ?? HomeController();
+    _shortcutService = widget.shortcutService ?? AndroidShortcutService.instance;
+    _notificationService =
+        widget.notificationService ?? MobileNotificationService.instance;
+
     // Modo só deck abre em tela cheia (e sai dela quando é desligado). Roda já na
     // primeira vez, com o valor carregado no startup.
     _deckOnlyCleanup = effect(() {
@@ -31,13 +56,49 @@ class HomePageState extends State<HomePage> {
       untracked(() => controller.isFullscreen.value = deckOnly);
     });
     // No web o foco é configurar o deck; não precisa do polling de mixer.
-    if (!kIsWeb) controller.startPolling();
+    if (!kIsWeb) {
+      controller.startPolling();
+      _initAndroidBridges();
+    }
+  }
+
+  void _initAndroidBridges() {
+    _notificationService.onNotificationTap = (payload) {
+      _shortcutService.emitUri(
+        payload ?? MobileNotificationService.statusTapPayload,
+      );
+    };
+    unawaited(_notificationService.initialize(requestPermission: true));
+
+    _shortcutService.startListening();
+    _shortcutSub = _shortcutService.requests.listen(_handleShortcutRequest);
+    unawaited(_consumeInitialShortcut());
+  }
+
+  Future<void> _consumeInitialShortcut() async {
+    final initial = await _shortcutService.consumeInitialShortcut();
+    if (initial != null && mounted) {
+      _handleShortcutRequest(initial);
+    }
+  }
+
+  void _handleShortcutRequest(AndroidShortcutRequest request) {
+    if (!mounted) return;
+    if (selectedIndex != 0) {
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
+      setState(() => selectedIndex = 0);
+    }
+    _shortcutRequestNotifier.value = request;
   }
 
   @override
   void dispose() {
+    _shortcutSub?.cancel();
+    _shortcutRequestNotifier.dispose();
     _deckOnlyCleanup?.call();
-    controller.dispose();
+    if (_ownsController) controller.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -115,6 +176,7 @@ class HomePageState extends State<HomePage> {
             StatusPage(
               isFullscreen: controller.isFullscreen.value,
               onToggleFullscreen: controller.toggleFullscreen,
+              shortcutRequestNotifier: _shortcutRequestNotifier,
             ),
             StreamDeckPage(
               onToggleFullscreen: controller.toggleFullscreen,

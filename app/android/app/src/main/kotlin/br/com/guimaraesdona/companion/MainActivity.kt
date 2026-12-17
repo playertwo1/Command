@@ -19,6 +19,7 @@ class MainActivity : FlutterActivity() {
         const val PICK_UPLOAD = 5081
         // Lote por leitura: limita a memória (1 MiB) e reduz as idas e voltas pelo canal da plataforma.
         const val MAX_READ = 1024 * 1024
+        const val SHORTCUTS_CHANNEL = "command/android_shortcuts"
     }
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -27,12 +28,25 @@ class MainActivity : FlutterActivity() {
     private val descriptors = mutableMapOf<String, ParcelFileDescriptor>()
     private val pending = ArrayDeque<String>()
     private var channel: MethodChannel? = null
+    private var shortcutChannel: MethodChannel? = null
+    private var pendingShortcutUri: String? = null
     private var picker: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/share_upload")
-        receive(intent)
+        shortcutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHORTCUTS_CHANNEL)
+        shortcutChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "consumeInitialShortcut" -> {
+                    val uri = pendingShortcutUri
+                    pendingShortcutUri = null
+                    result.success(uri)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        receive(intent, deliverShortcutLive = false)
         channel?.setMethodCallHandler { call, result ->
             val id = call.argument<String>("id")
             when (call.method) {
@@ -148,11 +162,24 @@ class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        receive(intent)
+        setIntent(intent)
+        receive(intent, deliverShortcutLive = true)
     }
 
     @Suppress("DEPRECATION")
-    private fun receive(intent: Intent) {
+    private fun receive(intent: Intent, deliverShortcutLive: Boolean) {
+        if (intent.action == Intent.ACTION_VIEW) {
+            val uri = intent.dataString
+            if (!uri.isNullOrBlank()) {
+                intent.data = null
+                if (deliverShortcutLive && shortcutChannel != null) {
+                    shortcutChannel?.invokeMethod("onShortcut", uri)
+                } else {
+                    pendingShortcutUri = uri
+                }
+            }
+            return
+        }
         val uris = when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(
                 if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -174,6 +201,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         channel?.setMethodCallHandler(null)
+        shortcutChannel?.setMethodCallHandler(null)
         worker.execute {
             descriptors.keys.toList().forEach(::closeDescriptor)
         }

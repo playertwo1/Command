@@ -2,6 +2,9 @@ import 'package:command/src/binding/app_binding.dart';
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
+export 'src/services/android_background_bridge.dart'
+    show commandBackgroundEntryPoint;
+
 import 'src/pages/splash/splash_page.dart';
 import 'src/home/home_page.dart';
 import 'src/config/config_page.dart';
