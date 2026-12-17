@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../i18n/i18n.dart';
 import '../../theme/deck_theme.dart';
 import '../../theme/theme_controller.dart';
+import '../accessible_surface.dart';
 
 /// Moldura de um botão do deck, no estilo do tema atual. O conteúdo (ícone,
 /// rótulo) herda a cor certa via IconTheme/DefaultTextStyle — leia com
@@ -22,6 +24,8 @@ class DeckTile extends StatelessWidget {
     this.borderWidth,
     this.borderColor,
     this.haptic,
+    this.semanticLabel,
+    this.onLongPressHint,
   });
 
   final Widget child;
@@ -44,6 +48,8 @@ class DeckTile extends StatelessWidget {
 
   /// off, light, medium, heavy. Nulo usa a vibração do app.
   final String? haptic;
+  final String? semanticLabel;
+  final String? onLongPressHint;
 
   static Color foregroundOf(BuildContext context) =>
       IconTheme.of(context).color ?? Colors.white;
@@ -144,12 +150,20 @@ class DeckTile extends StatelessWidget {
     }
 
     if (onTap == null && onLongPress == null) return tile;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    final focusRadius = BorderRadius.circular(
+      radius ?? (deck.tileStyle == DeckTileStyle.outline ? 10 : 8),
+    );
+    return AccessibleSurface(
       // Vibra ao encostar, não ao soltar: é o que dá a sensação de botão físico.
       onTapDown: onTap == null ? null : (_) => playButtonHaptic(haptic),
       onTap: onTap,
       onLongPress: onLongPress,
+      toggled: active,
+      semanticLabel: semanticLabel,
+      onLongPressHint:
+          onLongPress != null ? (onLongPressHint ?? tr('Editar botão')) : null,
+      borderRadius: focusRadius,
+      focusBackgroundColor: deck.background,
       child: tile,
     );
   }
@@ -196,10 +210,16 @@ void playButtonHaptic(String? level) {
 
 /// Slot sem botão. Toque cria um botão novo.
 class DeckEmptyTile extends StatelessWidget {
-  const DeckEmptyTile({super.key, this.onTap, this.onLongPress});
+  const DeckEmptyTile({
+    super.key,
+    this.onTap,
+    this.onLongPress,
+    this.semanticLabel,
+  });
 
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -242,10 +262,16 @@ class DeckEmptyTile extends StatelessWidget {
       );
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    if (onTap == null && onLongPress == null) return tile;
+    return AccessibleSurface(
       onTap: onTap,
       onLongPress: onLongPress,
+      semanticLabel: semanticLabel ?? tr('Adicionar botão'),
+      excludeSemantics: true,
+      borderRadius: BorderRadius.circular(
+        deck.tileStyle == DeckTileStyle.outline ? 10 : 8,
+      ),
+      focusBackgroundColor: deck.background,
       child: tile,
     );
   }

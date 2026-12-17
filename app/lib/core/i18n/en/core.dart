@@ -7,6 +7,17 @@ const Map<String, String> enCore = {
   'Âmbar': 'Amber',
   'Synthwave': 'Synthwave',
   'Ametista': 'Amethyst',
+  // Cores de destaque
+  'Azul': 'Blue',
+  'Ciano': 'Cyan',
+  'Verde-água': 'Teal',
+  'Verde': 'Green',
+  'Laranja': 'Orange',
+  'Vermelho': 'Red',
+  'Rosa': 'Pink',
+  'Roxo': 'Purple',
+  'Violeta': 'Violet',
+  'Cor personalizada': 'Custom color',
   // Status e Telemetria
   'Status': 'Status',
   'Disco': 'Disk',

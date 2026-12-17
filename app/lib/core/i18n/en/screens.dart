@@ -437,4 +437,7 @@ const Map<String, String> enScreens = {
   'Gerar Envelope Criptografado': 'Generate Encrypted Envelope',
   'Progresso confirmado pelo Windows': 'Progress confirmed by Windows',
   'Envio cancelado.': 'Upload cancelled.',
+  'Modo: Toque Direto. Alternar para Trackpad': 'Mode: Direct Touch. Switch to Trackpad',
+  'Modo: Trackpad. Alternar para Toque Direto': 'Mode: Trackpad. Switch to Direct Touch',
+  'Executar comando rápido': 'Run quick command',
 };

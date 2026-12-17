@@ -36,4 +36,5 @@ export 'ui/molecules/media_control_widget.dart';
 export 'theme/deck_theme.dart';
 export 'theme/app_theme.dart';
 export 'theme/theme_controller.dart';
+export 'ui/accessible_surface.dart';
 export 'ui/molecules/deck_tile.dart';

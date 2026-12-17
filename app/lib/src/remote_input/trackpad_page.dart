@@ -845,15 +845,24 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                       ),
                                     ),
                                   ),
-                                GestureDetector(
+                                AccessibleSurface(
                                   key: const Key('mode-pill-toggle'),
+                                  minHeight: 28,
+                                  toggled: _directTouchMode,
+                                  semanticLabel: _directTouchMode
+                                      ? tr('Modo: Toque Direto. Alternar para Trackpad')
+                                      : tr('Modo: Trackpad. Alternar para Toque Direto'),
+                                  excludeSemantics: true,
+                                  borderRadius: BorderRadius.circular(10),
+                                  focusBackgroundColor: Colors.black,
                                   onTap: () {
                                     setState(() {
                                       _directTouchMode = !_directTouchMode;
                                     });
                                   },
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    constraints: const BoxConstraints(minHeight: 28),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                     decoration: BoxDecoration(
                                       color: Colors.black.withValues(alpha: 0.7),
                                       borderRadius: BorderRadius.circular(10),

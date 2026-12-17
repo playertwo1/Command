@@ -268,9 +268,13 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
           else
             IconButton(
               icon: const Icon(Icons.arrow_forward_rounded, color: amethystAccent, size: 20),
+              tooltip: tr('Executar comando rápido'),
               splashRadius: 20,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
               onPressed: () => _handleCommand(_controller.text),
             ),
         ],
