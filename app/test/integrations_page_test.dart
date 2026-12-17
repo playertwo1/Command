@@ -28,8 +28,10 @@ class FakeIntegrationsClient extends CommandClient {
 
   FakeIntegrationsClient() : super(baseUrl: 'http://localhost:4787');
 
+  late final IntegrationsClient _integrations = _FakeIntegrationsSubClient(this);
+
   @override
-  late final IntegrationsClient integrations = _FakeIntegrationsSubClient(this);
+  IntegrationsClient get integrations => _integrations;
 }
 
 void main() {

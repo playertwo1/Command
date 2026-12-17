@@ -39,7 +39,7 @@ class MockStreamHttpClient extends http.BaseClient {
 }
 
 class _ThrowingStreamHttpClient extends http.BaseClient {
-  final Object error;
+  final Exception error;
 
   _ThrowingStreamHttpClient(this.error);
 
