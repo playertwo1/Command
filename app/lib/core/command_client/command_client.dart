@@ -1369,6 +1369,9 @@ class CommandClient {
     } else if (statusCode == 403) {
       throw RemoteInputForbiddenException(reason ?? 'Dispositivo sem permissão para controle remoto (ViewerOnly).');
     } else if (statusCode == 409) {
+      if (reason != null && reason.toUpperCase() == 'NO_ACTIVE_SESSION') {
+        throw RemoteInputSessionExpiredException(reason);
+      }
       throw RemoteInputConflictException(reason ?? 'Outro dispositivo já está controlando esta sessão.', activeDeviceId);
     } else if (statusCode == 413) {
       throw RemoteInputTextTooLargeException(reason ?? 'Texto excede o limite máximo permitido de 500 caracteres.');
