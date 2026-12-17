@@ -50,10 +50,6 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
   String? _executingRoutineId;
   int _dualRoutineLoadGeneration = 0;
 
-  static const Color amethystAccent = Color(0xFFA78BFA);
-  static const Color cardBackground = Color(0xFF161424);
-  static const Color itemBackground = Color(0xFF1E1B2E);
-
   @override
   void initState() {
     super.initState();
@@ -195,33 +191,40 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
   Future<void> _confirmAndDeleteRoutine(RoutineDefinitionData routine) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1829),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          tr('Excluir Rotina'),
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: Text(
-          tr('Tem certeza que deseja excluir a rotina "{name}"? Esta ação não pode ser desfeita.', {'name': routine.name}),
-          style: const TextStyle(color: Colors.white70, fontSize: 13),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(tr('Cancelar'), style: const TextStyle(color: Colors.white60)),
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final cmd = CommandTheme.of(ctx);
+        return AlertDialog(
+          backgroundColor: cmd.elevated,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: cmd.border),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          title: Text(
+            tr('Excluir Rotina'),
+            style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.bold),
+          ),
+          content: Text(
+            tr('Tem certeza que deseja excluir a rotina "{name}"? Esta ação não pode ser desfeita.', {'name': routine.name}),
+            style: TextStyle(color: cmd.muted, fontSize: 13),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(tr('Cancelar'), style: TextStyle(color: cmd.muted)),
             ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(tr('Excluir'), style: const TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: cmd.danger,
+                foregroundColor: scheme.onError,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(tr('Excluir'), style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        );
+      },
     );
 
     if (confirmed == true) {
@@ -236,7 +239,6 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(tr('Rotina "{name}" excluída com sucesso.', {'name': routine.name})),
-              backgroundColor: const Color(0xFF1E1B2E),
             ),
           );
         }
@@ -244,10 +246,15 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
         _loadDualRoutines();
       } catch (_) {
         if (mounted) {
+          final cmd = CommandTheme.of(context);
+          final scheme = Theme.of(context).colorScheme;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(tr('Não foi possível excluir a rotina no Bridge.')),
-              backgroundColor: Colors.redAccent,
+              content: Text(
+                tr('Não foi possível excluir a rotina no Bridge.'),
+                style: TextStyle(color: scheme.onError),
+              ),
+              backgroundColor: cmd.danger,
             ),
           );
         }
@@ -258,86 +265,94 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
   Future<void> _confirmAndExecuteRoutine(RoutineDefinitionData routine) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1829),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          tr('Confirmar Execução de Rotina'),
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              routine.name,
-              style: const TextStyle(
-                color: amethystAccent,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-              ),
-            ),
-            if (widget.targetPcName != null) ...[
-              const SizedBox(height: 4),
-              Text(tr('PC-alvo: {name}', {'name': widget.targetPcName}), style: const TextStyle(color: Colors.white70, fontSize: 12)),
-            ],
-            const SizedBox(height: 6),
-            Text(
-              routine.description,
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              tr('Passos sequenciais que serão executados:'),
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 180),
-              child: SingleChildScrollView(
-                child: Column(
-                  children: routine.steps.map((step) {
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 6),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.arrow_right, color: amethystAccent, size: 18),
-                          Expanded(
-                            child: Text(
-                              '${step.actionType} -> ${step.targetId}${step.delayMs > 0 ? " (delay ${step.delayMs}ms)" : ""}',
-                              style: const TextStyle(color: Colors.white70, fontSize: 12),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }).toList(),
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final cmd = CommandTheme.of(ctx);
+        return AlertDialog(
+          backgroundColor: cmd.elevated,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: cmd.border),
+          ),
+          title: Text(
+            tr('Confirmar Execução de Rotina'),
+            style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                routine.name,
+                style: TextStyle(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
                 ),
               ),
+              if (widget.targetPcName != null) ...[
+                const SizedBox(height: 4),
+                Text(tr('PC-alvo: {name}', {'name': widget.targetPcName}), style: TextStyle(color: cmd.muted, fontSize: 12)),
+              ],
+              const SizedBox(height: 6),
+              Text(
+                routine.description,
+                style: TextStyle(color: cmd.muted, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                tr('Passos sequenciais que serão executados:'),
+                style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w600, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                constraints: const BoxConstraints(maxHeight: 180),
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: routine.steps.map((step) {
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: cmd.surface,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: cmd.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.arrow_right, color: scheme.primary, size: 18),
+                            Expanded(
+                              child: Text(
+                                '${step.actionType} -> ${step.targetId}${step.delayMs > 0 ? " (delay ${step.delayMs}ms)" : ""}',
+                                style: TextStyle(color: cmd.muted, fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(tr('Cancelar'), style: TextStyle(color: cmd.muted)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: scheme.primary,
+                foregroundColor: scheme.onPrimary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(tr('Executar Rotina'), style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(tr('Cancelar'), style: const TextStyle(color: Colors.white60)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: amethystAccent,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(tr('Executar Rotina'), style: const TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirmed == true) {
@@ -355,10 +370,15 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
         }
       } catch (_) {
         if (mounted) {
+          final cmd = CommandTheme.of(context);
+          final scheme = Theme.of(context).colorScheme;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(tr('Falha de comunicação com o PC-alvo. Confira a conexão e o pareamento.')),
-              backgroundColor: Colors.redAccent,
+              content: Text(
+                tr('Falha de comunicação com o PC-alvo. Confira a conexão e o pareamento.'),
+                style: TextStyle(color: scheme.onError),
+              ),
+              backgroundColor: cmd.danger,
             ),
           );
         }
@@ -382,40 +402,48 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
     }
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1829),
-        title: Text(tr('Confirmar nos dois PCs')),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(routine.name, style: const TextStyle(color: amethystAccent, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              for (final target in targets)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(target.pcName, style: const TextStyle(color: Colors.white)),
-                ),
-              const SizedBox(height: 8),
-              Text(routine.description, style: const TextStyle(color: Colors.white70)),
-              const SizedBox(height: 10),
-              for (final step in routine.steps)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    '${step.actionType} -> ${step.targetId}${step.delayMs > 0 ? ' (delay ${step.delayMs}ms)' : ''}',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                ),
-            ],
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final cmd = CommandTheme.of(ctx);
+        return AlertDialog(
+          backgroundColor: cmd.elevated,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: cmd.border),
           ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('Cancelar'))),
-          ElevatedButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(tr('Confirmar nos dois'))),
-        ],
-      ),
+          title: Text(tr('Confirmar nos dois PCs')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(routine.name, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                for (final target in targets)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(target.pcName, style: TextStyle(color: scheme.onSurface)),
+                  ),
+                const SizedBox(height: 8),
+                Text(routine.description, style: TextStyle(color: cmd.muted)),
+                const SizedBox(height: 10),
+                for (final step in routine.steps)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      '${step.actionType} -> ${step.targetId}${step.delayMs > 0 ? ' (delay ${step.delayMs}ms)' : ''}',
+                      style: TextStyle(color: cmd.muted, fontSize: 12),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('Cancelar'))),
+            ElevatedButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(tr('Confirmar nos dois'))),
+          ],
+        );
+      },
     );
     if (confirmed != true || !mounted) return;
     if (targets.any((target) => target.connection.connectionStatus.value != 'Connected')) {
@@ -454,54 +482,64 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
   ) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: cardBackground,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(routine.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                const SizedBox(height: 12),
-                for (final (target, result) in results)
-                  Card(
-                    color: itemBackground,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(target.pcName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 4),
-                          Text(
-                            result == null ? tr('Falha de comunicação. Confira o PC e o pareamento.') : 'Status: ${result.overallStatus}',
-                            style: TextStyle(color: result == null ? Colors.redAccent : Colors.white70),
-                          ),
-                          if (result != null)
-                            for (final step in result.stepResults)
-                              Text('${step.actionType} (${step.targetId}): ${step.status}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
-                        ],
+      backgroundColor: CommandTheme.of(context).surface,
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final cmd = CommandTheme.of(ctx);
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(routine.name, style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.bold, fontSize: 16)),
+                  const SizedBox(height: 12),
+                  for (final (target, result) in results)
+                    Card(
+                      color: cmd.elevated,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(color: cmd.border),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(target.pcName, style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 4),
+                            Text(
+                              result == null ? tr('Falha de comunicação. Confira o PC e o pareamento.') : 'Status: ${result.overallStatus}',
+                              style: TextStyle(color: result == null ? cmd.danger : cmd.muted),
+                            ),
+                            if (result != null)
+                              for (final step in result.stepResults)
+                                Text('${step.actionType} (${step.targetId}): ${step.status}', style: TextStyle(color: cmd.muted, fontSize: 12)),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(tr('Fechar'))),
-              ],
+                  TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(tr('Fechar'))),
+                ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   void _showExecutionResultSheet(RoutineExecutionResult result) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF161424),
+      backgroundColor: CommandTheme.of(context).surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final cmd = CommandTheme.of(ctx);
         return Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -515,16 +553,16 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                         ? Icons.check_circle_outline
                         : Icons.info_outline,
                     color: result.overallStatus == 'succeeded'
-                        ? const Color(0xFF4CAF50)
-                        : Colors.orangeAccent,
+                        ? cmd.success
+                        : cmd.warning,
                     size: 24,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'Resultado: ${result.routineName}',
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: scheme.onSurface,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),
@@ -535,10 +573,10 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
               const SizedBox(height: 6),
               Text(
                 tr('Status Geral: {status}', {'status': result.overallStatus}),
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
+                style: TextStyle(color: cmd.muted, fontSize: 13),
               ),
               const SizedBox(height: 14),
-              const Divider(color: Colors.white12),
+              Divider(color: cmd.border),
               const SizedBox(height: 6),
               ...result.stepResults.map((stepRes) {
                 final isOk = stepRes.status == 'succeeded';
@@ -547,8 +585,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E1B2E),
+                    color: cmd.elevated,
                     borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: cmd.border),
                   ),
                   child: Row(
                     children: [
@@ -559,23 +598,23 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                 ? Icons.redo
                                 : Icons.close,
                         color: isOk
-                            ? const Color(0xFF4CAF50)
+                            ? cmd.success
                             : isSkip
-                                ? Colors.orangeAccent
-                                : Colors.redAccent,
+                                ? cmd.warning
+                                : cmd.danger,
                         size: 18,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           '${stepRes.actionType} (${stepRes.targetId}): ${stepRes.status}',
-                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                          style: TextStyle(color: scheme.onSurface, fontSize: 13),
                         ),
                       ),
                       if (stepRes.durationMs > 0)
                         Text(
                           '${stepRes.durationMs}ms',
-                          style: const TextStyle(color: Colors.white38, fontSize: 11),
+                          style: cmd.telemetryStyle.copyWith(color: cmd.muted, fontSize: 12),
                         ),
                     ],
                   ),
@@ -584,8 +623,8 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
               const SizedBox(height: 10),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: amethystAccent,
-                  foregroundColor: Colors.black,
+                  backgroundColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 onPressed: () => Navigator.of(ctx).pop(),
@@ -600,6 +639,8 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final cmd = CommandTheme.of(context);
     return Watch((context) {
       final dualStatuses = widget.dualTargets
           .map((target) => target.connection.connectionStatus.watch(context))
@@ -609,10 +650,10 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
           dualStatuses.every((status) => status == 'Connected');
       return Card(
         elevation: 0,
-        color: cardBackground,
+        color: cmd.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: amethystAccent.withValues(alpha: 0.2)),
+          side: BorderSide(color: cmd.border),
         ),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -622,9 +663,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
               // Cabeçalho do Card
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.workspaces_outline,
-                    color: amethystAccent,
+                    color: scheme.primary,
                     size: 24,
                   ),
                   const SizedBox(width: 10),
@@ -634,31 +675,31 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                       children: [
                         Text(
                           tr('Modos de Ambiente & Rotinas'),
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: scheme.onSurface,
                             fontWeight: FontWeight.bold,
                             fontSize: 15,
                           ),
                         ),
                         Text(
                           tr('Automações encadeadas seguras (Regra 3)'),
-                          style: const TextStyle(color: Colors.white60, fontSize: 11),
+                          style: TextStyle(color: cmd.muted, fontSize: 12),
                         ),
                       ],
                     ),
                   ),
                   OutlinedButton.icon(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.add,
                       size: 16,
-                      color: amethystAccent,
+                      color: scheme.primary,
                     ),
                     label: Text(
                       tr('Nova Rotina'),
-                      style: const TextStyle(color: amethystAccent, fontSize: 12),
+                      style: TextStyle(color: scheme.primary, fontSize: 12),
                     ),
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: amethystAccent),
+                      side: BorderSide(color: scheme.primary),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -680,7 +721,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                     children: [
                       Text(
                         _routineLoadError!,
-                        style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        style: TextStyle(color: cmd.muted, fontSize: 12),
                         textAlign: TextAlign.center,
                       ),
                       TextButton(
@@ -691,16 +732,16 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                   ),
                 )
               else if (_isLoading && _routines.isEmpty)
-                const Center(
+                Center(
                   child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: CircularProgressIndicator(color: amethystAccent),
+                    padding: const EdgeInsets.all(16),
+                    child: CircularProgressIndicator(color: scheme.primary),
                   ),
                 )
               else if (_routines.isEmpty)
                 Text(
                   tr('Nenhuma rotina salva neste PC.'),
-                  style: const TextStyle(color: Colors.white60, fontSize: 12),
+                  style: TextStyle(color: cmd.muted, fontSize: 12),
                   textAlign: TextAlign.center,
                 )
               else
@@ -716,10 +757,10 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: itemBackground,
+                      color: cmd.elevated,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.08),
+                        color: cmd.border,
                       ),
                     ),
                     child: Column(
@@ -730,12 +771,12 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: amethystAccent.withValues(alpha: 0.15),
+                                color: scheme.primary.withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.playlist_play_rounded,
-                                color: amethystAccent,
+                                color: scheme.primary,
                                 size: 20,
                               ),
                             ),
@@ -746,8 +787,8 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                 children: [
                                   Text(
                                     routine.name,
-                                    style: const TextStyle(
-                                      color: Colors.white,
+                                    style: TextStyle(
+                                      color: scheme.onSurface,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13,
                                     ),
@@ -755,17 +796,17 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                   const SizedBox(height: 2),
                                   Text(
                                     routine.description,
-                                    style: const TextStyle(
-                                      color: Colors.white60,
-                                      fontSize: 11,
+                                    style: TextStyle(
+                                      color: cmd.muted,
+                                      fontSize: 12,
                                     ),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
                                     tr('{n} passos configurados', {'n': routine.steps.length}),
-                                    style: const TextStyle(
-                                      color: amethystAccent,
-                                      fontSize: 10,
+                                    style: TextStyle(
+                                      color: scheme.primary,
+                                      fontSize: 12,
                                     ),
                                   ),
                                 ],
@@ -774,8 +815,8 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                             const SizedBox(width: 8),
                             ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: amethystAccent,
-                                foregroundColor: Colors.black,
+                                backgroundColor: scheme.primary,
+                                foregroundColor: scheme.onPrimary,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(8),
                                 ),
@@ -792,22 +833,22 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                   ? null
                                   : () => _confirmAndExecuteRoutine(routine),
                               child: routineIsRunning
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       width: 14,
                                       height: 14,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        color: Colors.black,
+                                        color: scheme.onPrimary,
                                       ),
                                     )
                                   : Text(tr('Executar')),
                             ),
                             PopupMenuButton<String>(
-                              icon: const Icon(Icons.more_vert, color: Colors.white70, size: 20),
-                              color: const Color(0xFF1E1B2E),
+                              icon: Icon(Icons.more_vert, color: cmd.muted, size: 20),
+                              color: cmd.elevated,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
-                                side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                                side: BorderSide(color: cmd.border),
                               ),
                               onSelected: (val) {
                                 if (val == 'edit') {
@@ -829,9 +870,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                   value: 'edit',
                                   child: Row(
                                     children: [
-                                      const Icon(Icons.edit_outlined, color: amethystAccent, size: 18),
+                                      Icon(Icons.edit_outlined, color: scheme.primary, size: 18),
                                       const SizedBox(width: 8),
-                                      Text(tr('Editar'), style: const TextStyle(color: Colors.white, fontSize: 13)),
+                                      Text(tr('Editar'), style: TextStyle(color: scheme.onSurface, fontSize: 13)),
                                     ],
                                   ),
                                 ),
@@ -839,9 +880,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                   value: 'duplicate',
                                   child: Row(
                                     children: [
-                                      const Icon(Icons.copy_outlined, color: amethystAccent, size: 18),
+                                      Icon(Icons.copy_outlined, color: scheme.primary, size: 18),
                                       const SizedBox(width: 8),
-                                      Text(tr('Duplicar'), style: const TextStyle(color: Colors.white, fontSize: 13)),
+                                      Text(tr('Duplicar'), style: TextStyle(color: scheme.onSurface, fontSize: 13)),
                                     ],
                                   ),
                                 ),
@@ -849,9 +890,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                   value: 'delete',
                                   child: Row(
                                     children: [
-                                      const Icon(Icons.delete_outline, color: Colors.redAccent, size: 18),
+                                      Icon(Icons.delete_outline, color: cmd.danger, size: 18),
                                       const SizedBox(width: 8),
-                                      Text(tr('Excluir'), style: const TextStyle(color: Colors.redAccent, fontSize: 13)),
+                                      Text(tr('Excluir'), style: TextStyle(color: cmd.danger, fontSize: 13)),
                                     ],
                                   ),
                                 ),
@@ -873,9 +914,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                               padding: const EdgeInsets.only(top: 4),
                               child: Text(
                                 dualProblem,
-                                style: const TextStyle(
-                                  color: Colors.white60,
-                                  fontSize: 11,
+                                style: TextStyle(
+                                  color: cmd.muted,
+                                  fontSize: 12,
                                 ),
                               ),
                             ),

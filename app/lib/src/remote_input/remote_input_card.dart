@@ -16,21 +16,18 @@ class RemoteInputCard extends StatelessWidget {
     this.onOpenTrackpad,
   });
 
-  static const Color amethystAccent = Color(0xFFA78BFA);
-  static const Color cardBg = Color(0xFF161424);
-  static const Color buttonBg = Color(0xFF1E1B2E);
-  static const Color borderColor = Color(0xFF2E2A4A);
-
   @override
   Widget build(BuildContext context) {
     final pcName = targetPc?.name ?? 'PC selecionado';
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
 
     return Card(
       elevation: 0,
-      color: cardBg,
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: borderColor),
+        side: BorderSide(color: cmd.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -42,12 +39,12 @@ class RemoteInputCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: amethystAccent.withValues(alpha: 0.15),
+                    color: scheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.mouse,
-                    color: amethystAccent,
+                    color: scheme.primary,
                     size: 22,
                   ),
                 ),
@@ -56,10 +53,10 @@ class RemoteInputCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Trackpad & Teclado Remoto',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: scheme.onSurface,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
@@ -67,8 +64,8 @@ class RemoteInputCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         'Alvo: $pcName',
-                        style: const TextStyle(
-                          color: amethystAccent,
+                        style: TextStyle(
+                          color: scheme.primary,
                           fontSize: 13,
                         ),
                       ),
@@ -78,10 +75,10 @@ class RemoteInputCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'Controle o cursor do mouse, cliques esquerdo/direito, atalhos do teclado e envio de texto sem fios com proteção contra bloqueio.',
               style: TextStyle(
-                color: Colors.white70,
+                color: cmd.muted,
                 fontSize: 13,
                 height: 1.35,
               ),
@@ -92,15 +89,16 @@ class RemoteInputCard extends StatelessWidget {
               child: ElevatedButton.icon(
                 key: const Key('open-trackpad-button'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: buttonBg,
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: borderColor),
+                  backgroundColor: cmd.elevated,
+                  foregroundColor: scheme.onSurface,
+                  elevation: 0,
+                  side: BorderSide(color: cmd.border),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-                icon: const Icon(Icons.touch_app, color: amethystAccent, size: 20),
+                icon: Icon(Icons.touch_app, color: scheme.primary, size: 20),
                 label: const Text(
                   'Abrir Trackpad',
                   style: TextStyle(

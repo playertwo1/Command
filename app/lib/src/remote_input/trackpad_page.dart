@@ -75,13 +75,6 @@ class TrackpadPage extends StatefulWidget {
 }
 
 class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
-  static const Color amethystAccent = Color(0xFFA78BFA);
-  static const Color background = Color(0xFF0F0D17);
-  static const Color surface = Color(0xFF161424);
-  static const Color trackpadColor = Color(0xFF13101C);
-  static const Color buttonBg = Color(0xFF1E1B2E);
-  static const Color borderColor = Color(0xFF2E2A4A);
-
   CommandClient? _client;
   SavedPc? _activePc;
   List<SavedPc> _availablePcs = [];
@@ -448,38 +441,39 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   }
 
   Widget _buildStatusBadge() {
+    final cmd = CommandTheme.of(context);
     Color color;
     String text;
     IconData icon;
 
     switch (_status) {
       case RemoteInputStatus.connecting:
-        color = Colors.amber;
+        color = cmd.warning;
         text = tr('Conectando');
         icon = Icons.sync;
         break;
       case RemoteInputStatus.connected:
-        color = const Color(0xFF4ADE80);
+        color = cmd.success;
         text = tr('Conectado');
         icon = Icons.check_circle_outline;
         break;
       case RemoteInputStatus.locked:
-        color = const Color(0xFFF87171);
+        color = cmd.danger;
         text = 'Bloqueado (423)';
         icon = Icons.lock_outline;
         break;
       case RemoteInputStatus.forbidden:
-        color = const Color(0xFFFBBF24);
+        color = cmd.warning;
         text = 'ViewerOnly (403)';
         icon = Icons.visibility_outlined;
         break;
       case RemoteInputStatus.conflict:
-        color = const Color(0xFFF87171);
+        color = cmd.danger;
         text = 'Conflito (409)';
         icon = Icons.warning_amber_rounded;
         break;
       case RemoteInputStatus.error:
-        color = const Color(0xFFEF4444);
+        color = cmd.danger;
         text = tr('Erro');
         icon = Icons.error_outline;
         break;
@@ -490,7 +484,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -501,7 +495,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             text,
             style: TextStyle(
               color: color,
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -511,25 +505,28 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   }
 
   Widget _buildPcSelector() {
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+
     if (_availablePcs.length <= 1) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: surface,
+          color: cmd.elevated,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: borderColor),
+          border: Border.all(color: cmd.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.computer, size: 14, color: amethystAccent),
+            Icon(Icons.computer, size: 14, color: scheme.primary),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
                 _activePc?.name ?? 'PC',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
+                style: TextStyle(color: cmd.muted, fontSize: 12),
               ),
             ),
           ],
@@ -540,37 +537,37 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     return PopupMenuButton<SavedPc>(
       key: const Key('pc-selector-button'),
       tooltip: tr('Selecionar PC'),
-      color: surface,
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: borderColor),
+        side: BorderSide(color: cmd.border),
       ),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: surface,
+          color: cmd.elevated,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: borderColor),
+          border: Border.all(color: cmd.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.computer, size: 14, color: amethystAccent),
+            Icon(Icons.computer, size: 14, color: scheme.primary),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
                 _activePc?.name ?? 'PC',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: scheme.onSurface,
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ),
             const SizedBox(width: 2),
-            const Icon(Icons.arrow_drop_down, size: 16, color: Colors.white70),
+            Icon(Icons.arrow_drop_down, size: 16, color: cmd.muted),
           ],
         ),
       ),
@@ -583,13 +580,13 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
               Icon(
                 Icons.computer,
                 size: 16,
-                color: isSelected ? amethystAccent : Colors.white60,
+                color: isSelected ? scheme.primary : cmd.muted,
               ),
               const SizedBox(width: 8),
               Text(
                 pc.name,
                 style: TextStyle(
-                  color: isSelected ? amethystAccent : Colors.white,
+                  color: isSelected ? scheme.primary : scheme.onSurface,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
@@ -609,24 +606,25 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       return const SizedBox.shrink();
     }
 
+    final cmd = CommandTheme.of(context);
     final String message;
     final Color bannerColor;
     final IconData icon;
 
     if (_status == RemoteInputStatus.locked) {
-      bannerColor = const Color(0xFFF87171);
+      bannerColor = cmd.danger;
       message = _statusMessage ?? tr('Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.');
       icon = Icons.lock_outline;
     } else if (_status == RemoteInputStatus.forbidden) {
-      bannerColor = const Color(0xFFFBBF24);
+      bannerColor = cmd.warning;
       message = _statusMessage ?? tr('Dispositivo com permissão somente leitura (ViewerOnly). Controle remoto não permitido.');
       icon = Icons.visibility_outlined;
     } else if (_status == RemoteInputStatus.conflict) {
-      bannerColor = const Color(0xFFF87171);
+      bannerColor = cmd.danger;
       message = _statusMessage ?? tr('Outro dispositivo já está controlando esta sessão.');
       icon = Icons.warning_amber_rounded;
     } else {
-      bannerColor = const Color(0xFFEF4444);
+      bannerColor = cmd.danger;
       message = _statusMessage ?? tr('Ocorreu um erro na sessão remota.');
       icon = Icons.error_outline;
     }
@@ -724,171 +722,177 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                     onSecondaryTap: _directTouchMode ? null : () => _sendMouseClick('right'),
                     onDoubleTap: _directTouchMode ? null : () => _sendMouseClick('right'),
                     onLongPress: _directTouchMode ? null : () => _sendMouseClick('right'),
-                    child: Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: trackpadColor,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: borderColor),
-                      ),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (hasFrame) ...[
-                            if (preview != null)
-                              RawImage(image: preview, fit: BoxFit.contain)
-                            else
-                              Image.memory(
-                                _streamController.latestFrame!,
-                                fit: BoxFit.contain,
-                                gaplessPlayback: true,
-                              ),
-                            if (_tapRipplePosition != null)
-                              Positioned(
-                                left: _tapRipplePosition!.dx - 18,
-                                top: _tapRipplePosition!.dy - 18,
-                                child: IgnorePointer(
-                                  child: Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: amethystAccent.withValues(alpha: 0.4),
-                                      border: Border.all(color: amethystAccent, width: 2),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: amethystAccent.withValues(alpha: 0.6),
-                                          blurRadius: 10,
-                                          spreadRadius: 2,
+                    child: Builder(
+                      builder: (context) {
+                        final cmd = CommandTheme.of(context);
+                        final scheme = Theme.of(context).colorScheme;
+                        return Container(
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: cmd.surface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: cmd.border),
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (hasFrame) ...[
+                                if (preview != null)
+                                  RawImage(image: preview, fit: BoxFit.contain)
+                                else
+                                  Image.memory(
+                                    _streamController.latestFrame!,
+                                    fit: BoxFit.contain,
+                                    gaplessPlayback: true,
+                                  ),
+                                if (_tapRipplePosition != null)
+                                  Positioned(
+                                    left: _tapRipplePosition!.dx - 18,
+                                    top: _tapRipplePosition!.dy - 18,
+                                    child: IgnorePointer(
+                                      child: Container(
+                                        width: 36,
+                                        height: 36,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: scheme.primary.withValues(alpha: 0.4),
+                                          border: Border.all(color: scheme.primary, width: 2),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: scheme.primary.withValues(alpha: 0.5),
+                                              blurRadius: 10,
+                                              spreadRadius: 2,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ] else ...[
+                                Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (_streamEnabled && _streamController.isPlaying) ...[
+                                        SizedBox(
+                                          width: 28,
+                                          height: 28,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.5,
+                                            color: scheme.primary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          tr('Aguardando transmissão da tela...'),
+                                          style: TextStyle(
+                                            color: cmd.muted,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ] else ...[
+                                        Icon(
+                                          Icons.touch_app,
+                                          size: 40,
+                                          color: scheme.primary.withValues(alpha: 0.45),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          tr('Trackpad Tátil'),
+                                          style: TextStyle(
+                                            color: scheme.onSurface,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          tr('Arraste para mover · Toque para clique esquerdo\n2 dedos ou duplo toque para clique direito'),
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: cmd.muted,
+                                            fontSize: 12,
+                                          ),
                                         ),
                                       ],
-                                    ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                          ] else ...[
-                            Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (_streamEnabled && _streamController.isPlaying) ...[
-                                    const SizedBox(
-                                      width: 28,
-                                      height: 28,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.5,
-                                        color: amethystAccent,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      tr('Aguardando transmissão da tela...'),
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.6),
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ] else ...[
-                                    Icon(
-                                      Icons.touch_app,
-                                      size: 40,
-                                      color: amethystAccent.withValues(alpha: 0.35),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      tr('Trackpad Tátil'),
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.6),
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      tr('Arraste para mover · Toque para clique esquerdo\n2 dedos ou duplo toque para clique direito'),
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.3),
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ],
+                              ],
 
-                          // Indicador de modo e FPS no canto superior direito
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (hasFrame && _streamController.fps > 0)
-                                  Container(
-                                    margin: const EdgeInsets.only(right: 6),
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.6),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: const Color(0xFF34D5A0).withValues(alpha: 0.4)),
-                                    ),
-                                    child: Text(
-                                      _streamController.decodePreview
-                                          ? tr('{rendered} FPS exib. · {received} receb.', {'rendered': _streamController.renderedFps, 'received': _streamController.fps})
-                                          : '${_streamController.fps} FPS',
-                                      style: const TextStyle(
-                                        color: Color(0xFF34D5A0),
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                GestureDetector(
-                                  key: const Key('mode-pill-toggle'),
-                                  onTap: () {
-                                    setState(() {
-                                      _directTouchMode = !_directTouchMode;
-                                    });
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.7),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: _directTouchMode
-                                            ? const Color(0xFF34D5A0).withValues(alpha: 0.6)
-                                            : amethystAccent.withValues(alpha: 0.6),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          _directTouchMode ? Icons.touch_app : Icons.mouse,
-                                          size: 13,
-                                          color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
+                              // Indicador de modo e FPS no canto superior direito
+                              Positioned(
+                                top: 8,
+                                right: 8,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (hasFrame && _streamController.fps > 0)
+                                      Container(
+                                        margin: const EdgeInsets.only(right: 6),
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: cmd.surface.withValues(alpha: 0.88),
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: cmd.success.withValues(alpha: 0.5)),
                                         ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          _directTouchMode ? tr('Toque Direto') : 'Trackpad',
-                                          style: TextStyle(
-                                            color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
+                                        child: Text(
+                                          _streamController.decodePreview
+                                              ? tr('{rendered} FPS exib. · {received} receb.', {'rendered': _streamController.renderedFps, 'received': _streamController.fps})
+                                              : '${_streamController.fps} FPS',
+                                          style: cmd.telemetryStyle.copyWith(
+                                            color: cmd.success,
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
-                                      ],
+                                      ),
+                                    GestureDetector(
+                                      key: const Key('mode-pill-toggle'),
+                                      onTap: () {
+                                        setState(() {
+                                          _directTouchMode = !_directTouchMode;
+                                        });
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: cmd.surface.withValues(alpha: 0.9),
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: _directTouchMode
+                                                ? cmd.success.withValues(alpha: 0.6)
+                                                : scheme.primary.withValues(alpha: 0.6),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              _directTouchMode ? Icons.touch_app : Icons.mouse,
+                                              size: 13,
+                                              color: _directTouchMode ? cmd.success : scheme.primary,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              _directTouchMode ? tr('Toque Direto') : 'Trackpad',
+                                              style: TextStyle(
+                                                color: _directTouchMode ? cmd.success : scheme.primary,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
                   ),
                 );
@@ -901,18 +905,23 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   }
 
   Widget _buildBottomActions() {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cmd = CommandTheme.of(context);
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      color: background,
+      color: theme.scaffoldBackgroundColor,
       child: Row(
         children: [
           Expanded(
             child: ElevatedButton(
               key: const Key('left-click-button'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: buttonBg,
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: borderColor),
+                backgroundColor: cmd.elevated,
+                foregroundColor: scheme.onSurface,
+                elevation: 0,
+                side: BorderSide(color: cmd.border),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -929,11 +938,11 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
           IconButton.filled(
             key: const Key('toggle-keyboard-button'),
             style: IconButton.styleFrom(
-              backgroundColor: _showKeyboardPanel ? amethystAccent : buttonBg,
-              foregroundColor: _showKeyboardPanel ? Colors.black : Colors.white,
+              backgroundColor: _showKeyboardPanel ? scheme.primary : cmd.elevated,
+              foregroundColor: _showKeyboardPanel ? scheme.onPrimary : scheme.onSurface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                side: const BorderSide(color: borderColor),
+                side: BorderSide(color: cmd.border),
               ),
               padding: const EdgeInsets.all(14),
             ),
@@ -950,9 +959,10 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             child: ElevatedButton(
               key: const Key('right-click-button'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: buttonBg,
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: borderColor),
+                backgroundColor: cmd.elevated,
+                foregroundColor: scheme.onSurface,
+                elevation: 0,
+                side: BorderSide(color: cmd.border),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -973,18 +983,21 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   Widget _buildKeyboardPanel({bool wrapShortcuts = false}) {
     if (!_showKeyboardPanel) return const SizedBox.shrink();
 
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+
     final shortcutChips = _shortcuts.map((shortcut) {
       return ActionChip(
         key: Key('shortcut-$shortcut'),
-        backgroundColor: buttonBg,
-        side: const BorderSide(color: borderColor),
+        backgroundColor: cmd.elevated,
+        side: BorderSide(color: cmd.border),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
         ),
         label: Text(
           shortcut,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: scheme.onSurface,
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
@@ -994,9 +1007,9 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     }).toList();
 
     return Container(
-      decoration: const BoxDecoration(
-        color: surface,
-        border: Border(top: BorderSide(color: borderColor)),
+      decoration: BoxDecoration(
+        color: cmd.surface,
+        border: Border(top: BorderSide(color: cmd.border)),
       ),
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -1030,25 +1043,25 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                   maxLength: 500,
                   maxLines: 2,
                   minLines: 1,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: TextStyle(color: scheme.onSurface, fontSize: 14),
                   decoration: InputDecoration(
                     hintText: tr('Digite o texto para enviar ao PC...'),
-                    hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                    hintStyle: TextStyle(color: cmd.muted, fontSize: 13),
                     filled: true,
-                    fillColor: trackpadColor,
+                    fillColor: cmd.elevated,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    counterStyle: const TextStyle(color: Colors.white38, fontSize: 11),
+                    counterStyle: TextStyle(color: cmd.muted, fontSize: 11),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: borderColor),
+                      borderSide: BorderSide(color: cmd.border),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: borderColor),
+                      borderSide: BorderSide(color: cmd.border),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: amethystAccent),
+                      borderSide: BorderSide(color: scheme.primary),
                     ),
                   ),
                 ),
@@ -1057,8 +1070,8 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
               IconButton.filled(
                 key: const Key('send-text-button'),
                 style: IconButton.styleFrom(
-                  backgroundColor: amethystAccent,
-                  foregroundColor: Colors.black,
+                  backgroundColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -1077,20 +1090,24 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cmd = CommandTheme.of(context);
+
     return Scaffold(
-      backgroundColor: background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: surface,
+        backgroundColor: cmd.surface,
         elevation: 0,
         titleSpacing: 8,
         title: Text(
           tr('Trackpad & Teclado'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: scheme.onSurface,
           ),
         ),
         actions: [
@@ -1118,7 +1135,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             tooltip: _streamEnabled ? tr('Pausar vídeo') : tr('Transmitir vídeo'),
             icon: Icon(
               _streamEnabled ? Icons.videocam : Icons.videocam_off,
-              color: _streamEnabled ? const Color(0xFF34D5A0) : Colors.white60,
+              color: _streamEnabled ? cmd.success : cmd.muted,
               size: 20,
             ),
             onPressed: () {
@@ -1140,7 +1157,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             tooltip: _directTouchMode ? tr('Mudar para Trackpad') : tr('Mudar para Toque Direto'),
             icon: Icon(
               _directTouchMode ? Icons.touch_app : Icons.mouse,
-              color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
+              color: _directTouchMode ? cmd.success : scheme.primary,
               size: 20,
             ),
             onPressed: () {

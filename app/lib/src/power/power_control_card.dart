@@ -54,13 +54,6 @@ class _PowerControlCardState extends State<PowerControlCard> {
   String? _wakeSummary;
   List<String> _wakeSteps = const [];
 
-  static const Color amethystAccent = Color(0xFFA78BFA);
-  static const Color cardBackground = Color(0xFF161424);
-  static const Color buttonBg = Color(0xFF1E1B2E);
-  static const Color successGreen = Color(0xFF34D5A0);
-  static const Color warningAmber = Color(0xFFF59E0B);
-  static const Color errorRed = Color(0xFFF87171);
-
   String get _effectivePcName =>
       widget.targetPc?.name ?? widget.targetPcName ?? tr('PC selecionado');
 
@@ -170,55 +163,62 @@ class _PowerControlCardState extends State<PowerControlCard> {
     final pcName = _effectivePcName;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1829),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          endsSession ? actionName : tr('Confirmar Controle de Sessão'),
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr('PC-alvo: {pcName}\nDeseja realmente executar "{actionName}"?', {'pcName': pcName, 'actionName': actionName}),
-              style: const TextStyle(
-                color: amethystAccent,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
+      builder: (ctx) {
+        final cmd = CommandTheme.of(ctx);
+        final scheme = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          backgroundColor: cmd.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: cmd.border),
+          ),
+          title: Text(
+            endsSession ? actionName : tr('Confirmar Controle de Sessão'),
+            style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr('PC-alvo: {pcName}\nDeseja realmente executar "{actionName}"?', {'pcName': pcName, 'actionName': actionName}),
+                style: TextStyle(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                endsSession
+                    ? tr('A sessão será encerrada. A conexão com este PC cai e o trabalho não salvo pode ser perdido.')
+                    : tr('Atenção: Ao bloquear ou suspender o PC, a captura de tela ficará indisponível até o desbloqueio local.'),
+                style: TextStyle(color: cmd.muted, fontSize: 13, height: 1.3),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(tr('Cancelar'), style: TextStyle(color: cmd.muted)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: scheme.primary,
+                foregroundColor: scheme.onPrimary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(
+                endsSession
+                    ? (action == 'restart' ? tr('Reiniciar agora') : tr('Desligar agora'))
+                    : tr('Confirmar Agora'),
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              endsSession
-                  ? tr('A sessão será encerrada. A conexão com este PC cai e o trabalho não salvo pode ser perdido.')
-                  : tr('Atenção: Ao bloquear ou suspender o PC, a captura de tela ficará indisponível até o desbloqueio local.'),
-              style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.3),
-            ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(tr('Cancelar'), style: const TextStyle(color: Colors.white60)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: amethystAccent,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(
-              endsSession
-                  ? (action == 'restart' ? tr('Reiniciar agora') : tr('Desligar agora'))
-                  : tr('Confirmar Agora'),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirmed == true && widget.client != null) {
@@ -263,56 +263,63 @@ class _PowerControlCardState extends State<PowerControlCard> {
     final pcName = _effectivePcName;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1829),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          tr('Desligar tela do PC'),
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr('PC-alvo: {pcName}', {'pcName': pcName}),
-              style: const TextStyle(
-                color: amethystAccent,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
+      builder: (ctx) {
+        final cmd = CommandTheme.of(ctx);
+        final scheme = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          backgroundColor: cmd.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: cmd.border),
+          ),
+          title: Text(
+            tr('Desligar tela do PC'),
+            style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr('PC-alvo: {pcName}', {'pcName': pcName}),
+                style: TextStyle(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                tr('Apaga as telas conectadas a este PC sem bloquear a sessão, suspender ou desligar. O Command e as tarefas em execução continuam ativos.'),
+                style: TextStyle(color: cmd.muted, fontSize: 13, height: 1.3),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                tr('Aviso: mexer no mouse ou teclado pode acender a tela novamente, e nem todos os monitores confirmam o estado físico.'),
+                style: TextStyle(color: cmd.warning, fontSize: 12, height: 1.3),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(tr('Cancelar'), style: TextStyle(color: cmd.muted)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: scheme.primary,
+                foregroundColor: scheme.onPrimary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(
+                tr('Desligar tela'),
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              tr('Apaga as telas conectadas a este PC sem bloquear a sessão, suspender ou desligar. O Command e as tarefas em execução continuam ativos.'),
-              style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.3),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              tr('Aviso: mexer no mouse ou teclado pode acender a tela novamente, e nem todos os monitores confirmam o estado físico.'),
-              style: const TextStyle(color: warningAmber, fontSize: 12, height: 1.3),
-            ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(tr('Cancelar'), style: const TextStyle(color: Colors.white60)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: amethystAccent,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(
-              tr('Desligar tela'),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirmed == true && widget.client != null) {
@@ -362,62 +369,69 @@ class _PowerControlCardState extends State<PowerControlCard> {
     final prevLabel = current.previousAcActionLabel ?? tr('política anterior');
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1829),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          targetKeepAwake
-              ? tr('Manter PC ligado com a tampa fechada')
-              : tr('Restaurar política da tampa'),
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr('PC-alvo: {pcName}', {'pcName': pcName}),
-              style: const TextStyle(
-                color: amethystAccent,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              targetKeepAwake
-                  ? tr('Configura "Não fazer nada" ao fechar a tampa somente na tomada, no plano de energia ativo. A configuração na bateria não será alterada.')
-                  : tr('Restaura a política anterior na tomada ({prevLabel}) sem alterar a configuração na bateria.', {'prevLabel': prevLabel}),
-              style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.3),
-            ),
-            if (targetKeepAwake) ...[
-              const SizedBox(height: 8),
+      builder: (ctx) {
+        final cmd = CommandTheme.of(ctx);
+        final scheme = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          backgroundColor: cmd.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: cmd.border),
+          ),
+          title: Text(
+            targetKeepAwake
+                ? tr('Manter PC ligado com a tampa fechada')
+                : tr('Restaurar política da tampa'),
+            style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                tr('Aviso: não guarde o notebook ligado em bolsa ou mochila fechada (risco de superaquecimento).'),
-                style: const TextStyle(color: warningAmber, fontSize: 12, height: 1.3),
+                tr('PC-alvo: {pcName}', {'pcName': pcName}),
+                style: TextStyle(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
               ),
+              const SizedBox(height: 10),
+              Text(
+                targetKeepAwake
+                    ? tr('Configura "Não fazer nada" ao fechar a tampa somente na tomada, no plano de energia ativo. A configuração na bateria não será alterada.')
+                    : tr('Restaura a política anterior na tomada ({prevLabel}) sem alterar a configuração na bateria.', {'prevLabel': prevLabel}),
+                style: TextStyle(color: cmd.muted, fontSize: 13, height: 1.3),
+              ),
+              if (targetKeepAwake) ...[
+                const SizedBox(height: 8),
+                Text(
+                  tr('Aviso: não guarde o notebook ligado em bolsa ou mochila fechada (risco de superaquecimento).'),
+                  style: TextStyle(color: cmd.warning, fontSize: 12, height: 1.3),
+                ),
+              ],
             ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(tr('Cancelar'), style: TextStyle(color: cmd.muted)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: scheme.primary,
+                foregroundColor: scheme.onPrimary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(
+                targetKeepAwake ? tr('Ativar na tomada') : tr('Restaurar agora'),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(tr('Cancelar'), style: const TextStyle(color: Colors.white60)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: amethystAccent,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(
-              targetKeepAwake ? tr('Ativar na tomada') : tr('Restaurar agora'),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirmed != true || !mounted) return;
@@ -678,6 +692,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
   }
 
   Widget _buildWakeConfigSummary() {
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final config = _effectiveWolConfig;
     final configured = config != null && config.isConfigured;
     final ifaceSuffix = (config?.interfaceType != null &&
@@ -690,12 +706,12 @@ class _PowerControlCardState extends State<PowerControlCard> {
       key: const ValueKey('wol-config-summary'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: buttonBg,
+        color: cmd.elevated,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: configured
-              ? successGreen.withValues(alpha: 0.35)
-              : Colors.white.withValues(alpha: 0.1),
+              ? cmd.success.withValues(alpha: 0.4)
+              : cmd.border,
         ),
       ),
       child: Row(
@@ -703,7 +719,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
           Icon(
             configured ? Icons.verified_outlined : Icons.settings_ethernet,
             size: 16,
-            color: configured ? successGreen : Colors.white60,
+            color: configured ? cmd.success : cmd.muted,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -712,8 +728,8 @@ class _PowerControlCardState extends State<PowerControlCard> {
                   ? tr('WoL configurado: {macAddress}{ifaceSuffix}', {'macAddress': config.macAddress, 'ifaceSuffix': ifaceSuffix})
                   : tr('WoL não configurado para {effectivePcName}', {'effectivePcName': _effectivePcName}),
               style: TextStyle(
-                color: configured ? Colors.white : Colors.white70,
-                fontSize: 11,
+                color: configured ? scheme.onSurface : cmd.muted,
+                fontSize: 12,
                 fontWeight: configured ? FontWeight.w600 : FontWeight.normal,
               ),
               overflow: TextOverflow.ellipsis,
@@ -725,7 +741,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            icon: const Icon(Icons.tune, size: 16, color: amethystAccent),
+            icon: Icon(Icons.tune, size: 16, color: scheme.primary),
             onPressed: _isProcessing || _isWakeActive
                 ? null
                 : () => _openWakeConfigDialog(sendAfterSave: false),
@@ -740,30 +756,32 @@ class _PowerControlCardState extends State<PowerControlCard> {
       return const SizedBox.shrink();
     }
 
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final (String title, Color color, IconData icon) = switch (_wakeStatus) {
       WakeVerificationStatus.sending => (
           tr('Enviando pedido'),
-          amethystAccent,
+          scheme.primary,
           Icons.wifi_tethering,
         ),
       WakeVerificationStatus.sentWaiting => (
           tr('Pedido enviado'),
-          amethystAccent,
+          scheme.primary,
           Icons.hourglass_top,
         ),
       WakeVerificationStatus.confirmed => (
           tr('PC voltou a responder'),
-          successGreen,
+          cmd.success,
           Icons.check_circle_outline,
         ),
       WakeVerificationStatus.unconfirmed => (
           tr('Sem confirmação'),
-          warningAmber,
+          cmd.warning,
           Icons.warning_amber_rounded,
         ),
       WakeVerificationStatus.error => (
           tr('Falha no Wake-on-LAN'),
-          errorRed,
+          cmd.danger,
           Icons.error_outline,
         ),
       WakeVerificationStatus.idle => ('', Colors.transparent, Icons.info),
@@ -800,7 +818,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                   key: const ValueKey('wol-cancel-button'),
                   onPressed: _cancelActiveWake,
                   style: TextButton.styleFrom(
-                    foregroundColor: Colors.white70,
+                    foregroundColor: cmd.muted,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     minimumSize: const Size(0, 28),
                   ),
@@ -812,7 +830,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
             const SizedBox(height: 6),
             Text(
               _wakeSummary!,
-              style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.3),
+              style: TextStyle(color: scheme.onSurface, fontSize: 12, height: 1.3),
             ),
           ],
           if (_wakeStatus == WakeVerificationStatus.sentWaiting &&
@@ -822,7 +840,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
               value: _wakeAttempt > 0
                   ? (_wakeAttempt / _wakeMaxAttempts).clamp(0.0, 1.0)
                   : null,
-              backgroundColor: Colors.white12,
+              backgroundColor: cmd.border,
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ],
@@ -830,10 +848,10 @@ class _PowerControlCardState extends State<PowerControlCard> {
             const SizedBox(height: 8),
             Text(
               tr('Passos de verificação:'),
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: scheme.onSurface,
                 fontWeight: FontWeight.w600,
-                fontSize: 11,
+                fontSize: 12,
               ),
             ),
             const SizedBox(height: 4),
@@ -842,9 +860,9 @@ class _PowerControlCardState extends State<PowerControlCard> {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   '• $step',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 11,
+                  style: TextStyle(
+                    color: cmd.muted,
+                    fontSize: 12,
                     height: 1.3,
                   ),
                 ),
@@ -860,7 +878,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                 onPressed: _isProcessing ? null : _handleWakeOnLan,
                 icon: const Icon(Icons.refresh, size: 16),
                 label: Text(tr('Tentar novamente')),
-                style: TextButton.styleFrom(foregroundColor: amethystAccent),
+                style: TextButton.styleFrom(foregroundColor: scheme.primary),
               ),
             ),
           ],
@@ -870,33 +888,35 @@ class _PowerControlCardState extends State<PowerControlCard> {
   }
 
   Widget _buildLidPolicySection() {
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final status = _lidStatus;
 
     Widget content;
     if (widget.client == null) {
       content = Text(
         tr('Conecte-se ao PC para consultar a política da tampa.'),
-        style: const TextStyle(color: Colors.white60, fontSize: 11),
+        style: TextStyle(color: cmd.muted, fontSize: 12),
       );
     } else if (_lidLoading && status == null) {
       content = Text(
         tr('Consultando política da tampa...'),
-        style: const TextStyle(color: Colors.white60, fontSize: 11),
+        style: TextStyle(color: cmd.muted, fontSize: 12),
       );
     } else if (_lidFetchError != null && status == null) {
       content = Row(
         children: [
-          const Icon(Icons.error_outline, size: 15, color: errorRed),
+          Icon(Icons.error_outline, size: 15, color: cmd.danger),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
               _lidFetchError!,
-              style: const TextStyle(color: errorRed, fontSize: 11),
+              style: TextStyle(color: cmd.danger, fontSize: 12),
             ),
           ),
           TextButton(
             onPressed: _loadLidPolicyStatus,
-            child: Text(tr('Tentar novamente'), style: const TextStyle(fontSize: 11)),
+            child: Text(tr('Tentar novamente'), style: const TextStyle(fontSize: 12)),
           ),
         ],
       );
@@ -906,12 +926,12 @@ class _PowerControlCardState extends State<PowerControlCard> {
       content = Text(
         status.errorMessage ??
             tr('Host desatualizado: atualize o Command no PC para controlar a tampa.'),
-        style: const TextStyle(color: Colors.white60, fontSize: 11),
+        style: TextStyle(color: cmd.muted, fontSize: 12),
       );
     } else if (!status.lidPresent || status.state == 'unsupported_no_lid') {
       content = Text(
         tr('PC sem tampa (desktop ou hardware incompatível).'),
-        style: const TextStyle(color: Colors.white60, fontSize: 11),
+        style: TextStyle(color: cmd.muted, fontSize: 12),
       );
     } else if (status.state == 'blocked_by_policy' ||
         status.state == 'permission_denied') {
@@ -921,12 +941,12 @@ class _PowerControlCardState extends State<PowerControlCard> {
               : tr('Sem permissão nativa para alterar a política da tampa.'));
       content = Row(
         children: [
-          const Icon(Icons.gpp_maybe_outlined, size: 16, color: warningAmber),
+          Icon(Icons.gpp_maybe_outlined, size: 16, color: cmd.warning),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
               msg,
-              style: const TextStyle(color: warningAmber, fontSize: 11),
+              style: TextStyle(color: cmd.warning, fontSize: 12),
             ),
           ),
         ],
@@ -951,7 +971,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                   children: [
                     Text(
                       'Na tomada: $acLabel · Na bateria: $dcLabel',
-                      style: const TextStyle(color: Colors.white70, fontSize: 11),
+                      style: TextStyle(color: cmd.muted, fontSize: 12),
                     ),
                     if (status.state == 'active_by_command' &&
                         status.previousAcActionLabel != null)
@@ -959,7 +979,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
                           'Ao desativar, restaura: ${status.previousAcActionLabel}',
-                          style: const TextStyle(color: successGreen, fontSize: 11),
+                          style: TextStyle(color: cmd.success, fontSize: 12),
                         ),
                       ),
                     if (status.state == 'configured_externally')
@@ -967,7 +987,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
                           tr('Já configurado externamente no Windows (não gerenciado pelo Command).'),
-                          style: const TextStyle(color: warningAmber, fontSize: 11),
+                          style: TextStyle(color: cmd.warning, fontSize: 12),
                         ),
                       ),
                   ],
@@ -976,7 +996,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
               Switch(
                 key: const ValueKey('lid-policy-switch'),
                 value: status.keepAwakeOnAc,
-                activeThumbColor: amethystAccent,
+                activeThumbColor: scheme.primary,
                 onChanged: isSwitchEnabled
                     ? (val) => _handleLidPolicyToggle(val)
                     : null,
@@ -988,13 +1008,13 @@ class _PowerControlCardState extends State<PowerControlCard> {
               padding: const EdgeInsets.only(top: 6),
               child: Row(
                 children: [
-                  const Icon(Icons.error_outline, size: 15, color: errorRed),
+                  Icon(Icons.error_outline, size: 15, color: cmd.danger),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       status.errorMessage ??
                           tr('Intervenção local necessária: verifique as Opções de Energia no Windows.'),
-                      style: const TextStyle(color: errorRed, fontSize: 11),
+                      style: TextStyle(color: cmd.danger, fontSize: 12),
                     ),
                   ),
                 ],
@@ -1006,7 +1026,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 status.warningMessage!,
-                style: const TextStyle(color: warningAmber, fontSize: 11),
+                style: TextStyle(color: cmd.warning, fontSize: 12),
               ),
             ),
           if (status.keepAwakeOnAc)
@@ -1014,7 +1034,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 tr('Não guarde o notebook ligado em bolsa fechada.'),
-                style: const TextStyle(color: warningAmber, fontSize: 11),
+                style: TextStyle(color: cmd.warning, fontSize: 12),
               ),
             ),
         ],
@@ -1026,22 +1046,22 @@ class _PowerControlCardState extends State<PowerControlCard> {
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: buttonBg,
+        color: cmd.elevated,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        border: Border.all(color: cmd.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.laptop_windows, size: 16, color: amethystAccent),
+              Icon(Icons.laptop_windows, size: 16, color: scheme.primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   tr('Ao fechar a tampa'),
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: scheme.onSurface,
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   ),
@@ -1050,14 +1070,14 @@ class _PowerControlCardState extends State<PowerControlCard> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
-                  color: amethystAccent.withValues(alpha: 0.14),
+                  color: scheme.primary.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   tr('Somente na tomada'),
-                  style: const TextStyle(
-                    color: amethystAccent,
-                    fontSize: 10,
+                  style: TextStyle(
+                    color: scheme.primary,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1073,12 +1093,15 @@ class _PowerControlCardState extends State<PowerControlCard> {
 
   @override
   Widget build(BuildContext context) {
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+
     return Card(
       elevation: 0,
-      color: cardBackground,
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: amethystAccent.withValues(alpha: 0.2)),
+        side: BorderSide(color: cmd.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1087,7 +1110,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
           children: [
             Row(
               children: [
-                const Icon(Icons.power_settings_new, color: amethystAccent, size: 24),
+                Icon(Icons.power_settings_new, color: scheme.primary, size: 24),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -1095,15 +1118,15 @@ class _PowerControlCardState extends State<PowerControlCard> {
                     children: [
                       Text(
                         tr('Controle de Energia & Sessão'),
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: scheme.onSurface,
                           fontWeight: FontWeight.bold,
                           fontSize: 15,
                         ),
                       ),
                       Text(
                         tr('Bloquear, suspender, desligar e reiniciar com confirmação'),
-                        style: const TextStyle(color: Colors.white60, fontSize: 11),
+                        style: TextStyle(color: cmd.muted, fontSize: 12),
                       ),
                     ],
                   ),
@@ -1122,12 +1145,13 @@ class _PowerControlCardState extends State<PowerControlCard> {
                     icon: const Icon(Icons.lock_outline, size: 18),
                     label: Text(tr('Bloquear PC')),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: buttonBg,
-                      foregroundColor: Colors.white,
+                      backgroundColor: cmd.elevated,
+                      foregroundColor: scheme.onSurface,
+                      elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                        side: BorderSide(color: cmd.border),
                       ),
                     ),
                     onPressed: _isProcessing
@@ -1141,12 +1165,13 @@ class _PowerControlCardState extends State<PowerControlCard> {
                     icon: const Icon(Icons.bedtime_outlined, size: 18),
                     label: Text(tr('Suspender PC')),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: buttonBg,
-                      foregroundColor: Colors.white,
+                      backgroundColor: cmd.elevated,
+                      foregroundColor: scheme.onSurface,
+                      elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                        side: BorderSide(color: cmd.border),
                       ),
                     ),
                     onPressed: _isProcessing
@@ -1162,20 +1187,21 @@ class _PowerControlCardState extends State<PowerControlCard> {
               children: [
                 Expanded(
                   child: ElevatedButton.icon(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.power_settings_new,
                       size: 18,
-                      color: amethystAccent,
+                      color: scheme.primary,
                     ),
                     label: Text(tr('Desligar PC')),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: buttonBg,
-                      foregroundColor: Colors.white,
+                      backgroundColor: cmd.elevated,
+                      foregroundColor: scheme.onSurface,
+                      elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                         side: BorderSide(
-                          color: amethystAccent.withValues(alpha: 0.45),
+                          color: scheme.primary.withValues(alpha: 0.45),
                         ),
                       ),
                     ),
@@ -1187,20 +1213,21 @@ class _PowerControlCardState extends State<PowerControlCard> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: ElevatedButton.icon(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.restart_alt,
                       size: 18,
-                      color: amethystAccent,
+                      color: scheme.primary,
                     ),
                     label: Text(tr('Reiniciar PC')),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: buttonBg,
-                      foregroundColor: Colors.white,
+                      backgroundColor: cmd.elevated,
+                      foregroundColor: scheme.onSurface,
+                      elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                         side: BorderSide(
-                          color: amethystAccent.withValues(alpha: 0.45),
+                          color: scheme.primary.withValues(alpha: 0.45),
                         ),
                       ),
                     ),
@@ -1217,19 +1244,20 @@ class _PowerControlCardState extends State<PowerControlCard> {
               width: double.infinity,
               child: ElevatedButton.icon(
                 key: const ValueKey('power-display-off-button'),
-                icon: const Icon(
+                icon: Icon(
                   Icons.desktop_access_disabled_outlined,
                   size: 18,
-                  color: amethystAccent,
+                  color: scheme.primary,
                 ),
                 label: Text(tr('Desligar tela')),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: buttonBg,
-                  foregroundColor: Colors.white,
+                  backgroundColor: cmd.elevated,
+                  foregroundColor: scheme.onSurface,
+                  elevation: 0,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
-                    side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                    side: BorderSide(color: cmd.border),
                   ),
                 ),
                 onPressed: (_isProcessing || _isLidUpdating)
@@ -1243,17 +1271,17 @@ class _PowerControlCardState extends State<PowerControlCard> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.wifi_tethering,
                       size: 18,
-                      color: amethystAccent,
+                      color: scheme.primary,
                     ),
                     label: Text(
                       tr('Wake-on-LAN (Ligar PC)'),
-                      style: const TextStyle(color: amethystAccent, fontSize: 12),
+                      style: TextStyle(color: scheme.primary, fontSize: 12),
                     ),
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: amethystAccent),
+                      side: BorderSide(color: scheme.primary),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
@@ -1267,18 +1295,18 @@ class _PowerControlCardState extends State<PowerControlCard> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.dock_outlined,
                         size: 18,
-                        color: amethystAccent,
+                        color: scheme.primary,
                       ),
                       label: Text(
                         tr('Modo Dock (Mesa)'),
-                        style: const TextStyle(color: amethystAccent, fontSize: 12),
+                        style: TextStyle(color: scheme.primary, fontSize: 12),
                       ),
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(
-                          color: amethystAccent.withValues(alpha: 0.5),
+                          color: scheme.primary.withValues(alpha: 0.5),
                         ),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(
@@ -1366,22 +1394,27 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final info = widget.inspectedInfo;
     final diagColor = info == null
-        ? Colors.white60
+        ? cmd.muted
         : info.readiness == 'ready'
-            ? _PowerControlCardState.successGreen
+            ? cmd.success
             : info.readiness == 'warning'
-                ? _PowerControlCardState.warningAmber
-                : _PowerControlCardState.errorRed;
+                ? cmd.warning
+                : cmd.danger;
 
     return AlertDialog(
-      backgroundColor: const Color(0xFF1A1829),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      backgroundColor: cmd.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: cmd.border),
+      ),
       title: Text(
         'Configurar Wake-on-LAN · ${widget.pcName}',
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: scheme.onSurface,
           fontWeight: FontWeight.bold,
           fontSize: 16,
         ),
@@ -1393,7 +1426,7 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
           children: [
             Text(
               tr('Os parâmetros ficam salvos separadamente para este PC. Valide a interface e confirme o MAC antes de salvar.'),
-              style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.3),
+              style: TextStyle(color: cmd.muted, fontSize: 12, height: 1.3),
             ),
             const SizedBox(height: 12),
             if (info != null) ...[
@@ -1422,9 +1455,9 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
                       const SizedBox(height: 4),
                       Text(
                         info.diagnosticMessage,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 11,
+                        style: TextStyle(
+                          color: cmd.muted,
+                          fontSize: 12,
                           height: 1.3,
                         ),
                       ),
@@ -1436,9 +1469,9 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
             ] else if (widget.inspectError != null) ...[
               Text(
                 widget.inspectError!,
-                style: const TextStyle(
-                  color: _PowerControlCardState.warningAmber,
-                  fontSize: 11,
+                style: TextStyle(
+                  color: cmd.warning,
+                  fontSize: 12,
                 ),
               ),
               const SizedBox(height: 10),
@@ -1446,10 +1479,10 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
             TextField(
               key: const ValueKey('wol-mac-input'),
               controller: _macController,
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: scheme.onSurface),
               decoration: InputDecoration(
                 labelText: tr('MAC Address (ex.: 02:1A:2B:3C:4D:5E)'),
-                labelStyle: const TextStyle(color: Colors.white70),
+                labelStyle: TextStyle(color: cmd.muted),
               ),
             ),
             const SizedBox(height: 8),
@@ -1460,10 +1493,10 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
                   child: TextField(
                     key: const ValueKey('wol-broadcast-input'),
                     controller: _broadcastController,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    style: TextStyle(color: scheme.onSurface, fontSize: 13),
                     decoration: InputDecoration(
                       labelText: tr('Broadcast LAN'),
-                      labelStyle: const TextStyle(color: Colors.white70, fontSize: 12),
+                      labelStyle: TextStyle(color: cmd.muted, fontSize: 12),
                     ),
                   ),
                 ),
@@ -1474,10 +1507,10 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
                     key: const ValueKey('wol-port-input'),
                     controller: _portController,
                     keyboardType: TextInputType.number,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    style: TextStyle(color: scheme.onSurface, fontSize: 13),
                     decoration: InputDecoration(
                       labelText: tr('Porta'),
-                      labelStyle: const TextStyle(color: Colors.white70, fontSize: 12),
+                      labelStyle: TextStyle(color: cmd.muted, fontSize: 12),
                     ),
                   ),
                 ),
@@ -1487,8 +1520,8 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
               const SizedBox(height: 8),
               Text(
                 _validationError!,
-                style: const TextStyle(
-                  color: _PowerControlCardState.errorRed,
+                style: TextStyle(
+                  color: cmd.danger,
                   fontSize: 12,
                 ),
               ),
@@ -1499,20 +1532,20 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(tr('Cancelar'), style: const TextStyle(color: Colors.white60)),
+          child: Text(tr('Cancelar'), style: TextStyle(color: cmd.muted)),
         ),
         TextButton(
           onPressed: () => _submit(wakeNow: false),
           child: Text(
             tr('Confirmar MAC'),
-            style: const TextStyle(color: _PowerControlCardState.amethystAccent),
+            style: TextStyle(color: scheme.primary),
           ),
         ),
         if (widget.sendAfterSave)
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: _PowerControlCardState.amethystAccent,
-              foregroundColor: Colors.black,
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
             ),
             onPressed: () => _submit(wakeNow: true),
             child: Text(tr('Salvar e Ligar')),
