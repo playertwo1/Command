@@ -334,27 +334,7 @@ class _StatusPageState extends State<StatusPage> {
       }
     } catch (e) {
       if (mounted) {
-        final raw = e.toString();
-        String errStr = friendlyPcError(e);
-        if (e is DioException) {
-          final data = e.response?.data;
-          final code = (data is Map) ? data['code']?.toString() : null;
-          final status = e.response?.statusCode;
-          if (status == 423 ||
-              code == 'SESSION_LOCKED' ||
-              code == 'SECURE_DESKTOP') {
-            errStr =
-                tr('Acesso Bloqueado: A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.');
-          } else if (status == 503 || code == 'NOT_INTERACTIVE') {
-            errStr =
-                tr('Sessão do Windows não interativa ou monitor indisponível.');
-          } else if (data is Map && data['error'] != null) {
-            errStr = data['error'].toString();
-          }
-        } else if (raw.contains('423') || raw.contains('SESSION_LOCKED')) {
-          errStr =
-              tr('Acesso Bloqueado: A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.');
-        }
+        final errStr = friendlyScreenshotError(e);
         setState(() {
           _screenshotError = errStr;
         });
@@ -365,6 +345,20 @@ class _StatusPageState extends State<StatusPage> {
       if (mounted) {
         setState(() => _capturingScreenshot = false);
       }
+    }
+  }
+
+  Future<void> _lockTargetPcForDock() async {
+    final client = _targetClient;
+    if (client == null) {
+      throw StateError(tr('Nenhum PC conectado está selecionado.'));
+    }
+    final result = await client.executePowerAction(
+      action: 'lock',
+      confirmed: true,
+    );
+    if (!result.success) {
+      throw StateError(result.errorMessage ?? result.status);
     }
   }
 
@@ -2440,12 +2434,18 @@ class _StatusPageState extends State<StatusPage> {
                 savedMacAddress: _targetPc?.wolConfig?.macAddress,
                 onWakeConfigSaved: (_) => _loadPc(),
                 onOpenDockMode: () {
+                  final hasTargetClient = _targetClient != null;
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => DockDashboardPage(
-                        stats: stats,
-                        pcName: activePc?.name ?? 'Command PC',
-                        onCaptureScreen: _captureScreenshot,
+                        initialStats: stats,
+                        signalRService: signalR,
+                        pcName:
+                            _targetPc?.name ?? activePc?.name ?? 'Command PC',
+                        onLockPc: hasTargetClient ? _lockTargetPcForDock : null,
+                        onCaptureScreen: hasTargetClient
+                            ? () => _captureScreenshot(rethrowOnError: true)
+                            : null,
                       ),
                     ),
                   );
