@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 
@@ -16,18 +18,39 @@ namespace Command.Services.Tuya
     /// </summary>
     public class TuyaDeviceRepository
     {
+        public const int DefaultMaxConcurrency = 4;
+
         private readonly TuyaApiClient _api;
         private readonly ILogger _logger;
+        private readonly SemaphoreSlim _requestGate;
 
-        public TuyaDeviceRepository(TuyaApiClient api, ILogger logger)
+        public TuyaDeviceRepository(TuyaApiClient api, ILogger logger, int maxConcurrency = DefaultMaxConcurrency)
         {
             _api = api;
             _logger = logger;
+            var limit = Math.Max(1, maxConcurrency);
+            _requestGate = new SemaphoreSlim(limit, limit);
         }
 
-        public async Task<List<TuyaHome>> QueryHomesAsync()
+        private async Task<JsonElement> GetGatedAsync(
+            string path,
+            IDictionary<string, object?>? query = null,
+            CancellationToken ct = default)
         {
-            var result = await _api.GetAsync("/v1.0/m/life/users/homes");
+            await _requestGate.WaitAsync(ct);
+            try
+            {
+                return await _api.GetAsync(path, query, ct);
+            }
+            finally
+            {
+                _requestGate.Release();
+            }
+        }
+
+        public async Task<List<TuyaHome>> QueryHomesAsync(CancellationToken ct = default)
+        {
+            var result = await GetGatedAsync("/v1.0/m/life/users/homes", null, ct);
             var homes = new List<TuyaHome>();
             if (result.ValueKind != JsonValueKind.Array) return homes;
 
@@ -43,12 +66,12 @@ namespace Command.Services.Tuya
             return homes;
         }
 
-        public async Task<Dictionary<string, string>> QueryRoomsAsync(string homeId)
+        public async Task<Dictionary<string, string>> QueryRoomsAsync(string homeId, CancellationToken ct = default)
         {
             var rooms = new Dictionary<string, string>();
             try
             {
-                var result = await _api.GetAsync($"/v1.0/m/life/homes/{homeId}/rooms");
+                var result = await GetGatedAsync($"/v1.0/m/life/homes/{homeId}/rooms", null, ct);
                 var roomList = result;
                 if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty("rooms", out var nestedRooms))
                     roomList = nestedRooms;
@@ -64,6 +87,10 @@ namespace Command.Services.Tuya
                         rooms[id] = name;
                 }
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 _logger.LogDebug("Tuya: leitura de comodos de {HomeId} falhou: {Msg}", homeId, ex.Message);
@@ -71,11 +98,15 @@ namespace Command.Services.Tuya
             return rooms;
         }
 
-        public async Task<List<TuyaDevice>> QueryDevicesAsync(string homeId, string? homeName = null)
+        public async Task<List<TuyaDevice>> QueryDevicesAsync(string homeId, string? homeName = null, CancellationToken ct = default)
         {
-            var rooms = await QueryRoomsAsync(homeId);
-            var result = await _api.GetAsync("/v1.0/m/life/ha/home/devices",
-                new Dictionary<string, object?> { ["homeId"] = homeId });
+            var roomsTask = QueryRoomsAsync(homeId, ct);
+            var devicesTask = GetGatedAsync("/v1.0/m/life/ha/home/devices",
+                new Dictionary<string, object?> { ["homeId"] = homeId }, ct);
+
+            await Task.WhenAll(roomsTask, devicesTask);
+            var rooms = await roomsTask;
+            var result = await devicesTask;
 
             var devices = new List<TuyaDevice>();
             if (result.ValueKind != JsonValueKind.Array) return devices;
@@ -124,23 +155,38 @@ namespace Command.Services.Tuya
                     }
                 }
 
-                // Falhas aqui sao degradacao, nao erro fatal: sem specification o botao ainda
-                // dispara, so perde os campos guiados no editor.
-                try { await LoadSpecificationsAsync(device); }
-                catch (Exception ex) { _logger.LogWarning("Tuya: specifications de {Id} falhou: {Msg}", device.Id, ex.Message); }
-
-                try { await LoadStrategyAsync(device); }
-                catch (Exception ex) { _logger.LogWarning("Tuya: strategy de {Id} falhou: {Msg}", device.Id, ex.Message); }
-
                 devices.Add(device);
             }
+
+            await Task.WhenAll(devices.Select(device => EnrichDeviceAsync(device, ct)));
             return devices;
         }
 
-        /// <summary>Funcoes comandaveis + faixas de valor. E o que alimenta o editor de botao.</summary>
-        private async Task LoadSpecificationsAsync(TuyaDevice device)
+        private Task EnrichDeviceAsync(TuyaDevice device, CancellationToken ct)
+            => Task.WhenAll(
+                LoadSpecificationsSafeAsync(device, ct),
+                LoadStrategySafeAsync(device, ct));
+
+        private async Task LoadSpecificationsSafeAsync(TuyaDevice device, CancellationToken ct)
         {
-            var spec = await _api.GetAsync($"/v1.1/m/life/{device.Id}/specifications");
+            // Falhas aqui sao degradacao, nao erro fatal: sem specification o botao ainda
+            // dispara, so perde os campos guiados no editor.
+            try { await LoadSpecificationsAsync(device, ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex) { _logger.LogWarning("Tuya: specifications de {Id} falhou: {Msg}", device.Id, ex.Message); }
+        }
+
+        private async Task LoadStrategySafeAsync(TuyaDevice device, CancellationToken ct)
+        {
+            try { await LoadStrategyAsync(device, ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex) { _logger.LogWarning("Tuya: strategy de {Id} falhou: {Msg}", device.Id, ex.Message); }
+        }
+
+        /// <summary>Funcoes comandaveis + faixas de valor. E o que alimenta o editor de botao.</summary>
+        private async Task LoadSpecificationsAsync(TuyaDevice device, CancellationToken ct)
+        {
+            var spec = await GetGatedAsync($"/v1.1/m/life/{device.Id}/specifications", null, ct);
             if (spec.ValueKind != JsonValueKind.Object) return;
 
             if (spec.TryGetProperty("functions", out var functions) && functions.ValueKind == JsonValueKind.Array)
@@ -165,9 +211,9 @@ namespace Command.Services.Tuya
         /// Monta o mapa dpId -> code. Sem isso os relatos do MQTT de aparelho com suporte local
         /// chegam como dpId numerico e nao ha como saber que 20 significa switch_1.
         /// </summary>
-        private async Task LoadStrategyAsync(TuyaDevice device)
+        private async Task LoadStrategyAsync(TuyaDevice device, CancellationToken ct)
         {
-            var result = await _api.GetAsync($"/v1.0/m/life/devices/{device.Id}/status");
+            var result = await GetGatedAsync($"/v1.0/m/life/devices/{device.Id}/status", null, ct);
             if (result.ValueKind != JsonValueKind.Object) return;
 
             var supportLocal = true;
@@ -196,8 +242,12 @@ namespace Command.Services.Tuya
                 // custom-type ligado significa relato por code, nao por dpId.
                 try
                 {
-                    var custom = await _api.GetAsync($"/v1.0/m/life/ha/{device.Id}/code/custom-type");
+                    var custom = await GetGatedAsync($"/v1.0/m/life/ha/{device.Id}/code/custom-type", null, ct);
                     if (custom.ValueKind == JsonValueKind.True) supportLocal = false;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../theme/color_contrast.dart';
 import '../../theme/deck_theme.dart';
 import '../../theme/theme_controller.dart';
 
@@ -64,7 +65,7 @@ class DeckTile extends StatelessWidget {
     final Color fg;
     if (customChrome) {
       final fill = active ? on : (color ?? deck.tileColor);
-      fg = fill.computeLuminance() > 0.55 ? Colors.black87 : Colors.white;
+      fg = bestForegroundColor(fill);
       tile = Container(
         decoration: BoxDecoration(
           color: fill,
@@ -80,7 +81,7 @@ class DeckTile extends StatelessWidget {
       switch (deck.tileStyle) {
       case DeckTileStyle.solid:
         final fill = active ? on : (color ?? deck.tileColor);
-        fg = fill.computeLuminance() > 0.55 ? Colors.black87 : Colors.white;
+        fg = bestForegroundColor(fill);
         tile = Container(
           decoration: BoxDecoration(
             color: fill,
@@ -207,7 +208,14 @@ class DeckEmptyTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final deck = DeckTheme.of(context);
     final frame = deck.tileStyle == DeckTileStyle.frame;
-    final add = Icon(Icons.add, color: deck.outline.withValues(alpha: 0.25));
+    final add = Icon(
+      Icons.add,
+      color: ensureMinContrast(
+        deck.outline,
+        deck.emptyTileColor,
+        minRatio: kWcagMinNonTextContrast,
+      ),
+    );
 
     final Widget tile;
     if (frame) {

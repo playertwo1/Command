@@ -53,8 +53,64 @@ class MixerDeviceCard extends StatelessWidget {
         title: Row(
           children: [
             Expanded(
-              child: Text(device.title ?? item.id ?? tr('Desconhecido')),
+              child: Text(
+                device.title ?? item.id ?? tr('Desconhecido'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
+            Watch((context) {
+              final defaultId = isInput
+                  ? controller.defaultInputId.value
+                  : controller.defaultOutputId.value;
+              final isDefault =
+                  item.id != null && defaultId != null && item.id == defaultId;
+              final colorScheme = Theme.of(context).colorScheme;
+              if (isDefault) {
+                return Container(
+                  margin: const EdgeInsets.only(right: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.check_circle,
+                        size: 14,
+                        color: colorScheme.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        tr('Padrão'),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              if (item.id == null) return const SizedBox.shrink();
+              return TextButton(
+                onPressed: () => controller.setDefaultDevice(item.id!),
+                style: TextButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  tr('Definir padrão'),
+                  style: const TextStyle(fontSize: 12),
+                ),
+              );
+            }),
             IconButton(
               icon: Icon(
                 device.mute
@@ -62,7 +118,11 @@ class MixerDeviceCard extends StatelessWidget {
                     : (isInput ? Icons.mic : Icons.volume_up),
                 color: device.mute ? Colors.red : null,
               ),
-              onPressed: () => controller.toggleMute(item.id!, device.mute),
+              onPressed: () => controller.toggleMute(
+                item.id!,
+                device.mute,
+                isInput: isInput,
+              ),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
             ),
@@ -71,7 +131,11 @@ class MixerDeviceCard extends StatelessWidget {
         subtitle: _ResponsiveSlider(
           initialVolume: device.volume,
           isMuted: device.mute,
-          onVolumeChange: (val) => controller.setVolume(item.id!, val),
+          onVolumeChange: (val) => controller.setVolume(
+            item.id!,
+            val,
+            isInput: isInput,
+          ),
           showLabel: false,
         ),
         children: [
@@ -117,11 +181,13 @@ class MixerDeviceCard extends StatelessWidget {
                     item.id!,
                     channel.id,
                     val,
+                    isInput: isInput,
                   ),
                   onMuteToggle: () => controller.toggleChannelMute(
                     item.id!,
                     channel.id,
                     channel.mute,
+                    isInput: isInput,
                   ),
                 ),
               );

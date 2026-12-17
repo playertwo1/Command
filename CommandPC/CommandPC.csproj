@@ -70,8 +70,4 @@
     </Content>
   </ItemGroup>
 
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
-    <Exec Command="xcopy /y $(ProjectDir)Static\*  $(ProjectDir)$(OutDir)Static\" />
-  </Target>
-
 </Project>

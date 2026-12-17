@@ -1,6 +1,8 @@
 /// Modelos de dados para Segurança, Controle de Acesso RBAC, Backup Criptografado e Atualizações (Ondas P0, P1 e P2).
 library;
 
+import 'json_parse_helpers.dart';
+
 class DevicePermissionModel {
   final String deviceId;
   final String role;
@@ -105,15 +107,11 @@ class EncryptedBackupEnvelopeModel {
   });
 
   factory EncryptedBackupEnvelopeModel.fromJson(Map<String, dynamic> json) {
-    int parseInt(dynamic val) {
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 1;
-      return 1;
-    }
-
     return EncryptedBackupEnvelopeModel(
-      formatVersion: parseInt(json['formatVersion'] ?? json['FormatVersion']),
+      formatVersion: parseJsonInt(
+        json['formatVersion'] ?? json['FormatVersion'],
+        fallback: 1,
+      ),
       app: (json['app'] ?? json['App'] ?? 'Command').toString(),
       version: (json['version'] ?? json['Version'] ?? '1.0.0').toString(),
       createdAtUtc: (json['createdAtUtc'] ?? json['CreatedAtUtc'] ?? '').toString(),
@@ -156,17 +154,14 @@ class EncryptedBackupRestoreResultModel {
   });
 
   factory EncryptedBackupRestoreResultModel.fromJson(Map<String, dynamic> json) {
-    int parseInt(dynamic val) {
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 0;
-      return 0;
-    }
-
     return EncryptedBackupRestoreResultModel(
       success: json['success'] == true || json['Success'] == true,
-      restoredRoutinesCount: parseInt(json['restoredRoutinesCount'] ?? json['RestoredRoutinesCount']),
-      restoredPermissionsCount: parseInt(json['restoredPermissionsCount'] ?? json['RestoredPermissionsCount']),
+      restoredRoutinesCount: parseJsonInt(
+        json['restoredRoutinesCount'] ?? json['RestoredRoutinesCount'],
+      ),
+      restoredPermissionsCount: parseJsonInt(
+        json['restoredPermissionsCount'] ?? json['RestoredPermissionsCount'],
+      ),
       errorCode: json['errorCode']?.toString() ?? json['ErrorCode']?.toString(),
       errorMessage: json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
     );
@@ -245,24 +240,15 @@ class SystemStabilityModel {
   });
 
   factory SystemStabilityModel.fromJson(Map<String, dynamic> json) {
-    double parseDouble(dynamic val) {
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val) ?? 0.0;
-      return 0.0;
-    }
-
-    int parseInt(dynamic val) {
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 0;
-      return 0;
-    }
-
     return SystemStabilityModel(
-      workingSetMb: parseDouble(json['workingSetMb'] ?? json['WorkingSetMb']),
-      handleCount: parseInt(json['handleCount'] ?? json['HandleCount']),
-      threadCount: parseInt(json['threadCount'] ?? json['ThreadCount']),
-      bridgeUptimeSeconds: parseDouble(json['bridgeUptimeSeconds'] ?? json['BridgeUptimeSeconds']),
+      workingSetMb: parseJsonDouble(
+        json['workingSetMb'] ?? json['WorkingSetMb'],
+      ),
+      handleCount: parseJsonInt(json['handleCount'] ?? json['HandleCount']),
+      threadCount: parseJsonInt(json['threadCount'] ?? json['ThreadCount']),
+      bridgeUptimeSeconds: parseJsonDouble(
+        json['bridgeUptimeSeconds'] ?? json['BridgeUptimeSeconds'],
+      ),
       healthStatus: (json['healthStatus'] ?? json['HealthStatus'] ?? 'Healthy').toString(),
       timestampUtc: (json['timestampUtc'] ?? json['TimestampUtc'] ?? '').toString(),
     );
