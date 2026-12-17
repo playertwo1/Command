@@ -12,12 +12,14 @@ class MixerSliderDeckButton extends StatefulWidget {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final bool failed;
 
   const MixerSliderDeckButton({
     super.key,
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.failed = false,
   });
 
   @override
@@ -185,6 +187,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
 
     return DeckTile(
       color: parseHexColor(widget.button.backgroundColor),
+      failed: widget.failed,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
       radius: widget.button.cornerRadius?.toDouble(),

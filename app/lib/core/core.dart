@@ -28,6 +28,7 @@ export 'command_client/models/routine_models.dart';
 export 'command_client/models/power_models.dart';
 export 'command_client/models/security_update_models.dart';
 export 'command_client/models/remote_input_models.dart';
+export 'command_client/models/starter_template_models.dart';
 
 export 'ui/atoms/accessible_icon_button.dart';
 export 'ui/atoms/fullscreen_fab.dart';

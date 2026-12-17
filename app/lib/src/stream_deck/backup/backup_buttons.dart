@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/backup/backup_file.dart';
+import 'package:command/src/stream_deck/backup/backup_import_flow.dart';
 import 'package:flutter/material.dart';
 
 /// Exporta arquivos .command e importa também backups de versões anteriores.
@@ -58,36 +59,11 @@ class _BackupButtonsState extends State<BackupButtons> {
   }
 
   Future<String> _import() async {
-    final bytes = await pickBackupFile();
-    if (bytes == null || !mounted) return '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Importar backup?')),
-        content: Text(
-          tr(
-            'Os perfis do arquivo entram no deck. Um perfil que já existe aqui (o mesmo '
-            'perfil, de um backup anterior) é substituído pela versão do arquivo.',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('Cancelar')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Importar')),
-          ),
-        ],
-      ),
+    await runBackupImportFlow(
+      context,
+      onImported: widget.onImported,
     );
-    if (ok != true) return '';
-    final count = await _client.importBackup(bytes);
-    widget.onImported?.call();
-    return count == 1
-        ? tr('1 perfil importado.')
-        : tr('{n} perfis importados.', {'n': count});
+    return '';
   }
 
   @override

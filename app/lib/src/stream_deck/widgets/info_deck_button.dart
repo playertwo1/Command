@@ -17,6 +17,7 @@ class InfoDeckButton extends StatefulWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final Color? color;
+  final bool failed;
 
   const InfoDeckButton({
     super.key,
@@ -24,6 +25,7 @@ class InfoDeckButton extends StatefulWidget {
     required this.onTap,
     required this.onLongPress,
     this.color,
+    this.failed = false,
   });
 
   @override
@@ -56,6 +58,7 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
   Widget build(BuildContext context) {
     return DeckTile(
       color: widget.color,
+      failed: widget.failed,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
       radius: widget.button.cornerRadius?.toDouble(),
