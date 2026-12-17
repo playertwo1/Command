@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Command.Actions;
+using Command.Lib;
 using Command.Models;
 using Microsoft.Extensions.Logging;
 
@@ -47,27 +48,53 @@ namespace Command.Services
         }).ToList();
 
         /// <param name="buttonId">Botao que disparou a acao (nulo em /execute avulso).</param>
-        public async Task ExecuteActionAsync(DeckAction action, string? buttonId = null, bool confirmed = false)
+        public async Task<ActionExecutionResult> ExecuteActionAsync(DeckAction action, string? buttonId = null, bool confirmed = false)
         {
+            if (string.Equals(action.Type, "none", StringComparison.OrdinalIgnoreCase))
+                return ActionExecutionResult.Ok();
+
             var provider = Find(action.Type);
             if (provider == null)
             {
                 _logger.LogWarning("Unknown action type: {Type}", action.Type);
-                return;
+                var message = string.IsNullOrWhiteSpace(action.Type)
+                    ? L.T("Tipo de ação desconhecido.")
+                    : L.T("Tipo de ação desconhecido: {type}.", ("type", action.Type));
+                return ActionExecutionResult.Fail(ActionExecutionResult.UnknownActionCode, message);
             }
 
+            ActionExecutionResult? chainedFailure = null;
             try
             {
                 _logger.LogInformation("Executing action type: {Type}", action.Type);
-                await provider.ExecuteAsync(new ActionContext(action, buttonId, (next, id) => ExecuteActionAsync(next, id, confirmed))
+                var context = new ActionContext(action, buttonId, async (next, id) =>
+                {
+                    var stepResult = await ExecuteActionAsync(next, id, confirmed);
+                    if (!stepResult.Success && chainedFailure == null)
+                        chainedFailure = stepResult;
+                    return stepResult;
+                })
                 {
                     Confirmed = confirmed,
-                });
+                };
+                await provider.ExecuteAsync(context);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error executing action {Type}", action.Type);
+                return ActionExecutionResult.Fail(
+                    ActionExecutionResult.ExecutionFailedCode,
+                    L.T("Não foi possível executar a ação."));
             }
+
+            if (chainedFailure != null)
+            {
+                return ActionExecutionResult.Fail(
+                    ActionExecutionResult.ExecutionFailedCode,
+                    chainedFailure.ErrorMessage ?? L.T("Não foi possível executar a ação."));
+            }
+
+            return ActionExecutionResult.Ok();
         }
     }
 }

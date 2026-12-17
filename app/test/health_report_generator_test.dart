@@ -282,7 +282,11 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Botão de exportação no AppBar
+      // Navega para Detalhes do PC onde fica a exportação de diagnóstico
+      await tester.tap(find.byKey(const ValueKey('pc_details_entry_card')));
+      await tester.pumpAndSettle();
+
+      // Botão de exportação no AppBar de Detalhe do PC
       expect(find.byKey(const ValueKey('export_health_report_button')), findsOneWidget);
 
       // Clicar no botão da AppBar para abrir o modal
