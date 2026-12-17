@@ -81,8 +81,9 @@ void main() {
     );
 
     // Header e status
-    expect(find.text('Status'), findsOneWidget);
+    expect(find.text('Início'), findsOneWidget);
     expect(find.text('Online'), findsOneWidget);
+    expect(find.byTooltip('Alternar PC ativo'), findsNothing);
 
     // Métricas de Hardware
     expect(find.text('CPU'), findsOneWidget);
@@ -104,6 +105,9 @@ void main() {
 
     expect(find.text('Tempo ligado'), findsOneWidget);
     expect(find.text('2h 2m'), findsOneWidget);
+
+    // Entrada para Detalhes do PC
+    expect(find.text('Detalhes do PC'), findsOneWidget);
   });
 
   testWidgets(
