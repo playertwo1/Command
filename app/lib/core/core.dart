@@ -34,6 +34,7 @@ export 'ui/molecules/volume_control.dart';
 export 'ui/molecules/media_control_widget.dart';
 
 
+export 'theme/color_contrast.dart';
 export 'theme/deck_theme.dart';
 export 'theme/app_theme.dart';
 export 'theme/theme_controller.dart';

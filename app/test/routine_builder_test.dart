@@ -187,5 +187,85 @@ void main() {
       expect(savedData, isNotNull);
       expect(savedData!.name, 'Modo Dev Custom');
     });
+
+    testWidgets('trocar tipo de ação atualiza dropdown de alvo sem seleção obsoleta', (tester) async {
+      final client = FakeRoutineClient();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoutineBuilderPage(client: client),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Adicionar Passo'));
+      await tester.pumpAndSettle();
+
+      // Inicialmente o passo é app.launch -> mostra "Aplicativo a Iniciar".
+      expect(find.text('Iniciar Aplicativo'), findsOneWidget);
+      expect(find.text('Aplicativo a Iniciar'), findsOneWidget);
+
+      // Troca para Controle de Mídia -> deve resetar alvo para play_pause ("Reproduzir / Pausar").
+      await tester.tap(find.text('Iniciar Aplicativo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Controle de Mídia').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Comando de Mídia'), findsOneWidget);
+      expect(find.text('Reproduzir / Pausar'), findsOneWidget);
+
+      // Troca para Energia do PC -> deve resetar alvo para lock ("Bloquear Sessão (Lock)").
+      await tester.tap(find.text('Controle de Mídia'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Energia do PC').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ação de Energia'), findsOneWidget);
+      expect(find.text('Bloquear Sessão (Lock)'), findsOneWidget);
+      expect(find.text('Reproduzir / Pausar'), findsNothing);
+    });
+
+    testWidgets('remover primeiro passo preserva o tipo de ação selecionado no passo restante', (tester) async {
+      final client = FakeRoutineClient();
+      const initial = RoutineDefinitionData(
+        id: 'r_del',
+        name: 'Rotina Multi',
+        description: 'Dois passos distintos',
+        icon: 'auto_mode',
+        isPreset: false,
+        requiresConfirmation: true,
+        steps: [
+          RoutineStepData(
+            stepId: 'step_a',
+            actionType: 'media.control',
+            targetId: 'next',
+          ),
+          RoutineStepData(
+            stepId: 'step_b',
+            actionType: 'power.action',
+            targetId: 'sleep',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoutineBuilderPage(client: client, initialRoutine: initial),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Controle de Mídia'), findsOneWidget);
+      expect(find.text('Energia do PC'), findsOneWidget);
+
+      // Remove o primeiro passo (media.control).
+      await tester.tap(find.byIcon(Icons.delete_outline).first);
+      await tester.pumpAndSettle();
+
+      // O passo restante deve manter power.action e target sleep.
+      expect(find.text('Controle de Mídia'), findsNothing);
+      expect(find.text('Energia do PC'), findsOneWidget);
+      expect(find.text('Suspender PC (Sleep)'), findsOneWidget);
+    });
   });
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Command.Models;
 
@@ -15,7 +16,10 @@ namespace Command.Services
         string InboundRootPath { get; }
         string OutboundRootPath { get; }
 
-        IEnumerable<TransferItemDto> ListFiles(string rootId, string requestingDeviceId);
+        Task<IEnumerable<TransferItemDto>> ListFilesAsync(
+            string rootId,
+            string requestingDeviceId,
+            CancellationToken cancellationToken = default);
 
         Task<UploadTransferResult> UploadFileAsync(
             string rootId,
@@ -43,12 +47,13 @@ namespace Command.Services
 
         int CleanOrphanedParts(TimeSpan? olderThan = null);
 
-        FileDownloadResult GetFileForDownload(
+        Task<FileDownloadResult> GetFileForDownloadAsync(
             string rootId,
             string fileName,
             string requestingDeviceId,
             long? offset = null,
-            long? length = null);
+            long? length = null,
+            CancellationToken cancellationToken = default);
 
         DirectoryBrowseResult BrowseDirectory(string rootId, string? subPath, string requestingDeviceId);
     }
