@@ -12,15 +12,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_update_checker.dart';
-import 'control_pairing_qr.dart';
-import 'control_pairing_transport.dart';
+import 'pairing_flow.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
 import '../welcome/welcome_page.dart';
 
 class ConfigPage extends StatefulWidget {
-  const ConfigPage({super.key});
+  final Future<List<DiscoveredCommandDevice>> Function()? discoverDevices;
+  final Future<String?> Function(BuildContext context, {String? hintOverride})?
+      scanQr;
+  final PairingFlow pairingFlow;
+
+  const ConfigPage({
+    super.key,
+    this.discoverDevices,
+    this.scanQr,
+    this.pairingFlow = const PairingFlow(),
+  });
 
   @override
   ConfigPageState createState() => ConfigPageState();
@@ -179,8 +188,10 @@ class ConfigPageState extends State<ConfigPage> {
   Future<void> _findServer() async {
     setState(() => _isLoading = true);
     try {
-      final discovery = MdnsDiscoveryService();
-      final devices = await discovery.discoverDevices(timeout: const Duration(seconds: 3));
+      final devices = widget.discoverDevices != null
+          ? await widget.discoverDevices!()
+          : await MdnsDiscoveryService()
+              .discoverDevices(timeout: const Duration(seconds: 3));
       if (!mounted) return;
       setState(() {
         _discoveredDevices = devices;
@@ -188,11 +199,19 @@ class ConfigPageState extends State<ConfigPage> {
 
       if (devices.isNotEmpty) {
         final first = devices.first;
-        _ipController.text = first.ip;
+        final isPaired = _findPairedPcForDevice(first) != null;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              tr('Encontrado: {server} ({ip})', {'server': first.name, 'ip': first.ip}),
+              isPaired
+                  ? tr('Encontrado: {server} ({ip})', {
+                      'server': first.name,
+                      'ip': first.ip,
+                    })
+                  : tr('Encontrado: {server} ({ip}) — toque para parear via QR', {
+                      'server': first.name,
+                      'ip': first.ip,
+                    }),
             ),
           ),
         );
@@ -212,6 +231,15 @@ class ConfigPageState extends State<ConfigPage> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  SavedPc? _findPairedPcForDevice(DiscoveredCommandDevice dev) {
+    for (final pc in _pcs) {
+      if (pc.ip == dev.ip && pc.apiKey != null && pc.apiKey!.isNotEmpty) {
+        return pc;
+      }
+    }
+    return null;
   }
 
   Future<void> _checkAppUpdate() async {
@@ -362,113 +390,21 @@ class ConfigPageState extends State<ConfigPage> {
     }
   }
 
-  Future<void> _pairWithQr() async {
-    final result = await Navigator.of(
-      context,
-    ).push<String>(MaterialPageRoute(builder: (_) => const QrScanPage()));
+  Future<void> _pairWithQr({String? hintOverride}) async {
+    final result = widget.scanQr != null
+        ? await widget.scanQr!(context, hintOverride: hintOverride)
+        : await Navigator.of(context).push<String>(
+            MaterialPageRoute(
+              builder: (_) => QrScanPage(hintOverride: hintOverride),
+            ),
+          );
     if (result == null || !mounted) return;
 
-    final controlQr = ControlPairingQr.tryParse(result);
-    if (controlQr != null) {
-      await _pairRemoteControl(controlQr);
-      return;
-    }
-
-    final uri = Uri.tryParse(result);
-    final ip = uri?.queryParameters['ip'];
-    final port = uri?.queryParameters['port'] ?? Constants.defaultPort;
-    final key = uri?.queryParameters['key'];
-
-    if (uri == null ||
-        (uri.scheme != 'command' && uri.scheme != 'droiddeck') ||
-        ip == null ||
-        ip.isEmpty ||
-        key == null ||
-        key.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              'Esse QR não é de pareamento do Command. Use o da janela "Parear dispositivo (QR)" do PC.',
-            ),
-          ),
-        ),
-      );
-      return;
-    }
-
-    final baseUrl = 'http://$ip:$port';
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(Constants.ipAddrKey, ip);
-    await prefs.setString(
-      Constants.portKey,
-      port,
-    ); // persiste a porta p/ o splash
-    await prefs.setString(Constants.apiKeyKey, key);
-    // Parear com outro PC acrescenta à lista; o mesmo IP atualiza a chave.
-    final pc = await PcStore.upsert(ip: ip, port: port, apiKey: key);
-    await fetchPcName(pc);
-
-    final client = Injector.get<CommandClient>();
-    client.setBaseUrl(baseUrl);
-    client.setApiKey(key);
-    final signalR = Injector.get<SignalRService>();
-    await signalR.updateUrl(baseUrl, apiKey: key);
-
-    if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(tr('Pareado com sucesso!'))));
-      Navigator.of(context).pushReplacementNamed('/home');
-    }
-  }
-
-  Future<void> _pairRemoteControl(ControlPairingQr qr) async {
-    final matches = (await PcStore.load())
-        .where((pc) => pc.ip == qr.ip)
-        .toList();
-    if (matches.length != 1) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              tr(
-                'Pareie primeiro este PC pelo QR normal e tente o QR de controle novamente.',
-              ),
-            ),
-          ),
-        );
-      }
-      return;
-    }
-
-    try {
-      final credential = await exchangeControlPairingTicket(qr);
-      final stored = await PcStore.setControlCredential(
-        pcId: matches.single.id,
-        deviceId: credential.deviceId,
-        certificatePin: qr.pin,
-        credential: credential.credential,
-      );
-      if (!stored) throw StateError('Saved PC disappeared during pairing.');
-      if (!mounted) return;
-      await _loadIP();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('Controle remoto autorizado para este PC.'))),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              'Não foi possível autorizar o controle remoto. O QR pode ter expirado ou o certificado não corresponde.',
-            ),
-          ),
-        ),
-      );
-    }
+    await widget.pairingFlow.handleScannedQr(
+      context,
+      result,
+      onUpdated: _loadIP,
+    );
   }
 
   @override
@@ -513,23 +449,60 @@ class ConfigPageState extends State<ConfigPage> {
                 ),
                 const SizedBox(height: 8),
                 for (final dev in _discoveredDevices)
-                  Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.computer, color: Color(0xFFA78BFA)),
-                      title: Text(dev.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text('${dev.ip}:${dev.port}'),
-                      trailing: TextButton(
-                        onPressed: () {
-                          _ipController.text = dev.ip;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(tr('IP preenchido: {ip}', {'ip': dev.ip}))),
-                          );
-                        },
-                        child: Text(tr('Usar')),
-                      ),
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final pairedPc = _findPairedPcForDevice(dev);
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          dense: true,
+                          leading: const Icon(
+                            Icons.computer,
+                            color: Color(0xFFA78BFA),
+                          ),
+                          title: Text(
+                            dev.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            pairedPc != null
+                                ? '${dev.ip}:${dev.port} · ${tr('Já pareado')}'
+                                : '${dev.ip}:${dev.port} · ${tr('Escaneie o QR no PC para parear')}',
+                          ),
+                          onTap: () {
+                            if (pairedPc != null) {
+                              switchToPc(context, pairedPc);
+                            } else {
+                              _pairWithQr(
+                                hintOverride: tr(
+                                  'Escaneie o QR de pareamento exibido em {pc}',
+                                  {'pc': dev.name},
+                                ),
+                              );
+                            }
+                          },
+                          trailing: TextButton(
+                            onPressed: () {
+                              if (pairedPc != null) {
+                                switchToPc(context, pairedPc);
+                              } else {
+                                _pairWithQr(
+                                  hintOverride: tr(
+                                    'Escaneie o QR de pareamento exibido em {pc}',
+                                    {'pc': dev.name},
+                                  ),
+                                );
+                              }
+                            },
+                            child: Text(
+                              pairedPc != null
+                                  ? tr('Usar')
+                                  : tr('Parear (QR)'),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
               ],
               const SizedBox(height: 16),

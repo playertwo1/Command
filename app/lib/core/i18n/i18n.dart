@@ -40,8 +40,12 @@ class AppLanguage {
     } catch (_) {}
   }
 
+  /// Converte o código interno ('pt' ou 'en') para tag BCP 47 ('pt-BR' ou 'en').
+  static String bcp47Tag(String languageCode) =>
+      languageCode == 'en' ? 'en' : 'pt-BR';
+
   /// Valor do cabeçalho Accept-Language para o PC traduzir o que manda (schema, erros).
-  static String get header => current.value == 'en' ? 'en' : 'pt-BR';
+  static String get header => bcp47Tag(current.value);
 }
 
 String tr(String pt, [Map<String, Object?> args = const {}]) {

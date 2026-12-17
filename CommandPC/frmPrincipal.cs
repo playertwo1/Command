@@ -87,7 +87,8 @@ namespace Command
 
         /// <summary>
         /// Logo depois de instalar: liga o "Iniciar com o Windows" (o deck precisa do PC
-        /// ligado e o usuario quase sempre quer isso) e oferece liberar o firewall.
+        /// ligado e o usuario quase sempre quer isso), oferece liberar o firewall e abre
+        /// o pareamento QR automaticamente se ainda não houver dispositivo pareado.
         /// </summary>
         private void FirstRunSetup()
         {
@@ -96,12 +97,28 @@ namespace Command
 
             PromptLegacyMigrationIfAvailable(showWhenNoData: false);
 
-            if (Lib.FirewallSetup.RulesExist()) return;
-            var answer = MessageBox.Show(
-                L.Ui("Para o celular encontrar e conectar no Command, o Firewall do Windows precisa liberar as portas {tcp} (TCP) e {udp} (UDP), só para a sua rede local.\n\nLiberar agora? O Windows vai pedir permissão de administrador.",
-                    ("tcp", Lib.PairingInfo.Port), ("udp", Lib.FirewallSetup.DiscoveryPort)),
-                "Command", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (answer == DialogResult.Yes) AllowFirewall();
+            if (!Lib.FirewallSetup.RulesExist())
+            {
+                var answer = MessageBox.Show(
+                    L.Ui("Para o celular encontrar e conectar no Command, o Firewall do Windows precisa liberar as portas {tcp} (TCP) e {udp} (UDP), só para a sua rede local.\n\nLiberar agora? O Windows vai pedir permissão de administrador.",
+                        ("tcp", Lib.PairingInfo.Port), ("udp", Lib.FirewallSetup.DiscoveryPort)),
+                    "Command", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (answer == DialogResult.Yes) AllowFirewall();
+            }
+
+            if (ShouldAutoOpenPairing(Program.FirstRunAfterInstall, Auth.PairedDeviceCredentialStore.Shared))
+                ShowPairingDialog();
+        }
+
+        internal static bool ShouldAutoOpenPairing(
+            bool firstRunAfterInstall,
+            Auth.PairedDeviceCredentialStore credentialStore) =>
+            firstRunAfterInstall && !credentialStore.HasPairedDevices();
+
+        private void ShowPairingDialog()
+        {
+            using var f = new frmPairing();
+            f.ShowDialog();
         }
 
         private void PromptLegacyMigrationIfAvailable(bool showWhenNoData)
@@ -207,11 +224,7 @@ namespace Command
             openItem.Click += (_, _) => OpenWebUi();
 
             var pairItem = new ToolStripMenuItem(L.Ui("Parear dispositivo (QR)…"));
-            pairItem.Click += (_, _) =>
-            {
-                using var f = new frmPairing();
-                f.ShowDialog();
-            };
+            pairItem.Click += (_, _) => ShowPairingDialog();
 
             var foldersItem = new ToolStripMenuItem(L.Ui("Pastas de destino…"));
             foldersItem.Click += (_, _) =>

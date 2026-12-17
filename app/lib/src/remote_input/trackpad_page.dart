@@ -1025,7 +1025,13 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                           tr('Arraste: mover · Toque: esquerdo · Duplo: abrir\n2 dedos: direito · Arraste 2 dedos: rolar'),
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
-                                            color: Colors.white.withValues(alpha: 0.3),
+                                            color: ensureMinContrast(
+                                              Theme.of(
+                                                context,
+                                              ).colorScheme.onSurfaceVariant,
+                                              trackpadColor,
+                                              minRatio: kWcagMinNormalTextContrast,
+                                            ),
                                             fontSize: 11,
                                           ),
                                         ),
