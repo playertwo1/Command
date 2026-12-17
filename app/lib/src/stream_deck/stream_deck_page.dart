@@ -1176,7 +1176,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       onApplied: (created) async {
         await controller.loadProfiles();
         controller.switchProfile(created.id);
-        controller.rememberProfile(created.id);
+        await controller.rememberProfile(created.id);
       },
     );
   }

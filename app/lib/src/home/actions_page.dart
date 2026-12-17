@@ -180,7 +180,8 @@ class _ActionsPageState extends State<ActionsPage> {
           yield* file.openRead(start, end);
         },
       );
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[ActionsPage] Failed to upload picked file: $e');
       _showShareError(tr('Não foi possível abrir o arquivo escolhido.'));
     } finally {
       if (mounted) {
@@ -241,7 +242,8 @@ class _ActionsPageState extends State<ActionsPage> {
     } else if (client != null) {
       try {
         baseUrl = client.baseUrl;
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[ActionsPage] Failed to read client baseUrl: $e');
         baseUrl = '';
       }
     }
@@ -249,7 +251,8 @@ class _ActionsPageState extends State<ActionsPage> {
     if (apiKey == null && client != null) {
       try {
         apiKey = client.apiKey;
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[ActionsPage] Failed to read client apiKey: $e');
         apiKey = null;
       }
     }
