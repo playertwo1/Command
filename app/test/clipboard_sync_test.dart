@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
@@ -402,7 +401,7 @@ void main() {
       mockDeviceClipboard = longSnippet;
 
       when(() => client.startRemoteInputSession(deviceId: any(named: 'deviceId'))).thenAnswer(
-        (_) async => RemoteControlSessionInfo(
+        (_) async => const RemoteControlSessionInfo(
           sessionId: 'sess-1',
           deviceId: 'dev-1',
           timeoutSeconds: 60,
