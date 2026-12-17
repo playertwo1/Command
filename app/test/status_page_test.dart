@@ -189,7 +189,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     final listFinder = find.byType(Scrollable).first;
-    for (final label in ['CPU', 'RAM', 'Disco', 'GPU', 'Volumes de Disco']) {
+    for (final label in ['CPU', 'RAM', 'Disco', 'GPU', 'Detalhes do PC']) {
       await tester.scrollUntilVisible(
         find.text(label),
         200,
@@ -199,6 +199,20 @@ void main() {
       expect(find.text(label), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
+
+    await tester.tap(find.byKey(const ValueKey('pc_details_entry_card')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final detailListFinder = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(
+      find.text('Volumes de Disco'),
+      200,
+      scrollable: detailListFinder,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Volumes de Disco'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   group('SignalRService fallback retry resolution', () {

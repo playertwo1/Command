@@ -529,20 +529,29 @@ class _PcDetailPageState extends State<PcDetailPage> {
                   color: Color(0xFFA78BFA),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  tr('Volumes de Disco'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Text(
+                    tr('Volumes de Disco'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 14),
             for (final disk in stats.disks) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                  final stackDiskMeta =
+                      constraints.maxWidth < 280 || textScale >= 1.3;
+                  final diskIdentity = Row(
+                    mainAxisSize: stackDiskMeta
+                        ? MainAxisSize.max
+                        : MainAxisSize.min,
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -563,23 +572,47 @@ class _PcDetailPageState extends State<PcDetailPage> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        disk.label.isNotEmpty ? disk.label : disk.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
+                      Flexible(
+                        child: Text(
+                          disk.label.isNotEmpty ? disk.label : disk.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
                     ],
-                  ),
-                  Text(
+                  );
+                  final usageText = Text(
                     '${disk.usagePercent.toStringAsFixed(1)}% (${(disk.totalGb - disk.availableGb).toStringAsFixed(0)}/${disk.totalGb.toStringAsFixed(0)} GB)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                       fontSize: 11,
                     ),
-                  ),
-                ],
+                  );
+                  if (stackDiskMeta) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        diskIdentity,
+                        const SizedBox(height: 2),
+                        usageText,
+                      ],
+                    );
+                  }
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(child: diskIdentity),
+                      const SizedBox(width: 8),
+                      usageText,
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 6),
               ClipRRect(
@@ -699,21 +732,27 @@ class _PcDetailPageState extends State<PcDetailPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.analytics_outlined,
-                      size: 20,
-                      color: Color(0xFFA78BFA),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      tr('Top Processos'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.analytics_outlined,
+                        size: 20,
+                        color: Color(0xFFA78BFA),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          tr('Top Processos'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 IconButton(
                   icon: const Icon(Icons.refresh, size: 18),
