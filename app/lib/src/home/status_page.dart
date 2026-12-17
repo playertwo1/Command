@@ -16,7 +16,7 @@ import 'pc_detail_page.dart';
 import 'pc_overview_controller.dart';
 import 'pc_switcher_modal.dart';
 import 'status_health_alerts_banner.dart';
-import 'thermal_color.dart';
+import 'status_metric_card.dart';
 
 export 'friendly_pc_error.dart' show friendlyPcError;
 
@@ -549,10 +549,12 @@ class _StatusPageState extends State<StatusPage> {
                                 label: Text(tr('Configurações')),
                               ),
                               TextButton.icon(
+                                key: const ValueKey('reconnect_bridge_button'),
                                 style: TextButton.styleFrom(
                                   foregroundColor: theme.colorScheme.primary,
+                                  minimumSize: const Size(48, 48),
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
+                                    horizontal: 12,
                                   ),
                                 ),
                                 onPressed: _controller.reconnect,
@@ -588,25 +590,33 @@ class _StatusPageState extends State<StatusPage> {
                 // 4. 2x2 Hardware Metrics Grid (CPU, RAM, Disco, GPU)
                 Watch((context) {
                   final stats = signalR.systemStats.value;
+                  final isConnected =
+                      signalR.connectionStatus.value == 'Connected';
+                  final lastUpdatedAt =
+                      signalR.lastStatsAt.value ?? signalR.lastSeen.value;
+                  final size = MediaQuery.sizeOf(context);
+                  final isCompactLandscape =
+                      size.width > size.height && size.height < 600;
                   return GridView.count(
-                    crossAxisCount: 2,
+                    crossAxisCount: isCompactLandscape ? 4 : 2,
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 1.25,
+                    childAspectRatio: isCompactLandscape ? 1.35 : 1.25,
                     children: [
-                      _MetricCard(
+                      StatusMetricCard(
                         title: 'CPU',
                         value: '${stats.cpuUsage.toStringAsFixed(1)}%',
                         subvalue: tr('Uso do processador'),
                         progress: (stats.cpuUsage / 100.0).clamp(0.0, 1.0),
                         icon: Icons.memory,
-                        theme: theme,
                         tempC: stats.cpuTempC,
                         showTempBadge: true,
+                        isConnected: isConnected,
+                        lastUpdatedAt: lastUpdatedAt,
                       ),
-                      _MetricCard(
+                      StatusMetricCard(
                         title: 'RAM',
                         value: '${stats.ramUsedPercent.toStringAsFixed(1)}%',
                         subvalue:
@@ -616,26 +626,29 @@ class _StatusPageState extends State<StatusPage> {
                           1.0,
                         ),
                         icon: Icons.storage,
-                        theme: theme,
+                        isConnected: isConnected,
+                        lastUpdatedAt: lastUpdatedAt,
                       ),
-                      _MetricCard(
+                      StatusMetricCard(
                         title: tr('Disco'),
                         value: '${stats.diskUsage.toStringAsFixed(1)}%',
                         subvalue:
                             '${(stats.diskTotalGb - stats.diskAvailableGb).toStringAsFixed(0)} / ${stats.diskTotalGb.toStringAsFixed(0)} GB',
                         progress: (stats.diskUsage / 100.0).clamp(0.0, 1.0),
                         icon: Icons.disc_full_outlined,
-                        theme: theme,
+                        isConnected: isConnected,
+                        lastUpdatedAt: lastUpdatedAt,
                       ),
-                      _MetricCard(
+                      StatusMetricCard(
                         title: 'GPU',
                         value: '${stats.gpuUsage.toStringAsFixed(1)}%',
                         subvalue: tr('Vídeo / 3D Engine'),
                         progress: (stats.gpuUsage / 100.0).clamp(0.0, 1.0),
                         icon: Icons.videogame_asset_outlined,
-                        theme: theme,
                         tempC: stats.gpuTempC,
                         showTempBadge: true,
+                        isConnected: isConnected,
+                        lastUpdatedAt: lastUpdatedAt,
                       ),
                     ],
                   );
@@ -660,139 +673,6 @@ class _StatusPageState extends State<StatusPage> {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({
-    required this.title,
-    required this.value,
-    required this.subvalue,
-    required this.progress,
-    required this.icon,
-    required this.theme,
-    this.tempC,
-    this.showTempBadge = false,
-  });
-
-  final String title;
-  final String value;
-  final String subvalue;
-  final double progress;
-  final IconData icon;
-  final ThemeData theme;
-  final double? tempC;
-  final bool showTempBadge;
-
-  Color _progressColor(double p, CommandTheme cmd, ColorScheme scheme) {
-    if (p >= 0.9) return cmd.danger;
-    if (p >= 0.7) return cmd.warning;
-    return scheme.primary;
-  }
-
-  Widget _buildTempBadge(double? temp, CommandTheme cmd) {
-    final String text = temp != null ? '${temp.toStringAsFixed(0)}°C' : 'N/D';
-    final Color color = thermalColor(temp);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.thermostat, size: 10, color: color),
-          const SizedBox(width: 2),
-          Text(
-            text,
-            style: cmd.telemetryStyle.copyWith(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cmd = CommandTheme.of(context);
-    final scheme = theme.colorScheme;
-
-    return Card(
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      color: cmd.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: cmd.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (showTempBadge)
-                  _buildTempBadge(tempC, cmd)
-                else
-                  Icon(icon, size: 16, color: scheme.primary),
-              ],
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: cmd.telemetryStyle.copyWith(
-                    fontSize: theme.textTheme.headlineSmall?.fontSize ?? 24,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.5,
-                    color: scheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subvalue,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: cmd.telemetryStyle.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 5,
-                backgroundColor: cmd.elevated,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  _progressColor(progress, cmd, scheme),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
