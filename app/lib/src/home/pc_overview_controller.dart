@@ -1,0 +1,690 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:command/core/core.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+
+import '../connection/pc_connections.dart';
+import '../connection/pc_store.dart';
+import '../connection/reconnection_fallback_service.dart';
+import '../desktop_stream/desktop_stream_controller.dart';
+import '../services/health_alert_service.dart';
+import '../services/signalr_service.dart';
+import 'friendly_pc_error.dart';
+import 'local_quick_command_bar.dart';
+
+class ActivityEntry {
+  const ActivityEntry({required this.pc, required this.job});
+
+  final SavedPc pc;
+  final CommandJob job;
+}
+
+class DownloadFileResult {
+  const DownloadFileResult({
+    required this.fileName,
+    required this.isValid,
+    this.shaPrefix,
+    this.errorMessage,
+  });
+
+  final String fileName;
+  final bool isValid;
+  final String? shaPrefix;
+  final String? errorMessage;
+}
+
+class ClearJobsResult {
+  const ClearJobsResult({
+    required this.clearedLabels,
+    required this.failedLabels,
+  });
+
+  final List<String> clearedLabels;
+  final List<String> failedLabels;
+}
+
+/// Shared controller coordinating PC target selection, CommandClient resolution,
+/// SignalR reconnection, and remote fetches across Início, Detalhe do PC, Ações,
+/// and Atividade.
+class PcOverviewController extends ChangeNotifier {
+  PcOverviewController({
+    this.signalRServiceOverride,
+    this.clientOverride,
+    this.clientForPc,
+    HealthAlertService? healthAlertService,
+    this.fallbackServiceOverride,
+  }) : healthAlertService = healthAlertService ?? HealthAlertService.instance;
+
+  final SignalRService? signalRServiceOverride;
+  final CommandClient? clientOverride;
+  final CommandClient Function(SavedPc pc)? clientForPc;
+  final HealthAlertService healthAlertService;
+  final ReconnectionFallbackService? fallbackServiceOverride;
+
+  final DesktopStreamController streamController = DesktopStreamController();
+  final Map<String, CommandClient> _targetClients = {};
+  final Set<String> _pendingDownloads = {};
+
+  SavedPc? _currentPc;
+  List<SavedPc> _savedPcs = [];
+  String? _targetPcId;
+  bool _switchingPc = false;
+  int _targetGeneration = 0;
+  int _jobsGeneration = -1;
+  int _transfersGeneration = -1;
+
+  List<ActivityEntry> _jobs = [];
+  Set<String> _unavailableActivityPcIds = {};
+  String _activityPcFilter = 'all';
+  bool _loadingJobs = false;
+
+  ScreenshotInfo? _lastScreenshot;
+  Uint8List? _lastScreenshotBytes;
+  bool _capturingScreenshot = false;
+  String? _screenshotError;
+
+  List<TransferItem> _outboundFiles = [];
+  bool _loadingTransfers = false;
+  String? _transferError;
+  bool _uploadingInbound = false;
+
+  TopProcessesData? _topProcesses;
+  bool _loadingProcesses = false;
+  String? _processesError;
+  int _processSortIndex = 0;
+
+  int? _latencyMs;
+  int? _jitterMs;
+  int? _previousLatencyMs;
+  bool _measuringLatency = false;
+
+  bool _initialized = false;
+  bool _disposed = false;
+
+  SavedPc? get currentPc => _currentPc;
+  List<SavedPc> get savedPcs => _savedPcs;
+  String? get targetPcId => _targetPcId;
+  bool get switchingPc => _switchingPc;
+  List<ActivityEntry> get jobs => _jobs;
+  Set<String> get unavailableActivityPcIds => _unavailableActivityPcIds;
+  bool get loadingJobs => _loadingJobs;
+
+  ScreenshotInfo? get lastScreenshot => _lastScreenshot;
+  Uint8List? get lastScreenshotBytes => _lastScreenshotBytes;
+  bool get capturingScreenshot => _capturingScreenshot;
+  String? get screenshotError => _screenshotError;
+
+  List<TransferItem> get outboundFiles => _outboundFiles;
+  bool get loadingTransfers => _loadingTransfers;
+  String? get transferError => _transferError;
+  Set<String> get pendingDownloads => _pendingDownloads;
+  bool get uploadingInbound => _uploadingInbound;
+
+  TopProcessesData? get topProcesses => _topProcesses;
+  bool get loadingProcesses => _loadingProcesses;
+  String? get processesError => _processesError;
+  int get processSortIndex => _processSortIndex;
+
+  int? get latencyMs => _latencyMs;
+  int? get jitterMs => _jitterMs;
+
+  SignalRService? get signalR {
+    if (signalRServiceOverride != null) return signalRServiceOverride;
+    try {
+      return Injector.get<SignalRService>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  CommandClient? get client {
+    if (clientOverride != null) return clientOverride;
+    try {
+      return Injector.get<CommandClient>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  ReconnectionFallbackService get _fallbackService {
+    if (fallbackServiceOverride != null) return fallbackServiceOverride!;
+    try {
+      return Injector.get<ReconnectionFallbackService>();
+    } catch (_) {
+      return ReconnectionFallbackService();
+    }
+  }
+
+  SavedPc? get targetPc =>
+      _savedPcs.where((pc) => pc.id == _targetPcId).firstOrNull ?? _currentPc;
+
+  SavedPc? get secondaryPc {
+    PcConnections? connections;
+    try {
+      connections = Injector.get<PcConnections>();
+    } catch (_) {}
+    return connections?.secondaryPc ??
+        _savedPcs.where((pc) => pc.id != _currentPc?.id).firstOrNull;
+  }
+
+  SignalRService? get secondaryConnection {
+    try {
+      return Injector.get<PcConnections>().secondary;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  List<SavedPc> get activityPcs {
+    final pcs = <SavedPc>[];
+    if (_currentPc != null) pcs.add(_currentPc!);
+    SavedPc? secondary;
+    try {
+      secondary = Injector.get<PcConnections>().secondaryPc;
+    } catch (_) {}
+    secondary ??= _savedPcs.where((pc) => pc.id != _currentPc?.id).firstOrNull;
+    if (secondary != null && !pcs.any((pc) => pc.id == secondary!.id)) {
+      pcs.add(secondary);
+    }
+    if (pcs.isEmpty && client != null) {
+      pcs.add(
+        const SavedPc(id: 'current', name: 'PC atual', ip: '', port: '4787'),
+      );
+    }
+    return pcs;
+  }
+
+  String get activityPcFilter {
+    if (_activityPcFilter == 'all') return 'all';
+    if (activityPcs.any((pc) => pc.id == _activityPcFilter)) {
+      return _activityPcFilter;
+    }
+    return 'all';
+  }
+
+  List<ActivityEntry> get visibleJobs {
+    final filter = activityPcFilter;
+    return filter == 'all'
+        ? _jobs
+        : _jobs.where((entry) => entry.pc.id == filter).toList();
+  }
+
+  String activityPcLabel(SavedPc pc) {
+    final duplicateName =
+        activityPcs.where((item) => item.name == pc.name).length > 1;
+    if (!duplicateName) return pc.name;
+    final suffix = pc.id.length > 6 ? pc.id.substring(0, 6) : pc.id;
+    return '${pc.name} · $suffix';
+  }
+
+  CommandClient? get targetClient {
+    final pc = targetPc;
+    if (pc == null || pc.id == _currentPc?.id) return client;
+    final existing = _targetClients.putIfAbsent(
+      pc.id,
+      () =>
+          clientForPc?.call(pc) ??
+          CommandClient(baseUrl: pc.baseUrl),
+    );
+    existing
+      ..setBaseUrl(pc.baseUrl)
+      ..setApiKey(pc.apiKey);
+    return existing;
+  }
+
+  CommandClient? activityClientFor(SavedPc pc) {
+    if (pc.id == _currentPc?.id || pc.id == 'current') return client;
+    return _targetClients.putIfAbsent(
+      pc.id,
+      () =>
+          clientForPc?.call(pc) ??
+          (CommandClient(baseUrl: pc.baseUrl)
+            ..setBaseUrl(pc.baseUrl)
+            ..setApiKey(pc.apiKey)),
+    );
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> initialize() async {
+    if (_initialized) return;
+    _initialized = true;
+    unawaited(healthAlertService.loadThresholds());
+    await loadPc();
+    await loadAppsAndJobs();
+  }
+
+  Future<void> loadPc({bool resetTarget = false}) async {
+    try {
+      final pcs = await PcStore.load();
+      if (_disposed) return;
+      _savedPcs = pcs;
+      _currentPc =
+          pcs.where((p) => p.id == PcStore.currentId).firstOrNull ??
+          (pcs.isNotEmpty ? pcs.first : null);
+      if (resetTarget ||
+          _targetPcId == null ||
+          !pcs.any((pc) => pc.id == _targetPcId)) {
+        _targetPcId = _currentPc?.id;
+      }
+      _notify();
+    } catch (_) {}
+  }
+
+  Future<void> loadAppsAndJobs() async {
+    await Future.wait([
+      fetchJobs(),
+      fetchTransfers(),
+      fetchTopProcesses(),
+      measureLatency(),
+    ]);
+  }
+
+  /// Reloads saved PCs, reconnects SignalR when disconnected, and refreshes
+  /// remote jobs, transfers, top processes, and latency without artificial delay.
+  Future<void> refreshAll() async {
+    await loadPc();
+    final sr = signalR;
+    final activePc = _currentPc;
+    if (sr != null &&
+        sr.connectionStatus.value != 'Connected' &&
+        activePc != null) {
+      await sr.updateUrl(
+        'http://${activePc.ip}:${activePc.port}',
+        apiKey: activePc.apiKey,
+      );
+    }
+    await loadAppsAndJobs();
+  }
+
+  Future<void> reconnect() async {
+    final sr = signalR;
+    final activePc = _currentPc;
+    if (sr != null && activePc != null) {
+      var targetIp = activePc.ip;
+      if (!kIsWeb && !sr.isRevoked.value) {
+        try {
+          final resolvedIp =
+              await _fallbackService.resolveWorkingAddress(activePc);
+          if (resolvedIp != null && resolvedIp.isNotEmpty) {
+            targetIp = resolvedIp;
+          }
+        } catch (_) {
+          // Mantém o IP salvo se a resolução falhar.
+        }
+      }
+      final targetBaseUrl = 'http://$targetIp:${activePc.port}';
+      final c = client;
+      if (c != null) {
+        c.setBaseUrl(targetBaseUrl);
+        if (activePc.apiKey != null) {
+          c.setApiKey(activePc.apiKey);
+        }
+      }
+      await sr.updateUrl(
+        targetBaseUrl,
+        apiKey: activePc.apiKey,
+      );
+      await loadPc();
+    }
+    await loadAppsAndJobs();
+  }
+
+  Future<bool> switchPc(SavedPc pc) async {
+    if (_switchingPc || pc.id == _currentPc?.id) return false;
+    _switchingPc = true;
+    _targetGeneration++;
+    _outboundFiles = [];
+    _topProcesses = null;
+    _processesError = null;
+    _notify();
+    try {
+      final previous = await PcStore.current();
+      await PcStore.select(pc);
+      final c = client;
+      if (c != null) {
+        c.setBaseUrl(pc.baseUrl);
+        c.setApiKey(pc.apiKey);
+      }
+      final sr = signalR;
+      if (sr != null) {
+        await sr.updateUrl(pc.baseUrl, apiKey: pc.apiKey);
+      }
+      await loadPc(resetTarget: true);
+      try {
+        await Injector.get<PcConnections>().onFocusChanged(previous);
+      } catch (_) {} // Widget tests may run without PcConnections binding.
+      await loadAppsAndJobs();
+      return true;
+    } finally {
+      _switchingPc = false;
+      _notify();
+    }
+  }
+
+  void setActivityPcFilter(String filter) {
+    if (_activityPcFilter == filter) return;
+    _activityPcFilter = filter;
+    _notify();
+  }
+
+  void setProcessSortIndex(int index) {
+    if (_processSortIndex == index) return;
+    _processSortIndex = index;
+    _notify();
+  }
+
+  void setUploadingInbound(bool value) {
+    if (_uploadingInbound == value) return;
+    _uploadingInbound = value;
+    _notify();
+  }
+
+  Future<void> fetchJobs() async {
+    final generation = _targetGeneration;
+    if (_loadingJobs && _jobsGeneration == generation) return;
+    _jobsGeneration = generation;
+    _loadingJobs = true;
+    _notify();
+    final results = await Future.wait(
+      activityPcs.map((pc) async {
+        try {
+          final c = activityClientFor(pc);
+          if (c == null) {
+            return (pc: pc, jobs: const <CommandJob>[], available: false);
+          }
+          final jobs = await c.getJobs();
+          return (pc: pc, jobs: jobs, available: true);
+        } catch (_) {
+          return (pc: pc, jobs: const <CommandJob>[], available: false);
+        }
+      }),
+    );
+    if (_disposed || generation != _targetGeneration) return;
+    final entries = <ActivityEntry>[];
+    final unavailable = <String>{};
+    for (final result in results) {
+      if (!result.available) unavailable.add(result.pc.id);
+      entries.addAll(
+        result.jobs.map((job) => ActivityEntry(pc: result.pc, job: job)),
+      );
+    }
+    entries.sort((a, b) => b.job.createdAtUtc.compareTo(a.job.createdAtUtc));
+    _jobs = entries;
+    _unavailableActivityPcIds = unavailable;
+    _loadingJobs = false;
+    _notify();
+  }
+
+  Future<void> clearActivityFor(SavedPc pc) async {
+    final c = activityClientFor(pc);
+    if (c == null) throw StateError(tr('PC indisponível'));
+    await c.clearJobs();
+  }
+
+  Future<ClearJobsResult> clearVisibleJobs(List<SavedPc> pcs) async {
+    final cleared = <String>{};
+    final failed = <String>{};
+    for (final pc in pcs) {
+      try {
+        await clearActivityFor(pc);
+        cleared.add(pc.id);
+      } catch (_) {
+        failed.add(pc.id);
+      }
+    }
+    if (!_disposed) {
+      _jobs = _jobs.where((entry) => !cleared.contains(entry.pc.id)).toList();
+      _unavailableActivityPcIds = {..._unavailableActivityPcIds, ...failed};
+      _notify();
+    }
+    return ClearJobsResult(
+      clearedLabels: pcs
+          .where((pc) => cleared.contains(pc.id))
+          .map(activityPcLabel)
+          .toList(),
+      failedLabels: pcs
+          .where((pc) => failed.contains(pc.id))
+          .map(activityPcLabel)
+          .toList(),
+    );
+  }
+
+  Future<void> captureScreenshot({bool rethrowOnError = false}) async {
+    final c = targetClient;
+    if (c == null) {
+      if (rethrowOnError) {
+        throw StateError(tr('Nenhum PC conectado está selecionado.'));
+      }
+      return;
+    }
+    if (_capturingScreenshot) {
+      if (rethrowOnError) {
+        throw StateError(tr('Já existe uma captura de tela em andamento.'));
+      }
+      return;
+    }
+
+    _capturingScreenshot = true;
+    _screenshotError = null;
+    _notify();
+
+    final reqId = 'sc_${DateTime.now().millisecondsSinceEpoch}';
+
+    try {
+      final info = await c.captureScreenshot(
+        requestId: reqId,
+        deviceId: targetPc?.id,
+      );
+
+      final bytes = await c.getScreenshotBytes(
+        info.id,
+        deviceId: targetPc?.id,
+      );
+
+      if (!_disposed) {
+        _lastScreenshot = info;
+        _lastScreenshotBytes = bytes;
+        _screenshotError = null;
+        _notify();
+        unawaited(fetchJobs());
+      }
+    } catch (e) {
+      if (!_disposed) {
+        final raw = e.toString();
+        String errStr = friendlyPcError(e);
+        if (e is DioException) {
+          final data = e.response?.data;
+          final code = (data is Map) ? data['code']?.toString() : null;
+          final status = e.response?.statusCode;
+          if (status == 423 ||
+              code == 'SESSION_LOCKED' ||
+              code == 'SECURE_DESKTOP') {
+            errStr = tr(
+              'Acesso Bloqueado: A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.',
+            );
+          } else if (status == 503 || code == 'NOT_INTERACTIVE') {
+            errStr = tr(
+              'Sessão do Windows não interativa ou monitor indisponível.',
+            );
+          } else if (data is Map && data['error'] != null) {
+            errStr = data['error'].toString();
+          }
+        } else if (raw.contains('423') || raw.contains('SESSION_LOCKED')) {
+          errStr = tr(
+            'Acesso Bloqueado: A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.',
+          );
+        }
+        _screenshotError = errStr;
+        _notify();
+        unawaited(fetchJobs());
+      }
+      if (rethrowOnError) rethrow;
+    } finally {
+      if (!_disposed) {
+        _capturingScreenshot = false;
+        _notify();
+      }
+    }
+  }
+
+  Future<void> fetchTransfers() async {
+    final c = targetClient;
+    if (c == null) return;
+    final generation = _targetGeneration;
+    if (_loadingTransfers && _transfersGeneration == generation) return;
+    _transfersGeneration = generation;
+    _loadingTransfers = true;
+    _transferError = null;
+    _notify();
+    try {
+      final files = await c.listOutboundTransfers(deviceId: targetPc?.id);
+      if (!_disposed && generation == _targetGeneration) {
+        _outboundFiles = files;
+        _transferError = null;
+      }
+    } catch (e) {
+      if (!_disposed && generation == _targetGeneration) {
+        _transferError = friendlyPcError(e);
+      }
+    } finally {
+      if (!_disposed && generation == _targetGeneration) {
+        _loadingTransfers = false;
+        _notify();
+      }
+    }
+  }
+
+  Future<DownloadFileResult?> downloadFile(TransferItem file) async {
+    final c = targetClient;
+    if (c == null || _pendingDownloads.contains(file.fileName)) return null;
+
+    _pendingDownloads.add(file.fileName);
+    _notify();
+
+    try {
+      final downloadData = await c.downloadOutboundFile(
+        file.fileName,
+        deviceId: targetPc?.id,
+      );
+
+      final calculatedHash = sha256.convert(downloadData.bytes).toString();
+      final expectedHash = downloadData.checksumSha256;
+
+      final isValid =
+          expectedHash.isNotEmpty &&
+          calculatedHash.toLowerCase() == expectedHash.toLowerCase();
+
+      await fetchJobs();
+      return DownloadFileResult(
+        fileName: file.fileName,
+        isValid: isValid,
+        shaPrefix: calculatedHash.substring(0, 8),
+      );
+    } catch (e) {
+      return DownloadFileResult(
+        fileName: file.fileName,
+        isValid: false,
+        errorMessage: friendlyPcError(e),
+      );
+    } finally {
+      if (!_disposed) {
+        _pendingDownloads.remove(file.fileName);
+        _notify();
+      }
+    }
+  }
+
+  Future<void> fetchTopProcesses() async {
+    final c = targetClient;
+    if (c == null || _loadingProcesses) return;
+    _loadingProcesses = true;
+    _notify();
+    try {
+      final procs = await c.getTopProcesses();
+      if (!_disposed) {
+        _topProcesses = procs;
+        _processesError = null;
+      }
+    } catch (e) {
+      if (!_disposed) _processesError = friendlyPcError(e);
+    } finally {
+      if (!_disposed) {
+        _loadingProcesses = false;
+        _notify();
+      }
+    }
+  }
+
+  Future<void> measureLatency() async {
+    final c = client;
+    if (c == null || _measuringLatency) return;
+    _measuringLatency = true;
+    try {
+      final res = await c.ping();
+      if (!_disposed) {
+        final currentLatency = res.latencyMs;
+        int? jitter;
+        if (_previousLatencyMs != null) {
+          jitter = (currentLatency - _previousLatencyMs!).abs();
+        }
+        _latencyMs = currentLatency;
+        _jitterMs = jitter;
+        _previousLatencyMs = currentLatency;
+        _notify();
+      }
+    } catch (_) {
+      // Silent latency measurement failure when offline.
+    } finally {
+      if (!_disposed) {
+        _measuringLatency = false;
+      }
+    }
+  }
+
+  Future<void> executeConfirmedQuickCommand(QuickCommandAction action) async {
+    final c = targetClient;
+    if (c == null) {
+      throw StateError(tr('Nenhum PC conectado está selecionado.'));
+    }
+    final reqId = 'quick_${DateTime.now().microsecondsSinceEpoch}';
+    if (action.actionType == 'app.launch') {
+      final job = await c.launchApp(action.targetId, requestId: reqId);
+      await fetchJobs();
+      if (job.status != 'succeeded') {
+        throw StateError(
+          job.errorMessage ??
+              tr('O Bridge não confirmou a abertura do aplicativo.'),
+        );
+      }
+    } else if (action.actionType == 'app.kill') {
+      final job = await c.killApp(
+        action.targetId,
+        requestId: reqId,
+        confirmed: true,
+      );
+      await fetchJobs();
+      if (job.status != 'succeeded') {
+        throw StateError(
+          job.errorMessage ??
+              tr('O Bridge não confirmou o encerramento do aplicativo.'),
+        );
+      }
+    } else if (action.actionType == 'screenshot.capture') {
+      await captureScreenshot(rethrowOnError: true);
+    } else {
+      throw StateError(tr('Ação local não autorizada.'));
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    streamController.dispose();
+    super.dispose();
+  }
+}

@@ -23,6 +23,7 @@ namespace Command
             services.AddHostedSingleton<SystemMonitorService>();
             services.AddSingleton<SteamLibrary>();
             services.AddSingleton<BackupService>();
+            services.AddSingleton<StarterTemplateService>();
             services.AddSingleton<ButtonToggleService>();
             services.AddSingleton<Lib.Input.MacroRecorder>();
             services.AddSingleton<IJobHistoryService, JobHistoryService>();

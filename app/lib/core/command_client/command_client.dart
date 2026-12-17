@@ -88,7 +88,11 @@ class CommandClient {
   Future<void> pressButton(String profileId, String buttonId, {String gesture = 'tap', bool confirmed = false}) =>
       streamDeck.pressButton(profileId, buttonId, gesture: gesture, confirmed: confirmed);
   Future<List<int>> exportBackup() => streamDeck.exportBackup();
+  Future<BackupImportResult> importBackupDetailed(List<int> bytes, {bool stripPrivileged = false}) =>
+      streamDeck.importBackupDetailed(bytes, stripPrivileged: stripPrivileged);
   Future<int> importBackup(List<int> bytes) => streamDeck.importBackup(bytes);
+  Future<List<StarterTemplateSummary>> getStarterTemplates() => streamDeck.getStarterTemplates();
+  Future<DeckProfile> applyStarterTemplate(String templateId) => streamDeck.applyStarterTemplate(templateId);
   Future<List<Map<String, dynamic>>> getActionSchema() async => (await streamDeck.getActionSchema()).map((e) => e.toJson()).toList();
   Future<Map<String, dynamic>?> getActionState(String type) async => (await streamDeck.getActionState(type))?.toJson();
   @Deprecated('Use typed domain client methods instead.')
