@@ -164,6 +164,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
 
   @override
   void dispose() {
+    controller.dispose();
     _pageSyncCleanup?.call();
     _autoProfileCleanup?.call();
     _reconnectCleanup?.call();
@@ -736,8 +737,10 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     // abre o editor como sempre.
     final hasLongPress = existing.longPressAction != null;
     final isVolumeSlider = existing.dynamicType == 'mixer_slider';
+    final failed = controller.failedButtonId.value == existing.id;
     final tile = DynamicDeckButton(
       button: existing,
+      failed: failed,
       onTap: _editMode
           ? () => _showButtonMenu(existing, gridRows: gridRows, gridColumns: gridColumns)
           : isVolumeSlider
@@ -772,6 +775,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     final error = controller.error.watch(context);
     final profiles = controller.profiles.watch(context);
     final currentProfile = controller.currentProfile.watch(context);
+    controller.failedButtonId.watch(context);
 
     // Sync PageController with current profile if needed (initial load)
     // Note: Bidirectional sync can be tricky.
