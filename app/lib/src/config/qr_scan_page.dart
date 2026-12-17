@@ -11,12 +11,15 @@ class QrScanPage extends StatefulWidget {
   /// Título e dica em português; a tela traduz com [tr].
   final String title;
   final String hint;
+  /// Quando informado, substitui [hint] já traduzido (ex.: nome de um PC descoberto).
+  final String? hintOverride;
 
   const QrScanPage({
     super.key,
     this.acceptPrefixes = const ['command://', 'droiddeck://'],
     this.title = 'Parear — aponte para o QR',
     this.hint = 'Abra "Parear dispositivo (QR)" na bandeja do PC',
+    this.hintOverride,
   });
 
   @override
@@ -65,7 +68,7 @@ class _QrScanPageState extends State<QrScanPage> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               color: colors.scrim,
               child: Text(
-                tr(widget.hint),
+                widget.hintOverride ?? tr(widget.hint),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: colors.onScrim),
               ),

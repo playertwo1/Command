@@ -182,7 +182,7 @@ class _ActionPickerState extends State<ActionPicker> {
     ];
 
     return DropdownButtonFormField<String>(
-      value: _type,
+      initialValue: _type,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: widget.label ?? tr('Ação'),

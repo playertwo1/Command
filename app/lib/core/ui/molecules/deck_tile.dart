@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../theme/color_contrast.dart';
 import '../../theme/command_colors.dart';
 import '../../theme/deck_theme.dart';
 import '../../theme/theme_controller.dart';
@@ -52,7 +53,6 @@ class DeckTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final deck = DeckTheme.of(context);
-    final colors = CommandColors.of(context);
     final on = activeColor ?? deck.activeColor;
     // Nos estilos de traço, cor neutra (o cinza padrão do editor) não tem o que
     // destacar: fica como "sem cor" e usa o branco/traço do tema.
@@ -66,7 +66,7 @@ class DeckTile extends StatelessWidget {
     final Color fg;
     if (customChrome) {
       final fill = active ? on : (color ?? deck.tileColor);
-      fg = fill.computeLuminance() > 0.55 ? colors.mediaCanvas : colors.onScrim;
+      fg = bestForegroundColor(fill);
       tile = Container(
         decoration: BoxDecoration(
           color: fill,
@@ -81,7 +81,7 @@ class DeckTile extends StatelessWidget {
     } else switch (deck.tileStyle) {
       case DeckTileStyle.solid:
         final fill = active ? on : (color ?? deck.tileColor);
-        fg = fill.computeLuminance() > 0.55 ? colors.mediaCanvas : colors.onScrim;
+        fg = bestForegroundColor(fill);
         tile = Container(
           decoration: BoxDecoration(
             color: fill,
@@ -207,7 +207,14 @@ class DeckEmptyTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final deck = DeckTheme.of(context);
     final frame = deck.tileStyle == DeckTileStyle.frame;
-    final add = Icon(Icons.add, color: deck.outline.withValues(alpha: 0.25));
+    final add = Icon(
+      Icons.add,
+      color: ensureMinContrast(
+        deck.outline,
+        deck.emptyTileColor,
+        minRatio: kWcagMinNonTextContrast,
+      ),
+    );
 
     final Widget tile;
     if (frame) {
