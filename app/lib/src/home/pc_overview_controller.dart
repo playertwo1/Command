@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../connection/pc_connections.dart';
 import '../connection/pc_store.dart';
+import '../connection/reconnection_fallback_service.dart';
 import '../desktop_stream/desktop_stream_controller.dart';
 import '../services/health_alert_service.dart';
 import '../services/signalr_service.dart';
@@ -53,12 +54,14 @@ class PcOverviewController extends ChangeNotifier {
     this.clientOverride,
     this.clientForPc,
     HealthAlertService? healthAlertService,
+    this.fallbackServiceOverride,
   }) : healthAlertService = healthAlertService ?? HealthAlertService.instance;
 
   final SignalRService? signalRServiceOverride;
   final CommandClient? clientOverride;
   final CommandClient Function(SavedPc pc)? clientForPc;
   final HealthAlertService healthAlertService;
+  final ReconnectionFallbackService? fallbackServiceOverride;
 
   final DesktopStreamController streamController = DesktopStreamController();
   final Map<String, CommandClient> _targetClients = {};
@@ -142,6 +145,15 @@ class PcOverviewController extends ChangeNotifier {
       return Injector.get<CommandClient>();
     } catch (_) {
       return null;
+    }
+  }
+
+  ReconnectionFallbackService get _fallbackService {
+    if (fallbackServiceOverride != null) return fallbackServiceOverride!;
+    try {
+      return Injector.get<ReconnectionFallbackService>();
+    } catch (_) {
+      return ReconnectionFallbackService();
     }
   }
 
@@ -293,10 +305,31 @@ class PcOverviewController extends ChangeNotifier {
     final sr = signalR;
     final activePc = _currentPc;
     if (sr != null && activePc != null) {
+      var targetIp = activePc.ip;
+      if (!kIsWeb && !sr.isRevoked.value) {
+        try {
+          final resolvedIp =
+              await _fallbackService.resolveWorkingAddress(activePc);
+          if (resolvedIp != null && resolvedIp.isNotEmpty) {
+            targetIp = resolvedIp;
+          }
+        } catch (_) {
+          // Mantém o IP salvo se a resolução falhar.
+        }
+      }
+      final targetBaseUrl = 'http://$targetIp:${activePc.port}';
+      final c = client;
+      if (c != null) {
+        c.setBaseUrl(targetBaseUrl);
+        if (activePc.apiKey != null) {
+          c.setApiKey(activePc.apiKey);
+        }
+      }
       await sr.updateUrl(
-        'http://${activePc.ip}:${activePc.port}',
+        targetBaseUrl,
         apiKey: activePc.apiKey,
       );
+      await loadPc();
     }
     await loadAppsAndJobs();
   }

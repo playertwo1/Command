@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../connection/pc_store.dart';
+import '../connection/reconnection_fallback_service.dart';
 import '../services/health_alert_service.dart';
 import '../services/signalr_service.dart';
 import '../transfers/share_receiver_sheet.dart';
@@ -34,6 +35,7 @@ class StatusPage extends StatefulWidget {
     this.client,
     this.clientForPc,
     this.healthAlertService,
+    this.fallbackService,
   });
 
   final bool isFullscreen;
@@ -43,6 +45,7 @@ class StatusPage extends StatefulWidget {
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
   final HealthAlertService? healthAlertService;
+  final ReconnectionFallbackService? fallbackService;
 
   @override
   State<StatusPage> createState() => _StatusPageState();
@@ -66,6 +69,7 @@ class _StatusPageState extends State<StatusPage> {
         clientOverride: widget.client,
         clientForPc: widget.clientForPc,
         healthAlertService: widget.healthAlertService,
+        fallbackServiceOverride: widget.fallbackService,
       );
     }
     if (!kIsWeb && Platform.isAndroid) {
@@ -628,7 +632,6 @@ class _StatusPageState extends State<StatusPage> {
                         ? () => _showPcSwitcherModal(context, theme)
                         : null,
                   ),
-
                   // 2. Conditional disconnected banner
                   if (!isConnected) ...[
                     const SizedBox(height: 12),
@@ -642,49 +645,77 @@ class _StatusPageState extends State<StatusPage> {
                           width: 1.0,
                         ),
                       ),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Icon(
-                            Icons.wifi_off,
-                            color: Color(0xFFF87171),
-                            size: 24,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  tr('Command Bridge Desconectado'),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                    color: Color(0xFFF87171),
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  tr(
-                                    'Verifique se o aplicativo está aberto no PC. Sem retry automático.',
-                                  ),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          TextButton.icon(
-                            style: TextButton.styleFrom(
-                              foregroundColor: const Color(0xFFA78BFA),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.wifi_off,
+                                color: Color(0xFFF87171),
+                                size: 24,
                               ),
-                            ),
-                            onPressed: _controller.reconnect,
-                            icon: const Icon(Icons.refresh, size: 16),
-                            label: Text(tr('Reconectar')),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      tr('Command Bridge Desconectado'),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: Color(0xFFF87171),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      tr(
+                                        'Tentando reconectar automaticamente. Verifique se o aplicativo está aberto no PC ou abra as configurações.',
+                                      ),
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  foregroundColor:
+                                      theme.colorScheme.onSurfaceVariant,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                ),
+                                onPressed: () async {
+                                  await Navigator.of(context).pushNamed('/config');
+                                  await _controller.loadPc();
+                                },
+                                icon: const Icon(Icons.settings_outlined, size: 16),
+                                label: Text(tr('Configurações')),
+                              ),
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: const Color(0xFFA78BFA),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                ),
+                                onPressed: _controller.reconnect,
+                                icon: const Icon(Icons.refresh, size: 16),
+                                label: Text(tr('Reconectar')),
+                              ),
+                            ],
                           ),
                         ],
                       ),
