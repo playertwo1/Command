@@ -83,6 +83,7 @@ class CommandClient {
   Future<void> transferDeckButton({required bool duplicate, required DeckProfile source, required DeckProfile target, required String buttonId, required int row, required int column}) =>
       streamDeck.transferDeckButton(duplicate: duplicate, source: source, target: target, buttonId: buttonId, row: row, column: column);
   Future<void> deleteProfile(String id) => streamDeck.deleteProfile(id);
+  Future<List<DeckProfile>> reorderProfiles(List<String> profileIds) => streamDeck.reorderProfiles(profileIds);
   Future<void> executeDeckAction(String type, Map<String, String> parameters) => streamDeck.executeDeckAction(type, parameters);
   Future<void> pressButton(String profileId, String buttonId, {String gesture = 'tap', bool confirmed = false}) =>
       streamDeck.pressButton(profileId, buttonId, gesture: gesture, confirmed: confirmed);

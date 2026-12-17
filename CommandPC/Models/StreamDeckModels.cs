@@ -30,6 +30,10 @@ namespace Command.Models
         public int Margin { get; set; }
 
         public bool IsDefault { get; set; } = false;
+
+        /// <summary>Quando verdadeiro, o perfil atua como pasta e não aparece na navegação principal.</summary>
+        public bool IsFolder { get; set; } = false;
+
         public List<DeckButton> Buttons { get; set; } = new List<DeckButton>();
 
         /// <summary>
@@ -116,6 +120,11 @@ namespace Command.Models
     public sealed record DeckTransfer(
         string Operation, string SourceProfileId, string ButtonId, string SourceRevision,
         string TargetProfileId, string TargetRevision, int Row, int Column);
+
+    public sealed class ReorderProfilesRequest
+    {
+        public List<string>? ProfileIds { get; set; }
+    }
 
     public class DeckAction
     {
