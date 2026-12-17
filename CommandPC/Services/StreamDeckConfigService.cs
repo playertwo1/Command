@@ -207,6 +207,30 @@ namespace Command.Services
             }
         }
 
+        public List<DeckProfile> ReorderProfiles(IReadOnlyList<string> profileIds)
+        {
+            if (profileIds == null)
+                throw new DeckEditException(400, "Lista de perfis inválida.");
+
+            lock (_lock)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var id in profileIds)
+                {
+                    if (!IsValidProfileId(id) || !seen.Add(id))
+                        throw new DeckEditException(400, "Lista de perfis inválida ou com IDs duplicados.");
+                }
+
+                var byId = _cache.ToDictionary(p => p.Id, StringComparer.Ordinal);
+                if (profileIds.Count != byId.Count || profileIds.Any(id => !byId.ContainsKey(id)))
+                    throw new DeckEditException(400, "A lista de perfis não corresponde aos perfis salvos.");
+
+                var next = profileIds.Select(id => Clone(byId[id])).ToList();
+                Commit(next);
+                return Clone(_cache);
+            }
+        }
+
         internal void TransferButton(DeckTransfer request, bool remote,
             Func<DeckAction, bool>? allowedRemote = null)
         {

@@ -124,6 +124,24 @@ const kAccentChoices = <AccentChoice>[
   AccentChoice(color: Color(0xFF7E57C2), name: 'Violeta'),
 ];
 
+/// Nome localizado de cada cor de destaque de [kAccentChoices].
+String accentColorName(Color color) {
+  return switch (color.toARGB32()) {
+    0xFFA78BFA => tr('Ametista'),
+    0xFF42A5F5 => tr('Azul'),
+    0xFF4FC3F7 => tr('Ciano'),
+    0xFF26A69A => tr('Verde-água'),
+    0xFF66BB6A => tr('Verde'),
+    0xFFFFB300 => tr('Âmbar'),
+    0xFFFF7043 => tr('Laranja'),
+    0xFFEF5350 => tr('Vermelho'),
+    0xFFEC407A => tr('Rosa'),
+    0xFFAB47BC => tr('Roxo'),
+    0xFF7E57C2 => tr('Violeta'),
+    _ => tr('Cor personalizada'),
+  };
+}
+
 ThemePreset presetById(String? id) => kThemePresets.firstWhere(
   (p) => p.id == id,
   orElse: () => kThemePresets.firstWhere(

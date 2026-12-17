@@ -303,8 +303,12 @@ class _PresetCard extends StatelessWidget {
       ThemeSettings(presetId: preset.id),
       Brightness.dark,
     );
-    return GestureDetector(
+    return AccessibleSurface(
       onTap: onTap,
+      selected: selected,
+      semanticLabel: preset.name,
+      excludeSemantics: true,
+      borderRadius: BorderRadius.circular(12),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         width: 104,
@@ -373,20 +377,21 @@ class _Swatch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final on = color.computeLuminance() > 0.45 ? Colors.black : Colors.white;
-    return Semantics(
-      button: true,
+    return AccessibleSurface(
+      onTap: onTap,
       selected: selected,
-      label: label,
-      excludeSemantics: true,
+      semanticLabel: label,
+      minWidth: 48,
+      minHeight: 48,
+      shape: BoxShape.circle,
       child: Tooltip(
         message: label,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Center(
+        excludeFromSemantics: true,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: ExcludeSemantics(
               child: Container(
                 width: 40,
                 height: 40,

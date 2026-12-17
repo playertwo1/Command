@@ -272,7 +272,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
           else
             IconButton(
               icon: const Icon(Icons.arrow_forward_rounded, color: amethystAccent, size: 20),
-              tooltip: tr('Enviar comando'),
+              tooltip: tr('Executar comando rápido'),
               splashRadius: 24,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),

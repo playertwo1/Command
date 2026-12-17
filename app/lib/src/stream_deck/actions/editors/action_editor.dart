@@ -26,6 +26,7 @@ class ActionEditorArgs {
   final bool remote;
 
   final List<DeckProfile> profiles;
+  final String? activeProfileId;
 
   const ActionEditorArgs({
     required this.initial,
@@ -34,6 +35,7 @@ class ActionEditorArgs {
     required this.suggestIcon,
     required this.remote,
     this.profiles = const [],
+    this.activeProfileId,
   });
 }
 

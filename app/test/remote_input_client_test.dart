@@ -259,6 +259,20 @@ void main() {
       );
     });
 
+    test('HTTP 409 with NO_ACTIVE_SESSION throws RemoteInputSessionExpiredException', () async {
+      final dio = Dio();
+      final client = CommandClient(baseUrl: 'https://test.deck', dio: dio);
+      setupErrorResponse(dio, 409, {'error': 'NO_ACTIVE_SESSION'});
+
+      expect(
+        () => client.sendMouseClick('left'),
+        throwsA(
+          isA<RemoteInputSessionExpiredException>()
+              .having((e) => e.message, 'message', 'NO_ACTIVE_SESSION'),
+        ),
+      );
+    });
+
     test('HTTP 413 throws RemoteInputTextTooLargeException', () async {
       final dio = Dio();
       final client = CommandClient(baseUrl: 'https://test.deck', dio: dio);

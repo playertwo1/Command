@@ -202,7 +202,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final sendFinder = find.byTooltip(tr('Enviar comando'));
+        final sendFinder = find.byTooltip(tr('Executar comando rápido'));
         expect(sendFinder, findsOneWidget);
         final size = tester.getSize(sendFinder);
         expect(size.width, greaterThanOrEqualTo(48));
@@ -250,7 +250,7 @@ void main() {
 
         // Default theme swatch is selected initially.
         final defaultSemantics =
-            tester.getSemantics(find.byTooltip(tr('Do tema')));
+            tester.getSemantics(find.bySemanticsLabel(tr('Do tema')));
         expect(defaultSemantics.label, tr('Do tema'));
         expect(defaultSemantics.hasFlag(SemanticsFlag.isButton), isTrue);
         expect(defaultSemantics.hasFlag(SemanticsFlag.isSelected), isTrue);
@@ -261,7 +261,7 @@ void main() {
         await tester.pumpAndSettle();
 
         final blueSemantics =
-            tester.getSemantics(find.byTooltip(blueChoice.name));
+            tester.getSemantics(find.bySemanticsLabel(blueChoice.name));
         expect(blueSemantics.label, blueChoice.name);
         expect(blueSemantics.hasFlag(SemanticsFlag.isButton), isTrue);
         expect(blueSemantics.hasFlag(SemanticsFlag.isSelected), isTrue);
