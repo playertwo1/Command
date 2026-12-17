@@ -126,6 +126,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.close, size: 20),
+                          tooltip: tr('Fechar'),
                           onPressed: () => Navigator.of(ctx).pop(),
                         ),
                       ],
@@ -174,7 +175,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                           'Mascara IP de rede local e omite identificadores privados',
                         ),
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -204,7 +205,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                             key: const ValueKey('report_preview_text'),
                             style: const TextStyle(
                               fontFamily: 'monospace',
-                              fontSize: 11,
+                              fontSize: 12,
                               height: 1.4,
                             ),
                           ),
@@ -332,7 +333,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                                 'CPU',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -377,7 +378,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                                 'RAM',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -431,7 +432,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                       label,
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        fontSize: 11,
+                        fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -557,7 +558,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                           disk.name,
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 11,
+                            fontSize: 12,
                             color: Color(0xFFA78BFA),
                           ),
                         ),
@@ -576,7 +577,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                     '${disk.usagePercent.toStringAsFixed(1)}% (${(disk.totalGb - disk.availableGb).toStringAsFixed(0)}/${disk.totalGb.toStringAsFixed(0)} GB)',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                   ),
                 ],
@@ -638,7 +639,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                     'PID ${proc.pid}',
                     style: TextStyle(
                       fontFamily: 'monospace',
-                      fontSize: 10,
+                      fontSize: 12,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),

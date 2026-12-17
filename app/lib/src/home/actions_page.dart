@@ -379,7 +379,7 @@ class _ActionsPageState extends State<ActionsPage> {
                     '${lastScreenshot.width}x${lastScreenshot.height} · ${(lastScreenshot.sizeBytes / 1024).toStringAsFixed(1)} KB',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                   ),
                   Text(
@@ -390,7 +390,7 @@ class _ActionsPageState extends State<ActionsPage> {
                       color: lastScreenshot.isExpired
                           ? const Color(0xFFF87171)
                           : const Color(0xFF34D5A0),
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -684,7 +684,7 @@ class _ActionsPageState extends State<ActionsPage> {
                     subtitle: Text(
                       '${file.formattedSize} · SHA: ${file.checksumSha256.length > 8 ? file.checksumSha256.substring(0, 8) : file.checksumSha256}...',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -771,15 +771,9 @@ class _ActionsPageState extends State<ActionsPage> {
         final activePc = _controller.currentPc;
 
         return Scaffold(
-          floatingActionButton: FloatingActionButton(
+          floatingActionButton: FullscreenToggleFab(
+            isFullscreen: widget.isFullscreen,
             onPressed: widget.onToggleFullscreen,
-            mini: true,
-            backgroundColor: theme.colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.7),
-            foregroundColor: theme.colorScheme.onSurface,
-            child: Icon(
-              widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-            ),
           ),
           appBar: widget.isFullscreen
               ? null

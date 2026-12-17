@@ -117,15 +117,9 @@ class _ActivityPageState extends State<ActivityPage> {
         final loadingJobs = _controller.loadingJobs;
 
         return Scaffold(
-          floatingActionButton: FloatingActionButton(
+          floatingActionButton: FullscreenToggleFab(
+            isFullscreen: widget.isFullscreen,
             onPressed: widget.onToggleFullscreen,
-            mini: true,
-            backgroundColor: theme.colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.7),
-            foregroundColor: theme.colorScheme.onSurface,
-            child: Icon(
-              widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-            ),
           ),
           appBar: widget.isFullscreen
               ? null
@@ -340,7 +334,7 @@ class _ActivityPageState extends State<ActivityPage> {
                                             ? const Color(0xFFF87171)
                                             : theme
                                                   .colorScheme.onSurfaceVariant,
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         fontFamily: 'monospace',
                                       ),
                                     ),
@@ -353,7 +347,7 @@ class _ActivityPageState extends State<ActivityPage> {
                                           ),
                                           style: const TextStyle(
                                             color: Color(0xFFF0B65F),
-                                            fontSize: 10,
+                                            fontSize: 12,
                                           ),
                                         ),
                                       )
@@ -366,7 +360,7 @@ class _ActivityPageState extends State<ActivityPage> {
                                           ),
                                           style: const TextStyle(
                                             color: Color(0xFFF87171),
-                                            fontSize: 10,
+                                            fontSize: 12,
                                           ),
                                         ),
                                       ),
@@ -384,7 +378,7 @@ class _ActivityPageState extends State<ActivityPage> {
                                   child: Text(
                                     job.status,
                                     style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       color: color,
                                       fontWeight: FontWeight.bold,
                                       fontFamily: 'monospace',
