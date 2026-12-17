@@ -872,7 +872,6 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                   tr('Status: {status}\n\nURL: {url}\n\nÚltimos dados:\n{data}',
                                       {'status': status, 'url': currentUrl, 'data': debugData}),
                                 ),
-                                ),
                               ),
                               actions: [
                                 TextButton(

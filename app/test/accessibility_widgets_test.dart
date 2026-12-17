@@ -87,7 +87,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byTooltip(tr('Silenciar')), findsOneWidget);
+        expect(find.byTooltip(tr('Mutar {name}', {'name': 'Speakers'})),
+            findsOneWidget);
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       } finally {
@@ -172,7 +173,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final muteFinder = find.byTooltip(tr('Silenciar'));
+        final muteFinder =
+            find.byTooltip(tr('Mutar {name}', {'name': 'Headset'}));
         expect(muteFinder, findsOneWidget);
         final size = tester.getSize(muteFinder);
         expect(size.width, greaterThanOrEqualTo(48));
