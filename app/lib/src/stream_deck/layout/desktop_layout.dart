@@ -7,6 +7,7 @@ import 'package:command/src/config/appearance_settings_page.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
+import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
 import 'package:command/src/stream_deck/widgets/connection_chip.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
@@ -61,30 +62,33 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                           color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.bold)),
                 ),
                 Expanded(
-                  child: ListView.builder(
-                    itemCount: profiles.length,
-                    itemBuilder: (context, index) {
-                      final profile = profiles[index];
-                      final isSelected = profile.id == currentProfile?.id;
-                      return ListTile(
-                        selected: isSelected,
-                        selectedTileColor:
-                            Theme.of(context).primaryColor.withValues(alpha: 0.2),
-                        title: Text(profile.name),
-                        trailing: IconButton(
-                          icon: Icon(Icons.delete,
-                              size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                          tooltip: tr('Excluir perfil'),
-                          onPressed: () => _deleteProfile(profile),
-                        ),
-                        onTap: () => _guardDirty(() {
-                          widget.controller.switchProfile(profile.id);
-                          setState(() {
-                            _selectedButton = null;
-                          });
-                        }),
-                      );
-                    },
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: ListView.builder(
+                      itemCount: profiles.length,
+                      itemBuilder: (context, index) {
+                        final profile = profiles[index];
+                        final isSelected = profile.id == currentProfile?.id;
+                        return ListTile(
+                          selected: isSelected,
+                          selectedTileColor:
+                              Theme.of(context).primaryColor.withValues(alpha: 0.2),
+                          title: Text(profile.name),
+                          trailing: IconButton(
+                            icon: Icon(Icons.delete,
+                                size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                            tooltip: tr('Excluir perfil'),
+                            onPressed: () => _deleteProfile(profile),
+                          ),
+                          onTap: () => _guardDirty(() {
+                            widget.controller.switchProfile(profile.id);
+                            setState(() {
+                              _selectedButton = null;
+                            });
+                          }),
+                        );
+                      },
+                    ),
                   ),
                 ),
                 Divider(color: Theme.of(context).colorScheme.outlineVariant),
@@ -96,6 +100,17 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                     label: Text(tr('Novo perfil')),
                     style: ElevatedButton.styleFrom(
                       minimumSize: Size(double.infinity, 40),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  child: OutlinedButton.icon(
+                    onPressed: _openStarterTemplates,
+                    icon: const Icon(Icons.auto_awesome, size: 18),
+                    label: Text(tr('Modelos prontos')),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 38),
                     ),
                   ),
                 ),
@@ -530,5 +545,20 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     if (profile == null) return;
     ProfileSettingsDialog.show(
         context, profile, widget.controller.updateProfileFull);
+  }
+
+  void _openStarterTemplates() {
+    _guardDirty(() {
+      StarterTemplatesDialog.show(
+        context,
+        onApplied: (created) async {
+          await widget.controller.loadProfiles();
+          widget.controller.switchProfile(created.id);
+          if (mounted) {
+            setState(() => _selectedButton = null);
+          }
+        },
+      );
+    });
   }
 }

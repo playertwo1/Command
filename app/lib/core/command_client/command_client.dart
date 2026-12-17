@@ -27,6 +27,8 @@ import 'models/security_update_models.dart';
 export 'models/security_update_models.dart';
 import 'models/remote_input_models.dart';
 export 'models/remote_input_models.dart';
+import 'models/starter_template_models.dart';
+export 'models/starter_template_models.dart';
 
 class CommandClient {
   final Dio _dio;
@@ -414,13 +416,66 @@ class CommandClient {
     return response.data ?? const [];
   }
 
+  /// Restaura backup .command, .droiddeck legado ou perfil Elgato .streamDeckProfile.
+  /// Devolve o relatório completo da importação; lança [PrivilegedImportBlockedException]
+  /// quando o servidor remoto bloqueia ações privilegiadas e oferece importação segura.
+  Future<BackupImportResult> importBackupDetailed(
+    List<int> bytes, {
+    bool stripPrivileged = false,
+  }) async {
+    try {
+      // Bytes direto (não Stream): no navegador o Dio só envia corpo binário assim.
+      final response = await _dio.post(
+        '/api/backup',
+        queryParameters: stripPrivileged ? {'stripPrivileged': 'true'} : null,
+        data: Uint8List.fromList(bytes),
+        options: Options(contentType: 'application/octet-stream'),
+      );
+      final data = response.data;
+      if (data is Map) {
+        return BackupImportResult.fromJson(Map<String, dynamic>.from(data));
+      }
+      return const BackupImportResult(imported: 0);
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (e.response?.statusCode == 403 &&
+          data is Map &&
+          data['errorCode'] == 'PRIVILEGED_ACTIONS_BLOCKED') {
+        final map = Map<String, dynamic>.from(data);
+        final rawBtns = map['privilegedButtons'] as List? ?? const [];
+        throw PrivilegedImportBlockedException(
+          message: map['error'] as String? ?? '',
+          canStripPrivileged: map['canStripPrivileged'] == true,
+          privilegedCount: (map['privilegedCount'] as num?)?.toInt() ?? 0,
+          safeButtonCount: (map['safeButtonCount'] as num?)?.toInt() ?? 0,
+          privilegedButtons: rawBtns.map((e) => '$e').toList(),
+        );
+      }
+      rethrow;
+    }
+  }
+
   /// Restaura backup .command ou .droiddeck legado. Devolve quantos perfis entraram.
   Future<int> importBackup(List<int> bytes) async {
-    // Bytes direto (não Stream): no navegador o Dio só envia corpo binário assim.
-    final response = await _dio.post('/api/backup',
-        data: Uint8List.fromList(bytes),
-        options: Options(contentType: 'application/octet-stream'));
-    return ((response.data as Map?)?['imported'] as num?)?.toInt() ?? 0;
+    final result = await importBackupDetailed(bytes);
+    return result.imported;
+  }
+
+  /// Lista os modelos iniciais (starter templates) embutidos no CommandPC.
+  Future<List<StarterTemplateSummary>> getStarterTemplates() async {
+    final response = await _dio.get('/api/templates');
+    final data = response.data;
+    if (data is! List) return const [];
+    return data
+        .whereType<Map>()
+        .map((m) => StarterTemplateSummary.fromJson(Map<String, dynamic>.from(m)))
+        .toList();
+  }
+
+  /// Aplica um modelo inicial criando um novo perfil populado no CommandPC.
+  Future<DeckProfile> applyStarterTemplate(String templateId) async {
+    final response = await _dio.post('/api/templates/$templateId/apply');
+    return DeckProfile.fromJson(Map<String, dynamic>.from(response.data as Map));
   }
 
   /// Catálogo dos tipos de ação (GET /api/actions/schema). Servidores anteriores

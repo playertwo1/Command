@@ -8,6 +8,9 @@ import 'package:command/src/stream_deck/widgets/dynamic_deck_button.dart';
 import 'package:command/src/stream_deck/widgets/button_editor_dialog.dart';
 import 'package:command/src/stream_deck/widgets/button_transfer_dialog.dart';
 import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
+import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
+import 'package:command/src/stream_deck/backup/backup_file.dart';
+import 'package:command/src/stream_deck/backup/backup_import_flow.dart';
 import 'dart:convert';
 
 import 'package:command/core/core.dart';
@@ -768,16 +771,59 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                     tooltip: _editMode ? tr('Concluir edição') : tr('Editar botões'),
                     onPressed: () => setState(() => _editMode = !_editMode),
                   ),
-                  IconButton(
+                  PopupMenuButton<String>(
                     icon: const Icon(Icons.tune),
                     tooltip: tr('Perfil'),
-                    onPressed: currentProfile == null
-                        ? null
-                        : () => ProfileSettingsDialog.show(
-                            context,
-                            currentProfile,
-                            controller.updateProfileFull,
+                    onSelected: (choice) {
+                      switch (choice) {
+                        case 'settings':
+                          if (currentProfile != null) {
+                            ProfileSettingsDialog.show(
+                              context,
+                              currentProfile,
+                              controller.updateProfileFull,
+                            );
+                          }
+                          break;
+                        case 'templates':
+                          _openStarterTemplates();
+                          break;
+                        case 'import':
+                          _importProfile();
+                          break;
+                      }
+                    },
+                    itemBuilder: (ctx) => [
+                      if (currentProfile != null)
+                        PopupMenuItem(
+                          value: 'settings',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.tune),
+                            title: Text(tr('Configurar perfil')),
                           ),
+                        ),
+                      PopupMenuItem(
+                        value: 'templates',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.auto_awesome),
+                          title: Text(tr('Modelos prontos')),
+                        ),
+                      ),
+                      if (canPickBackup)
+                        PopupMenuItem(
+                          value: 'import',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.upload_file),
+                            title: Text(tr('Importar perfil')),
+                          ),
+                        ),
+                    ],
                   ),
                   IconButton(
                     icon: const Icon(Icons.settings),
@@ -835,6 +881,8 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                       right: 16,
                       child: _EmptyDeckHint(
                         onEdit: () => setState(() => _editMode = true),
+                        onChooseTemplate: _openStarterTemplates,
+                        onImport: canPickBackup ? _importProfile : null,
                         editing: _editMode,
                       ),
                     ),
@@ -930,6 +978,24 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     );
   }
 
+  Future<void> _openStarterTemplates() async {
+    await StarterTemplatesDialog.show(
+      context,
+      onApplied: (created) async {
+        await controller.loadProfiles();
+        controller.switchProfile(created.id);
+        controller.rememberProfile(created.id);
+      },
+    );
+  }
+
+  Future<void> _importProfile() async {
+    await runBackupImportFlow(
+      context,
+      onImported: controller.loadProfiles,
+    );
+  }
+
   Widget _backdropImage(String image) {
     try {
       final bytes = base64Decode(ButtonLook.stripDataUri(image));
@@ -984,9 +1050,16 @@ class _GridFit {
 
 class _EmptyDeckHint extends StatelessWidget {
   final VoidCallback onEdit;
+  final VoidCallback onChooseTemplate;
+  final VoidCallback? onImport;
   final bool editing;
 
-  const _EmptyDeckHint({required this.onEdit, required this.editing});
+  const _EmptyDeckHint({
+    required this.onEdit,
+    required this.onChooseTemplate,
+    this.onImport,
+    required this.editing,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1011,18 +1084,33 @@ class _EmptyDeckHint extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  tr('Toque em um + para criar um botão simples aqui. Para atalhos e programas, abra o configurador Command no PC. As alterações sincronizadas aparecem neste aparelho.'),
+                  tr('Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.'),
                   style: TextStyle(color: colors.onSurfaceVariant, height: 1.35),
                 ),
                 if (!editing) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton.icon(
-                      onPressed: onEdit,
-                      icon: const Icon(Icons.edit, size: 18),
-                      label: Text(tr('Criar botão')),
-                    ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: onChooseTemplate,
+                        icon: const Icon(Icons.auto_awesome, size: 18),
+                        label: Text(tr('Escolher modelo')),
+                      ),
+                      if (onImport != null)
+                        OutlinedButton.icon(
+                          onPressed: onImport,
+                          icon: const Icon(Icons.upload_file, size: 18),
+                          label: Text(tr('Importar perfil')),
+                        ),
+                      TextButton.icon(
+                        onPressed: onEdit,
+                        icon: const Icon(Icons.edit, size: 18),
+                        label: Text(tr('Criar botão')),
+                      ),
+                    ],
                   ),
                 ],
               ],

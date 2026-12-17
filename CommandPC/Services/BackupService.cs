@@ -53,7 +53,13 @@ namespace Command.Services
         }
 
         /// <summary>Le os perfis de um backup. Lanca InvalidDataException se o arquivo nao for um.</summary>
-        public static List<DeckProfile> Read(Stream stream)
+        public static List<DeckProfile> Read(Stream stream) => ReadWithReport(stream).Profiles;
+
+        /// <summary>
+        /// Le os perfis de um backup (.command, .droiddeck) ou perfil Elgato (.streamDeckProfile),
+        /// devolvendo um relatorio estruturado com contagem de botoes convertidos e acoes ignoradas.
+        /// </summary>
+        public static BackupReadResult ReadWithReport(Stream stream)
         {
             ZipArchive zip;
             try
@@ -68,25 +74,50 @@ namespace Command.Services
             try
             {
                 using var _ = zip;
-                var manifestEntry = zip.GetEntry("manifest.json")
-                    ?? throw new InvalidDataException("Não é um backup do Command (falta o manifest.json).");
+                foreach (var entry in zip.Entries)
+                {
+                    if (ElgatoProfileImporter.NormalizeEntryPath(entry.FullName) == null)
+                        throw new InvalidDataException("Arquivo de backup contém caminhos inválidos.");
+                }
+
+                var manifestEntry = zip.GetEntry("manifest.json");
+                if (manifestEntry == null)
+                {
+                    if (ElgatoProfileImporter.IsElgatoArchive(zip))
+                        return ElgatoProfileImporter.Read(zip);
+                    throw new InvalidDataException("Não é um backup do Command (falta o manifest.json).");
+                }
+
                 Manifest? manifest;
                 using (var s = manifestEntry.Open())
                     manifest = JsonSerializer.Deserialize<Manifest>(s, Json);
+
                 if (manifest == null || (manifest.App != "Command" && manifest.App != "DroidDeck"))
+                {
+                    if (ElgatoProfileImporter.IsElgatoArchive(zip))
+                        return ElgatoProfileImporter.Read(zip);
                     throw new InvalidDataException("Não é um backup do Command.");
+                }
                 if (manifest.Format > FormatVersion)
                     throw new InvalidDataException("Backup de uma versão mais nova do Command. Atualize o Command no PC.");
 
-                var profiles = new List<DeckProfile>();
+                var result = new BackupReadResult
+                {
+                    Format = string.Equals(manifest.App, "DroidDeck", StringComparison.OrdinalIgnoreCase)
+                        ? "droiddeck"
+                        : "command",
+                };
                 foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith("profiles/") && e.FullName.EndsWith(".json")))
                 {
                     using var s = entry.Open();
                     var profile = JsonSerializer.Deserialize<DeckProfile>(s, Json);
                     if (profile != null && StreamDeckConfigService.IsValidProfileId(profile.Id))
-                        profiles.Add(profile);
+                    {
+                        result.Profiles.Add(profile);
+                        result.ConvertedButtons += profile.Buttons?.Count ?? 0;
+                    }
                 }
-                return profiles;
+                return result;
             }
             catch (InvalidDataException)
             {
@@ -96,6 +127,153 @@ namespace Command.Services
             {
                 throw new InvalidDataException("Arquivo de backup corrompido.", ex);
             }
+        }
+
+        /// <summary>
+        /// Inspeciona os perfis importados contra a ActionPolicy para requisicoes remotas.
+        /// Devolve quantos botoes tem violacao privilegiada, quantos sao seguros e os rotulos bloqueados.
+        /// </summary>
+        public static (int PrivilegedCount, int SafeButtonCount, List<string> PrivilegedLabels) InspectRemoteViolations(
+            IEnumerable<DeckProfile> profiles,
+            Func<string, DeckProfile?> getSaved)
+        {
+            var privilegedCount = 0;
+            var safeCount = 0;
+            var labels = new List<string>();
+
+            foreach (var profile in profiles)
+            {
+                var saved = getSaved(profile.Id);
+                foreach (var button in profile.Buttons ?? new List<DeckButton>())
+                {
+                    if (HasRemoteViolation(button, saved))
+                    {
+                        privilegedCount++;
+                        labels.Add(string.IsNullOrWhiteSpace(button.Label) ? (button.Action?.Type ?? "Botão") : button.Label!);
+                    }
+                    else
+                    {
+                        safeCount++;
+                    }
+                }
+            }
+
+            return (privilegedCount, safeCount, labels);
+        }
+
+        /// <summary>
+        /// Remove acoes ou botoes privilegiados para permitir importacao segura a partir de um
+        /// cliente remoto sem nunca contornar a ActionPolicy.
+        /// </summary>
+        public static int StripPrivilegedForRemote(
+            List<DeckProfile> profiles,
+            Func<string, DeckProfile?> getSaved,
+            List<SkippedImportItem>? skippedOut = null)
+        {
+            var strippedCount = 0;
+
+            foreach (var profile in profiles)
+            {
+                var saved = getSaved(profile.Id);
+                var keptButtons = new List<DeckButton>();
+
+                foreach (var button in profile.Buttons ?? new List<DeckButton>())
+                {
+                    var before = saved?.Buttons?.FirstOrDefault(b => b.Id == button.Id);
+
+                    if (ActionPolicy.IsPrivilegedInfo(button) &&
+                        (before == null || !SameDynamicInfo(before, button)))
+                    {
+                        strippedCount++;
+                        skippedOut?.Add(new SkippedImportItem
+                        {
+                            ProfileName = profile.Name,
+                            ButtonLabel = button.Label ?? "",
+                            ActionType = button.DynamicType ?? "info",
+                            Reason = "privileged_remote_stripped",
+                        });
+                        continue;
+                    }
+
+                    var hadPrimary = button.Action != null;
+                    var strippedPrimary = false;
+                    var strippedAnySlot = false;
+
+                    if (IsSlotRemoteViolation(button.Action, before?.Action))
+                    {
+                        strippedPrimary = true;
+                        strippedAnySlot = true;
+                        RecordStripped(skippedOut, profile.Name, button.Label, button.Action?.Type);
+                        button.Action = null;
+                    }
+                    if (IsSlotRemoteViolation(button.LongPressAction, before?.LongPressAction))
+                    {
+                        strippedAnySlot = true;
+                        RecordStripped(skippedOut, profile.Name, button.Label, button.LongPressAction?.Type);
+                        button.LongPressAction = null;
+                    }
+                    if (IsSlotRemoteViolation(button.DoubleTapAction, before?.DoubleTapAction))
+                    {
+                        strippedAnySlot = true;
+                        RecordStripped(skippedOut, profile.Name, button.Label, button.DoubleTapAction?.Type);
+                        button.DoubleTapAction = null;
+                    }
+                    if (IsSlotRemoteViolation(button.ActiveAction, before?.ActiveAction))
+                    {
+                        strippedAnySlot = true;
+                        RecordStripped(skippedOut, profile.Name, button.Label, button.ActiveAction?.Type);
+                        button.ActiveAction = null;
+                    }
+
+                    if (strippedAnySlot) strippedCount++;
+
+                    var hasRemainingBehavior = button.Action != null ||
+                        button.LongPressAction != null ||
+                        button.DoubleTapAction != null ||
+                        button.ActiveAction != null ||
+                        !string.IsNullOrEmpty(button.DynamicType);
+
+                    if (hadPrimary && strippedPrimary && !hasRemainingBehavior)
+                        continue;
+
+                    keptButtons.Add(button);
+                }
+
+                profile.Buttons = keptButtons;
+            }
+
+            return strippedCount;
+        }
+
+        private static bool HasRemoteViolation(DeckButton button, DeckProfile? saved)
+        {
+            var before = saved?.Buttons?.FirstOrDefault(b => b.Id == button.Id);
+            foreach (var slot in DeckButton.ActionSlots)
+            {
+                if (IsSlotRemoteViolation(button.ActionFor(slot), before?.ActionFor(slot)))
+                    return true;
+            }
+            return ActionPolicy.IsPrivilegedInfo(button) && (before == null || !SameDynamicInfo(before, button));
+        }
+
+        private static bool IsSlotRemoteViolation(DeckAction? incoming, DeckAction? saved) =>
+            ActionPolicy.IsPrivileged(incoming) && (saved == null || !ActionPolicy.SameAction(saved, incoming));
+
+        private static bool SameDynamicInfo(DeckButton a, DeckButton b) =>
+            string.Equals(a.DynamicType, b.DynamicType, StringComparison.OrdinalIgnoreCase) &&
+            ActionPolicy.SameAction(
+                new DeckAction { Parameters = a.DynamicParameters ?? new() },
+                new DeckAction { Parameters = b.DynamicParameters ?? new() });
+
+        private static void RecordStripped(List<SkippedImportItem>? skippedOut, string profileName, string? label, string? actionType)
+        {
+            skippedOut?.Add(new SkippedImportItem
+            {
+                ProfileName = profileName,
+                ButtonLabel = label ?? "",
+                ActionType = actionType ?? "privileged",
+                Reason = "privileged_remote_stripped",
+            });
         }
 
         public int Import(IEnumerable<DeckProfile> profiles)
@@ -124,5 +302,21 @@ namespace Command.Services
             public DateTime ExportedAt { get; set; }
             public int Profiles { get; set; }
         }
+    }
+
+    public sealed class BackupReadResult
+    {
+        public string Format { get; set; } = "command";
+        public List<DeckProfile> Profiles { get; set; } = new();
+        public int ConvertedButtons { get; set; }
+        public List<SkippedImportItem> SkippedActions { get; set; } = new();
+    }
+
+    public sealed class SkippedImportItem
+    {
+        public string ProfileName { get; set; } = "";
+        public string ButtonLabel { get; set; } = "";
+        public string ActionType { get; set; } = "";
+        public string Reason { get; set; } = "";
     }
 }
