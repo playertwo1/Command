@@ -249,7 +249,11 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
               decoration: InputDecoration(
                 hintText: tr('Comando rápido (ex: abrir obsidian, capturar tela)...'),
                 hintStyle: TextStyle(
-                  color: cmd.muted,
+                  color: ensureMinContrast(
+                    cmd.muted,
+                    cmd.surface,
+                    minRatio: kWcagMinNormalTextContrast,
+                  ),
                   fontSize: 13,
                 ),
                 border: InputBorder.none,

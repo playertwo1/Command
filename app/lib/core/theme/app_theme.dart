@@ -1,6 +1,7 @@
 import 'package:command/core/i18n/i18n.dart';
 import 'package:flutter/material.dart';
 
+import 'color_contrast.dart';
 import 'command_theme.dart';
 import 'deck_theme.dart';
 
@@ -167,8 +168,7 @@ class ThemeSettings {
   }
 }
 
-Color _onColor(Color c) =>
-    c.computeLuminance() > 0.45 ? Colors.black : Colors.white;
+Color _onColor(Color c) => bestForegroundColor(c);
 
 ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
   final preset = s.preset;
@@ -184,11 +184,22 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
   DeckTheme deck;
   CommandTheme command;
   Color scaffold;
+  Color cardBorderColor;
   if (dark) {
     final cardSurface = preset.id == 'ametista' ? preset.tile : preset.surface;
     final mutedText = preset.id == 'ametista'
         ? const Color(0xFFA99FB8)
         : scheme.onSurfaceVariant;
+    final darkReferenceSurface = [
+      preset.background,
+      preset.surface,
+      preset.tile,
+    ].reduce((a, b) => a.computeLuminance() >= b.computeLuminance() ? a : b);
+    final outlineStroke = ensureMinContrast(
+      preset.outline.withValues(alpha: 0.45),
+      darkReferenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
     scheme = scheme.copyWith(
       primary: accent,
       onPrimary: _onColor(accent),
@@ -201,8 +212,9 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       surfaceContainerHigh: preset.elevated,
       surfaceContainerHighest: preset.elevated,
       outline: preset.border,
-      outlineVariant: preset.border,
+      outlineVariant: outlineStroke,
     );
+    cardBorderColor = outlineStroke;
     scaffold = preset.background;
     deck = DeckTheme(
       tileStyle: style,
@@ -245,6 +257,18 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       surfaceContainerHighest: const Color(0xFFD3E4FE),
       outlineVariant: const Color(0xFFC9C4D9),
     );
+    final lightReferenceSurface = [
+      scheme.surface,
+      scheme.surfaceContainerLow,
+      scheme.surfaceContainerHighest,
+    ].reduce((a, b) => a.computeLuminance() <= b.computeLuminance() ? a : b);
+    final lightOutlineStroke = ensureMinContrast(
+      scheme.outlineVariant,
+      lightReferenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
+    scheme = scheme.copyWith(outlineVariant: lightOutlineStroke);
+    cardBorderColor = lightOutlineStroke;
     scaffold = scheme.surface;
     deck = DeckTheme.fromScheme(scheme, style: style);
     command = CommandTheme(
@@ -273,7 +297,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: command.border,
+          color: cardBorderColor,
           width: 1.0,
         ),
       ),

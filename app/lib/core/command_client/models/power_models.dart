@@ -1,3 +1,5 @@
+import 'json_parse_helpers.dart';
+
 /// Modelos de dados para energia, sessão e Wake-on-LAN (Onda v0.6 - W0/W1)
 class WakeNetworkInterface {
   final String name;
@@ -171,13 +173,6 @@ class NetworkWakeInfo {
   });
 
   factory NetworkWakeInfo.fromJson(Map<String, dynamic> json) {
-    int parseInt(dynamic val) {
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 9;
-      return 9;
-    }
-
     final rawSteps = json['diagnosticSteps'] ?? json['DiagnosticSteps'];
     final steps = rawSteps is List
         ? rawSteps.map((e) => e.toString()).toList()
@@ -200,7 +195,7 @@ class NetworkWakeInfo {
       localIp: (json['localIp'] ?? json['LocalIp'] ?? '').toString(),
       subnetMask: (json['subnetMask'] ?? json['SubnetMask'] ?? '').toString(),
       broadcastIp: (json['broadcastIp'] ?? json['BroadcastIp'] ?? '255.255.255.255').toString(),
-      wolPort: parseInt(json['wolPort'] ?? json['WolPort']),
+      wolPort: parseJsonInt(json['wolPort'] ?? json['WolPort'], fallback: 9),
       supportsWakeOnLan: supports,
       interfaceName: (json['interfaceName'] ?? json['InterfaceName'] ?? '').toString(),
       interfaceDescription:
