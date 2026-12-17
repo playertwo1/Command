@@ -1,6 +1,7 @@
-import 'json_parse_helpers.dart';
-
 /// Modelos de dados para Segurança, Controle de Acesso RBAC, Backup Criptografado e Atualizações (Ondas P0, P1 e P2).
+library;
+
+import 'json_parse_helpers.dart';
 
 class DevicePermissionModel {
   final String deviceId;

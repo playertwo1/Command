@@ -263,12 +263,14 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
         ),
         if (op == 'userVolume') ...[
           Text(tr('Volume: {value}%', {'value': _value})),
-          Slider(
+          LabeledSlider(
+            label: tr('Volume do participante'),
             value: _value.clamp(0, 200).toDouble(),
             min: 0,
             max: 200,
             divisions: 40,
-            label: '$_value%',
+            valueLabel: '$_value%',
+            semanticFormatterCallback: (val) => '${val.round()}%',
             onChanged: (v) => _update(() => _value = v.round()),
           ),
         ],
@@ -278,12 +280,14 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
         children: [
           Text(tr('Passo: ')),
           Expanded(
-            child: Slider(
+            child: LabeledSlider(
+              label: tr('Passo de volume'),
               value: _delta.clamp(1, 50).toDouble(),
               min: 1,
               max: 50,
               divisions: 49,
-              label: '$_delta%',
+              valueLabel: '$_delta%',
+              semanticFormatterCallback: (val) => '${val.round()}%',
               onChanged: (v) => _update(() => _delta = v.round()),
             ),
           ),

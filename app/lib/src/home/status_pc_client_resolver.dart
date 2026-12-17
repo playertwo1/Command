@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:flutter/foundation.dart';
 
 import '../connection/pc_connections.dart';
 import '../connection/pc_store.dart';
@@ -22,7 +23,8 @@ class StatusPcClientResolver {
     if (primaryClientOverride != null) return primaryClientOverride;
     try {
       return Injector.get<CommandClient>();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[StatusPcClientResolver] CommandClient unavailable in Injector: $e');
       return null;
     }
   }
@@ -47,7 +49,9 @@ class StatusPcClientResolver {
     } else {
       try {
         secondary = Injector.get<PcConnections>().secondaryPc;
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[StatusPcClientResolver] PcConnections unavailable in Injector: $e');
+      }
     }
     return secondary ?? savedPcs.where((pc) => pc.id != currentPc?.id).firstOrNull;
   }
@@ -120,7 +124,8 @@ class StatusPcClientResolver {
     } else if (client != null) {
       try {
         baseUrl = client.baseUrl;
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[StatusPcClientResolver] Failed to read client baseUrl: $e');
         baseUrl = '';
       }
     }
@@ -128,7 +133,8 @@ class StatusPcClientResolver {
     if (apiKey == null && client != null) {
       try {
         apiKey = client.apiKey;
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[StatusPcClientResolver] Failed to read client apiKey: $e');
         apiKey = null;
       }
     }

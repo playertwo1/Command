@@ -456,7 +456,7 @@ void main() {
         ),
       );
       when(() => client.getRoutines()).thenAnswer(
-        (_) async => [
+        (_) async => const [
           RoutineDefinitionData(
             id: 'preset_focus',
             name: 'Limpeza de Foco',
@@ -478,7 +478,7 @@ void main() {
           deviceId: 'pc1',
         ),
       ).thenAnswer(
-        (_) async => RoutineExecutionResult(
+        (_) async => const RoutineExecutionResult(
           routineId: 'custom_work',
           routineName: 'Modo Trabalho',
           overallStatus: 'Completed',
@@ -568,7 +568,7 @@ void main() {
       when(() => client.listOutboundTransfers(deviceId: any(named: 'deviceId')))
           .thenAnswer((_) async => []);
       when(() => client.getTopProcesses()).thenAnswer(
-        (_) async => TopProcessesData(byCpu: [], byMemory: []),
+        (_) async => const TopProcessesData(byCpu: [], byMemory: []),
       );
       when(() => client.ping()).thenAnswer(
         (_) async => PingResult(
@@ -579,7 +579,7 @@ void main() {
         ),
       );
       when(() => client.getRoutines()).thenAnswer(
-        (_) async => [
+        (_) async => const [
           RoutineDefinitionData(
             id: 'preset_dev_orbit',
             name: 'Modo Dev Orbit',
@@ -595,7 +595,7 @@ void main() {
           deviceId: any(named: 'deviceId'),
         ),
       ).thenAnswer(
-        (_) async => RoutineExecutionResult(
+        (_) async => const RoutineExecutionResult(
           routineId: 'preset_dev_orbit',
           routineName: 'Modo Dev Orbit',
           overallStatus: 'Completed',

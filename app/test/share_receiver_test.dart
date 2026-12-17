@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
@@ -14,7 +15,7 @@ class MockCommandClient extends Mock implements CommandClient {}
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final bytes = utf8.encode('arquivo fictício');
-  final openRead = (int start, int end) =>
+  Stream<Uint8List> openRead(int start, int end) =>
       Stream.value(bytes.sublist(start, end));
   late MockCommandClient client;
 

@@ -157,26 +157,30 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                IconButton(
+                AccessibleIconButton(
                   icon: const Icon(Icons.skip_previous),
+                  tooltip: tr('Faixa anterior'),
                   onPressed: !widget.session.ambiguous && widget.session.canGoPrevious
                       ? () => widget.onCommand('previous')
                       : null,
                   iconSize: 48,
                 ),
                 const SizedBox(width: 16),
-                IconButton(
+                AccessibleIconButton(
                   icon: Icon(
                     isPlaying ? Icons.pause : Icons.play_arrow,
                   ),
+                  tooltip: isPlaying ? tr('Pausar') : tr('Reproduzir'),
+                  toggled: isPlaying,
                   onPressed: !widget.session.ambiguous && widget.session.canPlayPause
                       ? _handlePlayPause
                       : null,
                   iconSize: 48,
                 ),
                 const SizedBox(width: 16),
-                IconButton(
+                AccessibleIconButton(
                   icon: const Icon(Icons.skip_next),
+                  tooltip: tr('Próxima faixa'),
                   onPressed: !widget.session.ambiguous && widget.session.canGoNext
                       ? () => widget.onCommand('next')
                       : null,
