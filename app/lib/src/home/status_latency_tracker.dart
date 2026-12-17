@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:flutter/foundation.dart';
 
 /// Snapshot of a network latency measurement with optional jitter.
 class LatencyMeasurement {
@@ -40,8 +41,9 @@ class StatusLatencyTracker {
       _jitterMs = jitter;
       _previousLatencyMs = currentLatency;
       return LatencyMeasurement(latencyMs: currentLatency, jitterMs: jitter);
-    } catch (_) {
+    } catch (e) {
       // Falha silenciosa de medição quando offline
+      debugPrint('[StatusLatencyTracker] Ping measurement failed: $e');
       return null;
     } finally {
       _measuring = false;

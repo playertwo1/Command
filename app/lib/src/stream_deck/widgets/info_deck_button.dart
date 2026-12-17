@@ -127,10 +127,9 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
           _big(time),
           if (date)
             // Dia/mês em português, mês/dia em inglês.
-            _small('${tr(_weekdays[now.weekday - 1])}, ' +
-                (AppLanguage.current.value == 'en'
+            _small('${tr(_weekdays[now.weekday - 1])}, ${AppLanguage.current.value == 'en'
                     ? '${two(now.month)}/${two(now.day)}'
-                    : '${two(now.day)}/${two(now.month)}')),
+                    : '${two(now.day)}/${two(now.month)}'}'),
         ],
       ),
     );

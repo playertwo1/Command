@@ -9,3 +9,9 @@ indent_size = 4
 
 [*.{md,json,yml,yaml,js,jsx,ts,tsx,css,html}]
 indent_size = 2
+
+[*.cs]
+# Membros privados nao utilizados e clausulas catch genericas.
+dotnet_diagnostic.IDE0051.severity = warning
+dotnet_diagnostic.IDE0052.severity = warning
+dotnet_diagnostic.CA1031.severity = warning

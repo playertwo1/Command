@@ -74,11 +74,12 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
   Future<void> _loadDevice() async {
     final id = _deviceId;
     if (id.isEmpty) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _loading = false;
           _failed = true;
         });
+      }
       return;
     }
 
@@ -162,7 +163,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
       }
     } finally {
       _sending = false;
-      if (_pendingVolume != null) _drainQueue();
+      if (_pendingVolume != null) unawaited(_drainQueue());
     }
   }
 

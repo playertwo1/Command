@@ -11,7 +11,7 @@ class FakeSecurityClient extends CommandClient {
   int updateStatusCalls = 0;
   int systemStabilityCalls = 0;
   int exportBackupCalls = 0;
-  Object? updateStatusError;
+  Exception? updateStatusError;
 
   FakeSecurityClient({this.updateStatusError})
       : super(baseUrl: 'http://localhost:4787');

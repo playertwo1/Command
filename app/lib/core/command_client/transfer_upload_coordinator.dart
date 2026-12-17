@@ -378,8 +378,9 @@ class TransferUploadCoordinator {
           onProgress?.call(currentOffset, totalSize);
         }
       }
-    } catch (_) {
+    } catch (e) {
       // Se a consulta de status falhar, começa do início
+      _transport.logWarning('uploadFileResumable.getResumableUploadStatus', e);
       currentOffset = 0;
     }
 
