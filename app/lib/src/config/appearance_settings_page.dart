@@ -158,6 +158,7 @@ class AppearanceSettingsPage extends StatelessWidget {
                   _Swatch(
                     color: c,
                     selected: s.accent?.toARGB32() == c.toARGB32(),
+                    tooltip: accentColorName(c),
                     onTap: () => _set(s.copyWith(accent: () => c)),
                   ),
               ],
@@ -298,8 +299,12 @@ class _PresetCard extends StatelessWidget {
       ThemeSettings(presetId: preset.id),
       Brightness.dark,
     );
-    return GestureDetector(
+    return AccessibleSurface(
       onTap: onTap,
+      selected: selected,
+      semanticLabel: preset.name,
+      excludeSemantics: true,
+      borderRadius: BorderRadius.circular(12),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         width: 104,
@@ -368,8 +373,12 @@ class _Swatch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final on = color.computeLuminance() > 0.45 ? Colors.black : Colors.white;
-    final swatch = GestureDetector(
+    final swatch = AccessibleSurface(
       onTap: onTap,
+      selected: selected,
+      semanticLabel: tooltip,
+      excludeSemantics: true,
+      shape: BoxShape.circle,
       child: Container(
         width: 40,
         height: 40,
@@ -388,6 +397,12 @@ class _Swatch extends StatelessWidget {
             : (badge != null ? Icon(badge, color: on, size: 18) : null),
       ),
     );
-    return tooltip == null ? swatch : Tooltip(message: tooltip!, child: swatch);
+    return tooltip == null
+        ? swatch
+        : Tooltip(
+            message: tooltip!,
+            excludeFromSemantics: true,
+            child: swatch,
+          );
   }
 }
