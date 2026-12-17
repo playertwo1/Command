@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using Command.Auth;
@@ -198,17 +199,31 @@ namespace Command.Tests
         [Fact]
         public void CountdownStatus_FormataTempoRestanteEExpiracao()
         {
-            var (activeText, activeExpired) = frmPairing.FormatCountdownStatus(TimeSpan.FromSeconds(120));
-            Assert.False(activeExpired);
-            Assert.Contains("02:00", activeText);
+            var originalCulture = CultureInfo.CurrentUICulture;
+            try
+            {
+                CultureInfo.CurrentUICulture = new CultureInfo("pt-BR");
+                var (activeText, activeExpired) = frmPairing.FormatCountdownStatus(TimeSpan.FromSeconds(120));
+                Assert.False(activeExpired);
+                Assert.Contains("02:00", activeText);
 
-            var (tickText, tickExpired) = frmPairing.FormatCountdownStatus(TimeSpan.FromSeconds(65));
-            Assert.False(tickExpired);
-            Assert.Contains("01:05", tickText);
+                var (tickText, tickExpired) = frmPairing.FormatCountdownStatus(TimeSpan.FromSeconds(65));
+                Assert.False(tickExpired);
+                Assert.Contains("01:05", tickText);
 
-            var (expiredText, isExpired) = frmPairing.FormatCountdownStatus(TimeSpan.Zero);
-            Assert.True(isExpired);
-            Assert.Contains("expirado", expiredText, StringComparison.OrdinalIgnoreCase);
+                var (expiredPt, isExpiredPt) = frmPairing.FormatCountdownStatus(TimeSpan.Zero);
+                Assert.True(isExpiredPt);
+                Assert.Contains("expirado", expiredPt, StringComparison.OrdinalIgnoreCase);
+
+                CultureInfo.CurrentUICulture = new CultureInfo("en-US");
+                var (expiredEn, isExpiredEn) = frmPairing.FormatCountdownStatus(TimeSpan.Zero);
+                Assert.True(isExpiredEn);
+                Assert.Contains("expired", expiredEn, StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                CultureInfo.CurrentUICulture = originalCulture;
+            }
         }
 
         private sealed class TestClock : TimeProvider
