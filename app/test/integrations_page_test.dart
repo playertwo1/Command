@@ -5,6 +5,23 @@ import 'package:command/src/config/integrations_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _FakeIntegrationsSubClient extends IntegrationsClient {
+  final FakeIntegrationsClient _parent;
+
+  _FakeIntegrationsSubClient(this._parent) : super(_parent.transport);
+
+  @override
+  Future<List<IntegrationSummary>> getIntegrations() async {
+    _parent.getJsonCalls++;
+    final raw = await _parent.onGetJson!('/api/integrations');
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => IntegrationSummary.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+}
+
 class FakeIntegrationsClient extends CommandClient {
   int getJsonCalls = 0;
   Future<dynamic> Function(String path)? onGetJson;
@@ -12,10 +29,7 @@ class FakeIntegrationsClient extends CommandClient {
   FakeIntegrationsClient() : super(baseUrl: 'http://localhost:4787');
 
   @override
-  Future<dynamic> getJson(String path) {
-    getJsonCalls++;
-    return onGetJson!(path);
-  }
+  late final IntegrationsClient integrations = _FakeIntegrationsSubClient(this);
 }
 
 void main() {

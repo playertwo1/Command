@@ -73,11 +73,11 @@ class _IntegrationListState extends State<_IntegrationList> {
       });
     }
     try {
-      final list = await _client.getJson('/api/integrations') as List;
+      final list = await _client.integrations.getIntegrations();
       if (!mounted) return;
       setState(() {
         _connected = {
-          for (final i in list) '${(i as Map)['name']}': i['connected'] == true,
+          for (final i in list) i.name: i.connected,
         };
         _isLoading = false;
         _errorMessage = null;
