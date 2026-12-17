@@ -284,4 +284,5 @@ const Map<String, String> enDeck = {
       'This button has unsaved changes.',
   'Continuar editando': 'Keep editing',
   'Descartar': 'Discard',
+  'Adicionar botão': 'Add button',
 };
