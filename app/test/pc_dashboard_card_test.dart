@@ -25,13 +25,13 @@ void main() {
         gpuTempC: 88,
       );
     final secondary = SignalRService()..connectionStatus.value = 'Disconnected';
-    final one = SavedPc(
+    const one = SavedPc(
       id: 'one',
       name: 'PC Escritório',
       ip: '10.0.0.1',
       port: '4787',
     );
-    final two = SavedPc(
+    const two = SavedPc(
       id: 'two',
       name: 'PC Sala',
       ip: '10.0.0.2',

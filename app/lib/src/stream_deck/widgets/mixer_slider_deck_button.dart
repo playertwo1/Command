@@ -1,8 +1,6 @@
 import 'dart:async';
 
 import 'package:command/core/core.dart';
-import 'package:command/core/command_client/models/mixer_data.dart';
-import 'package:command/core/ui/molecules/deck_tile.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -74,11 +72,12 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
   Future<void> _loadDevice() async {
     final id = _deviceId;
     if (id.isEmpty) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _loading = false;
           _failed = true;
         });
+      }
       return;
     }
 
@@ -162,7 +161,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
       }
     } finally {
       _sending = false;
-      if (_pendingVolume != null) _drainQueue();
+      if (_pendingVolume != null) unawaited(_drainQueue());
     }
   }
 

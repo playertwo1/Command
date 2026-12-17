@@ -1,4 +1,5 @@
 /// Modelos de dados para Segurança, Controle de Acesso RBAC, Backup Criptografado e Atualizações (Ondas P0, P1 e P2).
+library;
 
 class DevicePermissionModel {
   final String deviceId;

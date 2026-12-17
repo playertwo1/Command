@@ -263,7 +263,9 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
         hostKey: kIsWeb ? '' : _client.currentBaseUrl,
         onRefresh: () async {
           await _fetch(url, force: true);
-          if (_errors[url] != null) throw _errors[url]!;
+          if (_errors[url] != null) {
+            throw _RefreshMessageException(_errors[url]!);
+          }
           return List<FieldOption>.from(_options[url] ?? const []);
         },
       ),
@@ -462,4 +464,13 @@ class IntegrationWarning extends StatelessWidget {
       );
     });
   }
+}
+
+class _RefreshMessageException implements Exception {
+  final String message;
+
+  const _RefreshMessageException(this.message);
+
+  @override
+  String toString() => message;
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
@@ -16,7 +18,6 @@ import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:collection/collection.dart';
 
 class StreamDeckPage extends StatefulWidget {
@@ -224,9 +225,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         _offlineNotice(messenger);
         return;
       }
-      controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
-        if (!ok && mounted) _actionFailureNotice(messenger);
-      });
+      unawaited(
+        controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
+          if (!ok && mounted) _actionFailureNotice(messenger);
+        }),
+      );
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
@@ -234,9 +237,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       _offlineNotice(messenger);
       return;
     }
-    controller.executeButtonAction(b, gesture: gesture).then((ok) {
-      if (!ok) _actionFailureNotice(messenger);
-    });
+    unawaited(
+      controller.executeButtonAction(b, gesture: gesture).then((ok) {
+        if (!ok) _actionFailureNotice(messenger);
+      }),
+    );
   }
 
   bool _needsPowerConfirm(DeckAction? action) {
@@ -709,8 +714,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                               .watch(context);
                           Color color = Colors.grey;
                           if (status == "Connected") color = Colors.green;
-                          if (status.startsWith("Conn Error"))
+                          if (status.startsWith("Conn Error")) {
                             color = Colors.red;
+                          }
                           return IconButton(
                             onPressed: () {
                               // Show Debug Info
@@ -748,7 +754,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                   color: Theme.of(context).colorScheme.surface,
                                   width: 2,
                                 ),
-                                boxShadow: [
+                                boxShadow: const [
                                   BoxShadow(
                                     color: Colors.black26,
                                     blurRadius: 2,

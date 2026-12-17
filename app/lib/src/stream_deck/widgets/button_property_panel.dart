@@ -202,7 +202,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
-                    initialValue: '${_columnSpan}x${_rowSpan}',
+                    initialValue: '${_columnSpan}x$_rowSpan',
                     decoration: InputDecoration(
                       labelText: tr('Tamanho na grade'),
                       border: const OutlineInputBorder(),

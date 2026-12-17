@@ -169,7 +169,7 @@ class PcDashboardCard extends StatelessWidget {
                     Text(
                       tr('Temperatura crítica'),
                       style: const TextStyle(
-                        color: const Color(0xFFF87171),
+                        color: Color(0xFFF87171),
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
@@ -190,7 +190,7 @@ class PcDashboardCard extends StatelessWidget {
                 if (selected)
                   Text(
                     tr('Alvo'),
-                    style: const TextStyle(color: const Color(0xFFA78BFA), fontSize: 11),
+                    style: const TextStyle(color: Color(0xFFA78BFA), fontSize: 11),
                   ),
               ],
             ),

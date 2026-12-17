@@ -59,9 +59,9 @@ jobs:
 
       - run: flutter pub get
 
-      # Erros e warnings derrubam o build; os "info" (estilo) não.
+      # Erros, warnings e infos derrubam o build.
       - name: Analyzer
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze
 
       - name: Testes
         run: flutter test

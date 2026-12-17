@@ -76,7 +76,8 @@ class DeckTile extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: _content(fg, const EdgeInsets.all(4)),
       );
-    } else switch (deck.tileStyle) {
+    } else {
+      switch (deck.tileStyle) {
       case DeckTileStyle.solid:
         final fill = active ? on : (color ?? deck.tileColor);
         fg = fill.computeLuminance() > 0.55 ? Colors.black87 : Colors.white;
@@ -141,6 +142,7 @@ class DeckTile extends StatelessWidget {
             );
           },
         );
+    }
     }
 
     if (onTap == null && onLongPress == null) return tile;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:command/core/core.dart';
@@ -188,8 +189,8 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
         ),
       ),
     );
-    _loadRoutines();
-    _loadDualRoutines();
+    unawaited(_loadRoutines());
+    unawaited(_loadDualRoutines());
   }
 
   Future<void> _confirmAndDeleteRoutine(RoutineDefinitionData routine) async {
@@ -240,8 +241,8 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
             ),
           );
         }
-        _loadRoutines();
-        _loadDualRoutines();
+        unawaited(_loadRoutines());
+        unawaited(_loadDualRoutines());
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

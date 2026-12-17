@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:flutter/material.dart';
-import 'package:signals_flutter/signals_flutter.dart';
 
 /// Configuração do plugin Tuya / Smart Life — cobre também as marcas que são rebrand
 /// da Tuya (Nova Digital, Positivo, RSmart, Elgin, Geonav...).
@@ -303,7 +302,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
           ),
           if (devices.isEmpty)
             Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Text(
                 tr('Nenhum dispositivo. Se acabou de adicionar um no app, toque em atualizar.'),
                 style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -330,7 +329,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
           }),
           const SizedBox(height: 8),
           Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Text(
               tr('Atualizar consome cota da API da Tuya — use só ao adicionar aparelhos.'),
               style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),

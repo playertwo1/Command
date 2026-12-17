@@ -120,7 +120,7 @@ class HomeController {
     try {
       await _client.setOutput(id, MixerData(volume: volume));
       // Refresh immediately - slider won't jump because of _isDragging flag
-      fetchOutputs();
+      unawaited(fetchOutputs());
     } catch (e) {
       error.value = e.toString();
     }
@@ -130,7 +130,7 @@ class HomeController {
     try {
       await _client.setOutput(id, MixerData(mute: !currentMute));
       // Refresh immediately on mute for instant feedback
-      fetchOutputs();
+      unawaited(fetchOutputs());
     } catch (e) {
       error.value = e.toString();
     }
@@ -142,7 +142,7 @@ class HomeController {
       await _client.setOutput(
           deviceId, MixerData(session: sessionId, volume: volume));
       // Refresh immediately - slider won't jump because of _isDragging flag
-      fetchOutputs();
+      unawaited(fetchOutputs());
     } catch (e) {
       error.value = e.toString();
     }
@@ -153,7 +153,7 @@ class HomeController {
     try {
       await _client.setOutput(
           deviceId, MixerData(session: sessionId, mute: !currentMute));
-      fetchOutputs();
+      unawaited(fetchOutputs());
     } catch (e) {
       error.value = e.toString();
     }
@@ -221,12 +221,12 @@ class HomeController {
       }
 
       // Recarrega para pegar faixa/capa novas (next/previous trocam a musica).
-      fetchMediaSessions();
+      unawaited(fetchMediaSessions());
       return null;
     } catch (e) {
       debugPrint('DEBUG ERROR (send media command): $e');
       // A lista pode estar velha (sessão fechada, aba nova): recarrega.
-      fetchMediaSessions();
+      unawaited(fetchMediaSessions());
       return describeMediaCommandError(e);
     }
   }

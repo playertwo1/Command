@@ -92,10 +92,10 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                   padding: const EdgeInsets.all(8.0),
                   child: ElevatedButton.icon(
                     onPressed: _createNewProfile,
-                    icon: Icon(Icons.add),
+                    icon: const Icon(Icons.add),
                     label: Text(tr('Novo perfil')),
                     style: ElevatedButton.styleFrom(
-                      minimumSize: Size(double.infinity, 40),
+                      minimumSize: const Size(double.infinity, 40),
                     ),
                   ),
                 ),
@@ -159,7 +159,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                           ),
                         ),
                         IconButton(
-                          icon: Icon(Icons.edit),
+                          icon: const Icon(Icons.edit),
                           tooltip: tr('Perfil (nome e troca automática)'),
                           onPressed: () => _renameProfile(currentProfile),
                         ),

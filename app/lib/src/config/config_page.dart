@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -160,7 +162,7 @@ class ConfigPageState extends State<ConfigPage> {
     );
     if (name == null || name.isEmpty) return;
     await PcStore.rename(pc.id, name);
-    _loadIP();
+    unawaited(_loadIP());
   }
 
   Future<void> _removePc(SavedPc pc) async {
@@ -172,7 +174,7 @@ class ConfigPageState extends State<ConfigPage> {
     if (wasCurrent && next != null) {
       await switchToPc(context, next);
     } else {
-      _loadIP();
+      unawaited(_loadIP());
     }
   }
 
@@ -344,7 +346,7 @@ class ConfigPageState extends State<ConfigPage> {
     ); // mantém a chave do pareamento
     final host = ip.contains(':') ? ip.substring(0, ip.indexOf(':')) : ip;
     final pc = await PcStore.upsert(ip: host, port: port, apiKey: apiKey);
-    fetchPcName(pc);
+    unawaited(fetchPcName(pc));
 
     // Update Singletons immediately
     final client = Injector.get<CommandClient>();

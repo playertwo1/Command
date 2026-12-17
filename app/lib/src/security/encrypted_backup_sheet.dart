@@ -219,12 +219,12 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               tabs: [
                 Tab(
                   height: 88,
-                  icon: Icon(Icons.security, size: 24),
+                  icon: const Icon(Icons.security, size: 24),
                   text: tr('Exportar Backup'),
                 ),
                 Tab(
                   height: 88,
-                  icon: Icon(Icons.verified_user_outlined, size: 24),
+                  icon: const Icon(Icons.verified_user_outlined, size: 24),
                   text: tr('Restaurar Backup'),
                 ),
               ],

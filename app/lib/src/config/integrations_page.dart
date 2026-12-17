@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
@@ -95,7 +97,7 @@ class _IntegrationListState extends State<_IntegrationList> {
                   onTap: () async {
                     await Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => IntegrationsPage.pageFor(key)!));
-                    _load();
+                    unawaited(_load());
                   },
                 ),
             ],

@@ -102,7 +102,8 @@ class _StatusPageState extends State<StatusPage> {
     if (widget.client != null) return widget.client;
     try {
       return Injector.get<CommandClient>();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[StatusPage] CommandClient indisponivel no Injector: $e');
       return null;
     }
   }
@@ -116,7 +117,9 @@ class _StatusPageState extends State<StatusPage> {
     SavedPc? secondary;
     try {
       secondary = Injector.get<PcConnections>().secondaryPc;
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[StatusPage] PcConnections indisponivel ao listar PCs de atividade: $e');
+    }
     secondary ??= _savedPcs.where((pc) => pc.id != _currentPc?.id).firstOrNull;
     if (secondary != null && !pcs.any((pc) => pc.id == secondary!.id)) {
       pcs.add(secondary);
@@ -158,7 +161,9 @@ class _StatusPageState extends State<StatusPage> {
     PcConnections? connections;
     try {
       connections = Injector.get<PcConnections>();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[StatusPage] PcConnections indisponivel no dashboard: $e');
+    }
     final primary = _currentPc;
     final secondary =
         connections?.secondaryPc ??
@@ -167,7 +172,9 @@ class _StatusPageState extends State<StatusPage> {
     if (primaryConnection == null) {
       try {
         primaryConnection = Injector.get<SignalRService>();
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[StatusPage] SignalRService indisponivel no dashboard: $e');
+      }
     }
     return PcDashboardCard(
       primaryPc: primary,
@@ -225,7 +232,9 @@ class _StatusPageState extends State<StatusPage> {
           }
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[StatusPage] Falha ao carregar PCs salvos: $e');
+    }
   }
 
   Future<void> _loadAppsAndJobs() async {
@@ -251,7 +260,8 @@ class _StatusPageState extends State<StatusPage> {
           }
           final jobs = await client.getJobs();
           return (pc: pc, jobs: jobs, available: true);
-        } catch (_) {
+        } catch (e) {
+          debugPrint('[StatusPage] Falha ao buscar historico de jobs para ${pc.id}: $e');
           return (pc: pc, jobs: const <CommandJob>[], available: false);
         }
       }),
@@ -330,7 +340,7 @@ class _StatusPageState extends State<StatusPage> {
           _lastScreenshotBytes = bytes;
           _screenshotError = null;
         });
-        _fetchJobs();
+        unawaited(_fetchJobs());
       }
     } catch (e) {
       if (mounted) {
@@ -358,7 +368,7 @@ class _StatusPageState extends State<StatusPage> {
         setState(() {
           _screenshotError = errStr;
         });
-        _fetchJobs();
+        unawaited(_fetchJobs());
       }
       if (rethrowOnError) rethrow;
     } finally {
@@ -401,7 +411,8 @@ class _StatusPageState extends State<StatusPage> {
       try {
         await _clearActivityFor(pc);
         cleared.add(pc.id);
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[StatusPage] Falha ao limpar historico de atividade para ${pc.id}: $e');
         failed.add(pc.id);
       }
     }
@@ -459,8 +470,9 @@ class _StatusPageState extends State<StatusPage> {
         });
       }
     } finally {
-      if (mounted && generation == _targetGeneration)
+      if (mounted && generation == _targetGeneration) {
         setState(() => _loadingTransfers = false);
+      }
     }
   }
 
@@ -647,7 +659,8 @@ class _StatusPageState extends State<StatusPage> {
           yield* file.openRead(start, end);
         },
       );
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[StatusPage] Falha ao selecionar ou enviar arquivo: $e');
       _showShareError(tr('Não foi possível abrir o arquivo escolhido.'));
     } finally {
       if (mounted) {
@@ -693,8 +706,9 @@ class _StatusPageState extends State<StatusPage> {
           _previousLatencyMs = currentLatency;
         });
       }
-    } catch (_) {
+    } catch (e) {
       // Falha silenciosa de medição quando offline
+      debugPrint('[StatusPage] Falha ao medir latencia do PC: $e');
     } finally {
       if (mounted) {
         _measuringLatency = false;
@@ -1610,12 +1624,17 @@ class _StatusPageState extends State<StatusPage> {
             pc.baseUrl,
             apiKey: pc.apiKey,
           );
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('[StatusPage] Falha ao atualizar SignalR ao trocar para PC ${pc.id}: $e');
+        }
       }
       await _loadPc(resetTarget: true);
       try {
         await Injector.get<PcConnections>().onFocusChanged(previous);
-      } catch (_) {} // Testes de widget rodam sem o binding.
+      } catch (e) {
+        // Testes de widget rodam sem o binding.
+        debugPrint('[StatusPage] PcConnections indisponivel ao atualizar foco: $e');
+      }
       await _loadAppsAndJobs();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1694,10 +1713,9 @@ class _StatusPageState extends State<StatusPage> {
                       ),
                     ),
                     subtitle: Text(
-                      '${pc.ip}:${pc.port}' +
-                          (pc.lastConnectedAt != null
+                      '${pc.ip}:${pc.port}${pc.lastConnectedAt != null
                               ? tr(' · Visto às {v}:{v2}', {'v': pc.lastConnectedAt!.hour.toString().padLeft(2, '0'), 'v2': pc.lastConnectedAt!.minute.toString().padLeft(2, '0')})
-                              : ''),
+                              : ''}',
                       style: TextStyle(
                         fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
@@ -2679,7 +2697,7 @@ class _StatusPageState extends State<StatusPage> {
                                       child: Text(
                                         tr('Estado indeterminado: verifique o PC antes de reenviar (sem retry automático).'),
                                         style: const TextStyle(
-                                          color: const Color(0xFFF0B65F),
+                                          color: Color(0xFFF0B65F),
                                           fontSize: 10,
                                         ),
                                       ),
@@ -2690,7 +2708,7 @@ class _StatusPageState extends State<StatusPage> {
                                       child: Text(
                                         tr('Falha: confira a conexão e o alvo antes de tentar novamente.'),
                                         style: const TextStyle(
-                                          color: const Color(0xFFF87171),
+                                          color: Color(0xFFF87171),
                                           fontSize: 10,
                                         ),
                                       ),
@@ -2775,7 +2793,8 @@ class _StatusPageState extends State<StatusPage> {
     } else if (client != null) {
       try {
         baseUrl = client.baseUrl;
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[StatusPage] Falha ao obter baseUrl do client para live stream: $e');
         baseUrl = '';
       }
     }
@@ -2783,7 +2802,8 @@ class _StatusPageState extends State<StatusPage> {
     if (apiKey == null && client != null) {
       try {
         apiKey = client.apiKey;
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[StatusPage] Falha ao obter credencial do client para live stream: $e');
         apiKey = null;
       }
     }

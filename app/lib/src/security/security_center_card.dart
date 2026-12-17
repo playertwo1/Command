@@ -120,10 +120,10 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 ),
               ),
               const SizedBox(width: 14),
-              Expanded(
+              const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
+                  children: [
                     Text(
                       'Centro de Segurança e Integridade',
                       style: TextStyle(
@@ -167,10 +167,10 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                       size: 22,
                     ),
                     const SizedBox(width: 12),
-                    Expanded(
+                    const Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
+                        children: [
                           Text(
                             'Exigir PIN em Ações Críticas',
                             style: TextStyle(

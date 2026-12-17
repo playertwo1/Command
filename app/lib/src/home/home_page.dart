@@ -207,10 +207,10 @@ class HomePageState extends State<HomePage> {
                           selectedIcon: const Icon(Icons.monitor_heart),
                           label: Text(tr('Status')),
                         ),
-                        NavigationRailDestination(
-                          icon: const Icon(Icons.grid_view),
-                          selectedIcon: const Icon(Icons.grid_view_rounded),
-                          label: const Text('Deck'),
+                        const NavigationRailDestination(
+                          icon: Icon(Icons.grid_view),
+                          selectedIcon: Icon(Icons.grid_view_rounded),
+                          label: Text('Deck'),
                         ),
                         NavigationRailDestination(
                           icon: const Icon(Icons.tune),

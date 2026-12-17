@@ -234,15 +234,15 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
                 color: Colors.black26,
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: Row(
+              child: const Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: SelectableText(
                       redirectUri,
                       style: TextStyle(fontFamily: 'monospace'),
                     ),
                   ),
-                  const Icon(Icons.copy, size: 18),
+                  Icon(Icons.copy, size: 18),
                 ],
               ),
             ),

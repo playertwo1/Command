@@ -268,7 +268,7 @@ class _RecordingDialogState extends State<_RecordingDialog> {
           _seconds = (s['seconds'] as num?)?.toInt() ?? 0;
           _max = (s['maxSeconds'] as num?)?.toInt() ?? 60;
         });
-        if (s['recording'] != true) _stop();
+        if (s['recording'] != true) unawaited(_stop());
       } catch (_) {}
     });
   }

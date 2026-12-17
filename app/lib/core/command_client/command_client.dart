@@ -3,6 +3,7 @@ import 'package:crypto/crypto.dart';
 
 import 'package:command/core/i18n/i18n.dart';
 import 'package:dio/dio.dart';
+import 'package:logging/logging.dart';
 import 'models/mixer_data.dart';
 import 'models/audio_target.dart';
 import 'models/mixer_entity.dart';
@@ -29,8 +30,13 @@ import 'models/remote_input_models.dart';
 export 'models/remote_input_models.dart';
 
 class CommandClient {
+  static final Logger _logger = Logger('CommandClient');
   final Dio _dio;
   final String baseUrl;
+
+  static String _sanitizeError(Object error) => error
+      .toString()
+      .replaceAll(RegExp(r'access_token=[^&\s]+'), 'access_token=***');
 
   CommandClient({
     required String baseUrl,
@@ -137,7 +143,8 @@ class CommandClient {
     try {
       final response = await _dio.get('/api/discord/state');
       return (response.data as Map).cast<String, dynamic>();
-    } catch (_) {
+    } catch (e) {
+      _logger.warning('getDiscordState failed: ${_sanitizeError(e)}');
       return null;
     }
   }
@@ -150,7 +157,8 @@ class CommandClient {
           .map<Map<String, String>>(
               (e) => {'id': '${e['id']}', 'name': '${e['name'] ?? ''}'})
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _logger.warning('getDiscordGuilds failed: ${_sanitizeError(e)}');
       return [];
     }
   }
@@ -163,7 +171,8 @@ class CommandClient {
           .map<Map<String, String>>(
               (e) => {'id': '${e['id']}', 'name': '${e['name'] ?? ''}'})
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _logger.warning('getDiscordChannels($guildId) failed: ${_sanitizeError(e)}');
       return [];
     }
   }
@@ -201,7 +210,8 @@ class CommandClient {
                 'emojiName': '${e['emojiName'] ?? ''}',
               })
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _logger.warning('getDiscordSoundboardSounds failed: ${_sanitizeError(e)}');
       return [];
     }
   }
@@ -219,7 +229,8 @@ class CommandClient {
     try {
       final r = await _dio.get('/api/obs/state');
       return (r.data as Map).cast<String, dynamic>();
-    } catch (_) {
+    } catch (e) {
+      _logger.warning('getObsState failed: ${_sanitizeError(e)}');
       return null;
     }
   }
@@ -250,7 +261,8 @@ class CommandClient {
     try {
       final r = await _dio.get('/api/tuya/state');
       return (r.data as Map).cast<String, dynamic>();
-    } catch (_) {
+    } catch (e) {
+      _logger.warning('getTuyaState failed: ${_sanitizeError(e)}');
       return null;
     }
   }
@@ -471,7 +483,8 @@ class CommandClient {
         'rows': (m['rows'] as num).toInt(),
         'columns': (m['columns'] as num).toInt(),
       };
-    } catch (_) {
+    } catch (e) {
+      _logger.warning('getLayout failed: ${_sanitizeError(e)}');
       return null;
     }
   }
@@ -493,7 +506,8 @@ class CommandClient {
       return (r.data as List)
           .map((e) => SoundResult.fromJson((e as Map).cast<String, dynamic>()))
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _logger.warning('searchSounds failed: ${_sanitizeError(e)}');
       return [];
     }
   }
@@ -505,7 +519,8 @@ class CommandClient {
       return (r.data as List)
           .map((e) => SoundResult.fromJson((e as Map).cast<String, dynamic>()))
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _logger.warning('getTrendingSounds failed: ${_sanitizeError(e)}');
       return [];
     }
   }
@@ -529,7 +544,8 @@ class CommandClient {
           .map<Map<String, String>>(
               (e) => {'id': '${e['id']}', 'name': '${e['name'] ?? ''}'})
           .toList();
-    } catch (_) {
+    } catch (e) {
+      _logger.warning('getSoundDevices failed: ${_sanitizeError(e)}');
       return [];
     }
   }
@@ -539,7 +555,8 @@ class CommandClient {
     try {
       final r = await _dio.get('/api/Soundboard/config');
       return (r.data as Map).cast<String, dynamic>();
-    } catch (_) {
+    } catch (e) {
+      _logger.warning('getSoundboardConfig failed: ${_sanitizeError(e)}');
       return null;
     }
   }
@@ -1092,8 +1109,11 @@ class CommandClient {
           onProgress?.call(currentOffset, totalSize);
         }
       }
-    } catch (_) {
+    } catch (e) {
       // Se a consulta de status falhar, começa do início
+      _logger.fine(
+        'getInboundUploadStatus failed for $actualUploadId; restarting from offset 0: ${_sanitizeError(e)}',
+      );
       currentOffset = 0;
     }
 

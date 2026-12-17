@@ -124,7 +124,7 @@ void main() {
       expect(dl.bytes.length, 3);
       expect(dl.checksumSha256, 'hash');
 
-      final up = UploadTransferResult(success: true, item: null);
+      const up = UploadTransferResult(success: true, item: null);
       expect(up.success, isTrue);
       expect(up.item, isNull);
     });

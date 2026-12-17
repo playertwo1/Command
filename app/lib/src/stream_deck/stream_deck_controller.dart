@@ -1,5 +1,7 @@
-import 'package:command/src/connection/pc_store.dart';
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:command/src/connection/pc_store.dart';
 
 import 'package:command/core/core.dart'; // Contains CommandClient, DeckProfile, etc.
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
@@ -38,7 +40,7 @@ class StreamDeckController {
       final cached = await _loadCache();
       if (cached.isNotEmpty && profiles.value.isEmpty) {
         profiles.value = cached;
-        _selectInitial(cached);
+        unawaited(_selectInitial(cached));
       }
     }
     try {
@@ -49,9 +51,9 @@ class StreamDeckController {
       offline.value = false;
       // Se o app abriu sem o PC, o catálogo de ações (e os estados ao vivo que ele
       // assina, como os timers) ainda não carregou: tenta agora. Já carregado = nada.
-      ActionCatalog.instance.load();
-      _selectInitial(result);
-      _saveCache(result);
+      unawaited(ActionCatalog.instance.load());
+      unawaited(_selectInitial(result));
+      unawaited(_saveCache(result));
     } catch (e) {
       error.value = e.toString();
       // Sem PC: fica o último deck que o aparelho viu (carregado acima), avisando.
@@ -138,7 +140,7 @@ class StreamDeckController {
           return false;
         }
         // O PC respondeu, mas o botão não existe mais lá: o deck daqui está velho.
-        if (e.response!.statusCode == 404) loadProfiles();
+        if (e.response!.statusCode == 404) unawaited(loadProfiles());
         return true;
       }
       return false;

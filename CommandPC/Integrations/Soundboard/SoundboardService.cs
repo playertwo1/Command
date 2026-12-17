@@ -123,14 +123,28 @@ namespace Command.Services
 
         public SoundboardConfig LoadConfig()
         {
-            try { if (File.Exists(ConfigPath)) return JsonSerializer.Deserialize<SoundboardConfig>(File.ReadAllText(ConfigPath)) ?? new SoundboardConfig(); }
-            catch { }
+            try
+            {
+                if (File.Exists(ConfigPath))
+                    return JsonSerializer.Deserialize<SoundboardConfig>(File.ReadAllText(ConfigPath)) ?? new SoundboardConfig();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Falha ao carregar configuracao da soundboard em {Path}", ConfigPath);
+            }
             return new SoundboardConfig();
         }
 
         public void SaveConfig(SoundboardConfig c)
         {
-            try { File.WriteAllText(ConfigPath, JsonSerializer.Serialize(c)); } catch { }
+            try
+            {
+                File.WriteAllText(ConfigPath, JsonSerializer.Serialize(c));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Falha ao salvar configuracao da soundboard em {Path}", ConfigPath);
+            }
         }
 
         // ---- Busca (proxy do MyInstants) ----
@@ -211,7 +225,19 @@ namespace Command.Services
             if (File.Exists(path) && new FileInfo(path).Length > 0)
             {
                 // Marca o uso para a limpeza por LRU (o Windows nao atualiza o LastAccessTime).
-                try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch { }
+                try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); }
+                catch (IOException ex)
+                {
+                    _logger.LogDebug(ex, "Falha ao atualizar timestamp LRU do cache de som {Path}", path);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    _logger.LogDebug(ex, "Sem permissao para atualizar timestamp LRU do cache de som {Path}", path);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Erro inesperado ao atualizar timestamp LRU do cache de som {Path}", path);
+                }
                 return path;
             }
 
@@ -248,16 +274,28 @@ namespace Command.Services
             }
             catch
             {
-                try { File.Delete(tmp); } catch { }
+                try { File.Delete(tmp); }
+                catch (IOException ex)
+                {
+                    _logger.LogDebug(ex, "Falha ao remover arquivo temporario de som {Path}", tmp);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    _logger.LogDebug(ex, "Sem permissao para remover arquivo temporario de som {Path}", tmp);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Erro inesperado ao remover arquivo temporario de som {Path}", tmp);
+                }
                 throw;
             }
 
-            PruneCache(CacheDir, MaxCacheBytes, keep: path);
+            PruneCache(CacheDir, MaxCacheBytes, keep: path, logger: _logger);
             return path;
         }
 
         /// <summary>Apaga os sons usados ha mais tempo ate o cache caber em <paramref name="maxBytes"/>.</summary>
-        internal static void PruneCache(string dir, long maxBytes, string? keep = null)
+        internal static void PruneCache(string dir, long maxBytes, string? keep = null, ILogger? logger = null)
         {
             try
             {
@@ -272,12 +310,25 @@ namespace Command.Services
                         continue;
                     // O tamanho antes: depois do Delete o FileInfo relê o disco e lança.
                     var length = f.Length;
-                    try { f.Delete(); total -= length; } catch { }
+                    try
+                    {
+                        f.Delete();
+                        total -= length;
+                    }
+                    catch (IOException ex)
+                    {
+                        logger?.LogDebug(ex, "Falha ao remover arquivo antigo do cache de som {Path}", f.FullName);
+                    }
+                    catch (UnauthorizedAccessException ex)
+                    {
+                        logger?.LogDebug(ex, "Sem permissao para remover arquivo antigo do cache de som {Path}", f.FullName);
+                    }
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 // limpeza e best-effort: nunca impede o som de tocar
+                logger?.LogWarning(ex, "Falha ao limpar cache de sons em {Dir}", dir);
             }
         }
 
@@ -336,7 +387,14 @@ namespace Command.Services
                     {
                         _logger.LogWarning(ex, "Falha ao iniciar playback no device {Device}", device?.FriendlyName ?? "(padrão)");
                         // Falhou antes de virar ActivePlayback: ninguém mais liberaria o device.
-                        if (playback == null) { try { device?.Dispose(); } catch { } }
+                        if (playback == null)
+                        {
+                            try { device?.Dispose(); }
+                            catch (Exception disposeEx)
+                            {
+                                _logger.LogDebug(disposeEx, "Falha ao descartar dispositivo de audio apos erro de playback");
+                            }
+                        }
                     }
                 }
                 NowPlayingTitle = _active.Count > 0 ? (title ?? "") : null;
@@ -367,9 +425,12 @@ namespace Command.Services
             {
                 if (_active.Remove(pb))
                 {
-                    try { pb.Output.Dispose(); } catch { }
-                    try { pb.Reader.Dispose(); } catch { }
-                    try { pb.Device?.Dispose(); } catch { }
+                    try { pb.Output.Dispose(); }
+                    catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar output de playback ao encerrar som"); }
+                    try { pb.Reader.Dispose(); }
+                    catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar reader de playback ao encerrar som"); }
+                    try { pb.Device?.Dispose(); }
+                    catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar dispositivo de playback ao encerrar som"); }
                 }
                 if (_active.Count == 0)
                 {
@@ -392,10 +453,14 @@ namespace Command.Services
             foreach (var pb in toStop)
             {
                 // PlaybackStopped ainda dispara, mas o item já saiu de _active — o handler vira no-op.
-                try { pb.Output.Stop(); } catch { }
-                try { pb.Output.Dispose(); } catch { }
-                try { pb.Reader.Dispose(); } catch { }
-                try { pb.Device?.Dispose(); } catch { }
+                try { pb.Output.Stop(); }
+                catch (Exception ex) { _logger.LogDebug(ex, "Falha ao parar output de playback em StopAll"); }
+                try { pb.Output.Dispose(); }
+                catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar output de playback em StopAll"); }
+                try { pb.Reader.Dispose(); }
+                catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar reader de playback em StopAll"); }
+                try { pb.Device?.Dispose(); }
+                catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar dispositivo de playback em StopAll"); }
             }
             if (broadcast) _ = BroadcastAsync();
         }
@@ -432,7 +497,10 @@ namespace Command.Services
         private async Task BroadcastAsync()
         {
             try { await _hub.Clients.All.SendAsync("ReceivePlaybackState", GetStatePayload()); }
-            catch { }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Falha ao transmitir estado de playback da soundboard (ReceivePlaybackState)");
+            }
         }
     }
 }
