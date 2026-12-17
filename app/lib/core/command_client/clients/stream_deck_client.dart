@@ -60,6 +60,20 @@ class StreamDeckClient {
     await _transport.dio.delete('/api/StreamDeck/profiles/$id');
   }
 
+  Future<List<DeckProfile>> reorderProfiles(List<String> profileIds) async {
+    final response = await _transport.dio.post(
+      '/api/StreamDeck/profiles/reorder',
+      data: {'profileIds': profileIds},
+    );
+    final data = response.data;
+    if (data is List) {
+      return data
+          .map((e) => DeckProfile.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    }
+    return getProfiles();
+  }
+
   /// Dispara uma ação tipada que não executa código arbitrário (mídia, volume, app do catálogo).
   Future<void> executeDeckAction(
       String type, Map<String, String> parameters) async {

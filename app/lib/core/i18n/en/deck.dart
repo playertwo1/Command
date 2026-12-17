@@ -54,6 +54,24 @@ const Map<String, String> enDeck = {
 
   // Perfil
   'Nome': 'Name',
+  'Usar como pasta': 'Use as folder',
+  'Criar como pasta': 'Create as folder',
+  'Mantenha pelo menos um perfil principal.': 'Keep at least one main profile.',
+  'Oculta das páginas principais; abre por botões de pasta ou pelo gerenciador.':
+      'Hidden from main pages; opens via folder buttons or the profile manager.',
+  'Nova pasta': 'New folder',
+  'Nome da pasta': 'Folder name',
+  'Gerenciar perfis': 'Manage profiles',
+  'Perfis e pastas': 'Profiles and folders',
+  'Perfis principais': 'Main profiles',
+  'Arraste para reordenar': 'Drag to reorder',
+  'Pastas': 'Folders',
+  'Nenhuma pasta criada.': 'No folders created.',
+  'Excluir pasta': 'Delete folder',
+  'Excluir pasta?': 'Delete folder?',
+  'Pasta criada.': 'Folder created.',
+  'Perfil criado.': 'Profile created.',
+  'Botões trocados.': 'Buttons swapped.',
   'Abrir com o app em foco': 'Open with the app in focus',
   'Quando um destes programas estiver em primeiro plano no PC, o deck '
           'vai para este perfil sozinho. Ao sair dele, volta para onde estava.':
@@ -303,4 +321,5 @@ const Map<String, String> enDeck = {
   'Escolher modelo': 'Choose template',
   'Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.':
       'Start quickly with a starter template, import a profile (.command, .droiddeck, or .streamDeckProfile), or tap + to create a button.',
+  'Adicionar botão': 'Add button',
 };
