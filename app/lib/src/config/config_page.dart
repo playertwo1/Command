@@ -517,7 +517,7 @@ class ConfigPageState extends State<ConfigPage> {
                     margin: const EdgeInsets.only(bottom: 8),
                     child: ListTile(
                       dense: true,
-                      leading: const Icon(Icons.computer, color: Color(0xFFA78BFA)),
+                      leading: Icon(Icons.computer, color: Theme.of(context).colorScheme.primary),
                       title: Text(dev.name, style: const TextStyle(fontWeight: FontWeight.bold)),
                       subtitle: Text('${dev.ip}:${dev.port}'),
                       trailing: TextButton(

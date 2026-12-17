@@ -415,7 +415,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
         final decoration = BoxDecoration(
           border: Border.all(
             color: highlight
-                ? Colors.greenAccent
+                ? CommandColors.of(context).success
                 : (isSelectedPos ? Theme.of(context).colorScheme.primary : Colors.transparent),
             width: 3,
           ),
@@ -518,7 +518,7 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
               widget.controller.deleteProfile(profile.id);
               Navigator.pop(ctx);
             },
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: CommandColors.of(ctx).danger),
             child: Text(tr('Excluir')),
           ),
         ],

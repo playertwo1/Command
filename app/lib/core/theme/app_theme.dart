@@ -1,6 +1,7 @@
 import 'package:command/core/i18n/i18n.dart';
 import 'package:flutter/material.dart';
 
+import 'command_colors.dart';
 import 'deck_theme.dart';
 
 /// Tema nomeado: define o visual escuro inteiro (fundo, superfícies, destaque e
@@ -165,6 +166,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
   ).copyWith(primary: accent, onPrimary: _onColor(accent));
 
   DeckTheme deck;
+  CommandColors commandColors;
   Color scaffold;
   if (dark) {
     // Superfícies do tema, em degraus a partir do fundo.
@@ -179,6 +181,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       outlineVariant: preset.outline.withValues(alpha: 0.16),
     );
     scaffold = preset.background;
+    commandColors = CommandColors.fromPreset(preset, scheme);
     deck = DeckTheme(
       tileStyle: style,
       background: preset.background,
@@ -191,6 +194,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     );
   } else {
     scaffold = scheme.surface;
+    commandColors = CommandColors.fromScheme(scheme);
     deck = DeckTheme.fromScheme(scheme, style: style);
   }
 
@@ -211,6 +215,6 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       backgroundColor: scaffold,
       surfaceTintColor: Colors.transparent,
     ),
-    extensions: [deck],
+    extensions: [deck, commandColors],
   );
 }

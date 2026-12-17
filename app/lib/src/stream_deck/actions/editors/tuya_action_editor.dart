@@ -116,7 +116,7 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
 
     if (!paired) {
       return Card(
-        color: Colors.orange.withValues(alpha: 0.12),
+        color: CommandColors.of(context).warningContainer,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(

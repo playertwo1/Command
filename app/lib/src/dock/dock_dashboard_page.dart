@@ -1,6 +1,6 @@
 import 'package:command/src/services/signalr_service.dart';
 import 'package:flutter/material.dart';
-import 'package:command/core/i18n/i18n.dart';
+import 'package:command/core/core.dart';
 
 /// Painel horizontal compacto de alto contraste para uso do celular em dock/mesa (Onda v0.6 - W3).
 class DockDashboardPage extends StatelessWidget {
@@ -17,18 +17,16 @@ class DockDashboardPage extends StatelessWidget {
     this.onCaptureScreen,
   });
 
-  static const Color amethystAccent = Color(0xFFA78BFA);
-  static const Color darkBackground = Color(0xFF050408);
-  static const Color metricCardBg = Color(0xFF161424);
-  static const Color buttonBg = Color(0xFF1E1B2E);
-
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = CommandColors.of(context);
+    final primary = theme.colorScheme.primary;
     final now = TimeOfDay.now();
     final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
 
     return Scaffold(
-      backgroundColor: darkBackground,
+      backgroundColor: colors.canvas,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -44,10 +42,10 @@ class DockDashboardPage extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: amethystAccent.withValues(alpha: 0.2),
+                          color: primary.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Icon(Icons.dock_outlined, color: amethystAccent, size: 20),
+                        child: Icon(Icons.dock_outlined, color: primary, size: 20),
                       ),
                       const SizedBox(width: 10),
                       Column(
@@ -55,15 +53,15 @@ class DockDashboardPage extends StatelessWidget {
                         children: [
                           Text(
                             pcName.isNotEmpty ? pcName : 'Command PC',
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: colors.foreground,
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
                             ),
                           ),
                           Text(
                             'Uptime: ${stats.formattedUptime}',
-                            style: const TextStyle(color: Colors.white60, fontSize: 11),
+                            style: TextStyle(color: colors.muted, fontSize: 11),
                           ),
                         ],
                       ),
@@ -74,18 +72,18 @@ class DockDashboardPage extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: metricCardBg,
+                          color: colors.surface,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: amethystAccent.withValues(alpha: 0.3)),
+                          border: Border.all(color: primary.withValues(alpha: 0.3)),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.access_time, color: amethystAccent, size: 16),
+                            Icon(Icons.access_time, color: primary, size: 16),
                             const SizedBox(width: 6),
                             Text(
                               timeStr,
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: colors.foreground,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
                               ),
@@ -95,7 +93,7 @@ class DockDashboardPage extends StatelessWidget {
                       ),
                       const SizedBox(width: 10),
                       IconButton(
-                        icon: const Icon(Icons.fullscreen_exit, color: Colors.white70),
+                        icon: Icon(Icons.fullscreen_exit, color: colors.muted),
                         tooltip: tr('Sair do Dock'),
                         onPressed: () => Navigator.of(context).maybePop(),
                       ),
@@ -111,6 +109,8 @@ class DockDashboardPage extends StatelessWidget {
                   children: [
                     Expanded(
                       child: _buildMetricTile(
+                        colors: colors,
+                        primary: primary,
                         label: 'CPU',
                         value: '${stats.cpuUsage.toStringAsFixed(1)}%',
                         icon: Icons.memory,
@@ -120,6 +120,8 @@ class DockDashboardPage extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _buildMetricTile(
+                        colors: colors,
+                        primary: primary,
                         label: 'RAM',
                         value: '${stats.ramUsedPercent.toStringAsFixed(1)}%',
                         icon: Icons.storage,
@@ -129,6 +131,8 @@ class DockDashboardPage extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _buildMetricTile(
+                        colors: colors,
+                        primary: primary,
                         label: 'GPU',
                         value: '${stats.gpuUsage.toStringAsFixed(1)}%',
                         icon: Icons.tv,
@@ -138,6 +142,8 @@ class DockDashboardPage extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _buildMetricTile(
+                        colors: colors,
+                        primary: primary,
                         label: 'TEMP',
                         value: stats.cpuTempC != null
                             ? '${stats.cpuTempC!.toStringAsFixed(0)}°C'
@@ -163,12 +169,12 @@ class DockDashboardPage extends StatelessWidget {
                       icon: const Icon(Icons.lock_outline, size: 16),
                       label: Text(tr('Bloquear PC')),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: buttonBg,
-                        foregroundColor: Colors.white,
+                        backgroundColor: colors.elevated,
+                        foregroundColor: colors.foreground,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                          side: BorderSide(color: colors.border),
                         ),
                         textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                       ),
@@ -181,12 +187,12 @@ class DockDashboardPage extends StatelessWidget {
                       icon: const Icon(Icons.screenshot, size: 16),
                       label: Text(tr('Capturar Tela')),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: buttonBg,
-                        foregroundColor: Colors.white,
+                        backgroundColor: colors.elevated,
+                        foregroundColor: colors.foreground,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                          side: BorderSide(color: colors.border),
                         ),
                         textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                       ),
@@ -199,10 +205,13 @@ class DockDashboardPage extends StatelessWidget {
                       icon: const Icon(Icons.close, size: 16),
                       label: Text(tr('Sair do Dock')),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2E2438),
-                        foregroundColor: Colors.white70,
+                        backgroundColor: colors.surface,
+                        foregroundColor: colors.muted,
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: BorderSide(color: colors.border),
+                        ),
                         textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                       ),
                       onPressed: () => Navigator.of(context).maybePop(),
@@ -218,6 +227,8 @@ class DockDashboardPage extends StatelessWidget {
   }
 
   Widget _buildMetricTile({
+    required CommandColors colors,
+    required Color primary,
     required String label,
     required String value,
     required IconData icon,
@@ -226,19 +237,19 @@ class DockDashboardPage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: metricCardBg,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: amethystAccent.withValues(alpha: 0.2)),
+        border: Border.all(color: primary.withValues(alpha: 0.2)),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: amethystAccent, size: 24),
+          Icon(icon, color: primary, size: 24),
           const SizedBox(height: 8),
           Text(
             label,
-            style: const TextStyle(
-              color: Colors.white60,
+            style: TextStyle(
+              color: colors.muted,
               fontSize: 12,
               fontWeight: FontWeight.w600,
               letterSpacing: 1.1,
@@ -248,8 +259,8 @@ class DockDashboardPage extends StatelessWidget {
           FittedBox(
             child: Text(
               value,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: colors.foreground,
                 fontSize: 26,
                 fontWeight: FontWeight.bold,
               ),
@@ -258,12 +269,12 @@ class DockDashboardPage extends StatelessWidget {
           const SizedBox(height: 8),
           LinearProgressIndicator(
             value: ratio,
-            backgroundColor: Colors.white.withValues(alpha: 0.08),
+            backgroundColor: colors.border.withValues(alpha: 0.5),
             color: ratio > 0.85
-                ? Colors.redAccent
+                ? colors.danger
                 : ratio > 0.7
-                    ? Colors.orangeAccent
-                    : amethystAccent,
+                    ? colors.warning
+                    : primary,
             minHeight: 4,
             borderRadius: BorderRadius.circular(2),
           ),

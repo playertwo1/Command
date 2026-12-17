@@ -258,17 +258,18 @@ class _ActionPickerState extends State<ActionPicker> {
       default:
         summary = _catalog.find(a.type)?.title ?? a.type;
     }
+    final colors = CommandColors.of(context);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.amber.withValues(alpha: 0.12),
-        border: Border.all(color: Colors.amber.withValues(alpha: 0.5)),
+        color: colors.warningContainer,
+        border: Border.all(color: colors.warning.withValues(alpha: 0.5)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.lock_outline, color: Colors.amber),
+          Icon(Icons.lock_outline, color: colors.warning),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

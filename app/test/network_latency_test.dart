@@ -114,7 +114,8 @@ void main() {
       final container = tester.widget<Container>(latencyFinder);
       final decoration = container.decoration as BoxDecoration;
       final border = decoration.border as Border;
-      expect(border.top.color, const Color(0xFF10B981).withValues(alpha: 0.4));
+      final lightColors = CommandColors.fromScheme(ThemeData.light().colorScheme);
+      expect(border.top.color, lightColors.success.withValues(alpha: 0.4));
     });
 
     testWidgets('calcula jitter e exibe cor âmbar para RTT entre 51ms e 150ms',
@@ -147,7 +148,8 @@ void main() {
       final container = tester.widget<Container>(find.byKey(const ValueKey('latency_badge')));
       final decoration = container.decoration as BoxDecoration;
       final border = decoration.border as Border;
-      expect(border.top.color, const Color(0xFFF59E0B).withValues(alpha: 0.4));
+      final lightColors = CommandColors.fromScheme(ThemeData.light().colorScheme);
+      expect(border.top.color, lightColors.warning.withValues(alpha: 0.4));
     });
 
     testWidgets('exibe cor vermelha para RTT > 150ms', (tester) async {
@@ -175,7 +177,8 @@ void main() {
       final container = tester.widget<Container>(latencyFinder);
       final decoration = decorationOf(container);
       final border = decoration.border as Border;
-      expect(border.top.color, const Color(0xFFEF4444).withValues(alpha: 0.4));
+      final lightColors = CommandColors.fromScheme(ThemeData.light().colorScheme);
+      expect(border.top.color, lightColors.danger.withValues(alpha: 0.4));
     });
 
     testWidgets('não exibe badge de latência quando desconectado (Offline)',

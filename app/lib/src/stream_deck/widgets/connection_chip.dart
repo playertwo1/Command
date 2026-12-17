@@ -26,13 +26,14 @@ class ConnectionChip extends StatelessWidget {
       'Suspended' => tr('Conexão suspensa'),
       _ => tr('Sem conexão com o PC'),
     };
+    final colors = CommandColors.of(context);
     final color = connected
-        ? const Color(0xFF34D5A0)
+        ? colors.success
         : connecting
-        ? const Color(0xFFF0B65F)
+        ? colors.warning
         : failed
-        ? Theme.of(context).colorScheme.error
-        : Theme.of(context).colorScheme.onSurfaceVariant;
+        ? colors.danger
+        : colors.muted;
     final icon = connected
         ? Icons.link
         : connecting

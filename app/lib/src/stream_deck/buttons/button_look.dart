@@ -200,7 +200,8 @@ class ButtonLook {
         width: size,
         height: size,
         gaplessPlayback: true,
-        errorBuilder: (_, __, ___) => const Icon(Icons.error, color: Colors.red),
+        errorBuilder: (ctx, __, ___) =>
+            Icon(Icons.error, color: CommandColors.of(ctx).danger),
       );
     } catch (_) {
       return const Icon(Icons.broken_image);

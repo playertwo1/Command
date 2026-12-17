@@ -1,3 +1,4 @@
+import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
 /// Serviço Guardião de PIN e Biometria para Ações Críticas (Onda P0).
@@ -47,32 +48,35 @@ class BiometricGuardService extends ChangeNotifier {
 
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) {
+            final theme = Theme.of(dialogContext);
+            final colors = CommandColors.of(dialogContext);
+            final accent = theme.colorScheme.primary;
             return AlertDialog(
-              backgroundColor: const Color(0xFF161424),
+              backgroundColor: colors.shell,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
-                side: const BorderSide(color: Color(0xFF2E2A4A), width: 1.5),
+                side: BorderSide(color: colors.border, width: 1.5),
               ),
               title: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+                      color: accent.withValues(alpha: 0.15),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.shield_outlined,
-                      color: Color(0xFFA78BFA),
+                      color: accent,
                       size: 24,
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Guardião de Segurança',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: colors.foreground,
                         fontWeight: FontWeight.bold,
                         fontSize: 18,
                       ),
@@ -87,16 +91,16 @@ class BiometricGuardService extends ChangeNotifier {
                   children: [
                     Text(
                       'Ação protegida: $actionTitle',
-                      style: const TextStyle(
-                        color: Color(0xFFA78BFA),
+                      style: TextStyle(
+                        color: accent,
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
                       ),
                     ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       'Digite seu PIN de 4 dígitos para autorizar a operação crítica:',
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                      style: TextStyle(color: colors.muted, fontSize: 13),
                     ),
                     const SizedBox(height: 16),
                     TextField(
@@ -106,25 +110,25 @@ class BiometricGuardService extends ChangeNotifier {
                       maxLength: 4,
                       obscureText: true,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: colors.foreground,
                         fontSize: 22,
                         letterSpacing: 10,
                         fontWeight: FontWeight.bold,
                       ),
                       decoration: InputDecoration(
                         filled: true,
-                        fillColor: const Color(0xFF1E1B2E),
+                        fillColor: colors.elevated,
                         counterText: '',
                         errorText: errorMessage,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF2E2A4A)),
+                          borderSide: BorderSide(color: colors.border),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
-                            color: Color(0xFFA78BFA),
+                          borderSide: BorderSide(
+                            color: accent,
                             width: 2,
                           ),
                         ),
@@ -145,15 +149,15 @@ class BiometricGuardService extends ChangeNotifier {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: const Text(
+                  child: Text(
                     'Cancelar',
-                    style: TextStyle(color: Colors.white60),
+                    style: TextStyle(color: colors.muted),
                   ),
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFA78BFA),
-                    foregroundColor: const Color(0xFF161424),
+                    backgroundColor: accent,
+                    foregroundColor: theme.colorScheme.onPrimary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),

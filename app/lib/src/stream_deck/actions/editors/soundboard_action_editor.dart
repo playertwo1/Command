@@ -152,20 +152,22 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
         crossAxisAlignment: CrossAxisAlignment.stretch, children: fields);
   }
 
-  Widget _selectedCard(IconData icon, String tooltip, VoidCallback? onPlay) =>
-      Card(
-        color: Colors.green.withValues(alpha: 0.12),
-        child: ListTile(
-          leading: Icon(icon, color: Colors.green),
-          title: Text(_title!, overflow: TextOverflow.ellipsis),
-          subtitle: Text(tr('Som selecionado')),
-          trailing: IconButton(
-            icon: const Icon(Icons.play_arrow),
-            tooltip: tooltip,
-            onPressed: onPlay,
-          ),
+  Widget _selectedCard(IconData icon, String tooltip, VoidCallback? onPlay) {
+    final colors = CommandColors.of(context);
+    return Card(
+      color: colors.successContainer,
+      child: ListTile(
+        leading: Icon(icon, color: colors.success),
+        title: Text(_title!, overflow: TextOverflow.ellipsis),
+        subtitle: Text(tr('Som selecionado')),
+        trailing: IconButton(
+          icon: const Icon(Icons.play_arrow),
+          tooltip: tooltip,
+          onPressed: onPlay,
         ),
-      );
+      ),
+    );
+  }
 
   List<Widget> _myInstantsFields() {
     return [
@@ -226,7 +228,7 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
                 ),
                 title: Text(s.title, overflow: TextOverflow.ellipsis),
                 trailing: selected
-                    ? const Icon(Icons.check_circle, color: Colors.green)
+                    ? Icon(Icons.check_circle, color: CommandColors.of(context).success)
                     : const Icon(Icons.add_circle_outline),
                 onTap: () {
                   _update(() {
@@ -308,7 +310,7 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
                 title: Text('${emoji.isNotEmpty ? '$emoji  ' : ''}$name',
                     overflow: TextOverflow.ellipsis),
                 trailing: selected
-                    ? const Icon(Icons.check_circle, color: Colors.green)
+                    ? Icon(Icons.check_circle, color: CommandColors.of(context).success)
                     : const Icon(Icons.add_circle_outline),
                 onTap: () {
                   _update(() {

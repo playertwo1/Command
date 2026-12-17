@@ -348,10 +348,11 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
 
   Widget _statusCard() {
     return Watch((context) {
+      final colors = CommandColors.of(context);
       final live = Injector.get<SignalRService>().stateOf(spec.stateEvent);
       final connected = live['connected'] == true || _status['connected'] == true;
       final pending = _status['loginPending'] == true;
-      final color = connected ? Colors.green : (pending ? Colors.amber : Colors.blueGrey);
+      final color = connected ? colors.success : (pending ? colors.warning : colors.neutral);
       final account = (live['account'] ?? _status['account']) as String?;
       final extra = connected ? spec.summary?.call(live) : null;
       final text = connected

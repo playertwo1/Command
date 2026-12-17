@@ -69,6 +69,7 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final colors = CommandColors.of(context);
     final selected = _games.where((g) => g.$1 == _appId).firstOrNull;
     final visible = _games
         .where((g) => g.$2.toLowerCase().contains(_filter.toLowerCase()))
@@ -79,9 +80,9 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
       children: [
         if (_appId != null)
           Card(
-            color: Colors.green.withValues(alpha: 0.12),
+            color: colors.successContainer,
             child: ListTile(
-              leading: const Icon(Icons.sports_esports, color: Colors.green),
+              leading: Icon(Icons.sports_esports, color: colors.success),
               title: Text(selected?.$2 ?? tr('Jogo {id}', {'id': _appId}),
                   overflow: TextOverflow.ellipsis),
               subtitle: Text(tr('Jogo selecionado')),
@@ -119,7 +120,7 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
                   selected: isSelected,
                   title: Text(g.$2, overflow: TextOverflow.ellipsis),
                   trailing: isSelected
-                      ? const Icon(Icons.check_circle, color: Colors.green)
+                      ? Icon(Icons.check_circle, color: colors.success)
                       : const Icon(Icons.add_circle_outline),
                   onTap: () => _pick(g),
                 );

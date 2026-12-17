@@ -24,11 +24,6 @@ class EncryptedBackupSheet extends StatefulWidget {
 }
 
 class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
-  static const Color amethystAccent = Color(0xFFA78BFA);
-  static const Color sheetBg = Color(0xFF161424);
-  static const Color surfaceBg = Color(0xFF1E1B2E);
-  static const Color borderColor = Color(0xFF2E2A4A);
-
   final TextEditingController _exportPassphraseCtrl = TextEditingController();
   final TextEditingController _restoreEnvelopeCtrl = TextEditingController();
   final TextEditingController _restorePassphraseCtrl = TextEditingController();
@@ -143,21 +138,24 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = CommandColors.of(context);
+    final primary = theme.colorScheme.primary;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final tabLabelStyle = Theme.of(context).textTheme.titleMedium;
+    final tabLabelStyle = theme.textTheme.titleMedium;
 
     return Container(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.88,
       ),
       margin: EdgeInsets.only(bottom: bottomInset),
-      decoration: const BoxDecoration(
-        color: sheetBg,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: colors.shell,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border(
-          top: BorderSide(color: borderColor, width: 1.5),
-          left: BorderSide(color: borderColor, width: 1.5),
-          right: BorderSide(color: borderColor, width: 1.5),
+          top: BorderSide(color: colors.border, width: 1.5),
+          left: BorderSide(color: colors.border, width: 1.5),
+          right: BorderSide(color: colors.border, width: 1.5),
         ),
       ),
       child: DefaultTabController(
@@ -171,7 +169,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                 width: 48,
                 height: 5,
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: colors.muted.withValues(alpha: 0.4),
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),
@@ -184,12 +182,12 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: amethystAccent.withValues(alpha: 0.15),
+                      color: primary.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.lock_outline,
-                      color: amethystAccent,
+                      color: primary,
                       size: 22,
                     ),
                   ),
@@ -197,8 +195,8 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                   Expanded(
                     child: Text(
                       tr('Backup Criptografado (AES-256)'),
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: colors.foreground,
                         fontWeight: FontWeight.bold,
                         fontSize: 17,
                       ),
@@ -209,29 +207,32 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             ),
             const SizedBox(height: 12),
             TabBar(
-              indicatorColor: amethystAccent,
+              indicatorColor: primary,
               indicatorWeight: 3,
-              labelColor: amethystAccent,
-              unselectedLabelColor: Colors.white60,
+              labelColor: primary,
+              unselectedLabelColor: colors.muted,
               labelStyle: tabLabelStyle?.copyWith(fontWeight: FontWeight.w600),
               unselectedLabelStyle: tabLabelStyle,
               labelPadding: const EdgeInsets.symmetric(horizontal: 8),
               tabs: [
                 Tab(
                   height: 88,
-                  icon: Icon(Icons.security, size: 24),
+                  icon: const Icon(Icons.security, size: 24),
                   text: tr('Exportar Backup'),
                 ),
                 Tab(
                   height: 88,
-                  icon: Icon(Icons.verified_user_outlined, size: 24),
+                  icon: const Icon(Icons.verified_user_outlined, size: 24),
                   text: tr('Restaurar Backup'),
                 ),
               ],
             ),
             Flexible(
               child: TabBarView(
-                children: [_buildExportTab(), _buildRestoreTab()],
+                children: [
+                  _buildExportTab(theme, colors),
+                  _buildRestoreTab(theme, colors),
+                ],
               ),
             ),
           ],
@@ -240,7 +241,8 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     );
   }
 
-  Widget _buildExportTab() {
+  Widget _buildExportTab(ThemeData theme, CommandColors colors) {
+    final primary = theme.colorScheme.primary;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -248,26 +250,26 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
         children: [
           Text(
             tr('Proteja rotinas, configurações e perfis com AES-256-GCM. A chave é derivada da senha por PBKDF2/Argon2.'),
-            style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+            style: TextStyle(color: colors.muted, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 16),
           TextField(
             controller: _exportPassphraseCtrl,
             obscureText: true,
-            style: const TextStyle(color: Colors.white),
+            style: TextStyle(color: colors.foreground),
             decoration: InputDecoration(
               labelText: tr('Senha Mestra (mínimo 6 caracteres)'),
-              labelStyle: const TextStyle(color: Colors.white70),
+              labelStyle: TextStyle(color: colors.muted),
               filled: true,
-              fillColor: surfaceBg,
-              prefixIcon: const Icon(Icons.lock_outline, color: amethystAccent),
+              fillColor: colors.surface,
+              prefixIcon: Icon(Icons.lock_outline, color: primary),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: borderColor),
+                borderSide: BorderSide(color: colors.border),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: amethystAccent, width: 2),
+                borderSide: BorderSide(color: primary, width: 2),
               ),
             ),
           ),
@@ -275,15 +277,15 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             const SizedBox(height: 10),
             Text(
               _exportError!,
-              style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+              style: TextStyle(color: colors.danger, fontSize: 12),
             ),
           ],
           const SizedBox(height: 16),
           ElevatedButton.icon(
             key: const Key('btn_generate_encrypted_backup'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: amethystAccent,
-              foregroundColor: sheetBg,
+              backgroundColor: primary,
+              foregroundColor: theme.colorScheme.onPrimary,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -311,8 +313,8 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               children: [
                 Text(
                   tr('Envelope Gerado (JSON):'),
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: colors.foreground,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
                   ),
@@ -330,10 +332,10 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                       ),
                     );
                   },
-                  icon: const Icon(Icons.copy, size: 16, color: amethystAccent),
+                  icon: Icon(Icons.copy, size: 16, color: primary),
                   label: Text(
                     tr('Copiar JSON'),
-                    style: const TextStyle(color: amethystAccent, fontSize: 12),
+                    style: TextStyle(color: primary, fontSize: 12),
                   ),
                 ),
               ],
@@ -341,14 +343,14 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: surfaceBg,
+                color: colors.surface,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: borderColor),
+                border: Border.all(color: colors.border),
               ),
               child: Text(
                 _exportJsonResult!,
-                style: const TextStyle(
-                  color: Colors.white70,
+                style: TextStyle(
+                  color: colors.muted,
                   fontFamily: 'monospace',
                   fontSize: 11,
                 ),
@@ -362,7 +364,8 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     );
   }
 
-  Widget _buildRestoreTab() {
+  Widget _buildRestoreTab(ThemeData theme, CommandColors colors) {
+    final primary = theme.colorScheme.primary;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -370,31 +373,31 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
         children: [
           Text(
             tr('Cole o envelope criptografado abaixo e digite a mesma senha utilizada no momento da exportação.'),
-            style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+            style: TextStyle(color: colors.muted, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 16),
           TextField(
             key: const Key('input_restore_envelope_json'),
             controller: _restoreEnvelopeCtrl,
             maxLines: 4,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: colors.foreground,
               fontFamily: 'monospace',
               fontSize: 12,
             ),
             decoration: InputDecoration(
               labelText: tr('JSON do Envelope Criptografado'),
-              labelStyle: const TextStyle(color: Colors.white70),
+              labelStyle: TextStyle(color: colors.muted),
               alignLabelWithHint: true,
               filled: true,
-              fillColor: surfaceBg,
+              fillColor: colors.surface,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: borderColor),
+                borderSide: BorderSide(color: colors.border),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: amethystAccent, width: 2),
+                borderSide: BorderSide(color: primary, width: 2),
               ),
             ),
           ),
@@ -403,20 +406,20 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             key: const Key('input_restore_passphrase'),
             controller: _restorePassphraseCtrl,
             obscureText: true,
-            style: const TextStyle(color: Colors.white),
+            style: TextStyle(color: colors.foreground),
             decoration: InputDecoration(
               labelText: tr('Senha Mestra de Descriptografia'),
-              labelStyle: const TextStyle(color: Colors.white70),
+              labelStyle: TextStyle(color: colors.muted),
               filled: true,
-              fillColor: surfaceBg,
-              prefixIcon: const Icon(Icons.lock_outline, color: amethystAccent),
+              fillColor: colors.surface,
+              prefixIcon: Icon(Icons.lock_outline, color: primary),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: borderColor),
+                borderSide: BorderSide(color: colors.border),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: amethystAccent, width: 2),
+                borderSide: BorderSide(color: primary, width: 2),
               ),
             ),
           ),
@@ -424,7 +427,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             const SizedBox(height: 10),
             Text(
               _restoreError!,
-              style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+              style: TextStyle(color: colors.danger, fontSize: 12),
             ),
           ],
           if (_restoreStatus != null) ...[
@@ -432,13 +435,13 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.green.withValues(alpha: 0.15),
+                color: colors.successContainer,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.greenAccent),
+                border: Border.all(color: colors.success),
               ),
               child: Text(
                 _restoreStatus!,
-                style: const TextStyle(color: Colors.greenAccent, fontSize: 13),
+                style: TextStyle(color: colors.success, fontSize: 13),
               ),
             ),
           ],
@@ -446,8 +449,8 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
           ElevatedButton.icon(
             key: const Key('btn_execute_encrypted_restore'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: amethystAccent,
-              foregroundColor: sheetBg,
+              backgroundColor: primary,
+              foregroundColor: theme.colorScheme.onPrimary,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),

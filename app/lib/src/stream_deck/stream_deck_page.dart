@@ -704,13 +704,15 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                     child: Center(
                       child: Builder(
                         builder: (context) {
+                          final colors = CommandColors.of(context);
                           final status = Injector.get<SignalRService>()
                               .connectionStatus
                               .watch(context);
-                          Color color = Colors.grey;
-                          if (status == "Connected") color = Colors.green;
-                          if (status.startsWith("Conn Error"))
-                            color = Colors.red;
+                          Color color = colors.neutral;
+                          if (status == "Connected") color = colors.success;
+                          if (status.startsWith("Conn Error")) {
+                            color = colors.danger;
+                          }
                           return IconButton(
                             onPressed: () {
                               // Show Debug Info
@@ -750,9 +752,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black26,
+                                    color: Theme.of(context).shadowColor.withValues(alpha: 0.26),
                                     blurRadius: 2,
-                                    offset: Offset(0, 1),
+                                    offset: const Offset(0, 1),
                                   ),
                                 ],
                               ),
@@ -843,40 +845,45 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                       bottom: 16,
                       left: 16,
                       right: 16,
-                      child: Card(
-                        color: Colors.redAccent.withValues(alpha: 0.9),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.wifi_off, color: Colors.white),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  controller.offline.value
-                                      ? tr('PC desconectado. Mostrando o último deck salvo neste aparelho.')
-                                      : tr('O PC não respondeu e este aparelho ainda não tem um deck dele salvo. '
-                                          'Confira se o Command está aberto nele e na mesma rede.'),
-                                  style: const TextStyle(color: Colors.white),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                      child: Builder(
+                        builder: (context) {
+                          final colors = CommandColors.of(context);
+                          return Card(
+                            color: colors.danger.withValues(alpha: 0.9),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.wifi_off, color: colors.onDanger),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      controller.offline.value
+                                          ? tr('PC desconectado. Mostrando o último deck salvo neste aparelho.')
+                                          : tr('O PC não respondeu e este aparelho ainda não tem um deck dele salvo. '
+                                              'Confira se o Command está aberto nele e na mesma rede.'),
+                                      style: TextStyle(color: colors.onDanger),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      Icons.refresh,
+                                      color: colors.onDanger,
+                                    ),
+                                    onPressed: controller.loadProfiles,
+                                  ),
+                                ],
                               ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.refresh,
-                                  color: Colors.white,
-                                ),
-                                onPressed: controller.loadProfiles,
-                              ),
-                            ],
-                          ),
-                        ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   if (isLoading)
                     Container(
-                      color: Colors.black.withValues(alpha: 0.5),
+                      color: CommandColors.of(context).scrim,
                       child: const Center(child: CircularProgressIndicator()),
                     ),
                   // Sobreposição da pasta aberta (perfil empilhado).

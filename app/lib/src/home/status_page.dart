@@ -484,13 +484,15 @@ class _StatusPageState extends State<StatusPage> {
           calculatedHash.toLowerCase() == expectedHash.toLowerCase();
 
       if (mounted) {
+        final colors = CommandColors.of(context);
         if (isValid) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
                 tr('{fileName}: Download concluído! SHA-256 verificado ({v}...)', {'fileName': file.fileName, 'v': calculatedHash.substring(0, 8)}),
+                style: TextStyle(color: colors.onSuccess),
               ),
-              backgroundColor: const Color(0xFF34D5A0),
+              backgroundColor: colors.success,
             ),
           );
         } else {
@@ -498,8 +500,9 @@ class _StatusPageState extends State<StatusPage> {
             SnackBar(
               content: Text(
                 tr('AVISO DE SEGURANÇA: Divergência de checksum SHA-256 no arquivo {fileName}!', {'fileName': file.fileName}),
+                style: TextStyle(color: colors.onDanger),
               ),
-              backgroundColor: Colors.redAccent,
+              backgroundColor: colors.danger,
             ),
           );
         }
@@ -507,10 +510,14 @@ class _StatusPageState extends State<StatusPage> {
       await _fetchJobs();
     } catch (e) {
       if (mounted) {
+        final colors = CommandColors.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(tr('Falha ao baixar o arquivo: {error}', {'error': friendlyPcError(e)})),
-            backgroundColor: const Color(0xFFF87171),
+            content: Text(
+              tr('Falha ao baixar o arquivo: {error}', {'error': friendlyPcError(e)}),
+              style: TextStyle(color: colors.onDanger),
+            ),
+            backgroundColor: colors.danger,
           ),
         );
       }
@@ -702,14 +709,15 @@ class _StatusPageState extends State<StatusPage> {
     }
   }
 
-  Widget _buildLatencyBadge(int latency, int? jitter) {
+  Widget _buildLatencyBadge(BuildContext context, int latency, int? jitter) {
+    final colors = CommandColors.of(context);
     final Color badgeColor;
     if (latency <= 50) {
-      badgeColor = const Color(0xFF10B981);
+      badgeColor = colors.success;
     } else if (latency <= 150) {
-      badgeColor = const Color(0xFFF59E0B);
+      badgeColor = colors.warning;
     } else {
-      badgeColor = const Color(0xFFEF4444);
+      badgeColor = colors.danger;
     }
 
     final jitterText = jitter != null ? ' (±$jitter)' : '';
@@ -762,6 +770,8 @@ class _StatusPageState extends State<StatusPage> {
         return StatefulBuilder(
           builder: (context, setModalState) {
             final theme = Theme.of(context);
+            final colors = CommandColors.of(context);
+            final primary = theme.colorScheme.primary;
             final input = HealthReportInput(
               pc: _currentPc,
               stats: stats,
@@ -788,7 +798,7 @@ class _StatusPageState extends State<StatusPage> {
                     top: Radius.circular(20),
                   ),
                   border: Border.all(
-                    color: const Color(0xFFA78BFA).withValues(alpha: 0.3),
+                    color: primary.withValues(alpha: 0.3),
                     width: 1,
                   ),
                 ),
@@ -800,9 +810,9 @@ class _StatusPageState extends State<StatusPage> {
                       children: [
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.health_and_safety_outlined,
-                              color: Color(0xFFA78BFA),
+                              color: primary,
                               size: 24,
                             ),
                             const SizedBox(width: 8),
@@ -869,7 +879,7 @@ class _StatusPageState extends State<StatusPage> {
                         ),
                       ),
                       value: sanitize,
-                      activeColor: const Color(0xFFA78BFA),
+                      activeColor: primary,
                       onChanged: (val) {
                         setModalState(() => sanitize = val);
                       },
@@ -919,8 +929,9 @@ class _StatusPageState extends State<StatusPage> {
                                     tr(
                                       'Relatório copiado para a área de transferência!',
                                     ),
+                                    style: TextStyle(color: colors.onSuccess),
                                   ),
-                                  backgroundColor: const Color(0xFF10B981),
+                                  backgroundColor: colors.success,
                                   duration: const Duration(seconds: 2),
                                 ),
                               );
@@ -932,8 +943,8 @@ class _StatusPageState extends State<StatusPage> {
                           child: FilledButton.icon(
                             key: const ValueKey('export_dialog_share_button'),
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFA78BFA),
-                              foregroundColor: Colors.black,
+                              backgroundColor: primary,
+                              foregroundColor: theme.colorScheme.onPrimary,
                             ),
                             icon: const Icon(Icons.share, size: 16),
                             label: Text(tr('Compartilhar')),
@@ -966,13 +977,14 @@ class _StatusPageState extends State<StatusPage> {
     ThemeData theme,
     SystemStats? stats,
   ) {
+    final primary = theme.colorScheme.primary;
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: const Color(0xFFA78BFA).withValues(alpha: 0.25),
+          color: primary.withValues(alpha: 0.25),
         ),
       ),
       child: Padding(
@@ -985,12 +997,12 @@ class _StatusPageState extends State<StatusPage> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+                    color: primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.health_and_safety_outlined,
-                    color: Color(0xFFA78BFA),
+                    color: primary,
                     size: 20,
                   ),
                 ),
@@ -1026,10 +1038,8 @@ class _StatusPageState extends State<StatusPage> {
                     key: const ValueKey('export_diagnostics_card_button'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      backgroundColor: const Color(
-                        0xFFA78BFA,
-                      ).withValues(alpha: 0.15),
-                      foregroundColor: const Color(0xFFA78BFA),
+                      backgroundColor: primary.withValues(alpha: 0.15),
+                      foregroundColor: primary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),
@@ -1055,7 +1065,8 @@ class _StatusPageState extends State<StatusPage> {
 
   Widget _buildTopProcessRow(
     TopProcessItem proc,
-    ThemeData theme, {
+    ThemeData theme,
+    CommandColors colors, {
     required bool isMemory,
   }) {
     final valStr = isMemory
@@ -1104,9 +1115,7 @@ class _StatusPageState extends State<StatusPage> {
               fontFamily: 'monospace',
               fontWeight: FontWeight.w600,
               fontSize: 12,
-              color: isMemory
-                  ? const Color(0xFF38BDF8)
-                  : const Color(0xFFA78BFA),
+              color: isMemory ? colors.info : theme.colorScheme.primary,
             ),
           ),
         ],
@@ -1114,78 +1123,90 @@ class _StatusPageState extends State<StatusPage> {
     );
   }
 
-  Widget _buildHealthAlertsBanner(List<HealthAlert> alerts, ThemeData theme) {
+  Widget _buildHealthAlertsBanner(
+    List<HealthAlert> alerts,
+    ThemeData theme,
+    CommandColors colors,
+  ) {
     return Column(
       children: [
         for (final alert in alerts) ...[
-          Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: alert.severity == AlertSeverity.critical
-                  ? const Color(0xFFEF4444).withValues(alpha: 0.15)
-                  : const Color(0xFFF59E0B).withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: alert.severity == AlertSeverity.critical
-                    ? const Color(0xFFEF4444).withValues(alpha: 0.5)
-                    : const Color(0xFFF59E0B).withValues(alpha: 0.5),
-                width: 1.2,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  alert.severity == AlertSeverity.critical
-                      ? Icons.error_outline
-                      : Icons.warning_amber_rounded,
-                  color: alert.severity == AlertSeverity.critical
-                      ? const Color(0xFFEF4444)
-                      : const Color(0xFFF59E0B),
-                  size: 26,
+          Builder(
+            builder: (_) {
+              final alertColor = alert.severity == AlertSeverity.critical
+                  ? colors.danger
+                  : colors.warning;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        alert.title,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: alert.severity == AlertSeverity.critical
-                              ? const Color(0xFFEF4444)
-                              : const Color(0xFFF59E0B),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        alert.message,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 11,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                    ],
+                decoration: BoxDecoration(
+                  color: alertColor.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: alertColor.withValues(alpha: 0.5),
+                    width: 1.2,
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 18),
-                  tooltip: tr('Dispensar alerta'),
-                  onPressed: () => _healthAlertService.dismissAlert(alert.id),
+                child: Row(
+                  children: [
+                    Icon(
+                      alert.severity == AlertSeverity.critical
+                          ? Icons.error_outline
+                          : Icons.warning_amber_rounded,
+                      color: alertColor,
+                      size: 26,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            alert.title,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: alertColor,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            alert.message,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 11,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      tooltip: tr('Dispensar alerta'),
+                      onPressed: () =>
+                          _healthAlertService.dismissAlert(alert.id),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
         ],
       ],
     );
   }
 
-  Widget _buildHistorySparklineCard(SystemStats stats, ThemeData theme) {
+  Widget _buildHistorySparklineCard(
+    SystemStats stats,
+    ThemeData theme,
+    CommandColors colors,
+  ) {
     final cpuValues = stats.history.map((s) => s.cpu).toList();
     final ramValues = stats.history.map((s) => s.ram).toList();
+    final primary = theme.colorScheme.primary;
 
     return Card(
       elevation: 0,
@@ -1203,10 +1224,10 @@ class _StatusPageState extends State<StatusPage> {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.show_chart,
                   size: 20,
-                  color: Color(0xFFA78BFA),
+                  color: primary,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -1229,10 +1250,10 @@ class _StatusPageState extends State<StatusPage> {
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.memory,
                                 size: 14,
-                                color: Color(0xFFA78BFA),
+                                color: primary,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -1247,10 +1268,10 @@ class _StatusPageState extends State<StatusPage> {
                           ),
                           Text(
                             '${stats.cpuUsage.toStringAsFixed(1)}%',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
-                              color: Color(0xFFA78BFA),
+                              color: primary,
                             ),
                           ),
                         ],
@@ -1258,7 +1279,7 @@ class _StatusPageState extends State<StatusPage> {
                       const SizedBox(height: 6),
                       MetricSparkline(
                         values: cpuValues,
-                        lineColor: const Color(0xFFA78BFA),
+                        lineColor: primary,
                         height: 38,
                       ),
                     ],
@@ -1274,10 +1295,10 @@ class _StatusPageState extends State<StatusPage> {
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.storage,
                                 size: 14,
-                                color: Color(0xFF38BDF8),
+                                color: colors.info,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -1292,10 +1313,10 @@ class _StatusPageState extends State<StatusPage> {
                           ),
                           Text(
                             '${stats.ramUsedPercent.toStringAsFixed(1)}%',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
-                              color: Color(0xFF38BDF8),
+                              color: colors.info,
                             ),
                           ),
                         ],
@@ -1303,7 +1324,7 @@ class _StatusPageState extends State<StatusPage> {
                       const SizedBox(height: 6),
                       MetricSparkline(
                         values: ramValues,
-                        lineColor: const Color(0xFF38BDF8),
+                        lineColor: colors.info,
                         height: 38,
                       ),
                     ],
@@ -1317,12 +1338,16 @@ class _StatusPageState extends State<StatusPage> {
     );
   }
 
-  Widget _buildTempHistoryCard(SystemStats stats, ThemeData theme) {
+  Widget _buildTempHistoryCard(
+    SystemStats stats,
+    ThemeData theme,
+    CommandColors colors,
+  ) {
     List<double> series(double? Function(MetricSample s) pick) =>
         stats.history.map(pick).whereType<double>().toList();
 
     Widget metric(String label, double? now, List<double> values) {
-      final color = thermalColor(now);
+      final color = thermalColor(now, colors: colors);
       return Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1385,10 +1410,10 @@ class _StatusPageState extends State<StatusPage> {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.device_thermostat,
                   size: 20,
-                  color: Color(0xFFA78BFA),
+                  color: theme.colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -1413,7 +1438,8 @@ class _StatusPageState extends State<StatusPage> {
     );
   }
 
-  Widget _buildTopProcessesCard(ThemeData theme) {
+  Widget _buildTopProcessesCard(ThemeData theme, CommandColors colors) {
+    final primary = theme.colorScheme.primary;
     final procs = _processSortIndex == 0
         ? (_topProcesses?.byMemory ?? const <TopProcessItem>[])
         : (_topProcesses?.byCpu ?? const <TopProcessItem>[]);
@@ -1437,10 +1463,10 @@ class _StatusPageState extends State<StatusPage> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.analytics_outlined,
                       size: 20,
-                      color: Color(0xFFA78BFA),
+                      color: primary,
                     ),
                     const SizedBox(width: 8),
                     Text(
@@ -1477,14 +1503,12 @@ class _StatusPageState extends State<StatusPage> {
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
                           color: _processSortIndex == 0
-                              ? const Color(0xFFA78BFA).withValues(alpha: 0.25)
+                              ? primary.withValues(alpha: 0.25)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
                           border: _processSortIndex == 0
                               ? Border.all(
-                                  color: const Color(
-                                    0xFFA78BFA,
-                                  ).withValues(alpha: 0.6),
+                                  color: primary.withValues(alpha: 0.6),
                                 )
                               : null,
                         ),
@@ -1497,7 +1521,7 @@ class _StatusPageState extends State<StatusPage> {
                                   ? FontWeight.bold
                                   : FontWeight.normal,
                               color: _processSortIndex == 0
-                                  ? const Color(0xFFA78BFA)
+                                  ? primary
                                   : theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -1513,14 +1537,12 @@ class _StatusPageState extends State<StatusPage> {
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
                           color: _processSortIndex == 1
-                              ? const Color(0xFFA78BFA).withValues(alpha: 0.25)
+                              ? primary.withValues(alpha: 0.25)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
                           border: _processSortIndex == 1
                               ? Border.all(
-                                  color: const Color(
-                                    0xFFA78BFA,
-                                  ).withValues(alpha: 0.6),
+                                  color: primary.withValues(alpha: 0.6),
                                 )
                               : null,
                         ),
@@ -1533,7 +1555,7 @@ class _StatusPageState extends State<StatusPage> {
                                   ? FontWeight.bold
                                   : FontWeight.normal,
                               color: _processSortIndex == 1
-                                  ? const Color(0xFFA78BFA)
+                                  ? primary
                                   : theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -1568,6 +1590,7 @@ class _StatusPageState extends State<StatusPage> {
                 _buildTopProcessRow(
                   proc,
                   theme,
+                  colors,
                   isMemory: _processSortIndex == 0,
                 ),
                 if (proc != procs.last)
@@ -1618,12 +1641,14 @@ class _StatusPageState extends State<StatusPage> {
       } catch (_) {} // Testes de widget rodam sem o binding.
       await _loadAppsAndJobs();
       if (mounted) {
+        final colors = CommandColors.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               tr('Alternado com sucesso para "{name}".', {'name': pc.name}),
+              style: TextStyle(color: colors.onSuccess),
             ),
-            backgroundColor: const Color(0xFF34D5A0),
+            backgroundColor: colors.success,
             duration: const Duration(seconds: 2),
           ),
         );
@@ -1653,9 +1678,9 @@ class _StatusPageState extends State<StatusPage> {
                   children: [
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.computer,
-                          color: Color(0xFFA78BFA),
+                          color: theme.colorScheme.primary,
                           size: 22,
                         ),
                         const SizedBox(width: 8),
@@ -1682,7 +1707,7 @@ class _StatusPageState extends State<StatusPage> {
                           ? Icons.radio_button_checked
                           : Icons.radio_button_unchecked,
                       color: pc.id == _currentPc?.id
-                          ? const Color(0xFFA78BFA)
+                          ? theme.colorScheme.primary
                           : theme.colorScheme.onSurfaceVariant,
                     ),
                     title: Text(
@@ -1710,17 +1735,17 @@ class _StatusPageState extends State<StatusPage> {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(
-                                0xFFA78BFA,
-                              ).withValues(alpha: 0.2),
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.2,
+                              ),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               tr('Ativo'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFFA78BFA),
+                                color: theme.colorScheme.primary,
                               ),
                             ),
                           )
@@ -1758,6 +1783,8 @@ class _StatusPageState extends State<StatusPage> {
   Widget build(BuildContext context) {
     final signalR = widget.signalRService ?? Injector.get<SignalRService>();
     final theme = Theme.of(context);
+    final colors = CommandColors.of(context);
+    final primary = theme.colorScheme.primary;
 
     return Scaffold(
       floatingActionButton: FloatingActionButton(
@@ -1834,18 +1861,18 @@ class _StatusPageState extends State<StatusPage> {
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                    color: colors.danger.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: const Color(0xFFF87171).withValues(alpha: 0.4),
+                      color: colors.danger.withValues(alpha: 0.4),
                       width: 1.0,
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.wifi_off,
-                        color: Color(0xFFF87171),
+                        color: colors.danger,
                         size: 24,
                       ),
                       const SizedBox(width: 12),
@@ -1855,10 +1882,10 @@ class _StatusPageState extends State<StatusPage> {
                           children: [
                             Text(
                               tr('Command Bridge Desconectado'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
-                                color: Color(0xFFF87171),
+                                color: colors.danger,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -1876,7 +1903,7 @@ class _StatusPageState extends State<StatusPage> {
                       ),
                       TextButton.icon(
                         style: TextButton.styleFrom(
-                          foregroundColor: const Color(0xFFA78BFA),
+                          foregroundColor: primary,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                         ),
                         onPressed: () async {
@@ -1906,9 +1933,8 @@ class _StatusPageState extends State<StatusPage> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                   side: BorderSide(
-                    color: isConnected
-                        ? const Color(0xFF34D5A0).withValues(alpha: 0.6)
-                        : const Color(0xFFF87171).withValues(alpha: 0.6),
+                    color: (isConnected ? colors.success : colors.danger)
+                        .withValues(alpha: 0.6),
                     width: 1.5,
                   ),
                 ),
@@ -1924,20 +1950,14 @@ class _StatusPageState extends State<StatusPage> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: isConnected
-                                ? const Color(
-                                    0xFF34D5A0,
-                                  ).withValues(alpha: 0.15)
-                                : const Color(
-                                    0xFFF87171,
-                                  ).withValues(alpha: 0.15),
+                            color:
+                                (isConnected ? colors.success : colors.danger)
+                                    .withValues(alpha: 0.15),
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
                             Icons.computer,
-                            color: isConnected
-                                ? const Color(0xFF34D5A0)
-                                : const Color(0xFFF87171),
+                            color: isConnected ? colors.success : colors.danger,
                             size: 26,
                           ),
                         ),
@@ -1992,13 +2012,11 @@ class _StatusPageState extends State<StatusPage> {
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: isConnected
-                                        ? const Color(
-                                            0xFF34D5A0,
-                                          ).withValues(alpha: 0.2)
-                                        : const Color(
-                                            0xFFF87171,
-                                          ).withValues(alpha: 0.2),
+                                    color:
+                                        (isConnected
+                                                ? colors.success
+                                                : colors.danger)
+                                            .withValues(alpha: 0.2),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Row(
@@ -2009,8 +2027,8 @@ class _StatusPageState extends State<StatusPage> {
                                         height: 8,
                                         decoration: BoxDecoration(
                                           color: isConnected
-                                              ? const Color(0xFF34D5A0)
-                                              : const Color(0xFFF87171),
+                                              ? colors.success
+                                              : colors.danger,
                                           shape: BoxShape.circle,
                                         ),
                                       ),
@@ -2023,8 +2041,8 @@ class _StatusPageState extends State<StatusPage> {
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
                                           color: isConnected
-                                              ? const Color(0xFF34D5A0)
-                                              : const Color(0xFFF87171),
+                                              ? colors.success
+                                              : colors.danger,
                                         ),
                                       ),
                                     ],
@@ -2041,15 +2059,15 @@ class _StatusPageState extends State<StatusPage> {
                                     decoration: BoxDecoration(
                                       color:
                                           (stats.isCharging == true
-                                                  ? const Color(0xFF34D5A0)
-                                                  : const Color(0xFFA78BFA))
+                                                  ? colors.success
+                                                  : primary)
                                               .withValues(alpha: 0.15),
                                       borderRadius: BorderRadius.circular(12),
                                       border: Border.all(
                                         color:
                                             (stats.isCharging == true
-                                                    ? const Color(0xFF34D5A0)
-                                                    : const Color(0xFFA78BFA))
+                                                    ? colors.success
+                                                    : primary)
                                                 .withValues(alpha: 0.35),
                                         width: 0.8,
                                       ),
@@ -2065,10 +2083,10 @@ class _StatusPageState extends State<StatusPage> {
                                                     : Icons.battery_std),
                                           size: 13,
                                           color: stats.isCharging == true
-                                              ? const Color(0xFF34D5A0)
+                                              ? colors.success
                                               : (stats.batteryPercent! <= 20
-                                                    ? const Color(0xFFF87171)
-                                                    : const Color(0xFFA78BFA)),
+                                                    ? colors.danger
+                                                    : primary),
                                         ),
                                         const SizedBox(width: 3),
                                         Text(
@@ -2077,12 +2095,10 @@ class _StatusPageState extends State<StatusPage> {
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold,
                                             color: stats.isCharging == true
-                                                ? const Color(0xFF34D5A0)
+                                                ? colors.success
                                                 : (stats.batteryPercent! <= 20
-                                                      ? const Color(0xFFF87171)
-                                                      : const Color(
-                                                          0xFFA78BFA,
-                                                        )),
+                                                      ? colors.danger
+                                                      : primary),
                                           ),
                                         ),
                                       ],
@@ -2093,7 +2109,7 @@ class _StatusPageState extends State<StatusPage> {
                             ),
                             if (isConnected && _latencyMs != null) ...[
                               const SizedBox(height: 5),
-                              _buildLatencyBadge(_latencyMs!, _jitterMs),
+                              _buildLatencyBadge(context, _latencyMs!, _jitterMs),
                             ],
                           ],
                         ),
@@ -2109,7 +2125,7 @@ class _StatusPageState extends State<StatusPage> {
                 builder: (context, _) {
                   final alerts = _healthAlertService.activeAlerts;
                   if (alerts.isEmpty) return const SizedBox.shrink();
-                  return _buildHealthAlertsBanner(alerts, theme);
+                  return _buildHealthAlertsBanner(alerts, theme, colors);
                 },
               ),
 
@@ -2168,9 +2184,9 @@ class _StatusPageState extends State<StatusPage> {
               // Histórico Recente de Carga - 60s (Command v0.2 - S5)
               if (stats.history.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                _buildHistorySparklineCard(stats, theme),
+                _buildHistorySparklineCard(stats, theme, colors),
                 const SizedBox(height: 12),
-                _buildTempHistoryCard(stats, theme),
+                _buildTempHistoryCard(stats, theme, colors),
               ],
 
               // Múltiplos Volumes de Disco (Command v0.2 - S4)
@@ -2196,10 +2212,10 @@ class _StatusPageState extends State<StatusPage> {
                       children: [
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.dns_outlined,
                               size: 20,
-                              color: Color(0xFFA78BFA),
+                              color: primary,
                             ),
                             const SizedBox(width: 8),
                             Text(
@@ -2223,17 +2239,15 @@ class _StatusPageState extends State<StatusPage> {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: const Color(
-                                        0xFFA78BFA,
-                                      ).withValues(alpha: 0.15),
+                                      color: primary.withValues(alpha: 0.15),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(
                                       disk.name,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11,
-                                        color: Color(0xFFA78BFA),
+                                        color: primary,
                                       ),
                                     ),
                                   ),
@@ -2271,10 +2285,10 @@ class _StatusPageState extends State<StatusPage> {
                                   theme.colorScheme.surfaceContainerHighest,
                               valueColor: AlwaysStoppedAnimation<Color>(
                                 disk.usagePercent >= 90
-                                    ? const Color(0xFFEF4444)
+                                    ? colors.danger
                                     : (disk.usagePercent >= 75
-                                          ? const Color(0xFFF59E0B)
-                                          : const Color(0xFF10B981)),
+                                          ? colors.warning
+                                          : colors.success),
                               ),
                             ),
                           ),
@@ -2320,10 +2334,10 @@ class _StatusPageState extends State<StatusPage> {
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.arrow_downward,
                                 size: 14,
-                                color: Color(0xFF34D5A0),
+                                color: colors.success,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -2338,10 +2352,10 @@ class _StatusPageState extends State<StatusPage> {
                           const SizedBox(height: 2),
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.arrow_upward,
                                 size: 14,
-                                color: Color(0xFF42A5F5),
+                                color: colors.info,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -2413,17 +2427,17 @@ class _StatusPageState extends State<StatusPage> {
               const SizedBox(height: 12),
 
               // Card de Captura de Tela Manual (F5)
-              _buildScreenshotCard(theme),
+              _buildScreenshotCard(theme, colors),
 
               const SizedBox(height: 12),
 
               // Card de Transferência Restrita de Arquivos (F6)
-              _buildTransferCard(theme),
+              _buildTransferCard(theme, colors),
 
               const SizedBox(height: 12),
 
               // Card de Top Processos (Command v0.2 - S5)
-              _buildTopProcessesCard(theme),
+              _buildTopProcessesCard(theme, colors),
 
               const SizedBox(height: 12),
 
@@ -2503,10 +2517,10 @@ class _StatusPageState extends State<StatusPage> {
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.history_rounded,
                                 size: 20,
-                                color: Color(0xFFA78BFA),
+                                color: primary,
                               ),
                               const SizedBox(width: 8),
                               Text(
@@ -2591,7 +2605,7 @@ class _StatusPageState extends State<StatusPage> {
                                   .join(', '),
                             }),
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: const Color(0xFFF0B65F),
+                              color: colors.warning,
                               fontSize: 12,
                             ),
                           ),
@@ -2630,10 +2644,10 @@ class _StatusPageState extends State<StatusPage> {
                             final isSuccess = job.status == 'succeeded';
                             final isFailed = job.status == 'failed';
                             final color = isSuccess
-                                ? const Color(0xFF34D5A0)
+                                ? colors.success
                                 : isFailed
-                                ? const Color(0xFFF87171)
-                                : const Color(0xFFF0B65F);
+                                ? colors.danger
+                                : colors.warning;
                             final icon = isSuccess
                                 ? Icons.check_circle_outline
                                 : isFailed
@@ -2667,7 +2681,7 @@ class _StatusPageState extends State<StatusPage> {
                                         : 'Estado: ${job.status} · ${job.createdAtUtc.toLocal().toString().length >= 19 ? job.createdAtUtc.toLocal().toString().substring(11, 19) : ""}',
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: isFailed
-                                          ? const Color(0xFFF87171)
+                                          ? colors.danger
                                           : theme.colorScheme.onSurfaceVariant,
                                       fontSize: 11,
                                       fontFamily: 'monospace',
@@ -2678,8 +2692,8 @@ class _StatusPageState extends State<StatusPage> {
                                       padding: const EdgeInsets.only(top: 2),
                                       child: Text(
                                         tr('Estado indeterminado: verifique o PC antes de reenviar (sem retry automático).'),
-                                        style: const TextStyle(
-                                          color: const Color(0xFFF0B65F),
+                                        style: TextStyle(
+                                          color: colors.warning,
                                           fontSize: 10,
                                         ),
                                       ),
@@ -2689,8 +2703,8 @@ class _StatusPageState extends State<StatusPage> {
                                       padding: const EdgeInsets.only(top: 2),
                                       child: Text(
                                         tr('Falha: confira a conexão e o alvo antes de tentar novamente.'),
-                                        style: const TextStyle(
-                                          color: const Color(0xFFF87171),
+                                        style: TextStyle(
+                                          color: colors.danger,
                                           fontSize: 10,
                                         ),
                                       ),
@@ -2796,7 +2810,8 @@ class _StatusPageState extends State<StatusPage> {
     );
   }
 
-  Widget _buildScreenshotCard(ThemeData theme) {
+  Widget _buildScreenshotCard(ThemeData theme, CommandColors colors) {
+    final primary = theme.colorScheme.primary;
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
@@ -2816,10 +2831,10 @@ class _StatusPageState extends State<StatusPage> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.photo_camera_outlined,
                       size: 20,
-                      color: Color(0xFFA78BFA),
+                      color: primary,
                     ),
                     const SizedBox(width: 8),
                     Text(
@@ -2852,25 +2867,25 @@ class _StatusPageState extends State<StatusPage> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                  color: colors.danger.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: const Color(0xFFF87171).withValues(alpha: 0.3),
+                    color: colors.danger.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.lock_outline,
-                      color: Color(0xFFF87171),
+                      color: colors.danger,
                       size: 20,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         _screenshotError!,
-                        style: const TextStyle(
-                          color: Color(0xFFF87171),
+                        style: TextStyle(
+                          color: colors.danger,
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                         ),
@@ -2889,7 +2904,7 @@ class _StatusPageState extends State<StatusPage> {
                   constraints: const BoxConstraints(maxHeight: 180),
                   width: double.infinity,
                   decoration: BoxDecoration(
-                    color: Colors.black26,
+                    color: colors.mediaCanvas,
                     border: Border.all(
                       color: theme.colorScheme.outlineVariant.withValues(
                         alpha: 0.4,
@@ -2919,8 +2934,8 @@ class _StatusPageState extends State<StatusPage> {
                         : tr('Válido por 10 min'),
                     style: TextStyle(
                       color: _lastScreenshot!.isExpired
-                          ? const Color(0xFFF87171)
-                          : const Color(0xFF34D5A0),
+                          ? colors.danger
+                          : colors.success,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -2991,20 +3006,20 @@ class _StatusPageState extends State<StatusPage> {
                 width: double.infinity,
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFA78BFA),
-                    foregroundColor: Colors.black,
+                    backgroundColor: primary,
+                    foregroundColor: theme.colorScheme.onPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   icon: _capturingScreenshot
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.black,
+                            color: theme.colorScheme.onPrimary,
                           ),
                         )
                       : const Icon(Icons.camera_alt, size: 18),
@@ -3024,7 +3039,8 @@ class _StatusPageState extends State<StatusPage> {
     );
   }
 
-  Widget _buildTransferCard(ThemeData theme) {
+  Widget _buildTransferCard(ThemeData theme, CommandColors colors) {
+    final primary = theme.colorScheme.primary;
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
@@ -3045,10 +3061,10 @@ class _StatusPageState extends State<StatusPage> {
                 Expanded(
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.swap_vert_rounded,
                         size: 20,
-                        color: Color(0xFFA78BFA),
+                        color: primary,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -3064,10 +3080,10 @@ class _StatusPageState extends State<StatusPage> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.folder_open,
                     size: 20,
-                    color: Color(0xFFA78BFA),
+                    color: primary,
                   ),
                   tooltip: tr('Explorador de Arquivos Remoto'),
                   onPressed: () {
@@ -3110,7 +3126,7 @@ class _StatusPageState extends State<StatusPage> {
             Text(
               tr('PC-alvo: {name}', {'name': _targetPc?.name ?? tr('Selecione um PC')}),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: const Color(0xFFA78BFA),
+                color: primary,
               ),
             ),
             const SizedBox(height: 12),
@@ -3119,25 +3135,25 @@ class _StatusPageState extends State<StatusPage> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                  color: colors.danger.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: const Color(0xFFF87171).withValues(alpha: 0.3),
+                    color: colors.danger.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.error_outline,
-                      color: Color(0xFFF87171),
+                      color: colors.danger,
                       size: 18,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         _transferError!,
-                        style: const TextStyle(
-                          color: Color(0xFFF87171),
+                        style: TextStyle(
+                          color: colors.danger,
                           fontSize: 12,
                         ),
                       ),
@@ -3151,7 +3167,7 @@ class _StatusPageState extends State<StatusPage> {
             Text(
               tr('Disponíveis para Download (PC Outbound)'),
               style: theme.textTheme.labelMedium?.copyWith(
-                color: const Color(0xFFA78BFA),
+                color: primary,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -3194,10 +3210,10 @@ class _StatusPageState extends State<StatusPage> {
                         color: theme.colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.insert_drive_file_outlined,
                         size: 20,
-                        color: Color(0xFFA78BFA),
+                        color: primary,
                       ),
                     ),
                     title: Text(
@@ -3253,23 +3269,21 @@ class _StatusPageState extends State<StatusPage> {
               width: double.infinity,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(
-                    0xFFA78BFA,
-                  ).withValues(alpha: 0.2),
-                  foregroundColor: const Color(0xFFA78BFA),
+                  backgroundColor: primary.withValues(alpha: 0.2),
+                  foregroundColor: primary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
-                    side: const BorderSide(color: Color(0xFFA78BFA), width: 1),
+                    side: BorderSide(color: primary, width: 1),
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: _uploadingInbound
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Color(0xFFA78BFA),
+                          color: primary,
                         ),
                       )
                     : const Icon(Icons.upload_file, size: 18),
@@ -3310,15 +3324,15 @@ class _MetricCard extends StatelessWidget {
     this.showTempBadge = false,
   });
 
-  Color _progressColor(double p) {
-    if (p >= 0.9) return const Color(0xFFF87171); // Vermelho
-    if (p >= 0.7) return const Color(0xFFF0B65F); // Âmbar
-    return const Color(0xFF34D5A0); // Verde
+  Color _progressColor(double p, CommandColors colors) {
+    if (p >= 0.9) return colors.danger;
+    if (p >= 0.7) return colors.warning;
+    return colors.success;
   }
 
-  Widget _buildTempBadge(double? temp) {
+  Widget _buildTempBadge(double? temp, CommandColors colors) {
     final String text = temp != null ? '${temp.toStringAsFixed(0)}°C' : 'N/D';
-    final Color color = thermalColor(temp);
+    final Color color = thermalColor(temp, colors: colors);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
@@ -3347,6 +3361,7 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -3376,7 +3391,7 @@ class _MetricCard extends StatelessWidget {
                     ),
                     if (showTempBadge) ...[
                       const SizedBox(width: 6),
-                      _buildTempBadge(tempC),
+                      _buildTempBadge(tempC, colors),
                     ],
                   ],
                 ),
@@ -3412,7 +3427,7 @@ class _MetricCard extends StatelessWidget {
                 minHeight: 5,
                 backgroundColor: theme.colorScheme.surfaceContainerHighest,
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  _progressColor(progress),
+                  _progressColor(progress, colors),
                 ),
               ),
             ),

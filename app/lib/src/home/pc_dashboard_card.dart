@@ -56,7 +56,7 @@ class PcDashboardCard extends StatelessWidget {
                   ? tr('Escolha um PC-alvo')
                   : tr('PC-alvo: {targetName}', {'targetName': targetName}),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: const Color(0xFFA78BFA),
+                color: theme.colorScheme.primary,
               ),
             ),
             const SizedBox(height: 10),
@@ -77,8 +77,8 @@ class PcDashboardCard extends StatelessWidget {
 
   bool _critical(double? celsius) => celsius != null && celsius > 85;
 
-  Widget _tempChip(String label, double? celsius) {
-    final color = thermalColor(celsius);
+  Widget _tempChip(String label, double? celsius, CommandColors colors) {
+    final color = thermalColor(celsius, colors: colors);
     final text = celsius == null ? 'N/D' : '${celsius.toStringAsFixed(0)}°';
     return Text(
       '$label $text',
@@ -108,6 +108,7 @@ class PcDashboardCard extends StatelessWidget {
       final stats = connection?.systemStats.watch(context);
       final online = status == 'Connected';
       final theme = Theme.of(context);
+      final colors = CommandColors.of(context);
       final selected = pc.id == targetPcId;
       return Card(
         margin: EdgeInsets.zero,
@@ -116,7 +117,7 @@ class PcDashboardCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
             color: selected
-                ? const Color(0xFFA78BFA)
+                ? theme.colorScheme.primary
                 : theme.colorScheme.outlineVariant,
             width: selected ? 1.5 : 0.7,
           ),
@@ -144,9 +145,7 @@ class PcDashboardCard extends StatelessWidget {
                       ? tr('Revogado')
                       : 'Offline',
                   style: TextStyle(
-                    color: online
-                        ? const Color(0xFF34D5A0)
-                        : const Color(0xFFF87171),
+                    color: online ? colors.success : colors.danger,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -161,15 +160,15 @@ class PcDashboardCard extends StatelessWidget {
                     spacing: 8,
                     runSpacing: 2,
                     children: [
-                      _tempChip('CPU', stats.cpuTempC),
-                      _tempChip('GPU', stats.gpuTempC),
+                      _tempChip('CPU', stats.cpuTempC, colors),
+                      _tempChip('GPU', stats.gpuTempC, colors),
                     ],
                   ),
                   if (_critical(stats.cpuTempC) || _critical(stats.gpuTempC))
                     Text(
                       tr('Temperatura crítica'),
-                      style: const TextStyle(
-                        color: const Color(0xFFF87171),
+                      style: TextStyle(
+                        color: colors.danger,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
@@ -181,7 +180,7 @@ class PcDashboardCard extends StatelessWidget {
                   key: ValueKey('pc-wol-status-${pc.id}'),
                   style: TextStyle(
                     color: pc.hasWakeOnLan
-                        ? const Color(0xFF34D5A0)
+                        ? colors.success
                         : theme.colorScheme.onSurfaceVariant,
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
@@ -190,7 +189,10 @@ class PcDashboardCard extends StatelessWidget {
                 if (selected)
                   Text(
                     tr('Alvo'),
-                    style: const TextStyle(color: const Color(0xFFA78BFA), fontSize: 11),
+                    style: TextStyle(
+                      color: theme.colorScheme.primary,
+                      fontSize: 11,
+                    ),
                   ),
               ],
             ),

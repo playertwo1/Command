@@ -166,7 +166,7 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
         children: [
           if (_label != null) _small(_label!),
           if (error) ...[
-            const Icon(Icons.error_outline, size: 22, color: Colors.amber),
+            Icon(Icons.error_outline, size: 22, color: CommandColors.of(context).warning),
             if (sub != null) _small(sub),
           ] else
             Flexible(
@@ -230,8 +230,8 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
                     cover ?? const Icon(Icons.music_note, size: 28),
                     if (np['playing'] != true)
                       Container(
-                        color: Colors.black45,
-                        child: const Icon(Icons.pause, color: Colors.white),
+                        color: CommandColors.of(context).scrim,
+                        child: Icon(Icons.pause, color: CommandColors.of(context).onScrim),
                       ),
                   ]),
                 ),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:command/core/i18n/i18n.dart';
+import 'package:command/core/core.dart';
 import 'friendly_pc_error.dart';
 
 class QuickCommandAction {
@@ -99,9 +99,6 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
   final TextEditingController _controller = TextEditingController();
   bool _isProcessing = false;
 
-  static const Color amethystAccent = Color(0xFFA78BFA);
-  static const Color barBackground = Color(0xFF161424);
-
   @override
   void dispose() {
     _controller.dispose();
@@ -119,10 +116,14 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
       await _confirmAndExecute(action);
     } else {
       if (mounted) {
+        final colors = CommandColors.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(tr('Comando não reconhecido localmente: "{text}"', {'text': text})),
-            backgroundColor: const Color(0xFF2E2A40),
+            content: Text(
+              tr('Comando não reconhecido localmente: "{text}"', {'text': text}),
+              style: TextStyle(color: colors.foreground),
+            ),
+            backgroundColor: colors.elevated,
           ),
         );
       }
@@ -132,65 +133,70 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
   Future<void> _confirmAndExecute(QuickCommandAction action) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1829),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          tr('Confirmar Ação Rápida'),
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              action.title,
-              style: const TextStyle(
-                color: amethystAccent,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final colors = CommandColors.of(ctx);
+        return AlertDialog(
+          backgroundColor: colors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            tr('Confirmar Ação Rápida'),
+            style: TextStyle(color: colors.foreground, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                action.title,
+                style: TextStyle(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              action.reason,
-              style: const TextStyle(color: Colors.white70, fontSize: 14),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              tr('PC-alvo: {targetPcName}', {'targetPcName': widget.targetPcName}),
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(8),
+              const SizedBox(height: 8),
+              Text(
+                action.reason,
+                style: TextStyle(color: colors.muted, fontSize: 14),
               ),
-              child: Text(
-                tr('Ação: {actionType} | Alvo: {targetId}', {'actionType': action.actionType, 'targetId': action.targetId}),
-                style: const TextStyle(color: Colors.white38, fontSize: 12),
+              const SizedBox(height: 12),
+              Text(
+                tr('PC-alvo: {targetPcName}', {'targetPcName': widget.targetPcName}),
+                style: TextStyle(color: colors.muted, fontSize: 13),
               ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: colors.shell,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Text(
+                  tr('Ação: {actionType} | Alvo: {targetId}', {'actionType': action.actionType, 'targetId': action.targetId}),
+                  style: TextStyle(color: colors.muted, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(tr('Cancelar'), style: TextStyle(color: colors.muted)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: scheme.primary,
+                foregroundColor: scheme.onPrimary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(tr('Executar Agora'), style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(tr('Cancelar'), style: const TextStyle(color: Colors.white60)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: amethystAccent,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(tr('Executar Agora'), style: const TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirmed == true && widget.onTriggerAction != null) {
@@ -198,19 +204,27 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
       try {
         await widget.onTriggerAction!(action);
         if (mounted) {
+          final colors = CommandColors.of(context);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(tr('Ação "{title}" executada com sucesso!', {'title': action.title})),
-              backgroundColor: const Color(0xFF2E7D32),
+              content: Text(
+                tr('Ação "{title}" executada com sucesso!', {'title': action.title}),
+                style: TextStyle(color: colors.onSuccess),
+              ),
+              backgroundColor: colors.success,
             ),
           );
         }
       } catch (e) {
         if (mounted) {
+          final colors = CommandColors.of(context);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(tr('Falha ao executar ação: {error}', {'error': friendlyPcError(e)})),
-              backgroundColor: Colors.redAccent,
+              content: Text(
+                tr('Falha ao executar ação: {error}', {'error': friendlyPcError(e)}),
+                style: TextStyle(color: colors.onDanger),
+              ),
+              backgroundColor: colors.danger,
             ),
           );
         }
@@ -224,32 +238,28 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = CommandColors.of(context);
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: barBackground,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: amethystAccent.withValues(alpha: 0.2)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        border: Border.all(color: colors.border),
       ),
       child: Row(
         children: [
-          const Icon(Icons.flash_on_outlined, color: amethystAccent, size: 22),
+          Icon(Icons.flash_on_outlined, color: scheme.primary, size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
               controller: _controller,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
+              style: TextStyle(color: colors.foreground, fontSize: 14),
               decoration: InputDecoration(
                 hintText: tr('Comando rápido (ex: abrir obsidian, capturar tela)...'),
                 hintStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.35),
+                  color: colors.muted.withValues(alpha: 0.75),
                   fontSize: 13,
                 ),
                 border: InputBorder.none,
@@ -260,14 +270,14 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
             ),
           ),
           if (_isProcessing)
-            const SizedBox(
+            SizedBox(
               width: 20,
               height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2, color: amethystAccent),
+              child: CircularProgressIndicator(strokeWidth: 2, color: scheme.primary),
             )
           else
             IconButton(
-              icon: const Icon(Icons.arrow_forward_rounded, color: amethystAccent, size: 20),
+              icon: Icon(Icons.arrow_forward_rounded, color: scheme.primary, size: 20),
               splashRadius: 20,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),

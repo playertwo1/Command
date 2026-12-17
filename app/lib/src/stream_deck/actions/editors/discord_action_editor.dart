@@ -103,7 +103,8 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
       final connected = ds['connected'] == true;
       if (configured && connected) return const SizedBox.shrink();
 
-      final c = configured ? Colors.blueGrey : Colors.orange;
+      final colors = CommandColors.of(context);
+      final c = configured ? colors.neutral : colors.warning;
       final msg = configured
           ? tr('Discord configurado, mas desconectado. Abra o Discord no PC e conecte.')
           : tr('Discord não configurado — esta ação não vai funcionar até configurar o app do Discord.');

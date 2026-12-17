@@ -166,6 +166,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
 
   Widget _statusCard() {
     return Watch((context) {
+      final colors = CommandColors.of(context);
       final ds = Injector.get<SignalRService>().discordState.value;
       final configured = ds['configured'] == true;
       final connected = ds['connected'] == true;
@@ -175,16 +176,16 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
       IconData icon;
       String text;
       if (!configured) {
-        color = Colors.orange;
+        color = colors.warning;
         icon = Icons.warning_amber_rounded;
         text = tr('Não configurado — preencha o Client ID e o Secret abaixo.');
       } else if (!connected) {
-        color = Colors.blueGrey;
+        color = colors.neutral;
         icon = Icons.link_off;
         text = tr('Configurado, mas desconectado. Com o Discord aberto no PC, toque em '
             '"Conectar" (não precisa preencher os campos de novo).');
       } else {
-        color = Colors.green;
+        color = colors.success;
         icon = Icons.check_circle;
         text = (channel != null && '$channel'.isNotEmpty)
             ? tr('Conectado — no canal "{channel}".', {'channel': channel})
@@ -231,7 +232,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
             child: Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: Colors.black26,
+                color: CommandColors.of(context).elevated,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Row(

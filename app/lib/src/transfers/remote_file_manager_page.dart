@@ -123,10 +123,14 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           _downloadingPaths.remove(item.relativePath);
         });
 
+        final colors = CommandColors.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(tr('{name} baixado com sucesso!', {'name': item.name})),
-            backgroundColor: const Color(0xFF34D5A0),
+            content: Text(
+              tr('{name} baixado com sucesso!', {'name': item.name}),
+              style: TextStyle(color: colors.onSuccess),
+            ),
+            backgroundColor: colors.success,
           ),
         );
       }
@@ -135,10 +139,14 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         setState(() {
           _downloadingPaths.remove(item.relativePath);
         });
+        final colors = CommandColors.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(tr('Erro no download: {error}', {'error': friendlyPcError(e)})),
-            backgroundColor: const Color(0xFFF87171),
+            content: Text(
+              tr('Erro no download: {error}', {'error': friendlyPcError(e)}),
+              style: TextStyle(color: colors.onDanger),
+            ),
+            backgroundColor: colors.danger,
           ),
         );
       }
@@ -173,21 +181,23 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     };
   }
 
-  Color _getFileColor(String ext) {
+  Color _getFileColor(String ext, CommandColors colors, ColorScheme scheme) {
     return switch (ext.toLowerCase()) {
-      '.pdf' => const Color(0xFFF87171),
-      '.csv' || '.xlsx' => const Color(0xFF34D5A0),
-      '.png' || '.jpg' || '.jpeg' || '.webp' => const Color(0xFF38BDF8),
-      '.txt' || '.md' || '.json' => const Color(0xFFA78BFA),
-      '.mp3' || '.wav' => const Color(0xFFFB923C),
-      '.mp4' => const Color(0xFFF472B6),
-      _ => Colors.white70,
+      '.pdf' => colors.danger,
+      '.csv' || '.xlsx' => colors.success,
+      '.png' || '.jpg' || '.jpeg' || '.webp' => colors.info,
+      '.txt' || '.md' || '.json' => scheme.primary,
+      '.mp3' || '.wav' => colors.warning,
+      '.mp4' => scheme.tertiary,
+      _ => colors.muted,
     };
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = CommandColors.of(context);
     final crumbs = _currentPath.isEmpty ? <String>[] : _currentPath.split('/');
     final location = '$_rootId${_currentPath.isNotEmpty ? '/$_currentPath' : ''}';
 
@@ -204,7 +214,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
               widget.targetPcName == null
                   ? location
                   : '${widget.targetPcName} · $location',
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+              style: TextStyle(fontSize: 11, color: colors.muted),
             ),
           ],
         ),
@@ -256,24 +266,24 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                   onTap: () => _navigateToCrumbIndex(-1),
                   child: Text(
                     _rootId,
-                    style: const TextStyle(
-                      color: Color(0xFFA78BFA),
+                    style: TextStyle(
+                      color: scheme.primary,
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
                     ),
                   ),
                 ),
                 for (int i = 0; i < crumbs.length; i++) ...[
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4),
-                    child: Text('/', style: TextStyle(color: Colors.white38)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text('/', style: TextStyle(color: colors.muted)),
                   ),
                   InkWell(
                     onTap: () => _navigateToCrumbIndex(i),
                     child: Text(
                       crumbs[i],
                       style: TextStyle(
-                        color: i == crumbs.length - 1 ? Colors.white : const Color(0xFFA78BFA),
+                        color: i == crumbs.length - 1 ? colors.foreground : scheme.primary,
                         fontWeight: i == crumbs.length - 1 ? FontWeight.bold : FontWeight.normal,
                         fontSize: 13,
                       ),
@@ -287,7 +297,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           // Área de Conteúdo
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFFA78BFA)))
+                ? Center(child: CircularProgressIndicator(color: scheme.primary))
                 : _errorMessage != null
                     ? Center(
                         child: Padding(
@@ -295,12 +305,12 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(Icons.error_outline, size: 48, color: Color(0xFFF87171)),
+                              Icon(Icons.error_outline, size: 48, color: colors.danger),
                               const SizedBox(height: 12),
                               Text(
                                 _errorMessage!,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(color: Color(0xFFF87171)),
+                                style: TextStyle(color: colors.danger),
                               ),
                               const SizedBox(height: 16),
                               ElevatedButton(
@@ -316,11 +326,11 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const Icon(Icons.folder_open, size: 48, color: Colors.white24),
+                                Icon(Icons.folder_open, size: 48, color: colors.muted.withValues(alpha: 0.6)),
                                 const SizedBox(height: 12),
                                 Text(
                                   tr('Esta pasta está vazia'),
-                                  style: const TextStyle(color: Colors.white54),
+                                  style: TextStyle(color: colors.muted),
                                 ),
                               ],
                             ),
@@ -335,22 +345,25 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
 
                               if (item.isDirectory) {
                                 return ListTile(
-                                  leading: const CircleAvatar(
-                                    backgroundColor: Color(0x22A78BFA),
-                                    child: Icon(Icons.folder, color: Color(0xFFA78BFA)),
+                                  leading: CircleAvatar(
+                                    backgroundColor: scheme.primary.withValues(alpha: 0.14),
+                                    child: Icon(Icons.folder, color: scheme.primary),
                                   ),
                                   title: Text(
                                     item.name,
                                     style: const TextStyle(fontWeight: FontWeight.bold),
                                   ),
-                                  subtitle: Text(tr('Pasta de arquivos'), style: const TextStyle(fontSize: 11)),
-                                  trailing: const Icon(Icons.chevron_right, color: Colors.white38),
+                                  subtitle: Text(
+                                    tr('Pasta de arquivos'),
+                                    style: TextStyle(fontSize: 11, color: colors.muted),
+                                  ),
+                                  trailing: Icon(Icons.chevron_right, color: colors.muted),
                                   onTap: () => _navigateToSubfolder(item.relativePath),
                                 );
                               }
 
                               final iconData = _getFileIcon(item.extension);
-                              final iconColor = _getFileColor(item.extension);
+                              final iconColor = _getFileColor(item.extension, colors, scheme);
 
                               return ListTile(
                                 leading: CircleAvatar(
@@ -363,28 +376,28 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                                 ),
                                 subtitle: Text(
                                   '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
-                                  style: const TextStyle(fontSize: 11, color: Colors.white60),
+                                  style: TextStyle(fontSize: 11, color: colors.muted),
                                 ),
                                 trailing: _rootId == 'outbound'
                                     ? Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           if (isDownloading)
-                                            const SizedBox(
+                                            SizedBox(
                                               width: 24,
                                               height: 24,
                                               child: CircularProgressIndicator(
                                                 strokeWidth: 2,
-                                                color: Color(0xFFA78BFA),
+                                                color: scheme.primary,
                                               ),
                                             )
                                           else if (isDownloaded) ...[
                                             IconButton(
-                                              icon: const Icon(Icons.share_outlined, color: Color(0xFFA78BFA)),
+                                              icon: Icon(Icons.share_outlined, color: scheme.primary),
                                               tooltip: tr('Compartilhar'),
                                               onPressed: () => _shareFile(item),
                                             ),
-                                            const Icon(Icons.check_circle, color: Color(0xFF34D5A0), size: 20),
+                                            Icon(Icons.check_circle, color: colors.success, size: 20),
                                           ] else
                                             IconButton(
                                               icon: const Icon(Icons.download_outlined),

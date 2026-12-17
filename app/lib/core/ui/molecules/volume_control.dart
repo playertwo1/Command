@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'dart:ui' show VoidCallback;
 import 'package:flutter/material.dart';
 
+import '../../theme/command_colors.dart';
+
 class VolumeControl extends StatefulWidget {
   final String label;
   final int volume;
@@ -135,7 +137,7 @@ class _VolumeControlState extends State<VolumeControl> {
                 IconButton(
                   icon: Icon(
                     _currentMute ? Icons.volume_off : Icons.volume_up,
-                    color: _currentMute ? Colors.red : null,
+                    color: _currentMute ? CommandColors.of(context).danger : null,
                   ),
                   onPressed: _handleMuteToggle,
                 ),

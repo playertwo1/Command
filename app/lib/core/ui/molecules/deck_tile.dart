@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../theme/command_colors.dart';
 import '../../theme/deck_theme.dart';
 import '../../theme/theme_controller.dart';
 
@@ -46,11 +47,12 @@ class DeckTile extends StatelessWidget {
   final String? haptic;
 
   static Color foregroundOf(BuildContext context) =>
-      IconTheme.of(context).color ?? Colors.white;
+      IconTheme.of(context).color ?? CommandColors.of(context).foreground;
 
   @override
   Widget build(BuildContext context) {
     final deck = DeckTheme.of(context);
+    final colors = CommandColors.of(context);
     final on = activeColor ?? deck.activeColor;
     // Nos estilos de traço, cor neutra (o cinza padrão do editor) não tem o que
     // destacar: fica como "sem cor" e usa o branco/traço do tema.
@@ -64,7 +66,7 @@ class DeckTile extends StatelessWidget {
     final Color fg;
     if (customChrome) {
       final fill = active ? on : (color ?? deck.tileColor);
-      fg = fill.computeLuminance() > 0.55 ? Colors.black87 : Colors.white;
+      fg = fill.computeLuminance() > 0.55 ? colors.mediaCanvas : colors.onScrim;
       tile = Container(
         decoration: BoxDecoration(
           color: fill,
@@ -79,14 +81,14 @@ class DeckTile extends StatelessWidget {
     } else switch (deck.tileStyle) {
       case DeckTileStyle.solid:
         final fill = active ? on : (color ?? deck.tileColor);
-        fg = fill.computeLuminance() > 0.55 ? Colors.black87 : Colors.white;
+        fg = fill.computeLuminance() > 0.55 ? colors.mediaCanvas : colors.onScrim;
         tile = Container(
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(8),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.3),
+                color: Theme.of(context).shadowColor.withValues(alpha: 0.3),
                 blurRadius: 4,
                 offset: const Offset(0, 2),
               ),
