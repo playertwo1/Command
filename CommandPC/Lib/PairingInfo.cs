@@ -20,14 +20,17 @@ namespace Command.Lib
             return $"command://pair?ip={ip}&port={Port}&key={key}";
         }
 
-        /// <summary>Credencial temporária de controle, emitida apenas pela janela local de pareamento.</summary>
+        /// <summary>URI unificada de pareamento (HTTP 4787 + HTTPS 4788 com ticket único e pin SHA-256).</summary>
         public static string BuildControlUri()
         {
             var ip = NetworkInfo.GetLanIp();
             var ticket = Auth.ControlPairingTicketStore.Shared.Issue();
             var pin = BridgeCertificateProvider.GetSha256Pin();
-            return $"command://control-pair?ip={Uri.EscapeDataString(ip)}&port={ControlPort}&ticket={ticket}&pin={pin}";
+            return BuildControlUri(ip, ticket, pin, Port, ControlPort);
         }
+
+        internal static string BuildControlUri(string ip, string ticket, string pin, int httpPort = Port, int controlPort = ControlPort) =>
+            $"command://control-pair?ip={Uri.EscapeDataString(ip)}&httpPort={httpPort}&port={controlPort}&ticket={Uri.EscapeDataString(ticket)}&pin={Uri.EscapeDataString(pin)}";
 
         public static byte[] BuildQrPng(string uri, int pixelsPerModule = 10)
         {
