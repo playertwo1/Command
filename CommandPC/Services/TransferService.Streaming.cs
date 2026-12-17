@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -14,8 +16,114 @@ public partial class TransferService
     public const int StreamingBlockSize = 4 * 1024 * 1024;
     private const long DiskReserve = 64L * 1024 * 1024;
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(24);
-    private readonly SemaphoreSlim _streamingGate = new(1);
+    private readonly ConcurrentDictionary<Guid, SessionLock> _sessionLocks = new();
+    private readonly ConcurrentDictionary<string, object> _directoryPublishLocks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _metadataLock = new();
+    private readonly Dictionary<Guid, UploadSession> _sessionIndex = new();
+    private DateTime _lastExpirationCheckUtc = DateTime.MinValue;
+    private int _sessionReadCount;
+
+    internal TimeSpan ExpirationCheckInterval { get; set; } = TimeSpan.FromMinutes(1);
+    internal int ActiveSessionLockCount => _sessionLocks.Count;
+    internal int SessionReadCount => Volatile.Read(ref _sessionReadCount);
+
     private string SessionDirectory => Path.Combine(_outboundRoot, "..", "upload-sessions");
+
+    private sealed class SessionLock
+    {
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+        public int RefCount;
+    }
+
+    private readonly struct SessionLockLease : IDisposable
+    {
+        private readonly TransferService? _owner;
+        private readonly Guid _id;
+        private readonly SessionLock? _entry;
+
+        public SessionLockLease(TransferService owner, Guid id, SessionLock entry)
+        {
+            _owner = owner;
+            _id = id;
+            _entry = entry;
+        }
+
+        public void Dispose()
+        {
+            if (_owner != null && _entry != null)
+                _owner.ReleaseSessionLock(_id, _entry);
+        }
+    }
+
+    private async Task<SessionLockLease> AcquireSessionLockAsync(Guid id, CancellationToken cancellation)
+    {
+        SessionLock entry;
+        lock (_sessionLocks)
+        {
+            entry = _sessionLocks.GetOrAdd(id, static _ => new SessionLock());
+            entry.RefCount++;
+        }
+
+        try
+        {
+            await entry.Gate.WaitAsync(cancellation);
+            return new SessionLockLease(this, id, entry);
+        }
+        catch
+        {
+            ReleaseSessionLockRef(id, entry);
+            throw;
+        }
+    }
+
+    private bool TryAcquireSessionLock(Guid id, out SessionLockLease lease)
+    {
+        SessionLock entry;
+        lock (_sessionLocks)
+        {
+            entry = _sessionLocks.GetOrAdd(id, static _ => new SessionLock());
+            entry.RefCount++;
+        }
+
+        if (!entry.Gate.Wait(0))
+        {
+            ReleaseSessionLockRef(id, entry);
+            lease = default;
+            return false;
+        }
+
+        lease = new SessionLockLease(this, id, entry);
+        return true;
+    }
+
+    private void ReleaseSessionLock(Guid id, SessionLock entry)
+    {
+        entry.Gate.Release();
+        ReleaseSessionLockRef(id, entry);
+    }
+
+    private void ReleaseSessionLockRef(Guid id, SessionLock entry)
+    {
+        bool shouldDispose = false;
+        lock (_sessionLocks)
+        {
+            entry.RefCount--;
+            if (entry.RefCount == 0)
+            {
+                _sessionLocks.TryRemove(new KeyValuePair<Guid, SessionLock>(id, entry));
+                shouldDispose = true;
+            }
+        }
+
+        if (shouldDispose)
+            entry.Gate.Dispose();
+    }
+
+    private object GetDirectoryPublishLock(string root)
+    {
+        var key = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return _directoryPublishLocks.GetOrAdd(key, static _ => new object());
+    }
 
     /// <summary>
     /// Metadados da sessão. Com <c>LateDigest</c> o SHA-256 não é enviado na preparação: o cliente o entrega
@@ -31,10 +139,59 @@ public partial class TransferService
     private string SessionPath(Guid id) => Path.Combine(SessionDirectory, id.ToString("N") + ".json");
     private static string PartPath(string root, Guid id) => Path.Combine(root, $".command-{id:N}.uploading");
 
+    private void HydrateSessionIndex()
+    {
+        if (!Directory.Exists(SessionDirectory)) return;
+
+        var loaded = new Dictionary<Guid, UploadSession>();
+        foreach (var path in Directory.EnumerateFiles(SessionDirectory, "*.json"))
+        {
+            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out var id)) continue;
+            try
+            {
+                var session = ReadSession(id);
+                if (session != null)
+                    loaded[id] = session;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // Ignora sessões corrompidas ou ilegíveis na inicialização.
+            }
+        }
+
+        lock (_metadataLock)
+        {
+            foreach (var (id, session) in loaded)
+                _sessionIndex[id] = session;
+            _lastExpirationCheckUtc = DateTime.UtcNow;
+        }
+    }
+
     private UploadSession? ReadSession(Guid id)
     {
         var path = SessionPath(id);
-        return File.Exists(path) ? JsonSerializer.Deserialize<UploadSession>(File.ReadAllText(path)) : null;
+        if (!File.Exists(path)) return null;
+        Interlocked.Increment(ref _sessionReadCount);
+        return JsonSerializer.Deserialize<UploadSession>(File.ReadAllText(path));
+    }
+
+    private UploadSession? GetSession(Guid id)
+    {
+        lock (_metadataLock)
+        {
+            if (_sessionIndex.TryGetValue(id, out var cached))
+                return cached;
+        }
+
+        var loaded = ReadSession(id);
+        if (loaded != null)
+        {
+            lock (_metadataLock)
+            {
+                _sessionIndex[id] = loaded;
+            }
+        }
+        return loaded;
     }
 
     private void SaveSession(Guid id, UploadSession session)
@@ -44,6 +201,18 @@ public partial class TransferService
         var pending = path + ".tmp";
         File.WriteAllText(pending, JsonSerializer.Serialize(session));
         File.Move(pending, path, overwrite: true);
+        lock (_metadataLock)
+        {
+            _sessionIndex[id] = session;
+        }
+    }
+
+    private void RemoveSessionFromIndex(Guid id)
+    {
+        lock (_metadataLock)
+        {
+            _sessionIndex.Remove(id);
+        }
     }
 
     private static bool IsSafeRoot(string root)
@@ -59,27 +228,63 @@ public partial class TransferService
     {
         if (session.PublishedName == null && IsSafeRoot(session.Root))
             File.Delete(PartPath(session.Root, id));
-        File.Delete(SessionPath(id));
+        if (Directory.Exists(SessionDirectory))
+            File.Delete(SessionPath(id));
+        RemoveSessionFromIndex(id);
+    }
+
+    private void MaybeExpireSessions()
+    {
+        var now = DateTime.UtcNow;
+        lock (_metadataLock)
+        {
+            if (now - _lastExpirationCheckUtc < ExpirationCheckInterval)
+                return;
+            _lastExpirationCheckUtc = now;
+        }
+
+        ExpireSessions(now - SessionLifetime);
     }
 
     private int ExpireSessions(DateTime cutoff)
     {
-        if (!Directory.Exists(SessionDirectory)) return 0;
-        int count = 0;
-        foreach (var path in Directory.EnumerateFiles(SessionDirectory, "*.json"))
+        List<Guid>? expiredIds = null;
+        lock (_metadataLock)
         {
-            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out var id)) continue;
-            var session = ReadSession(id);
-            if (session != null && session.Updated < cutoff)
+            foreach (var (id, session) in _sessionIndex)
             {
-                DeleteSession(id, session);
-                count++;
+                if (session.Updated < cutoff)
+                    (expiredIds ??= new List<Guid>()).Add(id);
+            }
+        }
+
+        if (expiredIds == null) return 0;
+
+        int count = 0;
+        foreach (var id in expiredIds)
+        {
+            if (!TryAcquireSessionLock(id, out var lease))
+                continue;
+
+            using (lease)
+            {
+                UploadSession? current;
+                lock (_metadataLock)
+                {
+                    _sessionIndex.TryGetValue(id, out current);
+                }
+
+                if (current != null && current.Updated < cutoff)
+                {
+                    DeleteSession(id, current);
+                    count++;
+                }
             }
         }
         return count;
     }
 
-    private bool HasCapacity(string root, long totalSize, long needed, Guid current)
+    private bool HasCapacityLocked(string root, long totalSize, long needed, Guid current)
     {
         var volume = Path.GetPathRoot(root)!;
         var drive = new DriveInfo(volume);
@@ -87,11 +292,9 @@ public partial class TransferService
             return false;
 
         long available = drive.AvailableFreeSpace - DiskReserve;
-        foreach (var path in Directory.EnumerateFiles(SessionDirectory, "*.json"))
+        foreach (var (id, session) in _sessionIndex)
         {
-            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out var id) || id == current)
-                continue;
-            var session = ReadSession(id);
+            if (id == current) continue;
             if (session is { PublishedName: null } &&
                 string.Equals(Path.GetPathRoot(session.Root), volume, StringComparison.OrdinalIgnoreCase))
             {
@@ -146,16 +349,20 @@ public partial class TransferService
             return Failure("CHECKSUM_MISMATCH", "A integridade do arquivo não pôde ser confirmada.");
         }
 
-        var target = ResolveConflict(Path.Combine(session.Root, session.Metadata.FileName), session.Metadata.ConflictPolicy);
-        if (File.Exists(target) && session.Metadata.ConflictPolicy != "replace")
-            return Failure("FILE_ALREADY_EXISTS", "Já existe um arquivo com esse nome no destino.");
+        lock (GetDirectoryPublishLock(session.Root))
+        {
+            var target = ResolveConflict(Path.Combine(session.Root, session.Metadata.FileName), session.Metadata.ConflictPolicy);
+            if (File.Exists(target) && session.Metadata.ConflictPolicy != "replace")
+                return Failure("FILE_ALREADY_EXISTS", "Já existe um arquivo com esse nome no destino.");
 
-        cancellation.ThrowIfCancellationRequested();
-        session = session with { PendingName = Path.GetFileName(target), Metadata = session.Metadata with { Sha256 = computed.ToLowerInvariant() } };
-        SaveSession(id, session);
-        File.Move(partPath, target, session.Metadata.ConflictPolicy == "replace");
-        session = session with { PublishedName = Path.GetFileName(target), PendingName = null };
-        SaveSession(id, session);
+            cancellation.ThrowIfCancellationRequested();
+            session = session with { PendingName = Path.GetFileName(target), Metadata = session.Metadata with { Sha256 = computed.ToLowerInvariant() } };
+            SaveSession(id, session);
+            File.Move(partPath, target, session.Metadata.ConflictPolicy == "replace");
+            session = session with { PublishedName = Path.GetFileName(target), PendingName = null };
+            SaveSession(id, session);
+        }
+
         var job = _jobHistoryService.GetOrCreateJob(id.ToString("N"), "transfer.upload", session.PublishedName!, owner, out _);
         _jobHistoryService.UpdateJob(job.Id, "succeeded");
         return Confirmed(id, session);
@@ -167,10 +374,22 @@ public partial class TransferService
     public async Task<ChunkUploadResult> FinalizeStreamUploadAsync(Guid id, string owner, string? sha256,
         CancellationToken cancellation)
     {
-        await _streamingGate.WaitAsync(cancellation);
+        using var sessionLease = await AcquireSessionLockAsync(id, cancellation);
         try
         {
             var session = ReadSession(id);
+            if (session != null)
+            {
+                lock (_metadataLock)
+                {
+                    _sessionIndex[id] = session;
+                }
+            }
+            else
+            {
+                RemoveSessionFromIndex(id);
+            }
+
             if (session == null || !string.Equals(session.Owner, owner, StringComparison.Ordinal))
                 return Failure("SESSION_EXPIRED", "Sessão inexistente ou expirada.");
             if (!session.Metadata.LateDigest)
@@ -206,10 +425,6 @@ public partial class TransferService
         {
             return Failure("WRITE_FAILED", "Não foi possível acessar o armazenamento da transferência.");
         }
-        finally
-        {
-            _streamingGate.Release();
-        }
     }
 
     /// <summary>Estado indeterminado (movido, recibo não gravado): confirma pelo conteúdo ou recusa, nunca republica.</summary>
@@ -232,11 +447,12 @@ public partial class TransferService
     public async Task<ChunkUploadResult> StreamUploadAsync(Guid id, string owner, UploadMetadata? metadata,
         long? offset, long? contentLength, Stream? body, bool cancel, CancellationToken cancellation)
     {
-        await _streamingGate.WaitAsync(cancellation);
+        MaybeExpireSessions();
+
+        using var sessionLease = await AcquireSessionLockAsync(id, cancellation);
         try
         {
-            ExpireSessions(DateTime.UtcNow - SessionLifetime);
-            var session = ReadSession(id);
+            var session = GetSession(id);
             if (session != null && !string.Equals(session.Owner, owner, StringComparison.Ordinal))
                 return Failure("SESSION_EXPIRED", "Sessão inexistente ou expirada.");
 
@@ -281,18 +497,28 @@ public partial class TransferService
                         return Failure("FILE_ALREADY_EXISTS", "Já existe um arquivo com esse nome no destino.");
 
                     Directory.CreateDirectory(SessionDirectory);
-                    if (!HasCapacity(root, metadata.TotalSize, metadata.TotalSize, id))
-                        return Failure("NO_SPACE", "Espaço insuficiente ou tamanho incompatível com o disco de destino.");
+                    var pendingSession = new UploadSession(metadata, owner, root, DateTime.UtcNow, 0);
+                    lock (_metadataLock)
+                    {
+                        if (!HasCapacityLocked(root, metadata.TotalSize, metadata.TotalSize, id))
+                            return Failure("NO_SPACE", "Espaço insuficiente ou tamanho incompatível com o disco de destino.");
+                        _sessionIndex[id] = pendingSession;
+                    }
 
                     var part = PartPath(root, id);
-                    using (File.Open(part, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
-                    session = new UploadSession(metadata, owner, root, DateTime.UtcNow, 0);
                     try
                     {
+                        using (File.Open(part, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
                         cancellation.ThrowIfCancellationRequested();
-                        SaveSession(id, session);
+                        SaveSession(id, pendingSession);
+                        session = pendingSession;
                     }
-                    catch { File.Delete(part); throw; }
+                    catch
+                    {
+                        RemoveSessionFromIndex(id);
+                        TryDeleteFile(part);
+                        throw;
+                    }
                 }
             }
 
@@ -309,7 +535,12 @@ public partial class TransferService
                 contentLength > remaining || (contentLength == 0 && remaining != 0))
                 return Failure("INVALID_CHUNK_OFFSET", "Offset ou tamanho de bloco inválido. Tente retomar o envio.");
 
-            if (!HasCapacity(session.Root, session.Metadata.TotalSize, remaining, id))
+            bool hasCapacity;
+            lock (_metadataLock)
+            {
+                hasCapacity = HasCapacityLocked(session.Root, session.Metadata.TotalSize, remaining, id);
+            }
+            if (!hasCapacity)
                 return Failure("NO_SPACE", "Espaço insuficiente no disco de destino.");
 
             var partPath = PartPath(session.Root, id);
@@ -334,7 +565,7 @@ public partial class TransferService
                     pending -= read;
                 }
                 await file.FlushAsync(cancellation);
-                file.Flush(flushToDisk: true);
+                await Task.Run(() => file.Flush(flushToDisk: true), cancellation);
             }
 
             session = session with { Offset = session.Offset + contentLength.Value, Updated = DateTime.UtcNow };
@@ -352,10 +583,6 @@ public partial class TransferService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             return Failure("WRITE_FAILED", "Não foi possível acessar o armazenamento da transferência.");
-        }
-        finally
-        {
-            _streamingGate.Release();
         }
     }
 }
