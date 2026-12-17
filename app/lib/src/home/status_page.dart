@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import '../connection/pc_store.dart';
 import '../connection/pc_connections.dart';
+import '../connection/reconnection_fallback_service.dart';
 import '../services/signalr_service.dart';
 import '../services/health_alert_service.dart';
 import '../services/health_report_generator.dart';
@@ -45,6 +46,7 @@ class StatusPage extends StatefulWidget {
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
   final HealthAlertService? healthAlertService;
+  final ReconnectionFallbackService? fallbackService;
 
   const StatusPage({
     super.key,
@@ -54,6 +56,7 @@ class StatusPage extends StatefulWidget {
     this.client,
     this.clientForPc,
     this.healthAlertService,
+    this.fallbackService,
   });
 
   @override
@@ -104,6 +107,15 @@ class _StatusPageState extends State<StatusPage> {
       return Injector.get<CommandClient>();
     } catch (_) {
       return null;
+    }
+  }
+
+  ReconnectionFallbackService get _fallbackService {
+    if (widget.fallbackService != null) return widget.fallbackService!;
+    try {
+      return Injector.get<ReconnectionFallbackService>();
+    } catch (_) {
+      return ReconnectionFallbackService();
     }
   }
 
@@ -1847,56 +1859,109 @@ class _StatusPageState extends State<StatusPage> {
                       width: 1.0,
                     ),
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Icon(
-                        Icons.wifi_off,
-                        color: Color(0xFFF87171),
-                        size: 24,
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.wifi_off,
+                            color: Color(0xFFF87171),
+                            size: 24,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tr('Command Bridge Desconectado'),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    color: Color(0xFFF87171),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  tr(
+                                    'Tentando reconectar automaticamente. Verifique se o aplicativo está aberto no PC ou abra as configurações.',
+                                  ),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr('Command Bridge Desconectado'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                                color: Color(0xFFF87171),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor:
+                                  theme.colorScheme.onSurfaceVariant,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              tr(
-                                'Verifique se o aplicativo está aberto no PC. Sem retry automático.',
-                              ),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                                fontSize: 11,
+                            onPressed: () async {
+                              await Navigator.of(context).pushNamed('/config');
+                              await _loadPc();
+                            },
+                            icon: const Icon(Icons.settings_outlined, size: 16),
+                            label: Text(tr('Configurações')),
+                          ),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xFFA78BFA),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          foregroundColor: const Color(0xFFA78BFA),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                        ),
-                        onPressed: () async {
-                          final activePc = _currentPc;
-                          if (activePc != null) {
-                            await signalR.updateUrl(
-                              'http://${activePc.ip}:${activePc.port}',
-                              apiKey: activePc.apiKey,
-                            );
-                          }
-                          await _loadAppsAndJobs();
-                        },
-                        icon: const Icon(Icons.refresh, size: 16),
-                        label: Text(tr('Reconectar')),
+                            onPressed: () async {
+                              final activePc = _currentPc;
+                              if (activePc != null) {
+                                var targetIp = activePc.ip;
+                                if (!kIsWeb && !signalR.isRevoked.value) {
+                                  try {
+                                    final resolvedIp = await _fallbackService
+                                        .resolveWorkingAddress(activePc);
+                                    if (resolvedIp != null &&
+                                        resolvedIp.isNotEmpty) {
+                                      targetIp = resolvedIp;
+                                    }
+                                  } catch (_) {
+                                    // Mantém o IP salvo se a resolução falhar.
+                                  }
+                                }
+                                final targetBaseUrl =
+                                    'http://$targetIp:${activePc.port}';
+                                final client = _client;
+                                if (client != null) {
+                                  client.setBaseUrl(targetBaseUrl);
+                                  if (activePc.apiKey != null) {
+                                    client.setApiKey(activePc.apiKey);
+                                  }
+                                }
+                                await signalR.updateUrl(
+                                  targetBaseUrl,
+                                  apiKey: activePc.apiKey,
+                                );
+                                await _loadPc();
+                              }
+                              await _loadAppsAndJobs();
+                            },
+                            icon: const Icon(Icons.refresh, size: 16),
+                            label: Text(tr('Reconectar')),
+                          ),
+                        ],
                       ),
                     ],
                   ),
