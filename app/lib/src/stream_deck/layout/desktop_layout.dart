@@ -37,6 +37,9 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     final profiles = widget.controller.profiles.watch(context);
     final currentProfile = widget.controller.currentProfile.watch(context);
     final isLoading = widget.controller.isLoading.watch(context);
+    final lay = Injector.get<SignalRService>().deckLayout.watch(context);
+    final gridCols = ((lay['columns'] as num?)?.toInt() ?? 5).clamp(1, 10);
+    final gridRows = ((lay['rows'] as num?)?.toInt() ?? 3).clamp(1, 10);
 
     if (isLoading && profiles.isEmpty) {
       return const Center(child: CircularProgressIndicator());
@@ -46,13 +49,16 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       body: Row(
         children: [
           // Left Sidebar: Profiles
-          Container(
+          SizedBox(
             width: 250,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainer,
-              border: Border(right: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
-            ),
-            child: Column(
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: Border(right: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+              ),
+              child: Material(
+                color: Theme.of(context).colorScheme.surfaceContainer,
+                child: Column(
               children: [
                 Padding(
                   padding: const EdgeInsets.all(16.0),
@@ -66,16 +72,22 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                     itemBuilder: (context, index) {
                       final profile = profiles[index];
                       final isSelected = profile.id == currentProfile?.id;
+                      final canDelete = widget.controller.canDeleteProfile(profile);
                       return ListTile(
                         selected: isSelected,
                         selectedTileColor:
                             Theme.of(context).primaryColor.withValues(alpha: 0.2),
+                        leading: profile.isFolder
+                            ? const Icon(Icons.folder_outlined, size: 18)
+                            : null,
                         title: Text(profile.name),
                         trailing: IconButton(
                           icon: Icon(Icons.delete,
                               size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                          tooltip: tr('Excluir perfil'),
-                          onPressed: () => _deleteProfile(profile),
+                          tooltip: canDelete
+                              ? tr('Excluir perfil')
+                              : tr('Mantenha pelo menos um perfil principal.'),
+                          onPressed: canDelete ? () => _deleteProfile(profile) : null,
                         ),
                         onTap: () => _guardDirty(() {
                           widget.controller.switchProfile(profile.id);
@@ -119,6 +131,8 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                   onImported: widget.controller.loadProfiles,
                 ),
               ],
+            ),
+              ),
             ),
           ),
 
@@ -181,13 +195,16 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
           ),
 
           // Right Sidebar: Properties
-          Container(
+          SizedBox(
             width: 350,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainer,
-              border: Border(left: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
-            ),
-            child: _selectedButton == null
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+              ),
+              child: Material(
+                color: Theme.of(context).colorScheme.surfaceContainer,
+                child: _selectedButton == null
                 ? _buildEditorGuide()
                 : Column(
                   children: [
@@ -223,6 +240,23 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                     key: _panelKey,
                     button: _selectedButton!,
                     profiles: profiles,
+                    activeProfileId: currentProfile?.id,
+                    gridRows: gridRows,
+                    gridColumns: gridCols,
+                    onMove: (newRow, newCol) async {
+                      final selected = _selectedButton;
+                      if (selected == null || selected.id.isEmpty) return;
+                      await widget.controller.moveButton(selected, newRow, newCol);
+                      if (!mounted) return;
+                      final updated = widget.controller.currentProfile.value;
+                      final moved = updated?.buttons
+                          .where((b) => b.id == selected.id)
+                          .firstOrNull;
+                      setState(() {
+                        _selectedButton =
+                            moved ?? selected.copyWith(row: newRow, column: newCol);
+                      });
+                    },
                     onSave: (btn) {
                       if (btn.id.isEmpty) {
                         _clearWithUndo(_selectedButton!);
@@ -238,6 +272,8 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                   )),
                   ],
                 ),
+              ),
+            ),
           ),
         ],
       ),
@@ -463,44 +499,17 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     );
   }
 
-  void _createNewProfile() {
-    // Basic dialog for new profile
-    final controller = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Novo perfil')),
-        content: TextField(
-          controller: controller,
-          decoration: InputDecoration(labelText: tr('Nome do perfil')),
-          autofocus: true,
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancelar'))),
-          ElevatedButton(
-            onPressed: () {
-              if (controller.text.isNotEmpty) {
-                // Create profile logic
-                // We don't have createProfile in controller yet, mimicking app.js logic
-                // Ideally controller should handle this.
-                // For now, let's just make a dummy profile and save it if controller allows.
-                final newProfile = DeckProfile(
-                  id: DateTime.now().millisecondsSinceEpoch.toString(),
-                  name: controller.text,
-                  rows: 3,
-                  columns: 5,
-                );
-                widget.controller.updateProfileFull(
-                    newProfile); // This acts as create/update
-                Navigator.pop(ctx);
-              }
-            },
-            child: Text(tr('Criar')),
-          ),
-        ],
-      ),
+  Future<void> _createNewProfile() async {
+    final result = await showNewProfileDialog(context);
+    if (result == null || !mounted) return;
+    final created = await widget.controller.createProfile(
+      name: result.name,
+      isFolder: result.isFolder,
     );
+    if (created != null && mounted) {
+      widget.controller.switchProfile(created.id);
+      setState(() => _selectedButton = null);
+    }
   }
 
   void _deleteProfile(DeckProfile profile) {
@@ -528,7 +537,13 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
 
   void _renameProfile(DeckProfile? profile) {
     if (profile == null) return;
+    final canToggleFolder = profile.isFolder ||
+        widget.controller.profiles.value.where((p) => !p.isFolder).length > 1;
     ProfileSettingsDialog.show(
-        context, profile, widget.controller.updateProfileFull);
+      context,
+      profile,
+      widget.controller.updateProfileFull,
+      canToggleFolder: canToggleFolder,
+    );
   }
 }

@@ -60,7 +60,7 @@ namespace Command.Services
                         {
                             _lastPid = pid;
                             _lastProcess = ProcessName(pid);
-                            var profileId = Match(_config.GetProfiles(), _lastProcess);
+                            var profileId = Match(_config.GetProfilesSnapshot(), _lastProcess);
                             if (profileId != _currentProfileId)
                             {
                                 _currentProfileId = profileId;

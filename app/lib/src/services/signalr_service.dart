@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:command/core/command_client/models/json_parse_helpers.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/signalr_client.dart';
 import 'package:signalr_netcore/iretry_policy.dart';
@@ -36,20 +38,6 @@ class MetricSample {
   });
 
   factory MetricSample.fromJson(Map<String, dynamic> json) {
-    double parseDouble(dynamic val) {
-      if (val == null) return 0;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val) ?? 0;
-      return 0;
-    }
-
-    double? parseNullableDouble(dynamic val) {
-      if (val == null) return null;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val);
-      return null;
-    }
-
     DateTime parseDate(dynamic val) {
       if (val is String) return DateTime.tryParse(val) ?? DateTime.now();
       return DateTime.now();
@@ -57,11 +45,11 @@ class MetricSample {
 
     return MetricSample(
       timestampUtc: parseDate(json['timestampUtc'] ?? json['TimestampUtc']),
-      cpu: parseDouble(json['cpu'] ?? json['Cpu']),
-      ram: parseDouble(json['ram'] ?? json['Ram']),
-      gpu: parseDouble(json['gpu'] ?? json['Gpu']),
-      cpuTempC: parseNullableDouble(json['cpuTempC'] ?? json['CpuTempC']),
-      gpuTempC: parseNullableDouble(json['gpuTempC'] ?? json['GpuTempC']),
+      cpu: parseJsonDouble(json['cpu'] ?? json['Cpu']),
+      ram: parseJsonDouble(json['ram'] ?? json['Ram']),
+      gpu: parseJsonDouble(json['gpu'] ?? json['Gpu']),
+      cpuTempC: parseJsonNullableDouble(json['cpuTempC'] ?? json['CpuTempC']),
+      gpuTempC: parseJsonNullableDouble(json['gpuTempC'] ?? json['GpuTempC']),
     );
   }
 }
@@ -82,19 +70,14 @@ class DiskVolume {
   });
 
   factory DiskVolume.fromJson(Map<String, dynamic> json) {
-    double parseDouble(dynamic val) {
-      if (val == null) return 0;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val) ?? 0;
-      return 0;
-    }
-
     return DiskVolume(
       name: (json['name'] ?? json['Name'] ?? '').toString(),
       label: (json['label'] ?? json['Label'] ?? '').toString(),
-      totalGb: parseDouble(json['totalGB'] ?? json['TotalGB']),
-      availableGb: parseDouble(json['availableGB'] ?? json['AvailableGB']),
-      usagePercent: parseDouble(json['usagePercent'] ?? json['UsagePercent']),
+      totalGb: parseJsonDouble(json['totalGB'] ?? json['TotalGB']),
+      availableGb: parseJsonDouble(json['availableGB'] ?? json['AvailableGB']),
+      usagePercent: parseJsonDouble(
+        json['usagePercent'] ?? json['UsagePercent'],
+      ),
     );
   }
 }
@@ -161,28 +144,6 @@ class SystemStats {
   }
 
   factory SystemStats.fromJson(Map<String, dynamic> json) {
-    double parseDouble(dynamic val) {
-      if (val == null) return 0;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val) ?? 0;
-      return 0;
-    }
-
-    double? parseNullableDouble(dynamic val) {
-      if (val == null) return null;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val);
-      return null;
-    }
-
-    int parseInt(dynamic val) {
-      if (val == null) return 0;
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 0;
-      return 0;
-    }
-
     int? parseNullableInt(dynamic val) {
       if (val == null) return null;
       if (val is int) return val;
@@ -219,21 +180,25 @@ class SystemStats {
     }
 
     return SystemStats(
-      cpuUsage: parseDouble(json['cpuUsage'] ?? json['CpuUsage']),
-      ramUsage: parseDouble(json['ramUsage'] ?? json['RamUsage']),
-      ramTotal: parseDouble(json['ramTotal'] ?? json['RamTotal']),
-      ramAvailable: parseDouble(json['ramAvailable'] ?? json['RamAvailable']),
-      netUp: parseDouble(json['netUpKBps'] ?? json['NetUpKBps']),
-      netDown: parseDouble(json['netDownKBps'] ?? json['NetDownKBps']),
-      gpuUsage: parseDouble(json['gpuUsage'] ?? json['GpuUsage']),
-      diskUsage: parseDouble(json['diskUsage'] ?? json['DiskUsage']),
-      diskTotalGb: parseDouble(json['diskTotalGB'] ?? json['DiskTotalGB']),
-      diskAvailableGb: parseDouble(
+      cpuUsage: parseJsonDouble(json['cpuUsage'] ?? json['CpuUsage']),
+      ramUsage: parseJsonDouble(json['ramUsage'] ?? json['RamUsage']),
+      ramTotal: parseJsonDouble(json['ramTotal'] ?? json['RamTotal']),
+      ramAvailable: parseJsonDouble(
+        json['ramAvailable'] ?? json['RamAvailable'],
+      ),
+      netUp: parseJsonDouble(json['netUpKBps'] ?? json['NetUpKBps']),
+      netDown: parseJsonDouble(json['netDownKBps'] ?? json['NetDownKBps']),
+      gpuUsage: parseJsonDouble(json['gpuUsage'] ?? json['GpuUsage']),
+      diskUsage: parseJsonDouble(json['diskUsage'] ?? json['DiskUsage']),
+      diskTotalGb: parseJsonDouble(json['diskTotalGB'] ?? json['DiskTotalGB']),
+      diskAvailableGb: parseJsonDouble(
         json['diskAvailableGB'] ?? json['DiskAvailableGB'],
       ),
-      uptimeSeconds: parseInt(json['uptimeSeconds'] ?? json['UptimeSeconds']),
-      cpuTempC: parseNullableDouble(json['cpuTempC'] ?? json['CpuTempC']),
-      gpuTempC: parseNullableDouble(json['gpuTempC'] ?? json['GpuTempC']),
+      uptimeSeconds: parseJsonInt(
+        json['uptimeSeconds'] ?? json['UptimeSeconds'],
+      ),
+      cpuTempC: parseJsonNullableDouble(json['cpuTempC'] ?? json['CpuTempC']),
+      gpuTempC: parseJsonNullableDouble(json['gpuTempC'] ?? json['GpuTempC']),
       batteryPercent: parseNullableInt(
         json['batteryPercent'] ?? json['BatteryPercent'],
       ),
@@ -245,6 +210,8 @@ class SystemStats {
   }
 }
 
+enum _StatsDebugState { none, data, parseError, emptyArgs }
+
 class SignalRService {
   HubConnection? _hubConnection;
   final _logger = Logger('SignalRService');
@@ -253,7 +220,45 @@ class SignalRService {
   final connectionStatus = signal<String>("Disconnected");
   final isRevoked = signal<bool>(false);
   final lastSeen = signal<DateTime?>(null);
-  final lastDebugData = signal<String>("No Data");
+  _StatsDebugState _statsDebugState = _StatsDebugState.none;
+  Object? _lastStatsDebugPayload;
+
+  /// Formata sob demanda o último payload ou erro de `ReceiveSystemStats`,
+  /// evitando `toString()` a cada tick de 1 Hz quando o diálogo de debug está fechado.
+  String get lastDebugData {
+    switch (_statsDebugState) {
+      case _StatsDebugState.none:
+        return 'No Data';
+      case _StatsDebugState.emptyArgs:
+        return 'Empty Args';
+      case _StatsDebugState.parseError:
+        return 'Parse Error: $_lastStatsDebugPayload';
+      case _StatsDebugState.data:
+        return 'Data: $_lastStatsDebugPayload';
+    }
+  }
+
+  @visibleForTesting
+  void handleReceiveSystemStats(List<Object?>? arguments) {
+    if (arguments != null && arguments.isNotEmpty) {
+      try {
+        final raw = arguments[0];
+        // SignalR parses JSON for us roughly, but we check type
+        final data = raw as Map<String, dynamic>;
+        systemStats.value = SystemStats.fromJson(data);
+        lastSeen.value = DateTime.now();
+        _statsDebugState = _StatsDebugState.data;
+        _lastStatsDebugPayload = raw;
+      } catch (e) {
+        _logger.warning('Error parsing stats: $e');
+        _statsDebugState = _StatsDebugState.parseError;
+        _lastStatsDebugPayload = e;
+      }
+    } else {
+      _statsDebugState = _StatsDebugState.emptyArgs;
+      _lastStatsDebugPayload = null;
+    }
+  }
   final currentUrl = signal<String>(
     "Not Initialized",
   ); // DEBUG: Track current URL
@@ -381,7 +386,55 @@ class SignalRService {
   /// Parada deliberada (updateUrl/dispose): nao reagendar reconexao.
   bool _stopped = false;
 
-  SignalRService();
+  final Future<String?> Function(SavedPc pc)? _addressResolver;
+  final Future<SavedPc?> Function()? _activePcLoader;
+  final void Function(String baseUrl, {String? apiKey})? _onBaseUrlResolved;
+  final List<int> _retryDelaysMs;
+
+  @visibleForTesting
+  String? get lastBaseUrl => _lastBaseUrl;
+
+  SignalRService({
+    Future<String?> Function(SavedPc pc)? addressResolver,
+    Future<SavedPc?> Function()? activePcLoader,
+    void Function(String baseUrl, {String? apiKey})? onBaseUrlResolved,
+    List<int> retryDelaysMs = const [2000, 5000, 10000, 20000, 30000],
+  }) : _addressResolver = addressResolver,
+       _activePcLoader = activePcLoader,
+       _onBaseUrlResolved = onBaseUrlResolved,
+       _retryDelaysMs = retryDelaysMs;
+
+  Future<String> _resolveRetryBaseUrl(String currentUrl) async {
+    if (kIsWeb || isRevoked.value || _addressResolver == null) {
+      return currentUrl;
+    }
+    try {
+      final activePc = await (_activePcLoader?.call() ?? PcStore.current());
+      if (activePc == null) return currentUrl;
+
+      final resolvedIp = await _addressResolver(activePc);
+      if (resolvedIp == null || resolvedIp.isEmpty) return currentUrl;
+
+      final resolvedBaseUrl = 'http://$resolvedIp:${activePc.port}';
+      _lastBaseUrl = resolvedBaseUrl;
+      final apiKey = activePc.apiKey ?? _lastApiKey;
+      if (_onBaseUrlResolved != null) {
+        _onBaseUrlResolved(resolvedBaseUrl, apiKey: apiKey);
+      } else {
+        try {
+          final client = Injector.get<CommandClient>();
+          client.setBaseUrl(resolvedBaseUrl);
+          if (apiKey != null) client.setApiKey(apiKey);
+        } catch (_) {
+          // Injector pode não estar inicializado em testes isolados.
+        }
+      }
+      return resolvedBaseUrl;
+    } catch (e) {
+      _logger.warning('Fallback address resolution failed: $e');
+      return currentUrl;
+    }
+  }
 
   void _scheduleRetry() {
     if (_stopped) return;
@@ -389,13 +442,16 @@ class SignalRService {
     if (url == null || url.isEmpty) return;
     if (_retryTimer?.isActive ?? false) return; // ja tem uma tentativa agendada
 
-    const steps = [2000, 5000, 10000, 20000, 30000];
+    final steps = _retryDelaysMs.isNotEmpty
+        ? _retryDelaysMs
+        : const [2000, 5000, 10000, 20000, 30000];
     final delay =
         steps[_retryCount < steps.length ? _retryCount : steps.length - 1];
     _retryCount++;
     connectionStatus.value = 'Reconnecting in ${delay ~/ 1000}s...';
 
     _retryTimer = Timer(Duration(milliseconds: delay), () async {
+      if (_stopped) return;
       // init() e no-op enquanto _hubConnection nao for null, entao a instancia
       // morta precisa sair da frente antes da nova tentativa.
       final dead = _hubConnection;
@@ -405,7 +461,9 @@ class SignalRService {
       } catch (_) {
         // Conexao ja estava quebrada; nada a fazer.
       }
-      await init(url, apiKey: _lastApiKey);
+      final targetUrl = await _resolveRetryBaseUrl(_lastBaseUrl ?? url);
+      if (_stopped) return;
+      await init(targetUrl, apiKey: _lastApiKey);
     });
   }
 
@@ -474,25 +532,7 @@ class SignalRService {
       return;
     }
 
-    _hubConnection?.on('ReceiveSystemStats', (arguments) {
-      if (arguments != null && arguments.isNotEmpty) {
-        try {
-          // Debug Raw Data
-          final raw = arguments[0].toString();
-          lastDebugData.value = "Data: $raw";
-
-          // SignalR parses JSON for us roughly, but we check type
-          final data = arguments[0] as Map<String, dynamic>;
-          systemStats.value = SystemStats.fromJson(data);
-          lastSeen.value = DateTime.now();
-        } catch (e) {
-          _logger.warning('Error parsing stats: $e');
-          lastDebugData.value = "Parse Error: $e";
-        }
-      } else {
-        lastDebugData.value = "Empty Args";
-      }
-    });
+    _hubConnection?.on('ReceiveSystemStats', handleReceiveSystemStats);
 
     // NEW: Listen for Volume updates
     _hubConnection?.on('ReceiveVolumeChange', (arguments) {

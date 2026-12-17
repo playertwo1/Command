@@ -1,3 +1,5 @@
+import 'json_parse_helpers.dart';
+
 /// Modelos de dados para diagnósticos de sistema (Serviços e Top Processos - S3/S5)
 class WindowsServiceItem {
   final String name;
@@ -36,33 +38,15 @@ class TopProcessItem {
   });
 
   factory TopProcessItem.fromJson(Map<String, dynamic> json) {
-    double parseDouble(dynamic val) {
-      if (val == null) return 0;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val) ?? 0;
-      return 0;
-    }
-
-    double? parseNullableDouble(dynamic val) {
-      if (val == null) return null;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val);
-      return null;
-    }
-
-    int parseInt(dynamic val) {
-      if (val == null) return 0;
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 0;
-      return 0;
-    }
-
     return TopProcessItem(
-      pid: parseInt(json['pid'] ?? json['Pid']),
+      pid: parseJsonInt(json['pid'] ?? json['Pid']),
       name: (json['name'] ?? json['Name'] ?? '').toString(),
-      memoryMb: parseDouble(json['memoryMB'] ?? json['MemoryMB'] ?? json['memoryMb']),
-      cpuPercent: parseNullableDouble(json['cpuPercent'] ?? json['CpuPercent']),
+      memoryMb: parseJsonDouble(
+        json['memoryMB'] ?? json['MemoryMB'] ?? json['memoryMb'],
+      ),
+      cpuPercent: parseJsonNullableDouble(
+        json['cpuPercent'] ?? json['CpuPercent'],
+      ),
     );
   }
 }

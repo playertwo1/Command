@@ -22,6 +22,7 @@ class ActionPicker extends StatefulWidget {
   /// Editando de fora do PC (celular): sem tipos que executam código.
   final bool remote;
   final List<DeckProfile> profiles;
+  final String? activeProfileId;
   final ValueChanged<String> suggestLabel;
   final ValueChanged<String> suggestIcon;
   /// Rótulo do seletor; null = "Ação".
@@ -35,6 +36,7 @@ class ActionPicker extends StatefulWidget {
     required this.suggestLabel,
     required this.suggestIcon,
     this.profiles = const [],
+    this.activeProfileId,
     this.label,
   });
 
@@ -182,7 +184,7 @@ class _ActionPickerState extends State<ActionPicker> {
     ];
 
     return DropdownButtonFormField<String>(
-      value: _type,
+      initialValue: _type,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: widget.label ?? tr('Ação'),
@@ -211,6 +213,7 @@ class _ActionPickerState extends State<ActionPicker> {
       suggestIcon: widget.suggestIcon,
       remote: widget.remote,
       profiles: widget.profiles,
+      activeProfileId: widget.activeProfileId,
     );
 
     final custom = schema.editor != null
