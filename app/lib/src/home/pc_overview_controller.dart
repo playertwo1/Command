@@ -495,31 +495,7 @@ class PcOverviewController extends ChangeNotifier {
       }
     } catch (e) {
       if (!_disposed) {
-        final raw = e.toString();
-        String errStr = friendlyPcError(e);
-        if (e is DioException) {
-          final data = e.response?.data;
-          final code = (data is Map) ? data['code']?.toString() : null;
-          final status = e.response?.statusCode;
-          if (status == 423 ||
-              code == 'SESSION_LOCKED' ||
-              code == 'SECURE_DESKTOP') {
-            errStr = tr(
-              'Acesso Bloqueado: A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.',
-            );
-          } else if (status == 503 || code == 'NOT_INTERACTIVE') {
-            errStr = tr(
-              'Sessão do Windows não interativa ou monitor indisponível.',
-            );
-          } else if (data is Map && data['error'] != null) {
-            errStr = data['error'].toString();
-          }
-        } else if (raw.contains('423') || raw.contains('SESSION_LOCKED')) {
-          errStr = tr(
-            'Acesso Bloqueado: A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.',
-          );
-        }
-        _screenshotError = errStr;
+        _screenshotError = friendlyScreenshotError(e);
         _notify();
         unawaited(fetchJobs());
       }
@@ -529,6 +505,20 @@ class PcOverviewController extends ChangeNotifier {
         _capturingScreenshot = false;
         _notify();
       }
+    }
+  }
+
+  Future<void> lockTargetPc() async {
+    final c = targetClient;
+    if (c == null) {
+      throw StateError(tr('Nenhum PC conectado está selecionado.'));
+    }
+    final result = await c.executePowerAction(
+      action: 'lock',
+      confirmed: true,
+    );
+    if (!result.success) {
+      throw StateError(result.errorMessage ?? result.status);
     }
   }
 
