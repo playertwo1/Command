@@ -994,5 +994,247 @@ namespace Command.Tests
             };
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => controller.ListFiles("outbound"));
         }
+
+        private sealed class PausedReadStream : Stream
+        {
+            private readonly byte[] _data;
+            private int _position;
+            private readonly TaskCompletionSource<bool> _readStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private readonly TaskCompletionSource<bool> _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public PausedReadStream(byte[] data) => _data = data;
+
+            public Task ReadStarted => _readStarted.Task;
+            public void Release() => _release.TrySetResult(true);
+
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, System.Threading.CancellationToken cancellationToken = default)
+            {
+                _readStarted.TrySetResult(true);
+                await _release.Task.WaitAsync(cancellationToken);
+
+                int remaining = _data.Length - _position;
+                if (remaining <= 0) return 0;
+                int count = Math.Min(buffer.Length, remaining);
+                _data.AsMemory(_position, count).CopyTo(buffer);
+                _position += count;
+                return count;
+            }
+
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, System.Threading.CancellationToken cancellationToken)
+                => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => _data.Length;
+            public override long Position { get => _position; set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        }
+
+        [Fact]
+        public async Task StreamingUpload_DifferentSessions_RunConcurrentlyWithoutBlockingEachOther()
+        {
+            var idA = Guid.NewGuid();
+            var idB = Guid.NewGuid();
+            byte[] dataA = Enumerable.Range(0, 4096).Select(i => (byte)(i % 251)).ToArray();
+            byte[] dataB = Enumerable.Range(0, 8192).Select(i => (byte)((i * 7) % 251)).ToArray();
+
+            var metaA = new TransferService.UploadMetadata("inbound", "slow-a.bin", dataA.Length, CalcSha256(dataA));
+            var metaB = new TransferService.UploadMetadata("inbound", "fast-b.bin", dataB.Length, CalcSha256(dataB));
+
+            Assert.True((await _service.StreamUploadAsync(idA, "phone-a", metaA, null, null, null, false, default)).Success);
+
+            using var pausedStreamA = new PausedReadStream(dataA);
+            var uploadTaskA = _service.StreamUploadAsync(idA, "phone-a", null, 0, dataA.Length, pausedStreamA, false, default);
+
+            // Wait until session A is actively paused inside body.ReadAsync.
+            await pausedStreamA.ReadStarted.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(uploadTaskA.IsCompleted);
+
+            // Session B must prepare, stream all chunks, hash, and publish without waiting for session A.
+            var prepB = await _service.StreamUploadAsync(idB, "phone-b", metaB, null, null, null, false, default)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(prepB.Success, prepB.ErrorMessage);
+
+            using var streamB1 = new MemoryStream(dataB, 0, 4096);
+            var chunkB1 = await _service.StreamUploadAsync(idB, "phone-b", null, 0, 4096, streamB1, false, default)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(chunkB1.Success, chunkB1.ErrorMessage);
+
+            using var streamB2 = new MemoryStream(dataB, 4096, 4096);
+            var chunkB2 = await _service.StreamUploadAsync(idB, "phone-b", null, 4096, 4096, streamB2, false, default)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(chunkB2.Success, chunkB2.ErrorMessage);
+            Assert.True(chunkB2.IsComplete);
+            Assert.Equal(dataB, await File.ReadAllBytesAsync(Path.Combine(_testInbound, "fast-b.bin")));
+            Assert.False(uploadTaskA.IsCompleted);
+
+            // Now release session A and verify it completes cleanly as well.
+            pausedStreamA.Release();
+            var resultA = await uploadTaskA.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(resultA.Success, resultA.ErrorMessage);
+            Assert.True(resultA.IsComplete);
+            Assert.Equal(dataA, await File.ReadAllBytesAsync(Path.Combine(_testInbound, "slow-a.bin")));
+            Assert.Equal(0, _service.ActiveSessionLockCount);
+        }
+
+        [Fact]
+        public async Task StreamingUpload_SameSession_SerializesOverlappingRequestsWithoutCorruption()
+        {
+            var id = Guid.NewGuid();
+            byte[] chunk1 = Enumerable.Range(0, 2048).Select(i => (byte)(i & 0xff)).ToArray();
+            byte[] chunk2 = Enumerable.Range(0, 2048).Select(i => (byte)((i + 17) & 0xff)).ToArray();
+            byte[] full = chunk1.Concat(chunk2).ToArray();
+
+            var meta = new TransferService.UploadMetadata("inbound", "serialized.bin", full.Length, CalcSha256(full));
+            Assert.True((await _service.StreamUploadAsync(id, "phone", meta, null, null, null, false, default)).Success);
+
+            using var paused1 = new PausedReadStream(chunk1);
+            using var stream2 = new MemoryStream(chunk2);
+
+            var task1 = _service.StreamUploadAsync(id, "phone", null, 0, chunk1.Length, paused1, false, default);
+            await paused1.ReadStarted.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Launch chunk 2 concurrently for the SAME session while chunk 1 holds the session lock.
+            var task2 = _service.StreamUploadAsync(id, "phone", null, chunk1.Length, chunk2.Length, stream2, false, default);
+
+            // Give task2 a brief window to contend on the per-session lock; it must NOT complete ahead of task1.
+            await Task.Delay(75);
+            Assert.False(task2.IsCompleted);
+
+            paused1.Release();
+            var res1 = await task1.WaitAsync(TimeSpan.FromSeconds(5));
+            var res2 = await task2.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(res1.Success, res1.ErrorMessage);
+            Assert.False(res1.IsComplete);
+            Assert.Equal(chunk1.Length, res1.BytesReceived);
+
+            Assert.True(res2.Success, res2.ErrorMessage);
+            Assert.True(res2.IsComplete);
+            Assert.Equal(full.Length, res2.BytesReceived);
+            Assert.Equal(full, await File.ReadAllBytesAsync(Path.Combine(_testInbound, "serialized.bin")));
+            Assert.Equal(0, _service.ActiveSessionLockCount);
+        }
+
+        [Fact]
+        public async Task StreamingUpload_With50StoredSessions_DoesNotRereadAllSessionJsonOnEveryChunk()
+        {
+            string dummySha = new string('a', 64);
+            for (int i = 0; i < 50; i++)
+            {
+                var meta = new TransferService.UploadMetadata("inbound", $"stored-{i}.bin", 1024, dummySha);
+                var prep = await _service.StreamUploadAsync(Guid.NewGuid(), "phone", meta, null, null, null, false, default);
+                Assert.True(prep.Success, prep.ErrorMessage);
+            }
+
+            // Re-instantiate TransferService so it hydrates the 50 stored sessions from disk once on startup.
+            var hydrated = new TransferService(_jobHistoryService, NullLogger<TransferService>.Instance, _testInbound, _testOutbound);
+            int readsAfterStartup = hydrated.SessionReadCount;
+            Assert.Equal(50, readsAfterStartup);
+
+            var activeId = Guid.NewGuid();
+            byte[] payload = Enumerable.Range(0, 5000).Select(i => (byte)(i % 253)).ToArray();
+            var activeMeta = new TransferService.UploadMetadata("inbound", "indexed.bin", payload.Length, CalcSha256(payload));
+
+            Assert.True((await hydrated.StreamUploadAsync(activeId, "phone", activeMeta, null, null, null, false, default)).Success);
+
+            for (int i = 0; i < 5; i++)
+            {
+                using var chunk = new MemoryStream(payload, i * 1000, 1000);
+                var res = await hydrated.StreamUploadAsync(activeId, "phone", null, i * 1000, 1000, chunk, false, default);
+                Assert.True(res.Success, res.ErrorMessage);
+            }
+
+            // Neither prepare nor any of the 5 chunk writes should re-read the 50 stored session JSON files.
+            Assert.Equal(readsAfterStartup, hydrated.SessionReadCount);
+            Assert.Equal(payload, await File.ReadAllBytesAsync(Path.Combine(_testInbound, "indexed.bin")));
+        }
+
+        [Fact]
+        public async Task CleanOrphanedParts_DoesNotBlockOnActiveUpload_AndSkipsBusySession()
+        {
+            var idleId = Guid.NewGuid();
+            var activeId = Guid.NewGuid();
+            byte[] data = Enumerable.Range(0, 2048).Select(i => (byte)(i % 200)).ToArray();
+
+            var idleMeta = new TransferService.UploadMetadata("inbound", "idle.bin", 64, new string('b', 64));
+            var activeMeta = new TransferService.UploadMetadata("inbound", "active.bin", data.Length, CalcSha256(data));
+
+            Assert.True((await _service.StreamUploadAsync(idleId, "phone", idleMeta, null, null, null, false, default)).Success);
+            Assert.True((await _service.StreamUploadAsync(activeId, "phone", activeMeta, null, null, null, false, default)).Success);
+
+            using var paused = new PausedReadStream(data);
+            var activeUpload = _service.StreamUploadAsync(activeId, "phone", null, 0, data.Length, paused, false, default);
+            await paused.ReadStarted.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // CleanOrphanedParts must return promptly without blocking on activeId, deleting only idleId.
+            int cleaned = await Task.Run(() => _service.CleanOrphanedParts(TimeSpan.FromSeconds(-1)))
+                .WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(1, cleaned);
+
+            paused.Release();
+            var done = await activeUpload.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(done.Success, done.ErrorMessage);
+            Assert.True(done.IsComplete);
+            Assert.Equal(data, await File.ReadAllBytesAsync(Path.Combine(_testInbound, "active.bin")));
+            Assert.Equal(0, _service.ActiveSessionLockCount);
+        }
+
+        [Fact]
+        public async Task StreamingUpload_ConcurrentKeepBoth_SameFileName_PublishesDistinctFiles()
+        {
+            const int concurrentCount = 6;
+            var sessions = new (Guid Id, byte[] Data, string Sha)[concurrentCount];
+
+            for (int i = 0; i < concurrentCount; i++)
+            {
+                var id = Guid.NewGuid();
+                byte[] data = Encoding.UTF8.GetBytes($"payload-for-upload-{i}-" + new string((char)('A' + i), 1024));
+                string sha = CalcSha256(data);
+                sessions[i] = (id, data, sha);
+
+                var meta = new TransferService.UploadMetadata("inbound", "photo.jpg", data.Length, null, "keepBoth", 0, LateDigest: true);
+                Assert.True((await _service.StreamUploadAsync(id, $"phone-{i}", meta, null, null, null, false, default)).Success);
+
+                using var body = new MemoryStream(data);
+                var wrote = await _service.StreamUploadAsync(id, $"phone-{i}", null, 0, data.Length, body, false, default);
+                Assert.True(wrote.Success, wrote.ErrorMessage);
+                Assert.True(wrote.AwaitingDigest);
+            }
+
+            // Release all finalizations simultaneously so they race into ResolveConflict + File.Move.
+            var startGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var tasks = sessions.Select((s, i) => Task.Run(async () =>
+            {
+                await startGate.Task;
+                return await _service.FinalizeStreamUploadAsync(s.Id, $"phone-{i}", s.Sha, default);
+            })).ToArray();
+
+            startGate.SetResult(true);
+            var results = await Task.WhenAll(tasks);
+
+            Assert.All(results, r =>
+            {
+                Assert.True(r.Success, r.ErrorMessage);
+                Assert.True(r.IsComplete);
+            });
+
+            var publishedNames = results.Select(r => r.FileName!).ToArray();
+            Assert.Equal(concurrentCount, publishedNames.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+            for (int i = 0; i < concurrentCount; i++)
+            {
+                var filePath = Path.Combine(_testInbound, results[i].FileName!);
+                Assert.True(File.Exists(filePath));
+                Assert.Equal(sessions[i].Data, await File.ReadAllBytesAsync(filePath));
+            }
+
+            Assert.Equal(0, _service.ActiveSessionLockCount);
+        }
     }
 }
