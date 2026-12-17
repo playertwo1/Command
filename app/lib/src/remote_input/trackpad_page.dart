@@ -501,7 +501,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             text,
             style: TextStyle(
               color: color,
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -809,7 +809,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         color: Colors.white.withValues(alpha: 0.3),
-                                        fontSize: 11,
+                                        fontSize: 12,
                                       ),
                                     ),
                                   ],
@@ -840,7 +840,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                           : '${_streamController.fps} FPS',
                                       style: const TextStyle(
                                         color: Color(0xFF34D5A0),
-                                        fontSize: 10,
+                                        fontSize: 12,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -876,7 +876,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                           _directTouchMode ? tr('Toque Direto') : 'Trackpad',
                                           style: TextStyle(
                                             color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
-                                            fontSize: 11,
+                                            fontSize: 12,
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
@@ -1037,7 +1037,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                     filled: true,
                     fillColor: trackpadColor,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    counterStyle: const TextStyle(color: Colors.white38, fontSize: 11),
+                    counterStyle: const TextStyle(color: Colors.white38, fontSize: 12),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: const BorderSide(color: borderColor),

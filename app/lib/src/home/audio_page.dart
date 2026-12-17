@@ -21,17 +21,9 @@ class AudioPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: FullscreenToggleFab(
+        isFullscreen: isFullscreen,
         onPressed: onToggleFullscreen,
-        mini: true,
-        backgroundColor: Theme.of(context)
-            .colorScheme
-            .surfaceContainerHighest
-            .withValues(alpha: 0.7),
-        foregroundColor: Theme.of(context).colorScheme.onSurface,
-        child: Icon(
-          isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-        ),
       ),
       appBar: isFullscreen
           ? null

@@ -575,7 +575,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                       if (stepRes.durationMs > 0)
                         Text(
                           '${stepRes.durationMs}ms',
-                          style: const TextStyle(color: Colors.white38, fontSize: 11),
+                          style: const TextStyle(color: Colors.white38, fontSize: 12),
                         ),
                     ],
                   ),
@@ -642,7 +642,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                         ),
                         Text(
                           tr('Automações encadeadas seguras (Regra 3)'),
-                          style: const TextStyle(color: Colors.white60, fontSize: 11),
+                          style: const TextStyle(color: Colors.white60, fontSize: 12),
                         ),
                       ],
                     ),
@@ -757,7 +757,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                     routine.description,
                                     style: const TextStyle(
                                       color: Colors.white60,
-                                      fontSize: 11,
+                                      fontSize: 12,
                                     ),
                                   ),
                                   const SizedBox(height: 4),
@@ -765,7 +765,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                     tr('{n} passos configurados', {'n': routine.steps.length}),
                                     style: const TextStyle(
                                       color: amethystAccent,
-                                      fontSize: 10,
+                                      fontSize: 12,
                                     ),
                                   ),
                                 ],
@@ -875,7 +875,7 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
                                 dualProblem,
                                 style: const TextStyle(
                                   color: Colors.white60,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                 ),
                               ),
                             ),

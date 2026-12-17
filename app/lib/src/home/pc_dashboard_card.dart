@@ -82,7 +82,7 @@ class PcDashboardCard extends StatelessWidget {
     final text = celsius == null ? 'N/D' : '${celsius.toStringAsFixed(0)}°';
     return Text(
       '$label $text',
-      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
+      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
     );
   }
 
@@ -170,7 +170,7 @@ class PcDashboardCard extends StatelessWidget {
                       tr('Temperatura crítica'),
                       style: const TextStyle(
                         color: const Color(0xFFF87171),
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -183,14 +183,14 @@ class PcDashboardCard extends StatelessWidget {
                     color: pc.hasWakeOnLan
                         ? const Color(0xFF34D5A0)
                         : theme.colorScheme.onSurfaceVariant,
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
                 if (selected)
                   Text(
                     tr('Alvo'),
-                    style: const TextStyle(color: const Color(0xFFA78BFA), fontSize: 11),
+                    style: const TextStyle(color: const Color(0xFFA78BFA), fontSize: 12),
                   ),
               ],
             ),

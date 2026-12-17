@@ -63,7 +63,7 @@ class DockDashboardPage extends StatelessWidget {
                           ),
                           Text(
                             'Uptime: ${stats.formattedUptime}',
-                            style: const TextStyle(color: Colors.white60, fontSize: 11),
+                            style: const TextStyle(color: Colors.white60, fontSize: 12),
                           ),
                         ],
                       ),

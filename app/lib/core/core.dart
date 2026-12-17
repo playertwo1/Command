@@ -31,6 +31,7 @@ export 'command_client/models/remote_input_models.dart';
 
 export 'ui/molecules/volume_control.dart';
 export 'ui/molecules/media_control_widget.dart';
+export 'ui/molecules/fullscreen_toggle_fab.dart';
 
 
 export 'theme/deck_theme.dart';

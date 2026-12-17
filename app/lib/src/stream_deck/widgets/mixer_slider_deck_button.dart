@@ -237,7 +237,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 color: _failed
                     ? Theme.of(context).colorScheme.error
                     : foreground,

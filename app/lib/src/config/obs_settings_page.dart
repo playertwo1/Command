@@ -184,6 +184,7 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
                     icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                    tooltip: _obscure ? tr('Mostrar senha') : tr('Ocultar senha'),
                     onPressed: () => setState(() => _obscure = !_obscure),
                   ),
                 ),

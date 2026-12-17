@@ -85,7 +85,7 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 10,
+            fontSize: 12,
             color: DeckTile.foregroundOf(context).withValues(alpha: alpha),
           ),
         ),
@@ -243,18 +243,19 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
           if (artist != null && artist.isNotEmpty) _small(artist),
           const SizedBox(height: 2),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _mediaButton(Icons.skip_previous, 'previous'),
+              _mediaButton(Icons.skip_previous, 'previous', tr('Faixa anterior')),
               _mediaButton(
                 np['playing'] == true ? Icons.pause : Icons.play_arrow,
                 'playpause',
+                np['playing'] == true ? tr('Pausar') : tr('Reproduzir'),
               ),
-              _mediaButton(Icons.skip_next, 'next'),
+              _mediaButton(Icons.skip_next, 'next', tr('Próxima faixa')),
             ],
           ),
         ],
@@ -262,13 +263,14 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
     );
   }
 
-  Widget _mediaButton(IconData icon, String command) {
+  Widget _mediaButton(IconData icon, String command, String tooltip) {
     return SizedBox(
       width: 28,
       height: 22,
       child: IconButton(
         padding: EdgeInsets.zero,
         iconSize: 16,
+        tooltip: tooltip,
         onPressed: () async {
           try {
             await Injector.get<CommandClient>().executeDeckAction(

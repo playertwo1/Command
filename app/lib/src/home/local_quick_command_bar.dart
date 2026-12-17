@@ -253,8 +253,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                   fontSize: 13,
                 ),
                 border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
               ),
               onSubmitted: _handleCommand,
             ),
@@ -268,9 +267,10 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
           else
             IconButton(
               icon: const Icon(Icons.arrow_forward_rounded, color: amethystAccent, size: 20),
-              splashRadius: 20,
+              tooltip: tr('Enviar comando'),
+              splashRadius: 24,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: () => _handleCommand(_controller.text),
             ),
         ],

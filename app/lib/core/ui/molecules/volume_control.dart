@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show VoidCallback;
+import 'package:command/core/i18n/i18n.dart';
 import 'package:flutter/material.dart';
 
 class VolumeControl extends StatefulWidget {
@@ -137,6 +138,7 @@ class _VolumeControlState extends State<VolumeControl> {
                     _currentMute ? Icons.volume_off : Icons.volume_up,
                     color: _currentMute ? Colors.red : null,
                   ),
+                  tooltip: _currentMute ? tr('Ativar som') : tr('Silenciar'),
                   onPressed: _handleMuteToggle,
                 ),
               ],

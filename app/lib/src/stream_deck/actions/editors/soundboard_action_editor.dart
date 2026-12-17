@@ -202,6 +202,7 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
                 )
               : IconButton.filled(
                   icon: const Icon(Icons.search),
+                  tooltip: tr('Buscar sons'),
                   onPressed: _search,
                 ),
         ],

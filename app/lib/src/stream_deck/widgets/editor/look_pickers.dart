@@ -278,7 +278,7 @@ class ActivePreview extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            Text(label, style: TextStyle(fontSize: 11, color: muted)),
+            Text(label, style: TextStyle(fontSize: 12, color: muted)),
           ],
         );
 

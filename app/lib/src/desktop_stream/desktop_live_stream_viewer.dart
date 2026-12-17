@@ -97,7 +97,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                                   '${controller.fps} FPS',
                                   style: const TextStyle(
                                     color: Color(0xFF34D5A0),
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -246,7 +246,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                                     const SizedBox(width: 4),
                                     Text(
                                       tr('Toque para tela cheia'),
-                                      style: const TextStyle(color: Colors.white70, fontSize: 10),
+                                      style: const TextStyle(color: Colors.white70, fontSize: 12),
                                     ),
                                   ],
                                 ),
@@ -523,6 +523,7 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                         backgroundColor: Colors.black54,
                         child: IconButton(
                           icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          tooltip: tr('Voltar'),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ),
@@ -613,6 +614,9 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                 widget.controller.isPlaying ? Icons.pause : Icons.play_arrow,
                                 color: Colors.white,
                               ),
+                              tooltip: widget.controller.isPlaying
+                                  ? tr('Pausar transmissão')
+                                  : tr('Iniciar transmissão'),
                               onPressed: () {
                                 if (widget.controller.isPlaying) {
                                   widget.controller.stop();

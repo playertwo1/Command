@@ -125,6 +125,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
               border: const OutlineInputBorder(),
               suffixIcon: IconButton(
                 icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                tooltip: _obscure ? tr('Mostrar segredo') : tr('Ocultar segredo'),
                 onPressed: () => setState(() => _obscure = !_obscure),
               ),
             ),

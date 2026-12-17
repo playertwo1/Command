@@ -182,7 +182,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                           SizedBox(height: 2),
                           Text(
                             'Protege comandos de sessão, backups e rotinas',
-                            style: TextStyle(color: Colors.white60, fontSize: 11),
+                            style: TextStyle(color: Colors.white60, fontSize: 12),
                           ),
                         ],
                       ),
@@ -336,7 +336,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                             'Handles: ${_stabilityStatus!.handleCount}',
                             style: const TextStyle(
                               color: Colors.white70,
-                              fontSize: 11,
+                              fontSize: 12,
                               fontFamily: 'monospace',
                             ),
                           ),

@@ -350,7 +350,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                 style: const TextStyle(
                   color: Colors.white70,
                   fontFamily: 'monospace',
-                  fontSize: 11,
+                  fontSize: 12,
                 ),
                 maxLines: 8,
                 overflow: TextOverflow.ellipsis,

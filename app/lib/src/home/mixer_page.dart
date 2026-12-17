@@ -62,9 +62,12 @@ class MixerDeviceCard extends StatelessWidget {
                     : (isInput ? Icons.mic : Icons.volume_up),
                 color: device.mute ? Colors.red : null,
               ),
+              tooltip: device.mute
+                  ? (isInput ? tr('Ativar microfone') : tr('Ativar som'))
+                  : (isInput ? tr('Silenciar microfone') : tr('Silenciar')),
               onPressed: () => controller.toggleMute(item.id!, device.mute),
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             ),
           ],
         ),

@@ -324,7 +324,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
               subtitle: Text(
                 '$roomPart${device['productName'] ?? device['category']} · '
                 '${online ? "online" : "offline"}',
-                style: const TextStyle(fontSize: 11),
+                style: const TextStyle(fontSize: 12),
               ),
             );
           }),
@@ -333,7 +333,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
             padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Text(
               tr('Atualizar consome cota da API da Tuya — use só ao adicionar aparelhos.'),
-              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ),
         ],

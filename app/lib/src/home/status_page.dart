@@ -738,7 +738,7 @@ class _StatusPageState extends State<StatusPage> {
               Text(
                 '$latency ms$jitterText',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: badgeColor,
                 ),
@@ -816,6 +816,7 @@ class _StatusPageState extends State<StatusPage> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.close, size: 20),
+                          tooltip: tr('Fechar'),
                           onPressed: () => Navigator.of(ctx).pop(),
                         ),
                       ],
@@ -864,7 +865,7 @@ class _StatusPageState extends State<StatusPage> {
                           'Mascara IP de rede local e omite identificadores privados',
                         ),
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -894,7 +895,7 @@ class _StatusPageState extends State<StatusPage> {
                             key: const ValueKey('report_preview_text'),
                             style: const TextStyle(
                               fontFamily: 'monospace',
-                              fontSize: 11,
+                              fontSize: 12,
                               height: 1.4,
                             ),
                           ),
@@ -1082,7 +1083,7 @@ class _StatusPageState extends State<StatusPage> {
                   'PID ${proc.pid}',
                   style: TextStyle(
                     fontFamily: 'monospace',
-                    fontSize: 10,
+                    fontSize: 12,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -1163,7 +1164,7 @@ class _StatusPageState extends State<StatusPage> {
                       Text(
                         alert.message,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
@@ -1239,7 +1240,7 @@ class _StatusPageState extends State<StatusPage> {
                                 'CPU',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -1284,7 +1285,7 @@ class _StatusPageState extends State<StatusPage> {
                                 'RAM',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -1338,7 +1339,7 @@ class _StatusPageState extends State<StatusPage> {
                       label,
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        fontSize: 11,
+                        fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -1669,6 +1670,7 @@ class _StatusPageState extends State<StatusPage> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.close, size: 20),
+                      tooltip: tr('Fechar'),
                       onPressed: () => Navigator.of(ctx).pop(),
                     ),
                   ],
@@ -1718,7 +1720,7 @@ class _StatusPageState extends State<StatusPage> {
                             child: Text(
                               tr('Ativo'),
                               style: const TextStyle(
-                                fontSize: 11,
+                                fontSize: 12,
                                 fontWeight: FontWeight.bold,
                                 color: Color(0xFFA78BFA),
                               ),
@@ -1760,16 +1762,9 @@ class _StatusPageState extends State<StatusPage> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: FullscreenToggleFab(
+        isFullscreen: widget.isFullscreen,
         onPressed: widget.onToggleFullscreen,
-        mini: true,
-        backgroundColor: theme.colorScheme.surfaceContainerHighest.withValues(
-          alpha: 0.7,
-        ),
-        foregroundColor: theme.colorScheme.onSurface,
-        child: Icon(
-          widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-        ),
       ),
       appBar: widget.isFullscreen
           ? null
@@ -1868,7 +1863,7 @@ class _StatusPageState extends State<StatusPage> {
                               ),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
-                                fontSize: 11,
+                                fontSize: 12,
                               ),
                             ),
                           ],
@@ -1948,10 +1943,13 @@ class _StatusPageState extends State<StatusPage> {
                             children: [
                               Row(
                                 children: [
-                                  Text(
-                                    activePc?.name ?? tr('PC Conectado'),
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.bold),
+                                  Flexible(
+                                    child: Text(
+                                      activePc?.name ?? tr('PC Conectado'),
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(fontWeight: FontWeight.bold),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                   if (_savedPcs.length > 1) ...[
                                     const SizedBox(width: 4),
@@ -2074,7 +2072,7 @@ class _StatusPageState extends State<StatusPage> {
                                         Text(
                                           '${stats.batteryPercent}%',
                                           style: TextStyle(
-                                            fontSize: 11,
+                                            fontSize: 12,
                                             fontWeight: FontWeight.bold,
                                             color: stats.isCharging == true
                                                 ? const Color(0xFF34D5A0)
@@ -2232,7 +2230,7 @@ class _StatusPageState extends State<StatusPage> {
                                       disk.name,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         color: Color(0xFFA78BFA),
                                       ),
                                     ),
@@ -2253,7 +2251,7 @@ class _StatusPageState extends State<StatusPage> {
                                 '${disk.usagePercent.toStringAsFixed(1)}% (${(disk.totalGb - disk.availableGb).toStringAsFixed(0)}/${disk.totalGb.toStringAsFixed(0)} GB)',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                 ),
                               ),
                             ],
@@ -2669,7 +2667,6 @@ class _StatusPageState extends State<StatusPage> {
                                       color: isFailed
                                           ? const Color(0xFFF87171)
                                           : theme.colorScheme.onSurfaceVariant,
-                                      fontSize: 11,
                                       fontFamily: 'monospace',
                                     ),
                                   ),
@@ -2678,9 +2675,8 @@ class _StatusPageState extends State<StatusPage> {
                                       padding: const EdgeInsets.only(top: 2),
                                       child: Text(
                                         tr('Estado indeterminado: verifique o PC antes de reenviar (sem retry automático).'),
-                                        style: const TextStyle(
+                                        style: theme.textTheme.bodySmall?.copyWith(
                                           color: const Color(0xFFF0B65F),
-                                          fontSize: 10,
                                         ),
                                       ),
                                     )
@@ -2689,9 +2685,8 @@ class _StatusPageState extends State<StatusPage> {
                                       padding: const EdgeInsets.only(top: 2),
                                       child: Text(
                                         tr('Falha: confira a conexão e o alvo antes de tentar novamente.'),
-                                        style: const TextStyle(
+                                        style: theme.textTheme.bodySmall?.copyWith(
                                           color: const Color(0xFFF87171),
-                                          fontSize: 10,
                                         ),
                                       ),
                                     ),
@@ -2708,8 +2703,7 @@ class _StatusPageState extends State<StatusPage> {
                                 ),
                                 child: Text(
                                   job.status,
-                                  style: TextStyle(
-                                    fontSize: 10,
+                                  style: theme.textTheme.labelSmall?.copyWith(
                                     color: color,
                                     fontWeight: FontWeight.bold,
                                     fontFamily: 'monospace',
@@ -2910,7 +2904,7 @@ class _StatusPageState extends State<StatusPage> {
                     '${_lastScreenshot!.width}x${_lastScreenshot!.height} · ${(_lastScreenshot!.sizeBytes / 1024).toStringAsFixed(1)} KB',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                   ),
                   Text(
@@ -2921,7 +2915,7 @@ class _StatusPageState extends State<StatusPage> {
                       color: _lastScreenshot!.isExpired
                           ? const Color(0xFFF87171)
                           : const Color(0xFF34D5A0),
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -3210,7 +3204,7 @@ class _StatusPageState extends State<StatusPage> {
                     subtitle: Text(
                       '${file.formattedSize} · SHA: ${file.checksumSha256.length > 8 ? file.checksumSha256.substring(0, 8) : file.checksumSha256}...',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -3335,7 +3329,7 @@ class _MetricCard extends StatelessWidget {
           Text(
             text,
             style: TextStyle(
-              fontSize: 10,
+              fontSize: 12,
               fontWeight: FontWeight.bold,
               color: color,
             ),
@@ -3365,21 +3359,28 @@ class _MetricCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (showTempBadge) ...[
+                          const SizedBox(width: 6),
+                          _buildTempBadge(tempC),
+                        ],
+                      ],
                     ),
-                    if (showTempBadge) ...[
-                      const SizedBox(width: 6),
-                      _buildTempBadge(tempC),
-                    ],
-                  ],
+                  ),
                 ),
+                const SizedBox(width: 4),
                 Icon(icon, size: 18, color: theme.colorScheme.primary),
               ],
             ),
@@ -3400,7 +3401,7 @@ class _MetricCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
-                    fontSize: 11,
+                    fontSize: 12,
                   ),
                 ),
               ],

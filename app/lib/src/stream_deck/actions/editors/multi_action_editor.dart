@@ -175,6 +175,7 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
                       IconButton(
                         icon: const Icon(Icons.delete_outline,
                             color: Colors.redAccent),
+                        tooltip: tr('Remover ação'),
                         onPressed: () => _update(() => _steps.remove(step)),
                       ),
                     ],

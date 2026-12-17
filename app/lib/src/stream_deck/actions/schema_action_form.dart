@@ -133,7 +133,7 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
   Widget build(BuildContext context) {
     final schema = widget.schema;
     final muted = TextStyle(
-        fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant);
+        fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
 
     final children = <Widget>[
       if (schema.settings != null && schema.stateEvent != null)
@@ -317,7 +317,7 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
           if (f.help != null)
             Text(f.help!,
                 style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ],
       );

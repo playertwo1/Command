@@ -713,7 +713,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                   : tr('WoL não configurado para {effectivePcName}', {'effectivePcName': _effectivePcName}),
               style: TextStyle(
                 color: configured ? Colors.white : Colors.white70,
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: configured ? FontWeight.w600 : FontWeight.normal,
               ),
               overflow: TextOverflow.ellipsis,
@@ -833,7 +833,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
               style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w600,
-                fontSize: 11,
+                fontSize: 12,
               ),
             ),
             const SizedBox(height: 4),
@@ -844,7 +844,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                   '• $step',
                   style: const TextStyle(
                     color: Colors.white70,
-                    fontSize: 11,
+                    fontSize: 12,
                     height: 1.3,
                   ),
                 ),
@@ -876,12 +876,12 @@ class _PowerControlCardState extends State<PowerControlCard> {
     if (widget.client == null) {
       content = Text(
         tr('Conecte-se ao PC para consultar a política da tampa.'),
-        style: const TextStyle(color: Colors.white60, fontSize: 11),
+        style: const TextStyle(color: Colors.white60, fontSize: 12),
       );
     } else if (_lidLoading && status == null) {
       content = Text(
         tr('Consultando política da tampa...'),
-        style: const TextStyle(color: Colors.white60, fontSize: 11),
+        style: const TextStyle(color: Colors.white60, fontSize: 12),
       );
     } else if (_lidFetchError != null && status == null) {
       content = Row(
@@ -891,12 +891,12 @@ class _PowerControlCardState extends State<PowerControlCard> {
           Expanded(
             child: Text(
               _lidFetchError!,
-              style: const TextStyle(color: errorRed, fontSize: 11),
+              style: const TextStyle(color: errorRed, fontSize: 12),
             ),
           ),
           TextButton(
             onPressed: _loadLidPolicyStatus,
-            child: Text(tr('Tentar novamente'), style: const TextStyle(fontSize: 11)),
+            child: Text(tr('Tentar novamente'), style: const TextStyle(fontSize: 12)),
           ),
         ],
       );
@@ -906,12 +906,12 @@ class _PowerControlCardState extends State<PowerControlCard> {
       content = Text(
         status.errorMessage ??
             tr('Host desatualizado: atualize o Command no PC para controlar a tampa.'),
-        style: const TextStyle(color: Colors.white60, fontSize: 11),
+        style: const TextStyle(color: Colors.white60, fontSize: 12),
       );
     } else if (!status.lidPresent || status.state == 'unsupported_no_lid') {
       content = Text(
         tr('PC sem tampa (desktop ou hardware incompatível).'),
-        style: const TextStyle(color: Colors.white60, fontSize: 11),
+        style: const TextStyle(color: Colors.white60, fontSize: 12),
       );
     } else if (status.state == 'blocked_by_policy' ||
         status.state == 'permission_denied') {
@@ -926,7 +926,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
           Expanded(
             child: Text(
               msg,
-              style: const TextStyle(color: warningAmber, fontSize: 11),
+              style: const TextStyle(color: warningAmber, fontSize: 12),
             ),
           ),
         ],
@@ -951,7 +951,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                   children: [
                     Text(
                       'Na tomada: $acLabel · Na bateria: $dcLabel',
-                      style: const TextStyle(color: Colors.white70, fontSize: 11),
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                     if (status.state == 'active_by_command' &&
                         status.previousAcActionLabel != null)
@@ -959,7 +959,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
                           'Ao desativar, restaura: ${status.previousAcActionLabel}',
-                          style: const TextStyle(color: successGreen, fontSize: 11),
+                          style: const TextStyle(color: successGreen, fontSize: 12),
                         ),
                       ),
                     if (status.state == 'configured_externally')
@@ -967,7 +967,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
                           tr('Já configurado externamente no Windows (não gerenciado pelo Command).'),
-                          style: const TextStyle(color: warningAmber, fontSize: 11),
+                          style: const TextStyle(color: warningAmber, fontSize: 12),
                         ),
                       ),
                   ],
@@ -994,7 +994,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                     child: Text(
                       status.errorMessage ??
                           tr('Intervenção local necessária: verifique as Opções de Energia no Windows.'),
-                      style: const TextStyle(color: errorRed, fontSize: 11),
+                      style: const TextStyle(color: errorRed, fontSize: 12),
                     ),
                   ),
                 ],
@@ -1006,7 +1006,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 status.warningMessage!,
-                style: const TextStyle(color: warningAmber, fontSize: 11),
+                style: const TextStyle(color: warningAmber, fontSize: 12),
               ),
             ),
           if (status.keepAwakeOnAc)
@@ -1014,7 +1014,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 tr('Não guarde o notebook ligado em bolsa fechada.'),
-                style: const TextStyle(color: warningAmber, fontSize: 11),
+                style: const TextStyle(color: warningAmber, fontSize: 12),
               ),
             ),
         ],
@@ -1057,7 +1057,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                   tr('Somente na tomada'),
                   style: const TextStyle(
                     color: amethystAccent,
-                    fontSize: 10,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1103,7 +1103,7 @@ class _PowerControlCardState extends State<PowerControlCard> {
                       ),
                       Text(
                         tr('Bloquear, suspender, desligar e reiniciar com confirmação'),
-                        style: const TextStyle(color: Colors.white60, fontSize: 11),
+                        style: const TextStyle(color: Colors.white60, fontSize: 12),
                       ),
                     ],
                   ),
@@ -1424,7 +1424,7 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
                         info.diagnosticMessage,
                         style: const TextStyle(
                           color: Colors.white70,
-                          fontSize: 11,
+                          fontSize: 12,
                           height: 1.3,
                         ),
                       ),
@@ -1438,7 +1438,7 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
                 widget.inspectError!,
                 style: const TextStyle(
                   color: _PowerControlCardState.warningAmber,
-                  fontSize: 11,
+                  fontSize: 12,
                 ),
               ),
               const SizedBox(height: 10),

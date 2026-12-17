@@ -213,6 +213,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
         ),
         actions: [
           IconButton(
+            tooltip: tr('Salvar rotina'),
             icon: _isSaving
                 ? const SizedBox(
                     width: 20,
@@ -434,6 +435,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               ),
               IconButton(
                 icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                tooltip: tr('Remover passo'),
                 onPressed: () => _removeStep(index),
               ),
             ],
@@ -674,7 +676,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
               labelText: tr('Ou digite tecla/atalho personalizado (ex: Ctrl+Shift+Esc)'),
-              labelStyle: const TextStyle(color: Colors.white60, fontSize: 11),
+              labelStyle: const TextStyle(color: Colors.white60, fontSize: 12),
               filled: true,
               fillColor: surfaceCard,
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

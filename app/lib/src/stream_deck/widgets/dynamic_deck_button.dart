@@ -153,7 +153,7 @@ class DynamicDeckButton extends StatelessWidget {
           ),
           const Opacity(
             opacity: 0.7,
-            child: Text('NET', style: TextStyle(fontSize: 9)),
+            child: Text('NET', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),

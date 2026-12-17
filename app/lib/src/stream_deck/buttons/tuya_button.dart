@@ -91,7 +91,7 @@ class TuyaButtonRenderer extends ButtonRenderer {
                     Text(
                       label,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 10, overflow: TextOverflow.ellipsis),
+                      style: const TextStyle(fontSize: 12, overflow: TextOverflow.ellipsis),
                       maxLines: 1,
                     ),
                   ],
@@ -100,7 +100,7 @@ class TuyaButtonRenderer extends ButtonRenderer {
                       phaseLabel,
                       style: TextStyle(
                         color: fg.withValues(alpha: 0.85),
-                        fontSize: 9,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -109,7 +109,7 @@ class TuyaButtonRenderer extends ButtonRenderer {
                       '${(level * 100).round()}%',
                       style: TextStyle(
                         color: fg.withValues(alpha: 0.85),
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
