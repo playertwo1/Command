@@ -715,7 +715,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                             onPressed: () {
                               // Show Debug Info
                               final signalR = Injector.get<SignalRService>();
-                              final debugData = signalR.lastDebugData.value;
+                              final debugData = signalR.lastDebugData;
                               final currentUrl = signalR.currentUrl.value;
 
                               showDialog(
