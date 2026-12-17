@@ -2,7 +2,6 @@ import 'package:command/core/core.dart';
 import 'package:command/src/home/metric_sparkline.dart';
 import 'package:command/src/home/status_page.dart';
 import 'package:command/src/power/power_control_card.dart';
-import 'package:command/src/routines/workspace_routines_card.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -235,7 +234,6 @@ void main() {
 
           await tester.pumpAndSettle();
 
-          expect(find.byType(WorkspaceRoutinesCard), findsNothing);
           expect(find.text('Serviços do Windows'), findsNothing);
           expect(find.text('Windows Services'), findsNothing);
           expect(find.text('Modos de Ambiente & Rotinas'), findsNothing);
@@ -257,7 +255,6 @@ void main() {
           // Desconecta e garante que continua sem os blocos removidos
           signalR.connectionStatus.value = 'Disconnected';
           await tester.pumpAndSettle();
-          expect(find.byType(WorkspaceRoutinesCard), findsNothing);
           expect(find.text('Serviços do Windows'), findsNothing);
 
           expect(client.getServicesCallCount, 0);
