@@ -214,12 +214,13 @@ class _StatusPageState extends State<StatusPage> {
   Future<void> _handleSwitchPc(SavedPc pc) async {
     final switched = await _controller.switchPc(pc);
     if (switched && mounted) {
+      final cmd = CommandTheme.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             tr('Alternado com sucesso para "{name}".', {'name': pc.name}),
           ),
-          backgroundColor: const Color(0xFF34D5A0),
+          backgroundColor: cmd.success,
           duration: const Duration(seconds: 2),
         ),
       );
@@ -236,16 +237,18 @@ class _StatusPageState extends State<StatusPage> {
     );
   }
 
-  Widget _buildNetworkAndUptimeStrip(SystemStats stats, ThemeData theme) {
+  Widget _buildNetworkAndUptimeStrip(
+    SystemStats stats,
+    ThemeData theme,
+    CommandTheme cmd,
+  ) {
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
+        side: BorderSide(color: cmd.border),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -270,18 +273,17 @@ class _StatusPageState extends State<StatusPage> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.arrow_downward,
                               size: 14,
-                              color: Color(0xFF34D5A0),
+                              color: cmd.success,
                             ),
                             const SizedBox(width: 4),
                             Text(
                               '${stats.netDown.toStringAsFixed(1)} KB/s',
-                              style: const TextStyle(
+                              style: cmd.telemetryStyle.copyWith(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 12.5,
-                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
                           ],
@@ -289,18 +291,17 @@ class _StatusPageState extends State<StatusPage> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.arrow_upward,
                               size: 14,
-                              color: Color(0xFFA78BFA),
+                              color: theme.colorScheme.primary,
                             ),
                             const SizedBox(width: 4),
                             Text(
                               '${stats.netUp.toStringAsFixed(1)} KB/s',
-                              style: const TextStyle(
+                              style: cmd.telemetryStyle.copyWith(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 12.5,
-                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
                           ],
@@ -313,7 +314,7 @@ class _StatusPageState extends State<StatusPage> {
               Container(
                 width: 1,
                 margin: const EdgeInsets.symmetric(horizontal: 12),
-                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                color: cmd.border,
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -328,10 +329,9 @@ class _StatusPageState extends State<StatusPage> {
                   const SizedBox(height: 6),
                   Text(
                     stats.formattedUptime,
-                    style: const TextStyle(
+                    style: cmd.telemetryStyle.copyWith(
                       fontWeight: FontWeight.w600,
                       fontSize: 13,
-                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
@@ -343,16 +343,18 @@ class _StatusPageState extends State<StatusPage> {
     );
   }
 
-  Widget _buildPcDetailsEntryCard(BuildContext context, ThemeData theme) {
+  Widget _buildPcDetailsEntryCard(
+    BuildContext context,
+    ThemeData theme,
+    CommandTheme cmd,
+  ) {
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
+        side: BorderSide(color: cmd.border),
       ),
       child: InkWell(
         key: const ValueKey('pc_details_entry_card'),
@@ -404,6 +406,7 @@ class _StatusPageState extends State<StatusPage> {
   Widget build(BuildContext context) {
     final signalR = _controller.signalR ?? Injector.get<SignalRService>();
     final theme = Theme.of(context);
+    final cmd = CommandTheme.of(context);
 
     return Scaffold(
       floatingActionButton: FloatingActionButton(
@@ -473,10 +476,10 @@ class _StatusPageState extends State<StatusPage> {
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                        color: cmd.danger.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: const Color(0xFFF87171).withValues(alpha: 0.4),
+                          color: cmd.danger.withValues(alpha: 0.4),
                           width: 1.0,
                         ),
                       ),
@@ -485,9 +488,9 @@ class _StatusPageState extends State<StatusPage> {
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.wifi_off,
-                                color: Color(0xFFF87171),
+                                color: cmd.danger,
                                 size: 24,
                               ),
                               const SizedBox(width: 12),
@@ -497,10 +500,10 @@ class _StatusPageState extends State<StatusPage> {
                                   children: [
                                     Text(
                                       tr('Command Bridge Desconectado'),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13,
-                                        color: Color(0xFFF87171),
+                                        color: cmd.danger,
                                       ),
                                     ),
                                     const SizedBox(height: 2),
@@ -547,7 +550,7 @@ class _StatusPageState extends State<StatusPage> {
                               ),
                               TextButton.icon(
                                 style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFFA78BFA),
+                                  foregroundColor: theme.colorScheme.primary,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
                                   ),
@@ -645,13 +648,14 @@ class _StatusPageState extends State<StatusPage> {
                   (context) => _buildNetworkAndUptimeStrip(
                     signalR.systemStats.value,
                     theme,
+                    cmd,
                   ),
                 ),
 
                 const SizedBox(height: 16),
 
                 // 6. Detalhes do PC navigation entry
-                _buildPcDetailsEntryCard(context, theme),
+                _buildPcDetailsEntryCard(context, theme, cmd),
               ],
             ),
           );
@@ -682,13 +686,13 @@ class _MetricCard extends StatelessWidget {
   final double? tempC;
   final bool showTempBadge;
 
-  Color _progressColor(double p) {
-    if (p >= 0.9) return const Color(0xFFF87171);
-    if (p >= 0.7) return const Color(0xFFF0B65F);
-    return const Color(0xFFA78BFA);
+  Color _progressColor(double p, CommandTheme cmd, ColorScheme scheme) {
+    if (p >= 0.9) return cmd.danger;
+    if (p >= 0.7) return cmd.warning;
+    return scheme.primary;
   }
 
-  Widget _buildTempBadge(double? temp) {
+  Widget _buildTempBadge(double? temp, CommandTheme cmd) {
     final String text = temp != null ? '${temp.toStringAsFixed(0)}°C' : 'N/D';
     final Color color = thermalColor(temp);
 
@@ -706,11 +710,10 @@ class _MetricCard extends StatelessWidget {
           const SizedBox(width: 2),
           Text(
             text,
-            style: TextStyle(
+            style: cmd.telemetryStyle.copyWith(
               fontSize: 10,
               fontWeight: FontWeight.bold,
               color: color,
-              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -720,15 +723,16 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cmd = CommandTheme.of(context);
+    final scheme = theme.colorScheme;
+
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
+        side: BorderSide(color: cmd.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -742,14 +746,14 @@ class _MetricCard extends StatelessWidget {
                 Text(
                   title,
                   style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                    color: scheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 if (showTempBadge)
-                  _buildTempBadge(tempC)
+                  _buildTempBadge(tempC, cmd)
                 else
-                  Icon(icon, size: 16, color: theme.colorScheme.primary),
+                  Icon(icon, size: 16, color: scheme.primary),
               ],
             ),
             Column(
@@ -757,10 +761,11 @@ class _MetricCard extends StatelessWidget {
               children: [
                 Text(
                   value,
-                  style: theme.textTheme.headlineSmall?.copyWith(
+                  style: cmd.telemetryStyle.copyWith(
+                    fontSize: theme.textTheme.headlineSmall?.fontSize ?? 24,
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.5,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: scheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -768,10 +773,9 @@ class _MetricCard extends StatelessWidget {
                   subvalue,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: cmd.telemetryStyle.copyWith(
+                    color: scheme.onSurfaceVariant,
                     fontSize: 11,
-                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -781,9 +785,9 @@ class _MetricCard extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: progress,
                 minHeight: 5,
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                backgroundColor: cmd.elevated,
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  _progressColor(progress),
+                  _progressColor(progress, cmd, scheme),
                 ),
               ),
             ),
