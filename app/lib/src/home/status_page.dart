@@ -69,11 +69,13 @@ class _StatusPageState extends State<StatusPage> {
     final signalR = _controller.signalR;
     if (signalR == null) return;
     _healthAlertCleanup = effect(() {
-      final status = signalR.connectionStatus.value;
+      if (signalR.connectionStatus.value != 'Connected') return;
       final stats = signalR.systemStats.value;
-      if (status == 'Connected') {
-        untracked(() => _controller.healthAlertService.evaluate(stats));
-      }
+      untracked(() {
+        if (mounted) {
+          _controller.healthAlertService.evaluate(stats);
+        }
+      });
     });
   }
 
@@ -438,38 +440,37 @@ class _StatusPageState extends State<StatusPage> {
       body: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
-          return Watch((context) {
-            final stats = signalR.systemStats.value;
-            final status = signalR.connectionStatus.value;
-            final isConnected = status == 'Connected';
-
-            return RefreshIndicator(
-              onRefresh: _controller.refreshAll,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                children: [
-                  // 1. Unified PC status and target switcher card
-                  PcDashboardCard(
-                    primaryPc: _controller.currentPc,
-                    secondaryPc: _controller.secondaryPc,
-                    primaryConnection: signalR,
-                    secondaryConnection: _controller.secondaryConnection,
-                    targetPcId: _controller.targetPc?.id,
-                    onTargetSelected: _handleSwitchPc,
-                    latencyMs: _controller.latencyMs,
-                    jitterMs: _controller.jitterMs,
-                    onMeasureLatency: _controller.measureLatency,
-                    showInlineTelemetry: false,
-                    totalSavedPcs: _controller.savedPcs.length,
-                    onOpenAllPcs: _controller.savedPcs.length > 2
-                        ? () => _openPcSwitcher(context)
-                        : null,
-                  ),
-                  // 2. Conditional disconnected banner
-                  if (!isConnected) ...[
-                    const SizedBox(height: 12),
-                    Container(
+          return RefreshIndicator(
+            onRefresh: _controller.refreshAll,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
+                // 1. Unified PC status and target switcher card
+                PcDashboardCard(
+                  primaryPc: _controller.currentPc,
+                  secondaryPc: _controller.secondaryPc,
+                  primaryConnection: signalR,
+                  secondaryConnection: _controller.secondaryConnection,
+                  targetPcId: _controller.targetPc?.id,
+                  onTargetSelected: _handleSwitchPc,
+                  latencyMs: _controller.latencyMs,
+                  jitterMs: _controller.jitterMs,
+                  onMeasureLatency: _controller.measureLatency,
+                  showInlineTelemetry: false,
+                  totalSavedPcs: _controller.savedPcs.length,
+                  onOpenAllPcs: _controller.savedPcs.length > 2
+                      ? () => _openPcSwitcher(context)
+                      : null,
+                ),
+                // 2. Conditional disconnected banner
+                Watch((context) {
+                  final isConnected =
+                      signalR.connectionStatus.value == 'Connected';
+                  if (isConnected) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF87171).withValues(alpha: 0.12),
@@ -508,7 +509,8 @@ class _StatusPageState extends State<StatusPage> {
                                         'Tentando reconectar automaticamente. Verifique se o aplicativo está aberto no PC ou abra as configurações.',
                                       ),
                                       style: theme.textTheme.bodySmall?.copyWith(
-                                        color: theme.colorScheme.onSurfaceVariant,
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
                                         fontSize: 11,
                                       ),
                                     ),
@@ -532,10 +534,15 @@ class _StatusPageState extends State<StatusPage> {
                                   ),
                                 ),
                                 onPressed: () async {
-                                  await Navigator.of(context).pushNamed('/config');
+                                  await Navigator.of(
+                                    context,
+                                  ).pushNamed('/config');
                                   await _controller.loadPc();
                                 },
-                                icon: const Icon(Icons.settings_outlined, size: 16),
+                                icon: const Icon(
+                                  Icons.settings_outlined,
+                                  size: 16,
+                                ),
                                 label: Text(tr('Configurações')),
                               ),
                               TextButton.icon(
@@ -554,28 +561,31 @@ class _StatusPageState extends State<StatusPage> {
                         ],
                       ),
                     ),
-                  ],
+                  );
+                }),
 
-                  // 3. Conditional active health alerts banner
-                  ListenableBuilder(
-                    listenable: _controller.healthAlertService,
-                    builder: (context, _) {
-                      final alerts = _controller.healthAlertService.activeAlerts;
-                      if (alerts.isEmpty) return const SizedBox.shrink();
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: StatusHealthAlertsBanner(
-                          alerts: alerts,
-                          onDismiss: _controller.healthAlertService.dismissAlert,
-                        ),
-                      );
-                    },
-                  ),
+                // 3. Conditional active health alerts banner
+                ListenableBuilder(
+                  listenable: _controller.healthAlertService,
+                  builder: (context, _) {
+                    final alerts = _controller.healthAlertService.activeAlerts;
+                    if (alerts.isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: StatusHealthAlertsBanner(
+                        alerts: alerts,
+                        onDismiss: _controller.healthAlertService.dismissAlert,
+                      ),
+                    );
+                  },
+                ),
 
-                  const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-                  // 4. 2x2 Hardware Metrics Grid (CPU, RAM, Disco, GPU)
-                  GridView.count(
+                // 4. 2x2 Hardware Metrics Grid (CPU, RAM, Disco, GPU)
+                Watch((context) {
+                  final stats = signalR.systemStats.value;
+                  return GridView.count(
                     crossAxisCount: 2,
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -625,21 +635,26 @@ class _StatusPageState extends State<StatusPage> {
                         showTempBadge: true,
                       ),
                     ],
+                  );
+                }),
+
+                const SizedBox(height: 16),
+
+                // 5. Combined compact network & uptime strip
+                Watch(
+                  (context) => _buildNetworkAndUptimeStrip(
+                    signalR.systemStats.value,
+                    theme,
                   ),
+                ),
 
-                  const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-                  // 5. Combined compact network & uptime strip
-                  _buildNetworkAndUptimeStrip(stats, theme),
-
-                  const SizedBox(height: 16),
-
-                  // 6. Detalhes do PC navigation entry
-                  _buildPcDetailsEntryCard(context, theme),
-                ],
-              ),
-            );
-          });
+                // 6. Detalhes do PC navigation entry
+                _buildPcDetailsEntryCard(context, theme),
+              ],
+            ),
+          );
         },
       ),
     );

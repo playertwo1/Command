@@ -11,7 +11,8 @@ class StatusConnectionSection extends StatelessWidget {
   final bool isConnected;
   final SavedPc? activePc;
   final String currentUrl;
-  final SystemStats stats;
+  final SystemStats? stats;
+  final Widget? batteryBadge;
   final bool canSwitchPc;
   final int? latencyMs;
   final int? jitterMs;
@@ -25,7 +26,8 @@ class StatusConnectionSection extends StatelessWidget {
     required this.isConnected,
     required this.activePc,
     required this.currentUrl,
-    required this.stats,
+    this.stats,
+    this.batteryBadge,
     required this.canSwitchPc,
     required this.latencyMs,
     required this.jitterMs,
@@ -34,6 +36,70 @@ class StatusConnectionSection extends StatelessWidget {
     required this.onOpenPcSwitcher,
     required this.onMeasureLatency,
   });
+
+  /// Builds the optional battery percentage pill for [stats], returning an
+  /// empty [SizedBox] when battery telemetry is unavailable.
+  static Widget buildBatteryBadge(SystemStats stats) {
+    if (!stats.hasBattery || stats.batteryPercent == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(left: 6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: 4,
+        ),
+        decoration: BoxDecoration(
+          color:
+              (stats.isCharging == true
+                      ? const Color(0xFF34D5A0)
+                      : const Color(0xFFA78BFA))
+                  .withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color:
+                (stats.isCharging == true
+                        ? const Color(0xFF34D5A0)
+                        : const Color(0xFFA78BFA))
+                    .withValues(alpha: 0.35),
+            width: 0.8,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              stats.isCharging == true
+                  ? Icons.bolt
+                  : (stats.batteryPercent! <= 20
+                        ? Icons.battery_alert
+                        : Icons.battery_std),
+              size: 13,
+              color: stats.isCharging == true
+                  ? const Color(0xFF34D5A0)
+                  : (stats.batteryPercent! <= 20
+                        ? const Color(0xFFF87171)
+                        : const Color(0xFFA78BFA)),
+            ),
+            const SizedBox(width: 3),
+            Text(
+              '${stats.batteryPercent}%',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: stats.isCharging == true
+                    ? const Color(0xFF34D5A0)
+                    : (stats.batteryPercent! <= 20
+                          ? const Color(0xFFF87171)
+                          : const Color(0xFFA78BFA)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -245,63 +311,10 @@ class StatusConnectionSection extends StatelessWidget {
                               ],
                             ),
                           ),
-                          if (stats.hasBattery &&
-                              stats.batteryPercent != null) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color:
-                                    (stats.isCharging == true
-                                            ? const Color(0xFF34D5A0)
-                                            : const Color(0xFFA78BFA))
-                                        .withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color:
-                                      (stats.isCharging == true
-                                              ? const Color(0xFF34D5A0)
-                                              : const Color(0xFFA78BFA))
-                                          .withValues(alpha: 0.35),
-                                  width: 0.8,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    stats.isCharging == true
-                                        ? Icons.bolt
-                                        : (stats.batteryPercent! <= 20
-                                              ? Icons.battery_alert
-                                              : Icons.battery_std),
-                                    size: 13,
-                                    color: stats.isCharging == true
-                                        ? const Color(0xFF34D5A0)
-                                        : (stats.batteryPercent! <= 20
-                                              ? const Color(0xFFF87171)
-                                              : const Color(0xFFA78BFA)),
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    '${stats.batteryPercent}%',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: stats.isCharging == true
-                                          ? const Color(0xFF34D5A0)
-                                          : (stats.batteryPercent! <= 20
-                                                ? const Color(0xFFF87171)
-                                                : const Color(0xFFA78BFA)),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                          if (batteryBadge != null)
+                            batteryBadge!
+                          else if (stats != null)
+                            buildBatteryBadge(stats!),
                         ],
                       ),
                       if (isConnected && latencyMs != null) ...[

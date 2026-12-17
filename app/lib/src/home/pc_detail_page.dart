@@ -851,7 +851,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
   Widget _buildDiagnosticsExportCard(
     BuildContext context,
     ThemeData theme,
-    SystemStats? stats,
+    SystemStats Function() readStats,
   ) {
     return Card(
       elevation: 0,
@@ -929,7 +929,8 @@ class _PcDetailPageState extends State<PcDetailPage> {
                         fontSize: 13,
                       ),
                     ),
-                    onPressed: () => _showExportReportDialog(context, stats),
+                    onPressed: () =>
+                        _showExportReportDialog(context, readStats()),
                   ),
                 ),
               ],
@@ -949,41 +950,43 @@ class _PcDetailPageState extends State<PcDetailPage> {
       listenable: _controller,
       builder: (context, _) {
         final targetPc = _controller.targetPc;
-        return Watch((context) {
-          final stats = signalR?.systemStats.value ?? SystemStats();
-          final isConnected = signalR?.connectionStatus.value == 'Connected';
-
-          return Scaffold(
-            appBar: AppBar(
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(tr('Detalhe do PC')),
-                  if (targetPc != null)
-                    Text(
-                      targetPc.name,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFFA78BFA),
-                      ),
+        return Scaffold(
+          appBar: AppBar(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('Detalhe do PC')),
+                if (targetPc != null)
+                  Text(
+                    targetPc.name,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: const Color(0xFFA78BFA),
                     ),
-                ],
-              ),
-              actions: [
-                IconButton(
-                  key: const ValueKey('export_health_report_button'),
-                  icon: const Icon(Icons.share_outlined),
-                  tooltip: tr('Exportar Diagnóstico'),
-                  onPressed: () => _showExportReportDialog(context, stats),
-                ),
+                  ),
               ],
             ),
-            body: RefreshIndicator(
-              onRefresh: _controller.refreshAll,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (targetPc != null) ...[
-                    Card(
+            actions: [
+              IconButton(
+                key: const ValueKey('export_health_report_button'),
+                icon: const Icon(Icons.share_outlined),
+                tooltip: tr('Exportar Diagnóstico'),
+                onPressed: () => _showExportReportDialog(
+                  context,
+                  signalR?.systemStats.value ?? SystemStats(),
+                ),
+              ),
+            ],
+          ),
+          body: RefreshIndicator(
+            onRefresh: _controller.refreshAll,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (targetPc != null) ...[
+                  Watch((context) {
+                    final isConnected =
+                        signalR?.connectionStatus.value == 'Connected';
+                    return Card(
                       elevation: 0,
                       color: theme.colorScheme.surfaceContainerHighest
                           .withValues(alpha: 0.35),
@@ -1058,27 +1061,42 @@ class _PcDetailPageState extends State<PcDetailPage> {
                           ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (stats.history.isNotEmpty) ...[
-                    _buildHistorySparklineCard(stats, theme),
-                    const SizedBox(height: 12),
-                    _buildTempHistoryCard(stats, theme),
-                    const SizedBox(height: 12),
-                  ],
-                  if (stats.disks.isNotEmpty) ...[
-                    _buildDiskVolumesCard(stats, theme),
-                    const SizedBox(height: 12),
-                  ],
-                  _buildTopProcessesCard(theme),
+                    );
+                  }),
                   const SizedBox(height: 12),
-                  _buildDiagnosticsExportCard(context, theme, stats),
                 ],
-              ),
+                Watch((context) {
+                  final stats = signalR?.systemStats.value ?? SystemStats();
+                  if (stats.history.isEmpty) return const SizedBox.shrink();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildHistorySparklineCard(stats, theme),
+                      const SizedBox(height: 12),
+                      _buildTempHistoryCard(stats, theme),
+                      const SizedBox(height: 12),
+                    ],
+                  );
+                }),
+                Watch((context) {
+                  final stats = signalR?.systemStats.value ?? SystemStats();
+                  if (stats.disks.isEmpty) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _buildDiskVolumesCard(stats, theme),
+                  );
+                }),
+                _buildTopProcessesCard(theme),
+                const SizedBox(height: 12),
+                _buildDiagnosticsExportCard(
+                  context,
+                  theme,
+                  () => signalR?.systemStats.value ?? SystemStats(),
+                ),
+              ],
             ),
-          );
-        });
+          ),
+        );
       },
     );
   }

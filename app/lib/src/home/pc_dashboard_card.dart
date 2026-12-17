@@ -322,10 +322,10 @@ class PcDashboardCard extends StatelessWidget {
 
   Widget _fallbackPcCard(BuildContext context, SignalRService? connection) {
     return Watch((context) {
-      final status = connection?.connectionStatus.watch(context);
-      final revoked = connection?.isRevoked.watch(context) == true;
-      final stats = connection?.systemStats.watch(context);
-      final currentUrl = connection?.currentUrl.watch(context) ?? '';
+      final status = connection?.connectionStatus.value;
+      final revoked = connection?.isRevoked.value == true;
+      final stats = connection?.systemStats.value;
+      final currentUrl = connection?.currentUrl.value ?? '';
       final online = status == 'Connected';
       final theme = Theme.of(context);
       final endpoint =
@@ -440,9 +440,9 @@ class PcDashboardCard extends StatelessWidget {
       );
     }
     return Watch((context) {
-      final status = connection?.connectionStatus.watch(context);
-      final revoked = connection?.isRevoked.watch(context) == true;
-      final stats = connection?.systemStats.watch(context);
+      final status = connection?.connectionStatus.value;
+      final revoked = connection?.isRevoked.value == true;
+      final stats = connection?.systemStats.value;
       final online = status == 'Connected';
       final theme = Theme.of(context);
       final selected = pc.id == targetPcId;

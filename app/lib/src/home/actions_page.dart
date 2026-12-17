@@ -770,106 +770,102 @@ class _ActionsPageState extends State<ActionsPage> {
         final targetPc = _controller.targetPc;
         final activePc = _controller.currentPc;
 
-        return Watch((context) {
-          final stats = signalR?.systemStats.value ?? SystemStats();
-
-          return Scaffold(
-            floatingActionButton: FloatingActionButton(
-              onPressed: widget.onToggleFullscreen,
-              mini: true,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest
-                  .withValues(alpha: 0.7),
-              foregroundColor: theme.colorScheme.onSurface,
-              child: Icon(
-                widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-              ),
+        return Scaffold(
+          floatingActionButton: FloatingActionButton(
+            onPressed: widget.onToggleFullscreen,
+            mini: true,
+            backgroundColor: theme.colorScheme.surfaceContainerHighest
+                .withValues(alpha: 0.7),
+            foregroundColor: theme.colorScheme.onSurface,
+            child: Icon(
+              widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
             ),
-            appBar: widget.isFullscreen
-                ? null
-                : AppBar(
-                    title: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(tr('Ações')),
-                        if (targetPc != null)
-                          Text(
-                            targetPc.name,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: const Color(0xFFA78BFA),
-                            ),
+          ),
+          appBar: widget.isFullscreen
+              ? null
+              : AppBar(
+                  title: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tr('Ações')),
+                      if (targetPc != null)
+                        Text(
+                          targetPc.name,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: const Color(0xFFA78BFA),
                           ),
-                      ],
-                    ),
-                    actions: [
-                      IconButton(
-                        icon: const Icon(Icons.settings),
-                        tooltip: tr('Configurações'),
-                        onPressed: () async {
-                          await Navigator.of(context).pushNamed('/config');
-                          await _controller.loadPc();
-                        },
-                      ),
+                        ),
                     ],
                   ),
-            body: RefreshIndicator(
-              onRefresh: _controller.refreshAll,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  LocalQuickCommandBar(
-                    targetPcName: targetPc?.name ?? tr('Nenhum PC selecionado'),
-                    onTriggerAction: _controller.executeConfirmedQuickCommand,
-                  ),
-                  const SizedBox(height: 12),
-                  PowerControlCard(
-                    client: _controller.targetClient,
-                    targetPc: targetPc,
-                    targetPcName: targetPc?.name,
-                    savedMacAddress: targetPc?.wolConfig?.macAddress,
-                    onWakeConfigSaved: (_) => _controller.loadPc(),
-                    onOpenDockMode: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => DockDashboardPage(
-                            stats: stats,
-                            pcName:
-                                targetPc?.name ?? activePc?.name ?? 'Command PC',
-                            onCaptureScreen: _controller.captureScreenshot,
-                          ),
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.settings),
+                      tooltip: tr('Configurações'),
+                      onPressed: () async {
+                        await Navigator.of(context).pushNamed('/config');
+                        await _controller.loadPc();
+                      },
+                    ),
+                  ],
+                ),
+          body: RefreshIndicator(
+            onRefresh: _controller.refreshAll,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                LocalQuickCommandBar(
+                  targetPcName: targetPc?.name ?? tr('Nenhum PC selecionado'),
+                  onTriggerAction: _controller.executeConfirmedQuickCommand,
+                ),
+                const SizedBox(height: 12),
+                PowerControlCard(
+                  client: _controller.targetClient,
+                  targetPc: targetPc,
+                  targetPcName: targetPc?.name,
+                  savedMacAddress: targetPc?.wolConfig?.macAddress,
+                  onWakeConfigSaved: (_) => _controller.loadPc(),
+                  onOpenDockMode: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => DockDashboardPage(
+                          stats: signalR?.systemStats.value ?? SystemStats(),
+                          pcName:
+                              targetPc?.name ?? activePc?.name ?? 'Command PC',
+                          onCaptureScreen: _controller.captureScreenshot,
                         ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  RemoteInputCard(
-                    client: _controller.targetClient,
-                    targetPc: targetPc,
-                    onOpenTrackpad: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => TrackpadPage(
-                            client: _controller.targetClient,
-                            initialPc: targetPc,
-                            availablePcs: _controller.activityPcs,
-                            clientForPc: _controller.clientForPc,
-                          ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                RemoteInputCard(
+                  client: _controller.targetClient,
+                  targetPc: targetPc,
+                  onOpenTrackpad: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => TrackpadPage(
+                          client: _controller.targetClient,
+                          initialPc: targetPc,
+                          availablePcs: _controller.activityPcs,
+                          clientForPc: _controller.clientForPc,
                         ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  _buildLiveStreamCard(),
-                  const SizedBox(height: 12),
-                  _buildScreenshotCard(theme),
-                  const SizedBox(height: 12),
-                  _buildTransferCard(theme),
-                  const SizedBox(height: 12),
-                  SecurityCenterCard(client: _controller.targetClient),
-                ],
-              ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                _buildLiveStreamCard(),
+                const SizedBox(height: 12),
+                _buildScreenshotCard(theme),
+                const SizedBox(height: 12),
+                _buildTransferCard(theme),
+                const SizedBox(height: 12),
+                SecurityCenterCard(client: _controller.targetClient),
+              ],
             ),
-          );
-        });
+          ),
+        );
       },
     );
   }
