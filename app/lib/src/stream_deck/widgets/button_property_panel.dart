@@ -22,6 +22,7 @@ class ButtonPropertyPanel extends StatefulWidget {
   final Function(DeckButton) onSave;
   final VoidCallback? onCancel;
   final List<DeckProfile> profiles;
+  final String? activeProfileId;
   final int? gridRows;
   final int? gridColumns;
   final Future<void> Function(int row, int column)? onMove;
@@ -32,6 +33,7 @@ class ButtonPropertyPanel extends StatefulWidget {
     required this.onSave,
     this.onCancel,
     this.profiles = const [],
+    this.activeProfileId,
     this.gridRows,
     this.gridColumns,
     this.onMove,
@@ -251,6 +253,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
         onChanged: onChanged,
         remote: _remote,
         profiles: widget.profiles,
+        activeProfileId: widget.activeProfileId,
         suggestLabel: _suggestLabel,
         suggestIcon: _suggestIcon,
       );
