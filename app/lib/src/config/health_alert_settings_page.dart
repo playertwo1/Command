@@ -1,6 +1,5 @@
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
-import '../../core/core.dart';
 import '../services/health_alert_service.dart';
 
 /// Tela de Configuração dos Limiares de Alerta de Recursos (Command v0.2 - S6)

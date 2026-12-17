@@ -902,7 +902,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                   color: Theme.of(context).colorScheme.surface,
                                   width: 2,
                                 ),
-                                boxShadow: const [
+                                boxShadow: [
                                   BoxShadow(
                                     color: Theme.of(context).shadowColor.withValues(alpha: 0.26),
                                     blurRadius: 2,
