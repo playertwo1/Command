@@ -12,11 +12,21 @@ namespace Command.Controllers
     {
         private readonly ControlPairingTicketStore _tickets;
         private readonly PairedDeviceCredentialStore _credentials;
+        private readonly Func<string> _apiKeyProvider;
 
         public PairingController(ControlPairingTicketStore tickets, PairedDeviceCredentialStore credentials)
+            : this(tickets, credentials, ApiKeyProvider.GetKey)
+        {
+        }
+
+        internal PairingController(
+            ControlPairingTicketStore tickets,
+            PairedDeviceCredentialStore credentials,
+            Func<string> apiKeyProvider)
         {
             _tickets = tickets;
             _credentials = credentials;
+            _apiKeyProvider = apiKeyProvider;
         }
 
         [AllowAnonymous]
@@ -29,7 +39,8 @@ namespace Command.Controllers
             try
             {
                 var created = _credentials.Create();
-                return Ok(new ExchangeControlTicketResponse(created.DeviceId, created.Credential));
+                var apiKey = _apiKeyProvider();
+                return Ok(new ExchangeControlTicketResponse(created.DeviceId, created.Credential, apiKey));
             }
             catch
             {
@@ -45,5 +56,5 @@ namespace Command.Controllers
     }
 
     public sealed record ExchangeControlTicketRequest([Required] string Ticket);
-    public sealed record ExchangeControlTicketResponse(string DeviceId, string Credential);
+    public sealed record ExchangeControlTicketResponse(string DeviceId, string Credential, string ApiKey);
 }
