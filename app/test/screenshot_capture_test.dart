@@ -112,10 +112,6 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    // Alterna para a sub-aba Controles
-    await tester.tap(find.byKey(const ValueKey('status_subtab_controles')));
-    await tester.pumpAndSettle();
-
     // Rola para exibir o card de captura de tela
     await tester.scrollUntilVisible(
       find.text('Captura de Tela'),
@@ -155,9 +151,6 @@ void main() {
       ),
     );
 
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const ValueKey('status_subtab_controles')));
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/status_page.dart';
+import 'package:command/src/home/pc_dashboard_card.dart';
 import 'package:command/src/services/signalr_service.dart';
 
 class FakeSignalRService extends SignalRService {
@@ -144,51 +145,27 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Botão de alternar PC ativo deve estar visível no AppBar
-      final swapButton = find.byTooltip('Alternar PC ativo');
-      expect(swapButton, findsOneWidget);
+      // Botão redundante de alternar PC ativo foi removido da AppBar
+      expect(find.byTooltip('Alternar PC ativo'), findsNothing);
 
-      // Cabeçalho unificado exibe o nome do PC ativo uma única vez (sem duplicação)
-      expect(find.byKey(const ValueKey('unified_pc_header')), findsOneWidget);
+      // Card unificado exibe cada PC apenas uma vez (sem card duplicado abaixo)
+      expect(find.byType(PcDashboardCard), findsOneWidget);
       expect(find.text('PC Escritório'), findsOneWidget);
       expect(find.text('PC Sala'), findsOneWidget);
 
-      // Toca no botão de troca para abrir o modal
-      await tester.tap(swapButton);
-      await tester.pumpAndSettle();
-
-      // Modal aberto com o título e a lista de computadores
-      expect(find.text('Computadores Pareados'), findsOneWidget);
-      expect(find.text('PC Escritório'), findsNWidgets(2)); // Cabeçalho unificado + Modal
-      expect(find.text('PC Sala'), findsNWidgets(2)); // Chip de troca + Modal
-      expect(find.text('Gerenciar PCs e Novo Pareamento'), findsOneWidget);
-
-      // Toca no segundo PC para alternar
-      await tester.tap(find.text('PC Sala').last);
+      // Toca no segundo PC diretamente no card unificado para alternar
+      await tester.tap(find.byKey(const ValueKey('pc-target-pc2')));
       await tester.pumpAndSettle();
 
       // Verifica que o PC ativo foi alternado
       expect(PcStore.currentId, 'pc2');
+      expect(signalR.currentUrl.value, 'http://192.168.1.20:4787');
       expect(find.text('PC Sala'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('unified_pc_header')),
-          matching: find.text('PC Sala'),
-        ),
-        findsOneWidget,
-      );
 
-      // Tocar no chip de troca rápida alterna também a telemetria e o perfil ativo.
+      // Tocar no cartão do primeiro PC troca de volta a telemetria e o perfil ativo.
       await tester.tap(find.byKey(const ValueKey('pc-target-pc1')));
       await tester.pumpAndSettle();
       expect(PcStore.currentId, 'pc1');
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('unified_pc_header')),
-          matching: find.text('PC Escritório'),
-        ),
-        findsOneWidget,
-      );
       expect(find.text('PC Escritório'), findsOneWidget);
       expect(signalR.currentUrl.value, 'http://192.168.1.10:4787');
     });

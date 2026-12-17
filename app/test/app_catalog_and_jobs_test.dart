@@ -1,6 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
-import 'package:command/src/home/status_page.dart';
+import 'package:command/src/home/actions_page.dart';
+import 'package:command/src/home/activity_page.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -154,7 +155,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: StatusPage(
+        home: ActivityPage(
           isFullscreen: false,
           onToggleFullscreen: () {},
           signalRService: signalR,
@@ -169,10 +170,6 @@ void main() {
     expect(find.text('Obsidian'), findsNothing);
     expect(find.text('Orbit PJ'), findsNothing);
     expect(find.text('Bloco de Notas (Teste)'), findsNothing);
-
-    // Alterna para a sub-aba Atividade
-    await tester.tap(find.byKey(const ValueKey('status_subtab_atividade')));
-    await tester.pumpAndSettle();
 
     expect(find.text('Atividade Recente'), findsOneWidget);
 
@@ -222,7 +219,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: StatusPage(
+        home: ActivityPage(
           isFullscreen: false,
           onToggleFullscreen: () {},
           signalRService: signalR,
@@ -233,8 +230,6 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('status_subtab_atividade')));
     await tester.pumpAndSettle();
 
     expect(find.text('app.launch (obsidian)'), findsOneWidget);
@@ -278,7 +273,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: StatusPage(
+        home: ActionsPage(
           isFullscreen: false,
           onToggleFullscreen: () {},
           signalRService: signalR,

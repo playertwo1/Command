@@ -1,14 +1,11 @@
 import 'dart:async';
-import 'dart:ui' show Tristate;
 
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/reconnection_fallback_service.dart';
-import 'package:command/src/home/local_quick_command_bar.dart';
+import 'package:command/src/home/actions_page.dart';
 import 'package:command/src/home/pc_dashboard_card.dart';
 import 'package:command/src/home/status_page.dart';
-import 'package:command/src/power/power_control_card.dart';
-import 'package:command/src/remote_input/remote_input_card.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -90,12 +87,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Header unificado e status
-    expect(find.text('Status'), findsOneWidget);
-    expect(find.byKey(const ValueKey('unified_pc_header')), findsOneWidget);
+    // Header e status
+    expect(find.text('Início'), findsOneWidget);
+    expect(find.byType(PcDashboardCard), findsOneWidget);
     expect(find.text('Online'), findsOneWidget);
+    expect(find.byTooltip('Alternar PC ativo'), findsNothing);
 
-    // Métricas de Hardware e barra rápida no Resumo
+    // Métricas de Hardware
     expect(find.text('CPU'), findsOneWidget);
     expect(find.text('25.4%'), findsOneWidget);
 
@@ -108,18 +106,16 @@ void main() {
     expect(find.text('GPU'), findsOneWidget);
     expect(find.text('18.0%'), findsOneWidget);
 
-    expect(find.byType(LocalQuickCommandBar), findsOneWidget);
-
-    // Rede e Uptime na sub-aba Telemetria
-    await tester.tap(find.byKey(const ValueKey('status_subtab_telemetria')));
-    await tester.pumpAndSettle();
-
+    // Rede e Uptime
     expect(find.text('Rede'), findsOneWidget);
     expect(find.text('1250.5 KB/s'), findsOneWidget);
     expect(find.text('85.0 KB/s'), findsOneWidget);
 
     expect(find.text('Tempo ligado'), findsOneWidget);
     expect(find.text('2h 2m'), findsOneWidget);
+
+    // Entrada para Detalhes do PC
+    expect(find.text('Detalhes do PC'), findsOneWidget);
   });
 
   group('SignalRService fallback retry resolution', () {
@@ -303,95 +299,6 @@ void main() {
   });
 
   testWidgets(
-    'StatusPage unifica cabeçalho, deduplica exportação e alterna entre as 4 sub-abas',
-    (tester) async {
-      tester.view.physicalSize = const Size(824, 1830);
-      tester.view.devicePixelRatio = 2.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
-
-      final signalR = SignalRService();
-      signalR.connectionStatus.value = 'Connected';
-      signalR.recordSystemStats(
-        SystemStats(
-          cpuUsage: 30.0,
-          ramUsage: 50.0,
-          ramTotal: 16384,
-          ramAvailable: 8192,
-          diskUsage: 40.0,
-          diskTotalGb: 500,
-          diskAvailableGb: 300,
-          gpuUsage: 15.0,
-          uptimeSeconds: 3600,
-        ),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
-          home: StatusPage(
-            isFullscreen: false,
-            onToggleFullscreen: () {},
-            signalRService: signalR,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Apenas um cabeçalho unificado e nenhum PcDashboardCard duplicado
-      expect(find.byKey(const ValueKey('unified_pc_header')), findsOneWidget);
-      expect(find.byType(PcDashboardCard), findsNothing);
-
-      // Apenas um botão de exportar diagnóstico (na AppBar), sem card duplicado no corpo
-      expect(
-        find.byKey(const ValueKey('export_health_report_button')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('export_diagnostics_card_button')),
-        findsNothing,
-      );
-
-      // As 4 sub-abas estão visíveis
-      expect(find.text('Resumo'), findsOneWidget);
-      expect(find.text('Telemetria'), findsOneWidget);
-      expect(find.text('Controles'), findsOneWidget);
-      expect(find.text('Atividade'), findsOneWidget);
-
-      // Resumo (padrão): métricas + barra rápida, sem cards de outras sub-abas
-      expect(find.byType(LocalQuickCommandBar), findsOneWidget);
-      expect(find.text('Rede'), findsNothing);
-      expect(find.byType(PowerControlCard), findsNothing);
-      expect(find.text('Atividade Recente'), findsNothing);
-
-      // Telemetria
-      await tester.tap(find.byKey(const ValueKey('status_subtab_telemetria')));
-      await tester.pumpAndSettle();
-      expect(find.text('Rede'), findsOneWidget);
-      expect(find.text('Tempo ligado'), findsOneWidget);
-      expect(find.byType(LocalQuickCommandBar), findsNothing);
-
-      // Controles
-      await tester.tap(find.byKey(const ValueKey('status_subtab_controles')));
-      await tester.pumpAndSettle();
-      expect(find.byType(PowerControlCard), findsOneWidget);
-      expect(find.byType(RemoteInputCard), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('export_diagnostics_card_button')),
-        findsNothing,
-      );
-
-      // Atividade
-      await tester.tap(find.byKey(const ValueKey('status_subtab_atividade')));
-      await tester.pumpAndSettle();
-      expect(find.text('Atividade Recente'), findsOneWidget);
-      expect(find.byKey(const ValueKey('activity-pc-filter')), findsOneWidget);
-    },
-  );
-
-  testWidgets(
     'StatusPage desconectado oculta barras verdes de progresso e exibe estado offline com horário da última coleta',
     (tester) async {
       tester.view.physicalSize = const Size(824, 1830);
@@ -445,7 +352,7 @@ void main() {
   );
 
   testWidgets(
-    'SecurityCenterCard alinha horizontalmente a 16dp das bordas na sub-aba Controles',
+    'SecurityCenterCard alinha horizontalmente a 16dp das bordas na aba Ações',
     (tester) async {
       tester.view.physicalSize = const Size(824, 1830); // 412 x 915 lógico
       tester.view.devicePixelRatio = 2.0;
@@ -459,16 +366,13 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
-          home: StatusPage(
+          home: ActionsPage(
             isFullscreen: false,
             onToggleFullscreen: () {},
             signalRService: signalR,
           ),
         ),
       );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('status_subtab_controles')));
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
@@ -512,28 +416,11 @@ void main() {
 
         expect(tester.takeException(), isNull);
 
-        for (final key in const [
-          ValueKey('status_subtab_resumo'),
-          ValueKey('status_subtab_telemetria'),
-          ValueKey('status_subtab_controles'),
-          ValueKey('status_subtab_atividade'),
-        ]) {
-          final rect = tester.getRect(find.byKey(key));
-          expect(rect.height, greaterThanOrEqualTo(48.0));
-          expect(rect.width, greaterThanOrEqualTo(48.0));
-        }
-
         final reconnectRect = tester.getRect(
           find.byKey(const ValueKey('reconnect_bridge_button')),
         );
         expect(reconnectRect.height, greaterThanOrEqualTo(48.0));
-
-        // Semântica da sub-aba selecionada
-        final semantics = tester.getSemantics(
-          find.byKey(const ValueKey('status_subtab_resumo')),
-        );
-        expect(semantics.label, contains('Resumo'));
-        expect(semantics.flagsCollection.isSelected, Tristate.isTrue);
+        expect(reconnectRect.width, greaterThanOrEqualTo(48.0));
       }
     },
   );

@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/config/config_page.dart';
+import 'package:command/src/home/activity_page.dart';
 import 'package:command/src/home/status_page.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
@@ -132,7 +133,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
-          home: StatusPage(
+          home: ActivityPage(
             isFullscreen: false,
             onToggleFullscreen: () {},
             signalRService: signalR,
@@ -140,10 +141,6 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
-
-      // Alterna para a sub-aba Atividade
-      await tester.tap(find.byKey(const ValueKey('status_subtab_atividade')));
       await tester.pumpAndSettle();
 
       expect(find.text('Atividade Recente'), findsOneWidget);

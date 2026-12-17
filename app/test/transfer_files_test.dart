@@ -169,9 +169,6 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('status_subtab_controles')));
-      await tester.pumpAndSettle();
-
       await tester.scrollUntilVisible(
         find.text('Transferência de Arquivos'),
         300,
@@ -212,9 +209,6 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('status_subtab_controles')));
-      await tester.pumpAndSettle();
-
       await tester.scrollUntilVisible(
         find.text('Transferência de Arquivos'),
         300,
@@ -246,9 +240,6 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('status_subtab_controles')));
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
