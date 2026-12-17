@@ -149,8 +149,9 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                     ],
                   ),
                 ),
-                IconButton(
+                AccessibleIconButton(
                   icon: const Icon(Icons.close),
+                  tooltip: tr('Fechar'),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],

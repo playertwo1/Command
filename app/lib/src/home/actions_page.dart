@@ -984,15 +984,9 @@ class _ActionsPageState extends State<ActionsPage> {
         final activePc = _controller.currentPc;
 
         return Scaffold(
-          floatingActionButton: FloatingActionButton(
-            onPressed: widget.onToggleFullscreen,
-            mini: true,
-            backgroundColor: theme.colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.7),
-            foregroundColor: theme.colorScheme.onSurface,
-            child: Icon(
-              widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-            ),
+          floatingActionButton: FullscreenFab(
+            isFullscreen: widget.isFullscreen,
+            onToggle: widget.onToggleFullscreen,
           ),
           appBar: widget.isFullscreen
               ? null
@@ -1038,13 +1032,22 @@ class _ActionsPageState extends State<ActionsPage> {
                   savedMacAddress: targetPc?.wolConfig?.macAddress,
                   onWakeConfigSaved: (_) => _controller.loadPc(),
                   onOpenDockMode: () {
+                    final hasTargetClient = _controller.targetClient != null;
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => DockDashboardPage(
-                          stats: signalR?.systemStats.value ?? SystemStats(),
+                          initialStats: signalR?.systemStats.value,
+                          signalRService: signalR,
                           pcName:
                               targetPc?.name ?? activePc?.name ?? 'Command PC',
-                          onCaptureScreen: _controller.captureScreenshot,
+                          onLockPc: hasTargetClient
+                              ? _controller.lockTargetPc
+                              : null,
+                          onCaptureScreen: hasTargetClient
+                              ? () => _controller.captureScreenshot(
+                                  rethrowOnError: true,
+                                )
+                              : null,
                         ),
                       ),
                     );

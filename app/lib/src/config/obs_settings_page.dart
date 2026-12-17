@@ -182,8 +182,10 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
                 decoration: InputDecoration(
                   labelText: tr('Senha (obs-websocket)'),
                   border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
+                  suffixIcon: AccessibleIconButton(
                     icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                    tooltip: _obscure ? tr('Mostrar senha') : tr('Ocultar senha'),
+                    toggled: !_obscure,
                     onPressed: () => setState(() => _obscure = !_obscure),
                   ),
                 ),
