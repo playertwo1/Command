@@ -869,7 +869,7 @@ class _StatusPageState extends State<StatusPage> {
                         ),
                       ),
                       value: sanitize,
-                      activeColor: const Color(0xFFA78BFA),
+                      activeThumbColor: const Color(0xFFA78BFA),
                       onChanged: (val) {
                         setModalState(() => sanitize = val);
                       },
