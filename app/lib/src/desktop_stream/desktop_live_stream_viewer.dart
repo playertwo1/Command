@@ -59,19 +59,26 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.videocam_outlined, size: 20, color: Color(0xFFA78BFA)),
-                        const SizedBox(width: 8),
-                        Text(
-                          tr('Tela ao Vivo'),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          const Icon(Icons.videocam_outlined, size: 20, color: Color(0xFFA78BFA)),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              tr('Tela ao Vivo'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         if (controller.isPlaying) ...[
                           Container(

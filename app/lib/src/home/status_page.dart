@@ -1778,7 +1778,13 @@ class _StatusPageState extends State<StatusPage> {
                 children: [
                   const Icon(Icons.monitor_heart_outlined, size: 22),
                   const SizedBox(width: 8),
-                  Text(tr('Status')),
+                  Flexible(
+                    child: Text(
+                      tr('Status'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ],
               ),
               actions: [
@@ -1919,9 +1925,14 @@ class _StatusPageState extends State<StatusPage> {
                       : null,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Container(
+                    child: LayoutBuilder(
+                      builder: (context, cardConstraints) {
+                        final textScale =
+                            MediaQuery.textScalerOf(context).scale(1.0);
+                        final stackBadges =
+                            cardConstraints.maxWidth < 300 || textScale >= 1.3;
+
+                        final pcIcon = Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
                             color: isConnected
@@ -1940,18 +1951,22 @@ class _StatusPageState extends State<StatusPage> {
                                 : const Color(0xFFF87171),
                             size: 26,
                           ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
+                        );
+
+                        final pcInfo = Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
                                 children: [
-                                  Text(
-                                    activePc?.name ?? tr('PC Conectado'),
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.bold),
+                                  Flexible(
+                                    child: Text(
+                                      activePc?.name ?? tr('PC Conectado'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(fontWeight: FontWeight.bold),
+                                    ),
                                   ),
                                   if (_savedPcs.length > 1) ...[
                                     const SizedBox(width: 4),
@@ -1972,132 +1987,170 @@ class _StatusPageState extends State<StatusPage> {
                                               'Not Initialized')
                                     ? signalR.currentUrl.value
                                     : '127.0.0.1:4787',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isConnected
-                                        ? const Color(
-                                            0xFF34D5A0,
-                                          ).withValues(alpha: 0.2)
-                                        : const Color(
-                                            0xFFF87171,
-                                          ).withValues(alpha: 0.2),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: BoxDecoration(
-                                          color: isConnected
-                                              ? const Color(0xFF34D5A0)
-                                              : const Color(0xFFF87171),
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        isConnected
-                                            ? tr('Online')
-                                            : tr('Offline'),
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: isConnected
-                                              ? const Color(0xFF34D5A0)
-                                              : const Color(0xFFF87171),
-                                        ),
-                                      ),
-                                    ],
+                        );
+
+                        final statusPill = Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isConnected
+                                ? const Color(
+                                    0xFF34D5A0,
+                                  ).withValues(alpha: 0.2)
+                                : const Color(
+                                    0xFFF87171,
+                                  ).withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: isConnected
+                                      ? const Color(0xFF34D5A0)
+                                      : const Color(0xFFF87171),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                isConnected ? tr('Online') : tr('Offline'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isConnected
+                                      ? const Color(0xFF34D5A0)
+                                      : const Color(0xFFF87171),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+
+                        final batteryPill = (stats.hasBattery &&
+                                stats.batteryPercent != null)
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: (stats.isCharging == true
+                                          ? const Color(0xFF34D5A0)
+                                          : const Color(0xFFA78BFA))
+                                      .withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: (stats.isCharging == true
+                                            ? const Color(0xFF34D5A0)
+                                            : const Color(0xFFA78BFA))
+                                        .withValues(alpha: 0.35),
+                                    width: 0.8,
                                   ),
                                 ),
-                                if (stats.hasBattery &&
-                                    stats.batteryPercent != null) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      stats.isCharging == true
+                                          ? Icons.bolt
+                                          : (stats.batteryPercent! <= 20
+                                              ? Icons.battery_alert
+                                              : Icons.battery_std),
+                                      size: 13,
+                                      color: stats.isCharging == true
+                                          ? const Color(0xFF34D5A0)
+                                          : (stats.batteryPercent! <= 20
+                                              ? const Color(0xFFF87171)
+                                              : const Color(0xFFA78BFA)),
                                     ),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          (stats.isCharging == true
-                                                  ? const Color(0xFF34D5A0)
-                                                  : const Color(0xFFA78BFA))
-                                              .withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color:
-                                            (stats.isCharging == true
-                                                    ? const Color(0xFF34D5A0)
-                                                    : const Color(0xFFA78BFA))
-                                                .withValues(alpha: 0.35),
-                                        width: 0.8,
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      '${stats.batteryPercent}%',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: stats.isCharging == true
+                                            ? const Color(0xFF34D5A0)
+                                            : (stats.batteryPercent! <= 20
+                                                ? const Color(0xFFF87171)
+                                                : const Color(0xFFA78BFA)),
                                       ),
                                     ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          stats.isCharging == true
-                                              ? Icons.bolt
-                                              : (stats.batteryPercent! <= 20
-                                                    ? Icons.battery_alert
-                                                    : Icons.battery_std),
-                                          size: 13,
-                                          color: stats.isCharging == true
-                                              ? const Color(0xFF34D5A0)
-                                              : (stats.batteryPercent! <= 20
-                                                    ? const Color(0xFFF87171)
-                                                    : const Color(0xFFA78BFA)),
-                                        ),
-                                        const SizedBox(width: 3),
-                                        Text(
-                                          '${stats.batteryPercent}%',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                            color: stats.isCharging == true
-                                                ? const Color(0xFF34D5A0)
-                                                : (stats.batteryPercent! <= 20
-                                                      ? const Color(0xFFF87171)
-                                                      : const Color(
-                                                          0xFFA78BFA,
-                                                        )),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                  ],
+                                ),
+                              )
+                            : null;
+
+                        if (stackBadges) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  pcIcon,
+                                  const SizedBox(width: 14),
+                                  pcInfo,
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  statusPill,
+                                  if (batteryPill != null) batteryPill,
+                                  if (isConnected && _latencyMs != null)
+                                    _buildLatencyBadge(_latencyMs!, _jitterMs),
+                                ],
+                              ),
+                            ],
+                          );
+                        }
+
+                        return Row(
+                          children: [
+                            pcIcon,
+                            const SizedBox(width: 14),
+                            pcInfo,
+                            const SizedBox(width: 8),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    statusPill,
+                                    if (batteryPill != null) ...[
+                                      const SizedBox(width: 6),
+                                      batteryPill,
+                                    ],
+                                  ],
+                                ),
+                                if (isConnected && _latencyMs != null) ...[
+                                  const SizedBox(height: 5),
+                                  _buildLatencyBadge(_latencyMs!, _jitterMs),
                                 ],
                               ],
                             ),
-                            if (isConnected && _latencyMs != null) ...[
-                              const SizedBox(height: 5),
-                              _buildLatencyBadge(_latencyMs!, _jitterMs),
-                            ],
                           ],
-                        ),
-                      ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -2115,54 +2168,91 @@ class _StatusPageState extends State<StatusPage> {
 
               const SizedBox(height: 16),
 
-              // Grid de métricas de Hardware
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 1.25,
-                children: [
-                  _MetricCard(
-                    title: 'CPU',
-                    value: '${stats.cpuUsage.toStringAsFixed(1)}%',
-                    subvalue: tr('Uso do processador'),
-                    progress: (stats.cpuUsage / 100.0).clamp(0.0, 1.0),
-                    icon: Icons.memory,
-                    theme: theme,
-                    tempC: stats.cpuTempC,
-                    showTempBadge: true,
-                  ),
-                  _MetricCard(
-                    title: 'RAM',
-                    value: '${stats.ramUsedPercent.toStringAsFixed(1)}%',
-                    subvalue:
-                        '${stats.ramUsedGb.toStringAsFixed(1)} / ${stats.ramTotalGb.toStringAsFixed(1)} GB',
-                    progress: (stats.ramUsedPercent / 100.0).clamp(0.0, 1.0),
-                    icon: Icons.storage,
-                    theme: theme,
-                  ),
-                  _MetricCard(
-                    title: tr('Disco'),
-                    value: '${stats.diskUsage.toStringAsFixed(1)}%',
-                    subvalue:
-                        '${(stats.diskTotalGb - stats.diskAvailableGb).toStringAsFixed(0)} / ${stats.diskTotalGb.toStringAsFixed(0)} GB',
-                    progress: (stats.diskUsage / 100.0).clamp(0.0, 1.0),
-                    icon: Icons.disc_full_outlined,
-                    theme: theme,
-                  ),
-                  _MetricCard(
-                    title: 'GPU',
-                    value: '${stats.gpuUsage.toStringAsFixed(1)}%',
-                    subvalue: tr('Vídeo / 3D Engine'),
-                    progress: (stats.gpuUsage / 100.0).clamp(0.0, 1.0),
-                    icon: Icons.videogame_asset_outlined,
-                    theme: theme,
-                    tempC: stats.gpuTempC,
-                    showTempBadge: true,
-                  ),
-                ],
+              // Grid adaptativo de métricas de Hardware (sem childAspectRatio rígido)
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                  final useSingleColumn =
+                      constraints.maxWidth < 320 || textScale >= 1.3;
+                  final metricCards = [
+                    _MetricCard(
+                      title: 'CPU',
+                      value: '${stats.cpuUsage.toStringAsFixed(1)}%',
+                      subvalue: tr('Uso do processador'),
+                      progress: (stats.cpuUsage / 100.0).clamp(0.0, 1.0),
+                      icon: Icons.memory,
+                      theme: theme,
+                      tempC: stats.cpuTempC,
+                      showTempBadge: true,
+                    ),
+                    _MetricCard(
+                      title: 'RAM',
+                      value: '${stats.ramUsedPercent.toStringAsFixed(1)}%',
+                      subvalue:
+                          '${stats.ramUsedGb.toStringAsFixed(1)} / ${stats.ramTotalGb.toStringAsFixed(1)} GB',
+                      progress: (stats.ramUsedPercent / 100.0).clamp(0.0, 1.0),
+                      icon: Icons.storage,
+                      theme: theme,
+                    ),
+                    _MetricCard(
+                      title: tr('Disco'),
+                      value: '${stats.diskUsage.toStringAsFixed(1)}%',
+                      subvalue:
+                          '${(stats.diskTotalGb - stats.diskAvailableGb).toStringAsFixed(0)} / ${stats.diskTotalGb.toStringAsFixed(0)} GB',
+                      progress: (stats.diskUsage / 100.0).clamp(0.0, 1.0),
+                      icon: Icons.disc_full_outlined,
+                      theme: theme,
+                    ),
+                    _MetricCard(
+                      title: 'GPU',
+                      value: '${stats.gpuUsage.toStringAsFixed(1)}%',
+                      subvalue: tr('Vídeo / 3D Engine'),
+                      progress: (stats.gpuUsage / 100.0).clamp(0.0, 1.0),
+                      icon: Icons.videogame_asset_outlined,
+                      theme: theme,
+                      tempC: stats.gpuTempC,
+                      showTempBadge: true,
+                    ),
+                  ];
+
+                  if (useSingleColumn) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (int i = 0; i < metricCards.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 12),
+                          metricCards[i],
+                        ],
+                      ],
+                    );
+                  }
+
+                  return Column(
+                    children: [
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: metricCards[0]),
+                            const SizedBox(width: 12),
+                            Expanded(child: metricCards[1]),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: metricCards[2]),
+                            const SizedBox(width: 12),
+                            Expanded(child: metricCards[3]),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
 
               // Histórico Recente de Carga - 60s (Command v0.2 - S5)
@@ -2202,10 +2292,14 @@ class _StatusPageState extends State<StatusPage> {
                               color: Color(0xFFA78BFA),
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              tr('Volumes de Disco'),
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
+                            Flexible(
+                              child: Text(
+                                tr('Volumes de Disco'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ],
@@ -2215,45 +2309,57 @@ class _StatusPageState extends State<StatusPage> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(
-                                        0xFFA78BFA,
-                                      ).withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      disk.name,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 11,
-                                        color: Color(0xFFA78BFA),
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(
+                                          0xFFA78BFA,
+                                        ).withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        disk.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11,
+                                          color: Color(0xFFA78BFA),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    disk.label.isNotEmpty
-                                        ? disk.label
-                                        : disk.name,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        disk.label.isNotEmpty
+                                            ? disk.label
+                                            : disk.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                              Text(
-                                '${disk.usagePercent.toStringAsFixed(1)}% (${(disk.totalGb - disk.availableGb).toStringAsFixed(0)}/${disk.totalGb.toStringAsFixed(0)} GB)',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                  fontSize: 11,
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  '${disk.usagePercent.toStringAsFixed(1)}% (${(disk.totalGb - disk.availableGb).toStringAsFixed(0)}/${disk.totalGb.toStringAsFixed(0)} GB)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.end,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontSize: 11,
+                                  ),
                                 ),
                               ),
                             ],
@@ -2307,53 +2413,68 @@ class _StatusPageState extends State<StatusPage> {
                     children: [
                       const Icon(Icons.speed, size: 24),
                       const SizedBox(width: 12),
-                      Expanded(
+                      Flexible(
                         child: Text(
                           tr('Rede'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.arrow_downward,
-                                size: 14,
-                                color: Color(0xFF34D5A0),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${stats.netDown.toStringAsFixed(1)} KB/s',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                const Icon(
+                                  Icons.arrow_downward,
+                                  size: 14,
+                                  color: Color(0xFF34D5A0),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.arrow_upward,
-                                size: 14,
-                                color: Color(0xFF42A5F5),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${stats.netUp.toStringAsFixed(1)} KB/s',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    '${stats.netDown.toStringAsFixed(1)} KB/s',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                const Icon(
+                                  Icons.arrow_upward,
+                                  size: 14,
+                                  color: Color(0xFF42A5F5),
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    '${stats.netUp.toStringAsFixed(1)} KB/s',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -3361,33 +3482,44 @@ class _MetricCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
-                    ),
-                    if (showTempBadge) ...[
-                      const SizedBox(width: 6),
-                      _buildTempBadge(tempC),
+                      if (showTempBadge) ...[
+                        const SizedBox(width: 6),
+                        _buildTempBadge(tempC),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
+                const SizedBox(width: 6),
                 Icon(icon, size: 18, color: theme.colorScheme.primary),
               ],
             ),
+            const SizedBox(height: 10),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                     letterSpacing: -0.5,
@@ -3405,6 +3537,7 @@ class _MetricCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(

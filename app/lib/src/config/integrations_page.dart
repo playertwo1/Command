@@ -1,6 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
+import '../home/friendly_pc_error.dart';
 import 'account_integration_page.dart';
 import 'discord_settings_page.dart';
 import 'obs_settings_page.dart';
@@ -9,7 +10,9 @@ import 'tuya_settings_page.dart';
 
 /// Lista de todas as integrações, com o atalho para a tela de cada uma.
 class IntegrationsPage extends StatelessWidget {
-  const IntegrationsPage({super.key});
+  final CommandClient? client;
+
+  const IntegrationsPage({super.key, this.client});
 
   /// Tela de configuração pela chave usada no schema (`settings`).
   static Widget? pageFor(String? key) => switch (key) {
@@ -36,12 +39,14 @@ class IntegrationsPage extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => const _IntegrationList();
+  Widget build(BuildContext context) => _IntegrationList(client: client);
 }
 
 /// A lista, com quem está conectado (GET /api/integrations). Recarrega ao voltar de uma tela.
 class _IntegrationList extends StatefulWidget {
-  const _IntegrationList();
+  final CommandClient? client;
+
+  const _IntegrationList({this.client});
 
   @override
   State<_IntegrationList> createState() => _IntegrationListState();
@@ -49,6 +54,10 @@ class _IntegrationList extends StatefulWidget {
 
 class _IntegrationListState extends State<_IntegrationList> {
   Map<String, bool> _connected = {};
+  bool _isLoading = false;
+  String? _errorMessage;
+
+  CommandClient get _client => widget.client ?? Injector.get<CommandClient>();
 
   @override
   void initState() {
@@ -57,14 +66,42 @@ class _IntegrationListState extends State<_IntegrationList> {
   }
 
   Future<void> _load() async {
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
     try {
-      final list = await Injector.get<CommandClient>().getJson('/api/integrations') as List;
+      final list = await _client.getJson('/api/integrations') as List;
       if (!mounted) return;
-      setState(() => _connected = {
-            for (final i in list) '${(i as Map)['name']}': i['connected'] == true,
-          });
-    } catch (_) {
-      // PC antigo, sem a lista: fica sem os indicadores.
+      setState(() {
+        _connected = {
+          for (final i in list) '${(i as Map)['name']}': i['connected'] == true,
+        };
+        _isLoading = false;
+        _errorMessage = null;
+      });
+    } on DioException catch (e) {
+      if (!mounted) return;
+      if (e.response?.statusCode == 404) {
+        // PC antigo, sem a lista: fica sem os indicadores.
+        setState(() {
+          _isLoading = false;
+          _errorMessage = null;
+        });
+        return;
+      }
+      setState(() {
+        _isLoading = false;
+        _errorMessage = friendlyPcError(e);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = friendlyPcError(e);
+      });
     }
   }
 
@@ -76,28 +113,97 @@ class _IntegrationListState extends State<_IntegrationList> {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
+          child: Column(
             children: [
-              for (final (key, icon, title, subtitle) in IntegrationsPage._entries)
-                ListTile(
-                  leading: Icon(icon),
-                  title: Text(tr(title)),
-                  subtitle: Text(tr(subtitle)),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+              if (_isLoading)
+                const LinearProgressIndicator(
+                  key: Key('integrations_loading_indicator'),
+                  color: Color(0xFFA78BFA),
+                ),
+              if (_errorMessage != null)
+                Container(
+                  key: const Key('integrations_error_banner'),
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF87171).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFFF87171).withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (_connected[key] == true && key != 'soundboard')
-                        Text(tr('Conectado'),
-                            style: TextStyle(fontSize: 12, color: Colors.green.shade400)),
-                      Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.wifi_off,
+                            color: Color(0xFFF87171),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _errorMessage!,
+                              style: const TextStyle(
+                                color: Color(0xFFF87171),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          key: const Key('btn_retry_integrations'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFFF87171),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: _isLoading ? null : _load,
+                          icon: const Icon(Icons.refresh, size: 16),
+                          label: Text(tr('Tentar novamente')),
+                        ),
+                      ),
                     ],
                   ),
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => IntegrationsPage.pageFor(key)!));
-                    _load();
-                  },
                 ),
+              Expanded(
+                child: ListView(
+                  children: [
+                    for (final (key, icon, title, subtitle) in IntegrationsPage._entries)
+                      ListTile(
+                        leading: Icon(icon),
+                        title: Text(tr(title)),
+                        subtitle: Text(tr(subtitle)),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_connected[key] == true && key != 'soundboard')
+                              Text(tr('Conectado'),
+                                  style: TextStyle(fontSize: 12, color: Colors.green.shade400)),
+                            Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                          ],
+                        ),
+                        onTap: () async {
+                          await Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => IntegrationsPage.pageFor(key)!));
+                          _load();
+                        },
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

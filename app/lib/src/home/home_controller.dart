@@ -1,18 +1,22 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/home/media_command_error.dart';
 import 'package:command/src/services/signalr_service.dart';
 
 class HomeController {
-  final CommandClient _client = Injector.get<CommandClient>();
-  final SignalRService _signalR = Injector.get<SignalRService>();
+  final CommandClient _client;
+  final SignalRService _signalR;
 
   late final outputs = signal<List<MixerEntity>>([]);
   late final inputs = signal<List<MixerEntity>>([]);
   late final isLoading = signal(false);
   late final error = signal<String?>(null);
+  late final commandError = signal<String?>(null);
   late final isFullscreen = signal(false);
+
+  int _pendingInitialLoads = 0;
 
   Timer? _pollingTimer;
   Timer? _signalRRefreshDebounce;
@@ -20,7 +24,11 @@ class HomeController {
   void Function()? _volumeSubDispose;
   void Function()? _mediaSubDispose;
 
-  HomeController() {
+  HomeController({
+    CommandClient? client,
+    SignalRService? signalR,
+  })  : _client = client ?? Injector.get<CommandClient>(),
+        _signalR = signalR ?? Injector.get<SignalRService>() {
     // Subscribe to SignalR volume updates and refresh when they arrive.
     // Guarda o dispose da assinatura pra cancelar no dispose() — senao o callback
     // continua vivo e dispara fetch num controller ja descartado (leak + erro).
@@ -43,6 +51,14 @@ class HomeController {
         fetchInputs();
       });
     });
+  }
+
+  void clearCommandError() {
+    commandError.value = null;
+  }
+
+  Future<void> refreshAudio() async {
+    await Future.wait([fetchOutputs(), fetchInputs()]);
   }
 
   void startPolling() {
@@ -68,6 +84,7 @@ class HomeController {
     // Don't show loading on periodic refresh
     final isInitialLoad = outputs.value.isEmpty;
     if (isInitialLoad) {
+      _pendingInitialLoads++;
       isLoading.value = true;
     }
 
@@ -80,7 +97,8 @@ class HomeController {
       debugPrint('DEBUG ERROR (outputs): $e');
     } finally {
       if (isInitialLoad) {
-        isLoading.value = false;
+        _pendingInitialLoads = (_pendingInitialLoads - 1).clamp(0, 999);
+        isLoading.value = _pendingInitialLoads > 0;
       }
     }
   }
@@ -89,6 +107,7 @@ class HomeController {
     // Don't show loading on periodic refresh
     final isInitialLoad = inputs.value.isEmpty;
     if (isInitialLoad) {
+      _pendingInitialLoads++;
       isLoading.value = true;
     }
 
@@ -110,7 +129,8 @@ class HomeController {
       debugPrint('DEBUG ERROR (inputs): $e');
     } finally {
       if (isInitialLoad) {
-        isLoading.value = false;
+        _pendingInitialLoads = (_pendingInitialLoads - 1).clamp(0, 999);
+        isLoading.value = _pendingInitialLoads > 0;
       }
     }
   }
@@ -119,20 +139,22 @@ class HomeController {
   Future<void> setVolume(String id, int volume) async {
     try {
       await _client.setOutput(id, MixerData(volume: volume));
+      commandError.value = null;
       // Refresh immediately - slider won't jump because of _isDragging flag
       fetchOutputs();
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
   Future<void> toggleMute(String id, bool currentMute) async {
     try {
       await _client.setOutput(id, MixerData(mute: !currentMute));
+      commandError.value = null;
       // Refresh immediately on mute for instant feedback
       fetchOutputs();
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
@@ -141,10 +163,11 @@ class HomeController {
     try {
       await _client.setOutput(
           deviceId, MixerData(session: sessionId, volume: volume));
+      commandError.value = null;
       // Refresh immediately - slider won't jump because of _isDragging flag
       fetchOutputs();
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
@@ -153,9 +176,10 @@ class HomeController {
     try {
       await _client.setOutput(
           deviceId, MixerData(session: sessionId, mute: !currentMute));
+      commandError.value = null;
       fetchOutputs();
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 

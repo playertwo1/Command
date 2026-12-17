@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 
@@ -64,7 +65,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _checkError = 'Erro ao verificar sistema: $e';
+          _checkError = friendlyPcError(e);
           _isCheckingSystem = false;
         });
       }
@@ -269,15 +270,42 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
           if (_checkError != null) ...[
             const SizedBox(height: 12),
             Container(
+              width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: Colors.red.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
               ),
-              child: Text(
-                _checkError!,
-                style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _checkError!,
+                    style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      key: const Key('btn_retry_system_stability'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: _isCheckingSystem
+                          ? null
+                          : _handleCheckUpdatesAndStability,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: Text(tr('Tentar novamente')),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

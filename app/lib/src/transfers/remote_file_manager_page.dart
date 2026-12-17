@@ -198,12 +198,16 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           children: [
             Text(
               tr('Gerenciador de Arquivos'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             Text(
               widget.targetPcName == null
                   ? location
                   : '${widget.targetPcName} · $location',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11, color: Colors.white70),
             ),
           ],
@@ -242,9 +246,11 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         children: [
           // Barra de Breadcrumbs
           Container(
+            width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.2),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 if (_currentPath.isNotEmpty)
                   IconButton(
@@ -252,34 +258,50 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                     tooltip: tr('Subir Nível'),
                     onPressed: _navigateUp,
                   ),
-                InkWell(
-                  onTap: () => _navigateToCrumbIndex(-1),
-                  child: Text(
-                    _rootId,
-                    style: const TextStyle(
-                      color: Color(0xFFA78BFA),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
+                Expanded(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    runSpacing: 4,
+                    children: [
+                      InkWell(
+                        onTap: () => _navigateToCrumbIndex(-1),
+                        child: Text(
+                          _rootId,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFA78BFA),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      for (int i = 0; i < crumbs.length; i++) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 4),
+                          child: Text('/', style: TextStyle(color: Colors.white38)),
+                        ),
+                        InkWell(
+                          onTap: () => _navigateToCrumbIndex(i),
+                          child: Text(
+                            crumbs[i],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: i == crumbs.length - 1
+                                  ? Colors.white
+                                  : const Color(0xFFA78BFA),
+                              fontWeight: i == crumbs.length - 1
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-                for (int i = 0; i < crumbs.length; i++) ...[
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4),
-                    child: Text('/', style: TextStyle(color: Colors.white38)),
-                  ),
-                  InkWell(
-                    onTap: () => _navigateToCrumbIndex(i),
-                    child: Text(
-                      crumbs[i],
-                      style: TextStyle(
-                        color: i == crumbs.length - 1 ? Colors.white : const Color(0xFFA78BFA),
-                        fontWeight: i == crumbs.length - 1 ? FontWeight.bold : FontWeight.normal,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

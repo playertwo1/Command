@@ -8,12 +8,16 @@ class FakeSecurityClient extends CommandClient {
   int updateStatusCalls = 0;
   int systemStabilityCalls = 0;
   int exportBackupCalls = 0;
+  Object? updateStatusError;
 
   FakeSecurityClient() : super(baseUrl: 'http://localhost:4787');
 
   @override
   Future<UpdateStatusModel> getUpdateStatus() async {
     updateStatusCalls++;
+    if (updateStatusError != null) {
+      throw updateStatusError!;
+    }
     return const UpdateStatusModel(
       currentVersion: '1.0.0',
       channel: 'stable',
@@ -240,6 +244,44 @@ void main() {
       expect(find.text('Backup Criptografado (AES-256)'), findsWidgets);
       expect(find.text('Exportar Backup'), findsOneWidget);
       expect(find.text('Restaurar Backup'), findsOneWidget);
+    });
+
+    testWidgets('Exibe erro amigável sem exceção crua e permite tentar novamente', (tester) async {
+      fakeClient.updateStatusError = DioException(
+        requestOptions: RequestOptions(path: '/api/v1/system/update'),
+        type: DioExceptionType.connectionError,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SecurityCenterCard(
+                client: fakeClient,
+                guardService: guardService,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('btn_check_system_stability')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('O PC não respondeu'), findsOneWidget);
+      expect(find.textContaining('DioException'), findsNothing);
+
+      final retryBtn = find.byKey(const Key('btn_retry_system_stability'));
+      expect(retryBtn, findsOneWidget);
+
+      // Recupera na nova tentativa
+      fakeClient.updateStatusError = null;
+      await tester.tap(retryBtn);
+      await tester.pumpAndSettle();
+
+      expect(fakeClient.updateStatusCalls, 2);
+      expect(find.byKey(const Key('btn_retry_system_stability')), findsNothing);
+      expect(find.textContaining('Bridge atualizada: 1.0.0 (stable)'), findsOneWidget);
     });
   });
 }

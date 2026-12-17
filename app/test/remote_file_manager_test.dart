@@ -143,4 +143,86 @@ void main() {
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
     expect(find.byIcon(Icons.share_outlined), findsOneWidget);
   });
+
+  testWidgets('Renders 5+ nested folders at 320x640 and 1.5x text scale with zero overflow', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final folders = [
+      'projetos-2026',
+      'documentacao-tecnica',
+      'arquivos-muito-longos-de-producao',
+      'relatorios-mensais',
+      'versao-final-aprovada',
+      'anexos-complementares',
+    ];
+
+    when(() => mockClient.browseDirectory('outbound', subPath: null, deviceId: any(named: 'deviceId')))
+        .thenAnswer((_) async => DirectoryBrowseResult(
+              rootId: 'outbound',
+              currentPath: '',
+              items: [
+                DirectoryBrowseItem(
+                  name: folders[0],
+                  relativePath: folders[0],
+                  sizeBytes: 0,
+                  modifiedAtUtc: DateTime.utc(2026, 10, 17, 12, 0),
+                  extension: '',
+                  isDirectory: true,
+                ),
+              ],
+            ));
+
+    for (int i = 0; i < folders.length; i++) {
+      final path = folders.take(i + 1).join('/');
+      final nextItems = i + 1 < folders.length
+          ? [
+              DirectoryBrowseItem(
+                name: folders[i + 1],
+                relativePath: folders.take(i + 2).join('/'),
+                sizeBytes: 0,
+                modifiedAtUtc: DateTime.utc(2026, 10, 17, 12, 0),
+                extension: '',
+                isDirectory: true,
+              ),
+            ]
+          : <DirectoryBrowseItem>[];
+      when(() => mockClient.browseDirectory('outbound', subPath: path, deviceId: any(named: 'deviceId')))
+          .thenAnswer((_) async => DirectoryBrowseResult(
+                rootId: 'outbound',
+                currentPath: path,
+                items: nextItems,
+              ));
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.5),
+          ),
+          child: child!,
+        ),
+        home: RemoteFileManagerPage(
+          client: mockClient,
+          targetPcName: 'Meu Computador Principal de Trabalho',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final folder in folders) {
+      await tester.tap(find.text(folder).last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    expect(find.byType(Wrap), findsOneWidget);
+    expect(find.text(folders.last), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
