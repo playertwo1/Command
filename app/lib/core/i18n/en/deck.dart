@@ -284,5 +284,42 @@ const Map<String, String> enDeck = {
       'This button has unsaved changes.',
   'Continuar editando': 'Keep editing',
   'Descartar': 'Discard',
+  'Arquivo grande demais (máximo 50 MB).': 'File is too large (50 MB maximum).',
+  'Importar perfil ou backup?': 'Import profile or backup?',
+  'Aceita backups do Command (.command), DroidDeck (.droiddeck) e perfis Elgato (.streamDeckProfile). '
+          'Um perfil que já existe aqui com o mesmo ID é substituído pela versão do arquivo.':
+      'Accepts Command (.command), DroidDeck (.droiddeck), and Elgato (.streamDeckProfile) files. '
+          'An existing profile with the same ID is replaced by the version in the file.',
+  'Botões que exigem o PC': 'Buttons that require the PC',
+  'Este arquivo tem {priv} botão(ões) que abrem programas, atalhos avançados ou requisições HTTP. '
+          'Por segurança, esses botões só podem ser importados pelo configurador no PC (http://localhost:4787).':
+      'This file has {priv} button(s) that open programs, send advanced shortcuts, or make HTTP requests. '
+          'For security, those buttons can only be imported from the PC configurator (http://localhost:4787).',
+  'Você pode importar apenas os {safe} botão(ões) seguros agora e completar o restante no PC.':
+      'You can import only the {safe} safe button(s) now and finish the rest on the PC.',
+  'Botões bloqueados:': 'Blocked buttons:',
+  'Importar só os seguros': 'Import safe buttons only',
+  'Resumo da importação': 'Import summary',
+  'Perfis importados: {n}': 'Profiles imported: {n}',
+  'Botões convertidos: {n}': 'Buttons converted: {n}',
+  'Botões privilegiados ignorados (use o PC para importar): {n}':
+      'Privileged buttons skipped (use the PC to import): {n}',
+  'Ações ignoradas ou não suportadas ({n}):':
+      'Skipped or unsupported actions ({n}):',
+  '… e mais {n}.': '… and {n} more.',
+  'Modelos prontos': 'Starter templates',
+  'Não foi possível carregar os modelos do PC.':
+      'Could not load templates from the PC.',
+  'Tentar novamente': 'Try again',
+  'Escolha um modelo para criar um perfil pronto com botões já configurados.':
+      'Pick a template to create a ready-to-use profile with preconfigured buttons.',
+  'Prévia dos botões ({n})': 'Button preview ({n})',
+  'Aplicar modelo': 'Apply template',
+  '{n} botões': '{n} buttons',
+  'Configurar perfil': 'Profile settings',
+  'Importar perfil': 'Import profile',
+  'Escolher modelo': 'Choose template',
+  'Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.':
+      'Start quickly with a starter template, import a profile (.command, .droiddeck, or .streamDeckProfile), or tap + to create a button.',
   'Adicionar botão': 'Add button',
 };
