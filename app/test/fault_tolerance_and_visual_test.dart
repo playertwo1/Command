@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/config/config_page.dart';
+import 'package:command/src/home/activity_page.dart';
 import 'package:command/src/home/status_page.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
@@ -132,21 +133,13 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
-          home: StatusPage(
+          home: ActivityPage(
             isFullscreen: false,
             onToggleFullscreen: () {},
             signalRService: signalR,
             client: client,
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-
-      // Rola até o card de Atividade Recente
-      await tester.scrollUntilVisible(
-        find.text('Atividade Recente'),
-        200,
-        scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
 

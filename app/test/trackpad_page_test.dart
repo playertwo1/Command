@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/remote_input/pointer_input_queue.dart';
 import 'package:command/src/remote_input/remote_input_card.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +22,8 @@ class MockRemoteInputClient extends CommandClient {
 
   bool throwOnStart = false;
   Exception? startException;
+  Future<void> Function(double dx, double dy)? onMove;
+  Future<void> Function(int deltaX, int deltaY)? onScroll;
   Exception? inputException;
 
   @override
@@ -45,6 +49,9 @@ class MockRemoteInputClient extends CommandClient {
   Future<void> sendMouseMove(double dx, double dy, {String? deviceId}) async {
     calls.add('sendMouseMove');
     moveCalls.add({'dx': dx, 'dy': dy});
+    if (onMove != null) {
+      await onMove!(dx, dy);
+    }
   }
 
   @override
@@ -69,6 +76,9 @@ class MockRemoteInputClient extends CommandClient {
   Future<void> sendMouseScroll(int deltaX, int deltaY, {String? deviceId}) async {
     calls.add('sendMouseScroll');
     scrollCalls.add({'deltaX': deltaX, 'deltaY': deltaY});
+    if (onScroll != null) {
+      await onScroll!(deltaX, deltaY);
+    }
   }
 
   @override
@@ -764,6 +774,365 @@ void main() {
 
       expect(find.byType(Image), findsOneWidget);
       expect(find.text('12 FPS'), findsOneWidget);
+    });
+
+    testWidgets('coalesces 120 rapid onPanUpdate moves while first request is pending', (tester) async {
+      final client = MockRemoteInputClient();
+      final gates = <Completer<void>>[];
+      var inFlight = 0;
+      var peakConcurrent = 0;
+
+      client.onMove = (dx, dy) async {
+        inFlight++;
+        if (inFlight > peakConcurrent) peakConcurrent = inFlight;
+        final gate = Completer<void>();
+        gates.add(gate);
+        await gate.future;
+        inFlight--;
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+      expect(gestureDetector.onPanUpdate, isNotNull);
+
+      for (var i = 0; i < 120; i++) {
+        gestureDetector.onPanUpdate!(
+          DragUpdateDetails(
+            globalPosition: Offset(100.0 + i, 100.0),
+            delta: const Offset(1.5, -0.25),
+          ),
+        );
+      }
+      await tester.pump();
+
+      // Only the first request is in flight while 119 deltas coalesce.
+      expect(client.moveCalls, hasLength(1));
+      expect(peakConcurrent, 1);
+      expect(client.moveCalls.first['dx'], closeTo(1.5, 1e-9));
+      expect(client.moveCalls.first['dy'], closeTo(-0.25, 1e-9));
+
+      // Complete first request and advance past cadence window.
+      gates.first.complete();
+      await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+
+      expect(client.moveCalls, hasLength(2));
+      expect(peakConcurrent, 1);
+      expect(client.moveCalls[1]['dx'], closeTo(119 * 1.5, 1e-9));
+      expect(client.moveCalls[1]['dy'], closeTo(119 * -0.25, 1e-9));
+
+      gates[1].complete();
+      await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+    });
+
+    testWidgets('coalesces rapid scroll events with single-flight ordering and total displacement', (tester) async {
+      final client = MockRemoteInputClient();
+      final gates = <Completer<void>>[];
+      var inFlight = 0;
+      var peakConcurrent = 0;
+
+      client.onScroll = (deltaX, deltaY) async {
+        inFlight++;
+        if (inFlight > peakConcurrent) peakConcurrent = inFlight;
+        final gate = Completer<void>();
+        gates.add(gate);
+        await gate.future;
+        inFlight--;
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final center = tester.getCenter(find.byKey(const Key('trackpad-gesture-area')));
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(pointer.hover(center));
+
+      for (var i = 0; i < 40; i++) {
+        await tester.sendEventToBinding(pointer.scroll(const Offset(2, -10)));
+      }
+      await tester.pump();
+
+      expect(client.scrollCalls, hasLength(1));
+      expect(peakConcurrent, 1);
+      expect(client.scrollCalls.first, {'deltaX': 2, 'deltaY': -10});
+
+      gates.first.complete();
+      await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+
+      expect(client.scrollCalls, hasLength(2));
+      expect(peakConcurrent, 1);
+      expect(client.scrollCalls[1], {'deltaX': 39 * 2, 'deltaY': 39 * -10});
+
+      gates[1].complete();
+      await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+    });
+
+    testWidgets('splits coalesced move deltas exceeding 1000 pixels per axis', (tester) async {
+      final client = MockRemoteInputClient();
+      final firstGate = Completer<void>();
+      var isFirst = true;
+
+      client.onMove = (dx, dy) async {
+        if (isFirst) {
+          isFirst = false;
+          await firstGate.future;
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+
+      // First move holds queue open.
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      );
+      await tester.pump();
+
+      // Accumulate 2500px on X and -1250px on Y while first request is pending.
+      for (var i = 0; i < 5; i++) {
+        gestureDetector.onPanUpdate!(
+          DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(500, -250)),
+        );
+      }
+
+      firstGate.complete();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+      }
+
+      expect(client.moveCalls.length, 4); // 10, 1000, 1000, 500
+      for (final call in client.moveCalls) {
+        expect((call['dx'] as double).abs(), lessThanOrEqualTo(1000.0));
+        expect((call['dy'] as double).abs(), lessThanOrEqualTo(1000.0));
+      }
+      final totalDx = client.moveCalls.fold<double>(0, (sum, c) => sum + (c['dx'] as double));
+      final totalDy = client.moveCalls.fold<double>(0, (sum, c) => sum + (c['dy'] as double));
+      expect(totalDx, closeTo(2510.0, 1e-9));
+      expect(totalDy, closeTo(-1250.0, 1e-9));
+    });
+
+    testWidgets('flushes pending move deltas before discrete relative mouse click', (tester) async {
+      final client = MockRemoteInputClient();
+      final firstGate = Completer<void>();
+      var isFirst = true;
+
+      client.onMove = (dx, dy) async {
+        if (isFirst) {
+          isFirst = false;
+          await firstGate.future;
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      );
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(30, 15)),
+      );
+      await tester.pump();
+
+      // Tap left-click button while first move is still in flight and second is buffered.
+      await tester.tap(find.byKey(const Key('left-click-button')));
+      await tester.pump();
+
+      // Click must not have fired yet.
+      expect(client.clickCalls, isEmpty);
+
+      // Complete first move -> buffered move flushes, then click fires.
+      firstGate.complete();
+      await tester.pump();
+      await tester.pump();
+
+      expect(client.moveCalls, hasLength(2));
+      expect(client.clickCalls, hasLength(1));
+      final moveLastIdx = client.calls.lastIndexOf('sendMouseMove');
+      final clickIdx = client.calls.indexOf('sendMouseClick');
+      expect(moveLastIdx, lessThan(clickIdx));
+    });
+
+    testWidgets('switching PC discards buffered deltas so no stale requests fire for old PC', (tester) async {
+      final clientA = MockRemoteInputClient(baseUrl: 'https://pc-a.local');
+      final clientB = MockRemoteInputClient(baseUrl: 'https://pc-b.local');
+      final firstGateA = Completer<void>();
+
+      clientA.onMove = (dx, dy) async {
+        if (clientA.moveCalls.length == 1) {
+          await firstGateA.future;
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            initialPc: pcA,
+            availablePcs: const [pcA, pcB],
+            clientForPc: (pc) => pc.id == 'pc-1' ? clientA : clientB,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      );
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(99, 99)),
+      );
+      await tester.pump();
+      expect(clientA.moveCalls, hasLength(1));
+
+      // Switch to Laptop Beta while deltas are buffered for Desktop Alpha.
+      await tester.tap(find.byKey(const Key('pc-selector-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Laptop Beta').last);
+      await tester.pumpAndSettle();
+
+      // Resolve old in-flight request for PC A after switching.
+      firstGateA.complete();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // Buffered (99, 99) must never be sent to PC A or PC B.
+      expect(clientA.moveCalls, hasLength(1));
+      expect(clientB.moveCalls, isEmpty);
+    });
+
+    testWidgets('disposing TrackpadPage discards buffered deltas and fires no stale requests', (tester) async {
+      final client = MockRemoteInputClient();
+      final firstGate = Completer<void>();
+
+      client.onMove = (dx, dy) async {
+        if (client.moveCalls.length == 1) {
+          await firstGate.future;
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      );
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(80, 40)),
+      );
+      await tester.pump();
+      expect(client.moveCalls, hasLength(1));
+
+      // Unmount TrackpadPage while deltas are buffered.
+      await tester.pumpWidget(buildTestableWidget(const SizedBox.shrink()));
+      firstGate.complete();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(client.moveCalls, hasLength(1));
+    });
+
+    testWidgets('throttles repeated RemoteInputRateLimitException SnackBars', (tester) async {
+      final client = MockRemoteInputClient();
+      var callCount = 0;
+
+      client.onMove = (dx, dy) async {
+        callCount++;
+        throw RemoteInputRateLimitException('Rate limit #$callCount');
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+
+      // Trigger 3 rate-limited dispatches within the cooldown window.
+      for (var i = 0; i < 3; i++) {
+        gestureDetector.onPanUpdate!(
+          DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+        );
+        await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+      }
+
+      expect(callCount, 3);
+      // Only the first SnackBar should be shown; #2 and #3 were throttled.
+      expect(find.text('Rate limit #1'), findsOneWidget);
+      expect(find.text('Rate limit #2'), findsNothing);
+      expect(find.text('Rate limit #3'), findsNothing);
+
+      // Advance past SnackBar cooldown so next error displays a new SnackBar.
+      await tester.pump(const Duration(seconds: 5));
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(callCount, 4);
+      expect(find.text('Rate limit #4'), findsOneWidget);
     });
   });
 

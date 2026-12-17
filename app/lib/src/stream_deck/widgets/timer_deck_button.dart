@@ -14,6 +14,7 @@ class TimerDeckButton extends StatefulWidget {
   final VoidCallback onLongPress;
   final Color? color;
   final Color? activeColor;
+  final bool failed;
 
   const TimerDeckButton({
     super.key,
@@ -22,6 +23,7 @@ class TimerDeckButton extends StatefulWidget {
     required this.onLongPress,
     this.color,
     this.activeColor,
+    this.failed = false,
   });
 
   static const stateEvent = 'ReceiveTimerState';
@@ -166,6 +168,7 @@ class _TimerDeckButtonState extends State<TimerDeckButton> {
       color: widget.color,
       active: finished,
       activeColor: widget.activeColor,
+      failed: widget.failed,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
       radius: widget.button.cornerRadius?.toDouble(),

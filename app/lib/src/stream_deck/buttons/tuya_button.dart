@@ -62,6 +62,7 @@ class TuyaButtonRenderer extends ButtonRenderer {
       color: look.color,
       active: on,
       activeColor: rgb ?? look.activeColor,
+      failed: look.failed,
       onTap: look.onTap,
       onLongPress: look.onLongPress,
       radius: look.button.cornerRadius?.toDouble(),

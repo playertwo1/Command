@@ -14,12 +14,14 @@ class DynamicDeckButton extends StatelessWidget {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final bool failed;
 
   const DynamicDeckButton({
     super.key,
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.failed = false,
   });
 
 
@@ -33,6 +35,7 @@ class DynamicDeckButton extends StatelessWidget {
         button: button,
         onTap: onTap,
         onLongPress: onLongPress,
+        failed: failed,
       );
     }
 
@@ -43,6 +46,7 @@ class DynamicDeckButton extends StatelessWidget {
         button: button,
         onTap: onTap,
         onLongPress: onLongPress,
+        failed: failed,
       );
     }
 
@@ -53,6 +57,7 @@ class DynamicDeckButton extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         color: parseHexColor(button.backgroundColor),
+        failed: failed,
       );
     }
 
@@ -62,6 +67,7 @@ class DynamicDeckButton extends StatelessWidget {
 
     return DeckTile(
       color: parseHexColor(button.backgroundColor),
+      failed: failed,
       onTap: onTap,
       onLongPress: onLongPress,
       radius: button.cornerRadius?.toDouble(),
