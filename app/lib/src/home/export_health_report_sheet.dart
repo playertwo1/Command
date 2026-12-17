@@ -1,0 +1,260 @@
+import 'package:command/core/core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../connection/pc_store.dart';
+import '../services/health_report_generator.dart';
+import '../services/signalr_service.dart';
+
+/// Displays the modal bottom sheet for previewing, copying, and sharing a
+/// diagnostic health report in Markdown or JSON format.
+Future<void> showExportHealthReportSheet({
+  required BuildContext context,
+  required SavedPc? pc,
+  required SystemStats? stats,
+  required TopProcessesData? topProcesses,
+  required int? latencyMs,
+  required int? jitterMs,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => ExportHealthReportSheet(
+      pc: pc,
+      stats: stats,
+      topProcesses: topProcesses,
+      latencyMs: latencyMs,
+      jitterMs: jitterMs,
+    ),
+  );
+}
+
+/// Modal bottom sheet content for exporting PC health diagnostics.
+class ExportHealthReportSheet extends StatefulWidget {
+  final SavedPc? pc;
+  final SystemStats? stats;
+  final TopProcessesData? topProcesses;
+  final int? latencyMs;
+  final int? jitterMs;
+
+  const ExportHealthReportSheet({
+    super.key,
+    required this.pc,
+    required this.stats,
+    required this.topProcesses,
+    required this.latencyMs,
+    required this.jitterMs,
+  });
+
+  @override
+  State<ExportHealthReportSheet> createState() =>
+      _ExportHealthReportSheetState();
+}
+
+class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
+  bool _isMarkdown = true;
+  bool _sanitize = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final input = HealthReportInput(
+      pc: widget.pc,
+      stats: widget.stats,
+      topProcesses: widget.topProcesses,
+      latencyMs: widget.latencyMs,
+      jitterMs: widget.jitterMs,
+      sanitize: _sanitize,
+    );
+    final reportText = _isMarkdown
+        ? HealthReportGenerator.generateMarkdown(input)
+        : HealthReportGenerator.generateJson(input);
+
+    return Material(
+      color: theme.scaffoldBackgroundColor,
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(20),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        height: MediaQuery.of(context).size.height * 0.85,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(20),
+          ),
+          border: Border.all(
+            color: const Color(0xFFA78BFA).withValues(alpha: 0.3),
+            width: 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.health_and_safety_outlined,
+                      color: Color(0xFFA78BFA),
+                      size: 24,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      tr('Diagnóstico do PC'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                AccessibleIconButton(
+                  icon: const Icon(Icons.close, size: 20),
+                  tooltip: tr('Fechar'),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(
+                        value: true,
+                        label: Text('Markdown (.md)'),
+                        icon: Icon(
+                          Icons.description_outlined,
+                          size: 16,
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: false,
+                        label: Text('JSON (.json)'),
+                        icon: Icon(Icons.code, size: 16),
+                      ),
+                    ],
+                    selected: {_isMarkdown},
+                    onSelectionChanged: (val) {
+                      setState(() => _isMarkdown = val.first);
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                tr('Sanitizar dados sensíveis'),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                tr(
+                  'Mascara IP de rede local e omite identificadores privados',
+                ),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              value: _sanitize,
+              activeThumbColor: const Color(0xFFA78BFA),
+              onChanged: (val) {
+                setState(() => _sanitize = val);
+              },
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.5,
+                    ),
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    reportText,
+                    key: const ValueKey('report_preview_text'),
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('export_dialog_copy_button'),
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: Text(tr('Copiar')),
+                    onPressed: () {
+                      Clipboard.setData(
+                        ClipboardData(text: reportText),
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            tr(
+                              'Relatório copiado para a área de transferência!',
+                            ),
+                          ),
+                          backgroundColor: const Color(0xFF10B981),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    key: const ValueKey('export_dialog_share_button'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFA78BFA),
+                      foregroundColor: Colors.black,
+                    ),
+                    icon: const Icon(Icons.share, size: 16),
+                    label: Text(tr('Compartilhar')),
+                    onPressed: () async {
+                      final ext = _isMarkdown ? 'md' : 'json';
+                      await SharePlus.instance.share(
+                        ShareParams(
+                          text: reportText,
+                          subject: tr(
+                            'Command Diagnostico - {name} ({ext})',
+                            {'name': widget.pc?.name ?? 'PC', 'ext': ext},
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

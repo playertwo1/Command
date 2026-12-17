@@ -113,6 +113,25 @@ namespace Command.Controllers
             return Ok();
         }
 
+        [HttpPost("profiles/reorder")]
+        public async Task<ActionResult<List<DeckProfile>>> ReorderProfiles([FromBody] ReorderProfilesRequest? request)
+        {
+            if (!CanEdit) return ViewerForbidden();
+            if (request?.ProfileIds == null)
+                return BadRequest(new { error = L.T("Lista de perfis inválida.") });
+
+            try
+            {
+                var reordered = _configService.ReorderProfiles(request.ProfileIds);
+                await _hubContext.Clients.All.SendAsync("ReceiveDeckUpdate", new { reordered = true });
+                return Ok(reordered);
+            }
+            catch (DeckEditException ex)
+            {
+                return StatusCode(ex.Status, new { error = L.T(ex.Message) });
+            }
+        }
+
         /// <summary>
         /// Aperta um botao salvo: o servidor le a acao do perfil, entao o cliente nao escolhe
         /// o que roda. E o caminho do celular para qualquer tipo de acao.
