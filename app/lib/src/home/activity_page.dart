@@ -106,6 +106,7 @@ class _ActivityPageState extends State<ActivityPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = CommandColors.of(context);
 
     return ListenableBuilder(
       listenable: _controller,
@@ -170,10 +171,10 @@ class _ActivityPageState extends State<ActivityPage> {
                           children: [
                             Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.history_rounded,
                                   size: 20,
-                                  color: Color(0xFFA78BFA),
+                                  color: theme.colorScheme.primary,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
@@ -258,7 +259,7 @@ class _ActivityPageState extends State<ActivityPage> {
                                     .join(', '),
                               }),
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: const Color(0xFFF0B65F),
+                                color: colors.warning,
                                 fontSize: 12,
                               ),
                             ),
@@ -297,10 +298,10 @@ class _ActivityPageState extends State<ActivityPage> {
                               final isSuccess = job.status == 'succeeded';
                               final isFailed = job.status == 'failed';
                               final color = isSuccess
-                                  ? const Color(0xFF34D5A0)
+                                  ? colors.success
                                   : isFailed
-                                  ? const Color(0xFFF87171)
-                                  : const Color(0xFFF0B65F);
+                                  ? colors.danger
+                                  : colors.warning;
                               final icon = isSuccess
                                   ? Icons.check_circle_outline
                                   : isFailed
@@ -337,7 +338,7 @@ class _ActivityPageState extends State<ActivityPage> {
                                       style:
                                           theme.textTheme.bodySmall?.copyWith(
                                         color: isFailed
-                                            ? const Color(0xFFF87171)
+                                            ? colors.danger
                                             : theme
                                                   .colorScheme.onSurfaceVariant,
                                         fontSize: 11,
@@ -351,8 +352,8 @@ class _ActivityPageState extends State<ActivityPage> {
                                           tr(
                                             'Estado indeterminado: verifique o PC antes de reenviar (sem retry automático).',
                                           ),
-                                          style: const TextStyle(
-                                            color: Color(0xFFF0B65F),
+                                          style: TextStyle(
+                                            color: colors.warning,
                                             fontSize: 10,
                                           ),
                                         ),
@@ -364,8 +365,8 @@ class _ActivityPageState extends State<ActivityPage> {
                                           tr(
                                             'Falha: confira a conexão e o alvo antes de tentar novamente.',
                                           ),
-                                          style: const TextStyle(
-                                            color: Color(0xFFF87171),
+                                          style: TextStyle(
+                                            color: colors.danger,
                                             fontSize: 10,
                                           ),
                                         ),

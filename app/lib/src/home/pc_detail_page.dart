@@ -71,6 +71,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
         return StatefulBuilder(
           builder: (context, setModalState) {
             final theme = Theme.of(context);
+            final colors = CommandColors.of(context);
             final activePc = _controller.targetPc ?? _controller.currentPc;
             final input = HealthReportInput(
               pc: activePc,
@@ -98,7 +99,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                     top: Radius.circular(20),
                   ),
                   border: Border.all(
-                    color: const Color(0xFFA78BFA).withValues(alpha: 0.3),
+                    color: theme.colorScheme.primary.withValues(alpha: 0.3),
                     width: 1,
                   ),
                 ),
@@ -110,9 +111,9 @@ class _PcDetailPageState extends State<PcDetailPage> {
                       children: [
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.health_and_safety_outlined,
-                              color: Color(0xFFA78BFA),
+                              color: theme.colorScheme.primary,
                               size: 24,
                             ),
                             const SizedBox(width: 8),
@@ -179,7 +180,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                         ),
                       ),
                       value: sanitize,
-                      activeThumbColor: const Color(0xFFA78BFA),
+                      activeThumbColor: theme.colorScheme.primary,
                       onChanged: (val) {
                         setModalState(() => sanitize = val);
                       },
@@ -229,8 +230,9 @@ class _PcDetailPageState extends State<PcDetailPage> {
                                     tr(
                                       'Relatório copiado para a área de transferência!',
                                     ),
+                                    style: TextStyle(color: colors.onSuccess),
                                   ),
-                                  backgroundColor: const Color(0xFF10B981),
+                                  backgroundColor: colors.success,
                                   duration: const Duration(seconds: 2),
                                 ),
                               );
@@ -242,8 +244,8 @@ class _PcDetailPageState extends State<PcDetailPage> {
                           child: FilledButton.icon(
                             key: const ValueKey('export_dialog_share_button'),
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFA78BFA),
-                              foregroundColor: Colors.black,
+                              backgroundColor: theme.colorScheme.primary,
+                              foregroundColor: theme.colorScheme.onPrimary,
                             ),
                             icon: const Icon(Icons.share, size: 16),
                             label: Text(tr('Compartilhar')),
@@ -276,7 +278,11 @@ class _PcDetailPageState extends State<PcDetailPage> {
     );
   }
 
-  Widget _buildHistorySparklineCard(SystemStats stats, ThemeData theme) {
+  Widget _buildHistorySparklineCard(
+    SystemStats stats,
+    ThemeData theme,
+    CommandColors colors,
+  ) {
     final cpuValues = stats.history.map((s) => s.cpu).toList();
     final ramValues = stats.history.map((s) => s.ram).toList();
 
@@ -296,10 +302,10 @@ class _PcDetailPageState extends State<PcDetailPage> {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.show_chart,
                   size: 20,
-                  color: Color(0xFFA78BFA),
+                  color: theme.colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -322,10 +328,10 @@ class _PcDetailPageState extends State<PcDetailPage> {
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.memory,
                                 size: 14,
-                                color: Color(0xFFA78BFA),
+                                color: theme.colorScheme.primary,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -340,10 +346,10 @@ class _PcDetailPageState extends State<PcDetailPage> {
                           ),
                           Text(
                             '${stats.cpuUsage.toStringAsFixed(1)}%',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
-                              color: Color(0xFFA78BFA),
+                              color: theme.colorScheme.primary,
                             ),
                           ),
                         ],
@@ -351,7 +357,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                       const SizedBox(height: 6),
                       MetricSparkline(
                         values: cpuValues,
-                        lineColor: const Color(0xFFA78BFA),
+                        lineColor: theme.colorScheme.primary,
                         height: 38,
                       ),
                     ],
@@ -367,10 +373,10 @@ class _PcDetailPageState extends State<PcDetailPage> {
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.storage,
                                 size: 14,
-                                color: Color(0xFF38BDF8),
+                                color: colors.info,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -385,10 +391,10 @@ class _PcDetailPageState extends State<PcDetailPage> {
                           ),
                           Text(
                             '${stats.ramUsedPercent.toStringAsFixed(1)}%',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
-                              color: Color(0xFF38BDF8),
+                              color: colors.info,
                             ),
                           ),
                         ],
@@ -396,7 +402,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                       const SizedBox(height: 6),
                       MetricSparkline(
                         values: ramValues,
-                        lineColor: const Color(0xFF38BDF8),
+                        lineColor: colors.info,
                         height: 38,
                       ),
                     ],
@@ -410,12 +416,16 @@ class _PcDetailPageState extends State<PcDetailPage> {
     );
   }
 
-  Widget _buildTempHistoryCard(SystemStats stats, ThemeData theme) {
+  Widget _buildTempHistoryCard(
+    SystemStats stats,
+    ThemeData theme,
+    CommandColors colors,
+  ) {
     List<double> series(double? Function(MetricSample s) pick) =>
         stats.history.map(pick).whereType<double>().toList();
 
     Widget metric(String label, double? now, List<double> values) {
-      final color = thermalColor(now);
+      final color = thermalColor(now, colors: colors);
       return Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -478,10 +488,10 @@ class _PcDetailPageState extends State<PcDetailPage> {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.device_thermostat,
                   size: 20,
-                  color: Color(0xFFA78BFA),
+                  color: theme.colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -506,7 +516,11 @@ class _PcDetailPageState extends State<PcDetailPage> {
     );
   }
 
-  Widget _buildDiskVolumesCard(SystemStats stats, ThemeData theme) {
+  Widget _buildDiskVolumesCard(
+    SystemStats stats,
+    ThemeData theme,
+    CommandColors colors,
+  ) {
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -523,10 +537,10 @@ class _PcDetailPageState extends State<PcDetailPage> {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.dns_outlined,
                   size: 20,
-                  color: Color(0xFFA78BFA),
+                  color: theme.colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -550,15 +564,17 @@ class _PcDetailPageState extends State<PcDetailPage> {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.15,
+                          ),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           disk.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 11,
-                            color: Color(0xFFA78BFA),
+                            color: theme.colorScheme.primary,
                           ),
                         ),
                       ),
@@ -590,10 +606,10 @@ class _PcDetailPageState extends State<PcDetailPage> {
                   backgroundColor: theme.colorScheme.surfaceContainerHighest,
                   valueColor: AlwaysStoppedAnimation<Color>(
                     disk.usagePercent >= 90
-                        ? const Color(0xFFEF4444)
+                        ? colors.danger
                         : (disk.usagePercent >= 75
-                              ? const Color(0xFFF59E0B)
-                              : const Color(0xFF10B981)),
+                              ? colors.warning
+                              : colors.success),
                   ),
                 ),
               ),
@@ -607,7 +623,8 @@ class _PcDetailPageState extends State<PcDetailPage> {
 
   Widget _buildTopProcessRow(
     TopProcessItem proc,
-    ThemeData theme, {
+    ThemeData theme,
+    CommandColors colors, {
     required bool isMemory,
   }) {
     final valStr = isMemory
@@ -666,8 +683,8 @@ class _PcDetailPageState extends State<PcDetailPage> {
               fontWeight: FontWeight.w600,
               fontSize: 12,
               color: isMemory
-                  ? const Color(0xFF38BDF8)
-                  : const Color(0xFFA78BFA),
+                  ? colors.info
+                  : theme.colorScheme.primary,
             ),
           ),
         ],
@@ -675,7 +692,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
     );
   }
 
-  Widget _buildTopProcessesCard(ThemeData theme) {
+  Widget _buildTopProcessesCard(ThemeData theme, CommandColors colors) {
     final sortIndex = _controller.processSortIndex;
     final topProcesses = _controller.topProcesses;
     final procs = sortIndex == 0
@@ -701,10 +718,10 @@ class _PcDetailPageState extends State<PcDetailPage> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.analytics_outlined,
                       size: 20,
-                      color: Color(0xFFA78BFA),
+                      color: theme.colorScheme.primary,
                     ),
                     const SizedBox(width: 8),
                     Text(
@@ -743,14 +760,16 @@ class _PcDetailPageState extends State<PcDetailPage> {
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
                           color: sortIndex == 0
-                              ? const Color(0xFFA78BFA).withValues(alpha: 0.25)
+                              ? theme.colorScheme.primary.withValues(
+                                  alpha: 0.25,
+                                )
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
                           border: sortIndex == 0
                               ? Border.all(
-                                  color: const Color(
-                                    0xFFA78BFA,
-                                  ).withValues(alpha: 0.6),
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: 0.6,
+                                  ),
                                 )
                               : null,
                         ),
@@ -763,7 +782,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                                   ? FontWeight.bold
                                   : FontWeight.normal,
                               color: sortIndex == 0
-                                  ? const Color(0xFFA78BFA)
+                                  ? theme.colorScheme.primary
                                   : theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -779,14 +798,16 @@ class _PcDetailPageState extends State<PcDetailPage> {
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
                           color: sortIndex == 1
-                              ? const Color(0xFFA78BFA).withValues(alpha: 0.25)
+                              ? theme.colorScheme.primary.withValues(
+                                  alpha: 0.25,
+                                )
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
                           border: sortIndex == 1
                               ? Border.all(
-                                  color: const Color(
-                                    0xFFA78BFA,
-                                  ).withValues(alpha: 0.6),
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: 0.6,
+                                  ),
                                 )
                               : null,
                         ),
@@ -799,7 +820,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                                   ? FontWeight.bold
                                   : FontWeight.normal,
                               color: sortIndex == 1
-                                  ? const Color(0xFFA78BFA)
+                                  ? theme.colorScheme.primary
                                   : theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -831,7 +852,12 @@ class _PcDetailPageState extends State<PcDetailPage> {
               )
             else ...[
               for (final proc in procs) ...[
-                _buildTopProcessRow(proc, theme, isMemory: sortIndex == 0),
+                _buildTopProcessRow(
+                  proc,
+                  theme,
+                  colors,
+                  isMemory: sortIndex == 0,
+                ),
                 if (proc != procs.last)
                   Divider(
                     height: 1,
@@ -859,7 +885,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: const Color(0xFFA78BFA).withValues(alpha: 0.25),
+          color: theme.colorScheme.primary.withValues(alpha: 0.25),
         ),
       ),
       child: Padding(
@@ -872,12 +898,12 @@ class _PcDetailPageState extends State<PcDetailPage> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+                    color: theme.colorScheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.health_and_safety_outlined,
-                    color: Color(0xFFA78BFA),
+                    color: theme.colorScheme.primary,
                     size: 20,
                   ),
                 ),
@@ -913,10 +939,10 @@ class _PcDetailPageState extends State<PcDetailPage> {
                     key: const ValueKey('export_diagnostics_card_button'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      backgroundColor: const Color(
-                        0xFFA78BFA,
-                      ).withValues(alpha: 0.15),
-                      foregroundColor: const Color(0xFFA78BFA),
+                      backgroundColor: theme.colorScheme.primary.withValues(
+                        alpha: 0.15,
+                      ),
+                      foregroundColor: theme.colorScheme.primary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),
@@ -944,6 +970,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = CommandColors.of(context);
     final signalR = _controller.signalR;
 
     return ListenableBuilder(
@@ -960,7 +987,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                   Text(
                     targetPc.name,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFFA78BFA),
+                      color: theme.colorScheme.primary,
                     ),
                   ),
               ],
@@ -1009,8 +1036,8 @@ class _PcDetailPageState extends State<PcDetailPage> {
                               Icons.computer,
                               size: 20,
                               color: isConnected
-                                  ? const Color(0xFF34D5A0)
-                                  : const Color(0xFFF87171),
+                                  ? colors.success
+                                  : colors.danger,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -1042,8 +1069,8 @@ class _PcDetailPageState extends State<PcDetailPage> {
                                       : Icons.cancel_outlined,
                                   size: 14,
                                   color: isConnected
-                                      ? const Color(0xFF34D5A0)
-                                      : const Color(0xFFF87171),
+                                      ? colors.success
+                                      : colors.danger,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
@@ -1052,8 +1079,8 @@ class _PcDetailPageState extends State<PcDetailPage> {
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                     color: isConnected
-                                        ? const Color(0xFF34D5A0)
-                                        : const Color(0xFFF87171),
+                                        ? colors.success
+                                        : colors.danger,
                                   ),
                                 ),
                               ],
@@ -1071,9 +1098,9 @@ class _PcDetailPageState extends State<PcDetailPage> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _buildHistorySparklineCard(stats, theme),
+                      _buildHistorySparklineCard(stats, theme, colors),
                       const SizedBox(height: 12),
-                      _buildTempHistoryCard(stats, theme),
+                      _buildTempHistoryCard(stats, theme, colors),
                       const SizedBox(height: 12),
                     ],
                   );
@@ -1083,10 +1110,10 @@ class _PcDetailPageState extends State<PcDetailPage> {
                   if (stats.disks.isEmpty) return const SizedBox.shrink();
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: _buildDiskVolumesCard(stats, theme),
+                    child: _buildDiskVolumesCard(stats, theme, colors),
                   );
                 }),
-                _buildTopProcessesCard(theme),
+                _buildTopProcessesCard(theme, colors),
                 const SizedBox(height: 12),
                 _buildDiagnosticsExportCard(
                   context,

@@ -3,6 +3,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/desktop_stream/screen_coordinate_mapper.dart';
+import 'package:command/src/remote_input/pointer_input_queue.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -83,11 +84,13 @@ class TrackpadPage extends StatefulWidget {
 }
 
 class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
+  static const Duration _rateLimitSnackBarCooldown = Duration(seconds: 4);
   CommandClient? _client;
   SavedPc? _activePc;
   List<SavedPc> _availablePcs = [];
 
   late final DesktopStreamController _streamController;
+  late final PointerInputQueue _pointerQueue;
   PageRoute<dynamic>? _route;
   bool _switchingPc = false;
   Future<void>? _sessionStart;
@@ -96,6 +99,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   bool _streamEnabled = true;
   Offset? _tapRipplePosition;
   Timer? _rippleTimer;
+  Timer? _rateLimitSnackBarTimer;
 
   RemoteInputStatus _status = RemoteInputStatus.connecting;
   String? _statusMessage;
@@ -168,6 +172,11 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     _activePc = widget.initialPc;
     _availablePcs = widget.availablePcs != null ? List.from(widget.availablePcs!) : [];
     _client = widget.client;
+    _pointerQueue = PointerInputQueue(
+      onSendMove: _dispatchMouseMove,
+      onSendScroll: _dispatchMouseScroll,
+      onError: _handleException,
+    );
 
     if (widget.streamController != null) {
       _streamController = widget.streamController!;
@@ -209,6 +218,9 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   void dispose() {
     trackpadRouteObserver.unsubscribe(this);
     _TrackpadOrientation.update(this, false);
+    _pointerQueue.dispose();
+    _rateLimitSnackBarTimer?.cancel();
+    _rateLimitSnackBarTimer = null;
     _rippleTimer?.cancel();
     _streamController.stop();
     if (_createdLocalController) {
@@ -293,6 +305,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         if (!_switchingPc) _startStream();
       }
     } on RemoteInputLockedException catch (e) {
+      _pointerQueue.reset();
       if (mounted) {
         setState(() {
           _status = RemoteInputStatus.locked;
@@ -300,6 +313,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         });
       }
     } on RemoteInputForbiddenException catch (e) {
+      _pointerQueue.reset();
       if (mounted) {
         setState(() {
           _status = RemoteInputStatus.forbidden;
@@ -307,6 +321,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         });
       }
     } on RemoteInputSessionExpiredException catch (e) {
+      _pointerQueue.reset();
       if (mounted) {
         setState(() {
           _status = RemoteInputStatus.expired;
@@ -314,6 +329,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         });
       }
     } on RemoteInputConflictException catch (e) {
+      _pointerQueue.reset();
       if (mounted) {
         setState(() {
           _status = RemoteInputStatus.conflict;
@@ -342,6 +358,9 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   Future<void> _switchPc(SavedPc pc) async {
     if (_switchingPc || pc.id == _activePc?.id) return;
     _switchingPc = true;
+    _pointerQueue.reset();
+    _rateLimitSnackBarTimer?.cancel();
+    _rateLimitSnackBarTimer = null;
     try {
       await _endSession();
       if (!mounted) return;
@@ -360,24 +379,38 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     await _startSession();
   }
 
+  bool get _isInputBlocked =>
+      _client == null ||
+      _switchingPc ||
+      _status == RemoteInputStatus.locked ||
+      _status == RemoteInputStatus.forbidden ||
+      _status == RemoteInputStatus.conflict ||
+      _status == RemoteInputStatus.expired;
+
+  bool get _canSendInput => !_isInputBlocked;
+
   void _handleException(Object e) {
     if (!mounted) return;
     if (e is RemoteInputLockedException) {
+      _pointerQueue.reset();
       setState(() {
         _status = RemoteInputStatus.locked;
         _statusMessage = e.message;
       });
     } else if (e is RemoteInputForbiddenException) {
+      _pointerQueue.reset();
       setState(() {
         _status = RemoteInputStatus.forbidden;
         _statusMessage = e.message;
       });
     } else if (e is RemoteInputSessionExpiredException) {
+      _pointerQueue.reset();
       setState(() {
         _status = RemoteInputStatus.expired;
         _statusMessage = _formatExpiredMessage(e.message);
       });
     } else if (e is RemoteInputConflictException) {
+      _pointerQueue.reset();
       setState(() {
         _status = RemoteInputStatus.conflict;
         _statusMessage = e.message;
@@ -391,13 +424,19 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         ),
       );
     } else if (e is RemoteInputRateLimitException) {
+      if (_rateLimitSnackBarTimer != null) return;
+      _rateLimitSnackBarTimer = Timer(_rateLimitSnackBarCooldown, () {
+        _rateLimitSnackBarTimer = null;
+      });
       final colors = CommandColors.of(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.message, style: TextStyle(color: colors.onWarning)),
-          backgroundColor: colors.warning,
-        ),
-      );
+      ScaffoldMessenger.of(context)
+        ..removeCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(e.message, style: TextStyle(color: colors.onWarning)),
+            backgroundColor: colors.warning,
+          ),
+        );
     }
   }
 
@@ -407,12 +446,6 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     }
     return rawMessage;
   }
-
-  bool get _isInputBlocked =>
-      _client == null ||
-      _status == RemoteInputStatus.locked ||
-      _status == RemoteInputStatus.forbidden ||
-      _status == RemoteInputStatus.expired;
 
   bool get _shouldShowStatusBanner =>
       _statusMessage != null ||
@@ -543,23 +576,33 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     _sendMouseClick('left');
   }
 
-  Future<void> _sendMouseMove(double dx, double dy) async {
-    if (_isInputBlocked) {
-      return;
-    }
-    try {
-      await _client!.sendMouseMove(dx, dy, deviceId: _activePc?.id);
-    } catch (e) {
-      _handleException(e);
-    }
+  Future<void> _dispatchMouseMove(double dx, double dy) async {
+    final client = _client;
+    if (client == null || !_canSendInput) return;
+    await client.sendMouseMove(dx, dy, deviceId: _activePc?.id);
+  }
+
+  Future<void> _dispatchMouseScroll(int deltaX, int deltaY) async {
+    final client = _client;
+    if (client == null || !_canSendInput) return;
+    await client.sendMouseScroll(deltaX, deltaY, deviceId: _activePc?.id);
+  }
+
+  void _sendMouseMove(double dx, double dy) {
+    if (!_canSendInput) return;
+    _pointerQueue.enqueueMove(dx, dy);
   }
 
   Future<void> _sendMouseClick(String button, {String action = 'click'}) async {
-    if (_isInputBlocked) {
+    if (!_canSendInput) return;
+    final targetClient = _client;
+    final targetDeviceId = _activePc?.id;
+    await _pointerQueue.flushMoves();
+    if (!mounted || !_canSendInput || _client != targetClient) {
       return;
     }
     try {
-      await _client!.sendMouseClick(button, action: action, deviceId: _activePc?.id);
+      await targetClient!.sendMouseClick(button, action: action, deviceId: targetDeviceId);
     } catch (e) {
       _handleException(e);
     }
@@ -604,15 +647,9 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     }
   }
 
-  Future<void> _sendMouseScroll(int deltaX, int deltaY) async {
-    if (_isInputBlocked) {
-      return;
-    }
-    try {
-      await _client!.sendMouseScroll(deltaX, deltaY, deviceId: _activePc?.id);
-    } catch (e) {
-      _handleException(e);
-    }
+  void _sendMouseScroll(int deltaX, int deltaY) {
+    if (!_canSendInput) return;
+    _pointerQueue.enqueueScroll(deltaX, deltaY);
   }
 
   Future<void> _sendKey(String key) async {
