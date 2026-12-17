@@ -825,13 +825,22 @@ class _ActionsPageState extends State<ActionsPage> {
                   savedMacAddress: targetPc?.wolConfig?.macAddress,
                   onWakeConfigSaved: (_) => _controller.loadPc(),
                   onOpenDockMode: () {
+                    final hasTargetClient = _controller.targetClient != null;
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => DockDashboardPage(
-                          stats: signalR?.systemStats.value ?? SystemStats(),
+                          initialStats: signalR?.systemStats.value,
+                          signalRService: signalR,
                           pcName:
                               targetPc?.name ?? activePc?.name ?? 'Command PC',
-                          onCaptureScreen: _controller.captureScreenshot,
+                          onLockPc: hasTargetClient
+                              ? _controller.lockTargetPc
+                              : null,
+                          onCaptureScreen: hasTargetClient
+                              ? () => _controller.captureScreenshot(
+                                  rethrowOnError: true,
+                                )
+                              : null,
                         ),
                       ),
                     );
