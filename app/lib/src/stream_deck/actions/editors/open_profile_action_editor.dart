@@ -23,7 +23,9 @@ class _OpenProfileActionEditorState extends State<OpenProfileActionEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final profiles = widget.args.profiles;
+    final profiles = widget.args.profiles
+        .where((p) => p.id != widget.args.activeProfileId)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -34,7 +36,23 @@ class _OpenProfileActionEditorState extends State<OpenProfileActionEditor> {
             border: const OutlineInputBorder(),
           ),
           items: profiles
-              .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
+              .map(
+                (p) => DropdownMenuItem(
+                  value: p.id,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (p.isFolder) ...[
+                        const Icon(Icons.folder_outlined, size: 18),
+                        const SizedBox(width: 8),
+                      ],
+                      Flexible(
+                        child: Text(p.name, overflow: TextOverflow.ellipsis),
+                      ),
+                    ],
+                  ),
+                ),
+              )
               .toList(),
           onChanged: (val) {
             setState(() => _profileId = val);

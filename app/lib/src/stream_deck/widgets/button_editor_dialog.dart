@@ -5,11 +5,15 @@ import 'package:flutter/material.dart';
 class ButtonEditorDialog extends StatelessWidget {
   final DeckButton button;
   final Function(DeckButton) onSave;
+  final List<DeckProfile> profiles;
+  final String? activeProfileId;
 
   const ButtonEditorDialog({
     super.key,
     required this.button,
     required this.onSave,
+    this.profiles = const [],
+    this.activeProfileId,
   });
 
   @override
@@ -20,6 +24,8 @@ class ButtonEditorDialog extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 500, maxHeight: 700),
         child: ButtonPropertyPanel(
           button: button,
+          profiles: profiles,
+          activeProfileId: activeProfileId,
           onSave: (btn) {
             onSave(btn);
             Navigator.of(context).pop();

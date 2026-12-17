@@ -19,6 +19,7 @@ class ButtonPropertyPanel extends StatefulWidget {
   final Function(DeckButton) onSave;
   final VoidCallback? onCancel;
   final List<DeckProfile> profiles;
+  final String? activeProfileId;
 
   const ButtonPropertyPanel({
     super.key,
@@ -26,6 +27,7 @@ class ButtonPropertyPanel extends StatefulWidget {
     required this.onSave,
     this.onCancel,
     this.profiles = const [],
+    this.activeProfileId,
   });
 
   static Key stateKeyFor(DeckButton button) =>
@@ -171,6 +173,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
         onChanged: onChanged,
         remote: _remote,
         profiles: widget.profiles,
+        activeProfileId: widget.activeProfileId,
         suggestLabel: _suggestLabel,
         suggestIcon: _suggestIcon,
       );

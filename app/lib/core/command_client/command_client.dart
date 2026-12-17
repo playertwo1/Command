@@ -384,6 +384,20 @@ class CommandClient {
     await _dio.delete('/api/StreamDeck/profiles/$id');
   }
 
+  Future<List<DeckProfile>> reorderProfiles(List<String> profileIds) async {
+    final response = await _dio.post(
+      '/api/StreamDeck/profiles/reorder',
+      data: {'profileIds': profileIds},
+    );
+    final data = response.data;
+    if (data is List) {
+      return data
+          .map((e) => DeckProfile.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    }
+    return getProfiles();
+  }
+
   /// Aperta um botão salvo: o PC lê a ação do perfil. É o caminho do deck — o
   /// /execute com ação avulsa recusa (403), de fora do PC, ações que rodam código.
   /// Dispara uma ação tipada que não executa código arbitrário (mídia, volume, app do catálogo).
