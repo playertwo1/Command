@@ -55,11 +55,13 @@ namespace Command.Actions.Providers
                     continue; // não aninha multi
                 if (step.DelayMs > 0)
                     await Task.Delay(step.DelayMs);
-                await c.ExecuteAsync(new DeckAction
+                var result = await c.ExecuteAsync(new DeckAction
                 {
                     Type = step.Type!,
                     Parameters = step.Parameters ?? new Dictionary<string, string>()
                 });
+                if (!result.Success)
+                    break;
             }
         }
     }

@@ -34,11 +34,13 @@ class ButtonLook {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final bool failed;
 
   ButtonLook({
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.failed = false,
   });
 
   DeckAction? get action => button.action;
@@ -119,6 +121,7 @@ class ButtonLook {
       color: color,
       active: on,
       activeColor: activeColor ?? this.activeColor,
+      failed: failed,
       onTap: onTap,
       onLongPress: onLongPress,
       radius: button.cornerRadius?.toDouble(),

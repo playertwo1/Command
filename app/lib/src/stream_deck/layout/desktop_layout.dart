@@ -7,6 +7,7 @@ import 'package:command/src/config/appearance_settings_page.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
+import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
 import 'package:command/src/stream_deck/widgets/connection_chip.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
@@ -108,6 +109,17 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                     label: Text(tr('Novo perfil')),
                     style: ElevatedButton.styleFrom(
                       minimumSize: Size(double.infinity, 40),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  child: OutlinedButton.icon(
+                    onPressed: _openStarterTemplates,
+                    icon: const Icon(Icons.auto_awesome, size: 18),
+                    label: Text(tr('Modelos prontos')),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 38),
                     ),
                   ),
                 ),
@@ -545,5 +557,20 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       widget.controller.updateProfileFull,
       canToggleFolder: canToggleFolder,
     );
+  }
+
+  void _openStarterTemplates() {
+    _guardDirty(() {
+      StarterTemplatesDialog.show(
+        context,
+        onApplied: (created) async {
+          await widget.controller.loadProfiles();
+          widget.controller.switchProfile(created.id);
+          if (mounted) {
+            setState(() => _selectedButton = null);
+          }
+        },
+      );
+    });
   }
 }

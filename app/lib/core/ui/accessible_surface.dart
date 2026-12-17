@@ -16,6 +16,8 @@ class AccessibleSurface extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onTapDown,
+    this.onTapUp,
+    this.onTapCancel,
     this.onLongPress,
     this.semanticLabel,
     this.semanticHint,
@@ -38,6 +40,8 @@ class AccessibleSurface extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
   final GestureTapDownCallback? onTapDown;
+  final GestureTapUpCallback? onTapUp;
+  final GestureTapCancelCallback? onTapCancel;
   final VoidCallback? onLongPress;
   final String? semanticLabel;
   final String? semanticHint;
@@ -192,6 +196,8 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: widget.onTapDown,
+              onTapUp: widget.onTapUp,
+              onTapCancel: widget.onTapCancel,
               onTap: widget.onTap,
               onLongPress: widget.onLongPress,
               child: ExcludeSemantics(
