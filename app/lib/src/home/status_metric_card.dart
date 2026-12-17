@@ -1,9 +1,11 @@
+import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
 import 'thermal_color.dart';
 
 /// Card displaying a single hardware metric (CPU, RAM, Disk, GPU) with progress
-/// bar and optional temperature badge.
+/// bar (when online) or muted offline indicator (when disconnected), plus an
+/// optional temperature badge.
 class StatusMetricCard extends StatelessWidget {
   final String title;
   final String value;
@@ -12,6 +14,8 @@ class StatusMetricCard extends StatelessWidget {
   final IconData icon;
   final double? tempC;
   final bool showTempBadge;
+  final bool isConnected;
+  final DateTime? lastUpdatedAt;
 
   const StatusMetricCard({
     super.key,
@@ -22,6 +26,8 @@ class StatusMetricCard extends StatelessWidget {
     required this.icon,
     this.tempC,
     this.showTempBadge = false,
+    this.isConnected = true,
+    this.lastUpdatedAt,
   });
 
   Color _progressColor(double p) {
@@ -30,9 +36,26 @@ class StatusMetricCard extends StatelessWidget {
     return const Color(0xFF34D5A0); // Verde
   }
 
-  Widget _buildTempBadge(double? temp) {
-    final String text = temp != null ? '${temp.toStringAsFixed(0)}°C' : 'N/D';
-    final Color color = thermalColor(temp);
+  String _formatCollectedTime(DateTime dt) {
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    final ss = local.second.toString().padLeft(2, '0');
+    return '$hh:$mm:$ss';
+  }
+
+  Widget _buildTempBadge(
+    ThemeData theme,
+    double? temp, {
+    required bool muted,
+  }) {
+    final effectiveTemp = (muted && lastUpdatedAt == null) ? null : temp;
+    final String text = effectiveTemp != null
+        ? '${effectiveTemp.toStringAsFixed(0)}°C'
+        : 'N/D';
+    final Color color = muted
+        ? theme.colorScheme.onSurfaceVariant
+        : thermalColor(effectiveTemp);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
@@ -44,12 +67,12 @@ class StatusMetricCard extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.thermostat, size: 10, color: color),
+          Icon(Icons.thermostat, size: 11, color: color),
           const SizedBox(width: 2),
           Text(
             text,
             style: TextStyle(
-              fontSize: 10,
+              fontSize: 11,
               fontWeight: FontWeight.bold,
               color: color,
             ),
@@ -62,76 +85,128 @@ class StatusMetricCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      elevation: 0,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+    final mutedColor = theme.colorScheme.onSurfaceVariant;
+    final displayValue = (!isConnected && lastUpdatedAt == null) ? '--' : value;
+    final offlineStatusText = lastUpdatedAt != null
+        ? tr('Offline · {time}', {'time': _formatCollectedTime(lastUpdatedAt!)})
+        : tr('Offline · Indisponível');
+    final semanticLabel = isConnected
+        ? '$title: $displayValue, $subvalue'
+        : '$title: $displayValue, $offlineStatusText';
+
+    return Semantics(
+      container: true,
+      label: semanticLabel,
+      child: Card(
+        margin: EdgeInsets.zero,
+        elevation: 0,
+        color: isConnected
+            ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35)
+            : theme.colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: isConnected
+                ? theme.colorScheme.outlineVariant.withValues(alpha: 0.4)
+                : theme.colorScheme.outlineVariant.withValues(alpha: 0.25),
+          ),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: isConnected ? null : mutedColor,
+                          ),
+                        ),
+                        if (showTempBadge) ...[
+                          const SizedBox(width: 6),
+                          _buildTempBadge(theme, tempC, muted: !isConnected),
+                        ],
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: isConnected ? theme.colorScheme.primary : mutedColor,
+                  ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    displayValue,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.5,
+                      color: isConnected ? null : mutedColor,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subvalue,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: mutedColor,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+              if (isConnected)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 5,
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      _progressColor(progress),
+                    ),
+                  ),
+                )
+              else
                 Row(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
+                    Icon(
+                      lastUpdatedAt != null
+                          ? Icons.history
+                          : Icons.cloud_off_outlined,
+                      size: 13,
+                      color: mutedColor,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        offlineStatusText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: mutedColor,
+                        ),
                       ),
                     ),
-                    if (showTempBadge) ...[
-                      const SizedBox(width: 6),
-                      _buildTempBadge(tempC),
-                    ],
                   ],
                 ),
-                Icon(icon, size: 18, color: theme.colorScheme.primary),
-              ],
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subvalue,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 5,
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  _progressColor(progress),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
