@@ -45,13 +45,20 @@ Future<ControlPairingCredential> exchangeControlPairingTicket(
     final data = response.data;
     final deviceId = data?['deviceId'];
     final credential = data?['credential'];
+    final apiKey = data?['apiKey'];
     if (deviceId is! String ||
         !RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(deviceId) ||
         credential is! String ||
-        !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(credential)) {
+        !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(credential) ||
+        (apiKey != null &&
+            (apiKey is! String || apiKey.isEmpty || apiKey.length > 256))) {
       throw const FormatException('Invalid pairing response.');
     }
-    return ControlPairingCredential(deviceId: deviceId, credential: credential);
+    return ControlPairingCredential(
+      deviceId: deviceId,
+      credential: credential,
+      apiKey: apiKey as String?,
+    );
   } finally {
     dio.close(force: true);
   }

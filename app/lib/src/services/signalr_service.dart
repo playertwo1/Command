@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:command/core/command_client/models/json_parse_helpers.dart';
 import 'package:command/core/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/signalr_client.dart';
@@ -36,20 +37,6 @@ class MetricSample {
   });
 
   factory MetricSample.fromJson(Map<String, dynamic> json) {
-    double parseDouble(dynamic val) {
-      if (val == null) return 0;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val) ?? 0;
-      return 0;
-    }
-
-    double? parseNullableDouble(dynamic val) {
-      if (val == null) return null;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val);
-      return null;
-    }
-
     DateTime parseDate(dynamic val) {
       if (val is String) return DateTime.tryParse(val) ?? DateTime.now();
       return DateTime.now();
@@ -57,11 +44,11 @@ class MetricSample {
 
     return MetricSample(
       timestampUtc: parseDate(json['timestampUtc'] ?? json['TimestampUtc']),
-      cpu: parseDouble(json['cpu'] ?? json['Cpu']),
-      ram: parseDouble(json['ram'] ?? json['Ram']),
-      gpu: parseDouble(json['gpu'] ?? json['Gpu']),
-      cpuTempC: parseNullableDouble(json['cpuTempC'] ?? json['CpuTempC']),
-      gpuTempC: parseNullableDouble(json['gpuTempC'] ?? json['GpuTempC']),
+      cpu: parseJsonDouble(json['cpu'] ?? json['Cpu']),
+      ram: parseJsonDouble(json['ram'] ?? json['Ram']),
+      gpu: parseJsonDouble(json['gpu'] ?? json['Gpu']),
+      cpuTempC: parseJsonNullableDouble(json['cpuTempC'] ?? json['CpuTempC']),
+      gpuTempC: parseJsonNullableDouble(json['gpuTempC'] ?? json['GpuTempC']),
     );
   }
 }
@@ -82,19 +69,14 @@ class DiskVolume {
   });
 
   factory DiskVolume.fromJson(Map<String, dynamic> json) {
-    double parseDouble(dynamic val) {
-      if (val == null) return 0;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val) ?? 0;
-      return 0;
-    }
-
     return DiskVolume(
       name: (json['name'] ?? json['Name'] ?? '').toString(),
       label: (json['label'] ?? json['Label'] ?? '').toString(),
-      totalGb: parseDouble(json['totalGB'] ?? json['TotalGB']),
-      availableGb: parseDouble(json['availableGB'] ?? json['AvailableGB']),
-      usagePercent: parseDouble(json['usagePercent'] ?? json['UsagePercent']),
+      totalGb: parseJsonDouble(json['totalGB'] ?? json['TotalGB']),
+      availableGb: parseJsonDouble(json['availableGB'] ?? json['AvailableGB']),
+      usagePercent: parseJsonDouble(
+        json['usagePercent'] ?? json['UsagePercent'],
+      ),
     );
   }
 }
@@ -161,28 +143,6 @@ class SystemStats {
   }
 
   factory SystemStats.fromJson(Map<String, dynamic> json) {
-    double parseDouble(dynamic val) {
-      if (val == null) return 0;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val) ?? 0;
-      return 0;
-    }
-
-    double? parseNullableDouble(dynamic val) {
-      if (val == null) return null;
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val);
-      return null;
-    }
-
-    int parseInt(dynamic val) {
-      if (val == null) return 0;
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 0;
-      return 0;
-    }
-
     int? parseNullableInt(dynamic val) {
       if (val == null) return null;
       if (val is int) return val;
@@ -219,21 +179,25 @@ class SystemStats {
     }
 
     return SystemStats(
-      cpuUsage: parseDouble(json['cpuUsage'] ?? json['CpuUsage']),
-      ramUsage: parseDouble(json['ramUsage'] ?? json['RamUsage']),
-      ramTotal: parseDouble(json['ramTotal'] ?? json['RamTotal']),
-      ramAvailable: parseDouble(json['ramAvailable'] ?? json['RamAvailable']),
-      netUp: parseDouble(json['netUpKBps'] ?? json['NetUpKBps']),
-      netDown: parseDouble(json['netDownKBps'] ?? json['NetDownKBps']),
-      gpuUsage: parseDouble(json['gpuUsage'] ?? json['GpuUsage']),
-      diskUsage: parseDouble(json['diskUsage'] ?? json['DiskUsage']),
-      diskTotalGb: parseDouble(json['diskTotalGB'] ?? json['DiskTotalGB']),
-      diskAvailableGb: parseDouble(
+      cpuUsage: parseJsonDouble(json['cpuUsage'] ?? json['CpuUsage']),
+      ramUsage: parseJsonDouble(json['ramUsage'] ?? json['RamUsage']),
+      ramTotal: parseJsonDouble(json['ramTotal'] ?? json['RamTotal']),
+      ramAvailable: parseJsonDouble(
+        json['ramAvailable'] ?? json['RamAvailable'],
+      ),
+      netUp: parseJsonDouble(json['netUpKBps'] ?? json['NetUpKBps']),
+      netDown: parseJsonDouble(json['netDownKBps'] ?? json['NetDownKBps']),
+      gpuUsage: parseJsonDouble(json['gpuUsage'] ?? json['GpuUsage']),
+      diskUsage: parseJsonDouble(json['diskUsage'] ?? json['DiskUsage']),
+      diskTotalGb: parseJsonDouble(json['diskTotalGB'] ?? json['DiskTotalGB']),
+      diskAvailableGb: parseJsonDouble(
         json['diskAvailableGB'] ?? json['DiskAvailableGB'],
       ),
-      uptimeSeconds: parseInt(json['uptimeSeconds'] ?? json['UptimeSeconds']),
-      cpuTempC: parseNullableDouble(json['cpuTempC'] ?? json['CpuTempC']),
-      gpuTempC: parseNullableDouble(json['gpuTempC'] ?? json['GpuTempC']),
+      uptimeSeconds: parseJsonInt(
+        json['uptimeSeconds'] ?? json['UptimeSeconds'],
+      ),
+      cpuTempC: parseJsonNullableDouble(json['cpuTempC'] ?? json['CpuTempC']),
+      gpuTempC: parseJsonNullableDouble(json['gpuTempC'] ?? json['GpuTempC']),
       batteryPercent: parseNullableInt(
         json['batteryPercent'] ?? json['BatteryPercent'],
       ),

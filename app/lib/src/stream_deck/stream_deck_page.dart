@@ -346,7 +346,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     }
   }
 
-  Future<void> _showButtonMenu(DeckButton button) async {
+  Future<void> _showButtonMenu(
+    DeckButton button, {
+    int? gridRows,
+    int? gridColumns,
+  }) async {
     final source = controller.currentProfile.value;
     if (source == null) return;
     final result = await showModalBottomSheet<String>(
@@ -378,7 +382,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     );
     if (!mounted || result == null) return;
     if (result == 'edit') {
-      _editButton(button);
+      _editButton(button, gridRows: gridRows, gridColumns: gridColumns);
     } else {
       await showButtonTransfer(
         context, controller: controller, source: source,
@@ -387,16 +391,33 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     }
   }
 
-  void _editButton(DeckButton button) {
+  void _editButton(DeckButton button, {int? gridRows, int? gridColumns}) {
     // O diálogo já fechou quando a resposta do PC chega: o aviso usa o messenger da
     // página, não o context do diálogo.
     final messenger = ScaffoldMessenger.of(context);
+    var current = button;
     showDialog(
       context: context,
       builder: (context) => ButtonEditorDialog(
         button: button,
         profiles: controller.profiles.value,
         activeProfileId: controller.currentProfile.value?.id,
+        gridRows: gridRows,
+        gridColumns: gridColumns,
+        onMove: button.id.isEmpty
+            ? null
+            : (newRow, newCol) async {
+                final profile = controller.currentProfile.value;
+                final latest = profile?.buttons
+                        .where((b) => b.id == current.id)
+                        .firstOrNull ??
+                    current;
+                await controller.moveButton(latest, newRow, newCol);
+                final updated = controller.currentProfile.value?.buttons
+                    .where((b) => b.id == current.id)
+                    .firstOrNull;
+                current = updated ?? latest.copyWith(row: newRow, column: newCol);
+              },
         onSave: (b) async {
           final refused = await controller.updateButton(b);
           if (refused != null) {
@@ -528,7 +549,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     final canDrag = _editMode && !reflow && !controller.offline.value &&
         profile.revision != null && !_savingDrag;
     Widget emptyCell(int row, int column) {
-      final child = _buildCell(row, column, null, profiles);
+      final child = _buildCell(row, column, null, profiles, rows, columns);
       if (!canDrag) return child;
       return DragTarget<({DeckProfile source, DeckButton button})>(
         onWillAcceptWithDetails: (details) {
@@ -553,7 +574,14 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
 
     Widget placedCell(GridPlacement placement) {
       final button = originalById[placement.button.id] ?? placement.button;
-      final child = _buildCell(placement.row, placement.column, button, profiles);
+      final child = _buildCell(
+        placement.row,
+        placement.column,
+        button,
+        profiles,
+        rows,
+        columns,
+      );
       if (!canDrag) return child;
       final draggableStack = Stack(
         fit: StackFit.expand,
@@ -686,6 +714,8 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     int col,
     DeckButton? existing,
     List<DeckProfile> profiles,
+    int gridRows,
+    int gridColumns,
   ) {
     if (existing == null) {
       final novo = DeckButton(
@@ -696,8 +726,8 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         action: DeckAction(type: 'none'),
       );
       return DeckEmptyTile(
-        onTap: () => _editButton(novo),
-        onLongPress: () => _editButton(novo),
+        onTap: () => _editButton(novo, gridRows: gridRows, gridColumns: gridColumns),
+        onLongPress: () => _editButton(novo, gridRows: gridRows, gridColumns: gridColumns),
       );
     }
     // Toque longo com ação própria executa a ação; sem ela (ou no modo de edição),
@@ -707,13 +737,13 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     final tile = DynamicDeckButton(
       button: existing,
       onTap: _editMode
-          ? () => _showButtonMenu(existing)
+          ? () => _showButtonMenu(existing, gridRows: gridRows, gridColumns: gridColumns)
           : isVolumeSlider
               ? () {}
               : () => _handlePress(existing, profiles),
       onLongPress: !_editMode && hasLongPress
           ? () => _handlePress(existing, profiles, gesture: 'longPress')
-          : () => _editButton(existing),
+          : () => _editButton(existing, gridRows: gridRows, gridColumns: gridColumns),
     );
     // Só botões com toque duplo pagam a espera (~300 ms) para diferenciar do simples.
     if (_editMode || existing.doubleTapAction == null) return tile;

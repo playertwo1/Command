@@ -7,6 +7,9 @@ class ButtonEditorDialog extends StatelessWidget {
   final Function(DeckButton) onSave;
   final List<DeckProfile> profiles;
   final String? activeProfileId;
+  final int? gridRows;
+  final int? gridColumns;
+  final Future<void> Function(int row, int column)? onMove;
 
   const ButtonEditorDialog({
     super.key,
@@ -14,6 +17,9 @@ class ButtonEditorDialog extends StatelessWidget {
     required this.onSave,
     this.profiles = const [],
     this.activeProfileId,
+    this.gridRows,
+    this.gridColumns,
+    this.onMove,
   });
 
   @override
@@ -26,6 +32,9 @@ class ButtonEditorDialog extends StatelessWidget {
           button: button,
           profiles: profiles,
           activeProfileId: activeProfileId,
+          gridRows: gridRows,
+          gridColumns: gridColumns,
+          onMove: onMove,
           onSave: (btn) {
             onSave(btn);
             Navigator.of(context).pop();

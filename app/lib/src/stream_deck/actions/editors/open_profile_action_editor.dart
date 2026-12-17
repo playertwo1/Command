@@ -30,7 +30,7 @@ class _OpenProfileActionEditorState extends State<OpenProfileActionEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DropdownButtonFormField<String>(
-          value: profiles.any((p) => p.id == _profileId) ? _profileId : null,
+          initialValue: profiles.any((p) => p.id == _profileId) ? _profileId : null,
           decoration: InputDecoration(
             labelText: tr('Abrir pasta/perfil'),
             border: const OutlineInputBorder(),

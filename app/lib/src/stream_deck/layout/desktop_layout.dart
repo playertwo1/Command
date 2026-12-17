@@ -37,6 +37,9 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     final profiles = widget.controller.profiles.watch(context);
     final currentProfile = widget.controller.currentProfile.watch(context);
     final isLoading = widget.controller.isLoading.watch(context);
+    final lay = Injector.get<SignalRService>().deckLayout.watch(context);
+    final gridCols = ((lay['columns'] as num?)?.toInt() ?? 5).clamp(1, 10);
+    final gridRows = ((lay['rows'] as num?)?.toInt() ?? 3).clamp(1, 10);
 
     if (isLoading && profiles.isEmpty) {
       return const Center(child: CircularProgressIndicator());
@@ -46,13 +49,16 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
       body: Row(
         children: [
           // Left Sidebar: Profiles
-          Container(
+          SizedBox(
             width: 250,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainer,
-              border: Border(right: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
-            ),
-            child: Column(
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: Border(right: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+              ),
+              child: Material(
+                color: Theme.of(context).colorScheme.surfaceContainer,
+                child: Column(
               children: [
                 Padding(
                   padding: const EdgeInsets.all(16.0),
@@ -126,6 +132,8 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                 ),
               ],
             ),
+              ),
+            ),
           ),
 
           // Center: Grid
@@ -187,13 +195,16 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
           ),
 
           // Right Sidebar: Properties
-          Container(
+          SizedBox(
             width: 350,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainer,
-              border: Border(left: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
-            ),
-            child: _selectedButton == null
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+              ),
+              child: Material(
+                color: Theme.of(context).colorScheme.surfaceContainer,
+                child: _selectedButton == null
                 ? _buildEditorGuide()
                 : Column(
                   children: [
@@ -230,6 +241,22 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                     button: _selectedButton!,
                     profiles: profiles,
                     activeProfileId: currentProfile?.id,
+                    gridRows: gridRows,
+                    gridColumns: gridCols,
+                    onMove: (newRow, newCol) async {
+                      final selected = _selectedButton;
+                      if (selected == null || selected.id.isEmpty) return;
+                      await widget.controller.moveButton(selected, newRow, newCol);
+                      if (!mounted) return;
+                      final updated = widget.controller.currentProfile.value;
+                      final moved = updated?.buttons
+                          .where((b) => b.id == selected.id)
+                          .firstOrNull;
+                      setState(() {
+                        _selectedButton =
+                            moved ?? selected.copyWith(row: newRow, column: newCol);
+                      });
+                    },
                     onSave: (btn) {
                       if (btn.id.isEmpty) {
                         _clearWithUndo(_selectedButton!);
@@ -245,6 +272,8 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                   )),
                   ],
                 ),
+              ),
+            ),
           ),
         ],
       ),

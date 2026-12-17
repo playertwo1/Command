@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../buttons/colors.dart';
 import 'editor/info_section.dart';
@@ -20,6 +22,9 @@ class ButtonPropertyPanel extends StatefulWidget {
   final VoidCallback? onCancel;
   final List<DeckProfile> profiles;
   final String? activeProfileId;
+  final int? gridRows;
+  final int? gridColumns;
+  final Future<void> Function(int row, int column)? onMove;
 
   const ButtonPropertyPanel({
     super.key,
@@ -28,6 +33,9 @@ class ButtonPropertyPanel extends StatefulWidget {
     this.onCancel,
     this.profiles = const [],
     this.activeProfileId,
+    this.gridRows,
+    this.gridColumns,
+    this.onMove,
   });
 
   static Key stateKeyFor(DeckButton button) =>
@@ -60,8 +68,13 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   late String? _infoType = widget.button.dynamicType;
   late Map<String, String> _infoParams = Map.of(widget.button.dynamicParameters ?? const {});
   late TwoStateValue _twoState = TwoStateValue.of(widget.button);
+  late int _row = widget.button.row;
+  late int _column = widget.button.column;
   late int _columnSpan = widget.button.columnSpan;
   late int _rowSpan = widget.button.rowSpan;
+  final _rowFieldKey = GlobalKey<FormFieldState<int>>();
+  final _colFieldKey = GlobalKey<FormFieldState<int>>();
+  bool _moving = false;
   late int? _fontSize = widget.button.labelFontSize;
   late String _align = widget.button.labelAlign ?? 'center';
   late String _valign = widget.button.labelVAlign ?? 'center';
@@ -89,6 +102,70 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   }
 
   @override
+  void didUpdateWidget(covariant ButtonPropertyPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.button.id != oldWidget.button.id ||
+        widget.button.row != oldWidget.button.row ||
+        widget.button.column != oldWidget.button.column) {
+      _row = widget.button.row;
+      _column = widget.button.column;
+      _syncInitialPosition(_row, _column);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _rowFieldKey.currentState?.didChange(_row);
+        _colFieldKey.currentState?.didChange(_column);
+      });
+    }
+  }
+
+  void _syncInitialPosition(int row, int column) {
+    final initial = _initialJson;
+    if (initial == null) return;
+    final decoded = Map<String, dynamic>.from(jsonDecode(initial) as Map);
+    decoded['row'] = row;
+    decoded['column'] = column;
+    _initialJson = jsonEncode(decoded);
+  }
+
+  Future<void> _moveTo(int targetRow, int targetColumn) async {
+    final onMove = widget.onMove;
+    if (onMove == null || _moving) return;
+    if (targetRow == _row && targetColumn == _column) return;
+    _moving = true;
+    try {
+      await onMove(targetRow, targetColumn);
+      if (!mounted) return;
+      setState(() {
+        _row = targetRow;
+        _column = targetColumn;
+        _syncInitialPosition(targetRow, targetColumn);
+      });
+      _rowFieldKey.currentState?.didChange(targetRow);
+      _colFieldKey.currentState?.didChange(targetColumn);
+      final view = View.maybeOf(context);
+      if (view != null) {
+        final announcement = tr(
+          'Botão movido para linha {row}, coluna {column}.',
+          {'row': targetRow + 1, 'column': targetColumn + 1},
+        );
+        SemanticsService.sendAnnouncement(
+          view,
+          announcement,
+          Directionality.of(context),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        _rowFieldKey.currentState?.didChange(_row);
+        _colFieldKey.currentState?.didChange(_column);
+      }
+      rethrow;
+    } finally {
+      _moving = false;
+    }
+  }
+
+  @override
   void dispose() {
     _labelController.dispose();
     super.dispose();
@@ -99,8 +176,8 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
     final activeLabel = _twoState.activeLabel.trim();
     return DeckButton(
       id: widget.button.id.isEmpty ? _newId : widget.button.id,
-      row: widget.button.row,
-      column: widget.button.column,
+      row: _row,
+      column: _column,
       label: _labelController.text,
       backgroundColor: colorToHex(_color),
       activeColor: _showsActive ? colorToHex(_activeColor) : null,
@@ -138,8 +215,8 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   void _delete() {
     widget.onSave(DeckButton(
       id: '',
-      row: widget.button.row,
-      column: widget.button.column,
+      row: _row,
+      column: _column,
       label: '',
       backgroundColor: '',
     ));
@@ -225,6 +302,10 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
                       });
                     },
                   ),
+                  if (_canShowPositionControls) ...[
+                    const SizedBox(height: 16),
+                    _buildPositionSection(),
+                  ],
                   const SizedBox(height: 16),
                   if (!_isMixerSlider) ...[
                     _picker(tr('Ação'), _tap, (a) => setState(() => _tap = a)),
@@ -263,6 +344,123 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
         ],
       );
     });
+  }
+
+  bool get _canShowPositionControls =>
+      widget.button.id.isNotEmpty &&
+      widget.onMove != null &&
+      widget.gridRows != null &&
+      widget.gridColumns != null &&
+      widget.gridRows! > 0 &&
+      widget.gridColumns! > 0;
+
+  /// Controles de posição (linha, coluna e deslocamento direcional) acessíveis por teclado e clique.
+  Widget _buildPositionSection() {
+    final gridRows = widget.gridRows!;
+    final gridCols = widget.gridColumns!;
+    final rowSpan = _rowSpan.clamp(1, gridRows);
+    final colSpan = _columnSpan.clamp(1, gridCols);
+    final maxRow = math.max(0, gridRows - rowSpan);
+    final maxCol = math.max(0, gridCols - colSpan);
+
+    final rowOptions = <int>[
+      for (var r = 0; r <= maxRow; r++) r,
+      if (_row > maxRow) _row,
+    ];
+    final colOptions = <int>[
+      for (var c = 0; c <= maxCol; c++) c,
+      if (_column > maxCol) _column,
+    ];
+
+    final canMoveUp = _row > 0;
+    final canMoveDown = _row + rowSpan < gridRows;
+    final canMoveLeft = _column > 0;
+    final canMoveRight = _column + colSpan < gridCols;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          tr('Posição na grade'),
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<int>(
+                key: _rowFieldKey,
+                initialValue: _row,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: tr('Linha'),
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final r in rowOptions)
+                    DropdownMenuItem(value: r, child: Text('${r + 1}')),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  _moveTo(value, _column);
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DropdownButtonFormField<int>(
+                key: _colFieldKey,
+                initialValue: _column,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: tr('Coluna'),
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final c in colOptions)
+                    DropdownMenuItem(value: c, child: Text('${c + 1}')),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  _moveTo(_row, value);
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            IconButton.outlined(
+              key: const ValueKey('nudge-up'),
+              icon: const Icon(Icons.arrow_upward),
+              tooltip: tr('Mover para cima'),
+              onPressed: canMoveUp ? () => _moveTo(_row - 1, _column) : null,
+            ),
+            IconButton.outlined(
+              key: const ValueKey('nudge-down'),
+              icon: const Icon(Icons.arrow_downward),
+              tooltip: tr('Mover para baixo'),
+              onPressed: canMoveDown ? () => _moveTo(_row + 1, _column) : null,
+            ),
+            IconButton.outlined(
+              key: const ValueKey('nudge-left'),
+              icon: const Icon(Icons.arrow_back),
+              tooltip: tr('Mover para a esquerda'),
+              onPressed: canMoveLeft ? () => _moveTo(_row, _column - 1) : null,
+            ),
+            IconButton.outlined(
+              key: const ValueKey('nudge-right'),
+              icon: const Icon(Icons.arrow_forward),
+              tooltip: tr('Mover para a direita'),
+              onPressed: canMoveRight ? () => _moveTo(_row, _column + 1) : null,
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   /// Toque longo e toque duplo, recolhidos quando não usados.
