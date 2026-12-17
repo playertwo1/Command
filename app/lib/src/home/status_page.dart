@@ -14,6 +14,8 @@ import '../transfers/share_receiver_sheet.dart';
 import 'pc_dashboard_card.dart';
 import 'pc_detail_page.dart';
 import 'pc_overview_controller.dart';
+import 'pc_switcher_modal.dart';
+import 'status_health_alerts_banner.dart';
 import 'thermal_color.dart';
 
 export 'friendly_pc_error.dart' show friendlyPcError;
@@ -55,10 +57,25 @@ class _StatusPageState extends State<StatusPage> {
   static const _shareUpload = MethodChannel('command/share_upload');
 
   PcOverviewController? _ownedController;
+  void Function()? _healthAlertCleanup;
   bool _shareReady = false;
 
   PcOverviewController get _controller =>
       widget.controller ?? _ownedController!;
+
+  void _registerHealthAlertEffect() {
+    _healthAlertCleanup?.call();
+    _healthAlertCleanup = null;
+    final signalR = _controller.signalR;
+    if (signalR == null) return;
+    _healthAlertCleanup = effect(() {
+      final status = signalR.connectionStatus.value;
+      final stats = signalR.systemStats.value;
+      if (status == 'Connected') {
+        untracked(() => _controller.healthAlertService.evaluate(stats));
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -72,6 +89,7 @@ class _StatusPageState extends State<StatusPage> {
         fallbackServiceOverride: widget.fallbackService,
       );
     }
+    _registerHealthAlertEffect();
     if (!kIsWeb && Platform.isAndroid) {
       _shareUpload.setMethodCallHandler((call) async {
         if (call.method == 'pending' && _shareReady) {
@@ -80,6 +98,16 @@ class _StatusPageState extends State<StatusPage> {
       });
     }
     _initialize();
+  }
+
+  @override
+  void didUpdateWidget(covariant StatusPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.signalRService != widget.signalRService ||
+        oldWidget.healthAlertService != widget.healthAlertService) {
+      _registerHealthAlertEffect();
+    }
   }
 
   Future<void> _initialize() async {
@@ -92,6 +120,8 @@ class _StatusPageState extends State<StatusPage> {
 
   @override
   void dispose() {
+    _healthAlertCleanup?.call();
+    _healthAlertCleanup = null;
     if (!kIsWeb && Platform.isAndroid) _shareUpload.setMethodCallHandler(null);
     _ownedController?.dispose();
     super.dispose();
@@ -132,17 +162,16 @@ class _StatusPageState extends State<StatusPage> {
     _controller.setUploadingInbound(true);
     try {
       while (mounted) {
-        final source =
-            await _shareUpload.invokeMapMethod<String, dynamic>('next');
+        final source = await _shareUpload.invokeMapMethod<String, dynamic>(
+          'next',
+        );
         if (source == null) break;
         final client = _controller.targetClient;
         if (client == null) {
           await _shareUpload.invokeMethod<void>('release', {
             'id': source['id'],
           });
-          _showShareError(
-            tr('Pareie um PC e compartilhe o arquivo novamente.'),
-          );
+          _showShareError(tr('Pareie um PC e compartilhe o arquivo novamente.'));
         } else {
           final id = source['id'] as String;
           final size = source['length'] as int;
@@ -195,202 +224,13 @@ class _StatusPageState extends State<StatusPage> {
     }
   }
 
-  void _showPcSwitcherModal(BuildContext context, ThemeData theme) {
-    showModalBottomSheet(
+  void _openPcSwitcher(BuildContext context) {
+    showPcSwitcherModal(
       context: context,
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        final currentPc = _controller.currentPc;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.computer,
-                          color: Color(0xFFA78BFA),
-                          size: 22,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          tr('Computadores Pareados'),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      onPressed: () => Navigator.of(ctx).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                for (final pc in _controller.savedPcs) ...[
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      pc.id == currentPc?.id
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                      color: pc.id == currentPc?.id
-                          ? const Color(0xFFA78BFA)
-                          : theme.colorScheme.onSurfaceVariant,
-                    ),
-                    title: Text(
-                      pc.name,
-                      style: TextStyle(
-                        fontWeight: pc.id == currentPc?.id
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                      ),
-                    ),
-                    subtitle: Text(
-                      '${pc.ip}:${pc.port}' +
-                          (pc.lastConnectedAt != null
-                              ? tr(' · Visto às {v}:{v2}', {
-                                  'v': pc.lastConnectedAt!.hour
-                                      .toString()
-                                      .padLeft(2, '0'),
-                                  'v2': pc.lastConnectedAt!.minute
-                                      .toString()
-                                      .padLeft(2, '0'),
-                                })
-                              : ''),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    trailing: pc.id == currentPc?.id
-                        ? Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(
-                                0xFFA78BFA,
-                              ).withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              tr('Ativo'),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFFA78BFA),
-                              ),
-                            ),
-                          )
-                        : null,
-                    onTap: () async {
-                      Navigator.of(ctx).pop();
-                      if (pc.id != currentPc?.id) {
-                        await _handleSwitchPc(pc);
-                      }
-                    },
-                  ),
-                  const Divider(height: 1),
-                ],
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      Navigator.of(context).pushNamed('/config');
-                    },
-                    icon: const Icon(Icons.settings_outlined, size: 18),
-                    label: Text(tr('Gerenciar PCs e Novo Pareamento')),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildHealthAlertsBanner(List<HealthAlert> alerts, ThemeData theme) {
-    return Column(
-      children: [
-        for (final alert in alerts) ...[
-          Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: alert.severity == AlertSeverity.critical
-                  ? const Color(0xFFEF4444).withValues(alpha: 0.15)
-                  : const Color(0xFFF59E0B).withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: alert.severity == AlertSeverity.critical
-                    ? const Color(0xFFEF4444).withValues(alpha: 0.5)
-                    : const Color(0xFFF59E0B).withValues(alpha: 0.5),
-                width: 1.2,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  alert.severity == AlertSeverity.critical
-                      ? Icons.error_outline
-                      : Icons.warning_amber_rounded,
-                  color: alert.severity == AlertSeverity.critical
-                      ? const Color(0xFFEF4444)
-                      : const Color(0xFFF59E0B),
-                  size: 26,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        alert.title,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: alert.severity == AlertSeverity.critical
-                              ? const Color(0xFFEF4444)
-                              : const Color(0xFFF59E0B),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        alert.message,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 11,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 18),
-                  tooltip: tr('Dispensar alerta'),
-                  onPressed: () =>
-                      _controller.healthAlertService.dismissAlert(alert.id),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
+      savedPcs: _controller.savedPcs,
+      currentPc: _controller.currentPc,
+      onSelectPc: _handleSwitchPc,
+      onManagePcs: () => Navigator.of(context).pushNamed('/config'),
     );
   }
 
@@ -603,12 +443,6 @@ class _StatusPageState extends State<StatusPage> {
             final status = signalR.connectionStatus.value;
             final isConnected = status == 'Connected';
 
-            if (isConnected) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _controller.healthAlertService.evaluate(stats);
-              });
-            }
-
             return RefreshIndicator(
               onRefresh: _controller.refreshAll,
               child: ListView(
@@ -629,7 +463,7 @@ class _StatusPageState extends State<StatusPage> {
                     showInlineTelemetry: false,
                     totalSavedPcs: _controller.savedPcs.length,
                     onOpenAllPcs: _controller.savedPcs.length > 2
-                        ? () => _showPcSwitcherModal(context, theme)
+                        ? () => _openPcSwitcher(context)
                         : null,
                   ),
                   // 2. Conditional disconnected banner
@@ -730,7 +564,10 @@ class _StatusPageState extends State<StatusPage> {
                       if (alerts.isEmpty) return const SizedBox.shrink();
                       return Padding(
                         padding: const EdgeInsets.only(top: 12),
-                        child: _buildHealthAlertsBanner(alerts, theme),
+                        child: StatusHealthAlertsBanner(
+                          alerts: alerts,
+                          onDismiss: _controller.healthAlertService.dismissAlert,
+                        ),
                       );
                     },
                   ),

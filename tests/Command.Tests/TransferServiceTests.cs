@@ -1,12 +1,20 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using Command.Controllers;
+using Command.Models;
 using Command.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Command.Tests
 {
@@ -17,9 +25,11 @@ namespace Command.Tests
         private readonly string _testOutbound;
         private readonly JobHistoryService _jobHistoryService;
         private readonly TransferService _service;
+        private readonly ITestOutputHelper _output;
 
-        public TransferServiceTests()
+        public TransferServiceTests(ITestOutputHelper output)
         {
+            _output = output;
             _testBaseDir = Path.Combine(Path.GetTempPath(), "CommandTests_" + Guid.NewGuid().ToString("N"));
             _testInbound = Path.Combine(_testBaseDir, "inbound");
             _testOutbound = Path.Combine(_testBaseDir, "outbound");
@@ -412,29 +422,29 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void ListFiles_SomenteOutbound_DevolveItens()
+        public async Task ListFiles_SomenteOutbound_DevolveItens()
         {
             File.WriteAllText(Path.Combine(_testOutbound, "dados.csv"), "id,nome\n1,Alpha");
             File.WriteAllText(Path.Combine(_testOutbound, "imagem.png"), "fake png bytes");
             File.WriteAllText(Path.Combine(_testOutbound, "lixo.tmp"), "ignorar");
 
-            var items = _service.ListFiles("outbound", "pixel9").ToList();
+            var items = (await _service.ListFilesAsync("outbound", "pixel9")).ToList();
             Assert.Equal(2, items.Count);
             Assert.Contains(items, i => i.Name == "dados.csv");
             Assert.Contains(items, i => i.Name == "imagem.png");
             Assert.DoesNotContain(items, i => i.Name.EndsWith(".tmp"));
 
-            Assert.Throws<InvalidOperationException>(() => _service.ListFiles("inbound", "pixel9"));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ListFilesAsync("inbound", "pixel9"));
         }
 
         [Fact]
-        public void Download_Sucesso_DevolveStreamEHeaders()
+        public async Task Download_Sucesso_DevolveStreamEHeaders()
         {
             byte[] content = Encoding.UTF8.GetBytes("Arquivo pronto para exportacao ao Android.");
             string targetFile = Path.Combine(_testOutbound, "export.json");
             File.WriteAllBytes(targetFile, content);
 
-            var result = _service.GetFileForDownload("outbound", "export.json", "pixel9");
+            var result = await _service.GetFileForDownloadAsync("outbound", "export.json", "pixel9");
             Assert.True(result.Success);
             Assert.Equal("export.json", result.FileName);
             Assert.Equal("application/json", result.ContentType);
@@ -452,17 +462,17 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Download_ArquivoNaoExiste_RetornaNotFound()
+        public async Task Download_ArquivoNaoExiste_RetornaNotFound()
         {
-            var result = _service.GetFileForDownload("outbound", "inexistente.txt", "pixel9");
+            var result = await _service.GetFileForDownloadAsync("outbound", "inexistente.txt", "pixel9");
             Assert.False(result.Success);
             Assert.Equal("FILE_NOT_FOUND", result.ErrorCode);
         }
 
         [Fact]
-        public void Download_PathTraversal_Rejeita()
+        public async Task Download_PathTraversal_Rejeita()
         {
-            var result = _service.GetFileForDownload("outbound", "../fora.txt", "pixel9");
+            var result = await _service.GetFileForDownloadAsync("outbound", "../fora.txt", "pixel9");
             Assert.False(result.Success);
             Assert.Equal("PATH_TRAVERSAL", result.ErrorCode);
         }
@@ -583,14 +593,14 @@ namespace Command.Tests
             Assert.Empty(Directory.EnumerateFiles(_testInbound, "*.uploading"));
         }
         [Fact]
-        public void Download_Fatiado_DevolveTrechoCorreto()
+        public async Task Download_Fatiado_DevolveTrechoCorreto()
         {
             byte[] content = Encoding.UTF8.GetBytes("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ");
             string targetFile = Path.Combine(_testOutbound, "fatiado.txt");
             File.WriteAllBytes(targetFile, content);
 
-            // Offset 10, length 15 -> "ABCDEFGHIJKLMNOP" (15 bytes)
-            var res = _service.GetFileForDownload("outbound", "fatiado.txt", "pixel9", offset: 10, length: 15);
+            // Offset 10, length 15 -> "ABCDEFGHIJKLMNO" (15 bytes)
+            var res = await _service.GetFileForDownloadAsync("outbound", "fatiado.txt", "pixel9", offset: 10, length: 15);
             Assert.True(res.Success);
             Assert.True(res.IsChunked);
             Assert.Equal(10, res.Offset);
@@ -608,15 +618,381 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Download_OffsetInvalido_RetornaErro()
+        public async Task Download_OffsetInvalido_RetornaErro()
         {
             byte[] content = Encoding.UTF8.GetBytes("dados");
             string targetFile = Path.Combine(_testOutbound, "range_test.txt");
             File.WriteAllBytes(targetFile, content);
 
-            var res = _service.GetFileForDownload("outbound", "range_test.txt", "pixel9", offset: 100, length: 10);
+            var res = await _service.GetFileForDownloadAsync("outbound", "range_test.txt", "pixel9", offset: 100, length: 10);
             Assert.False(res.Success);
             Assert.Equal("INVALID_RANGE", res.ErrorCode);
+        }
+
+        // ---- Async SHA-256 Cache, Single-Flight & Benchmark ----
+
+        [Fact]
+        public async Task DownloadChunked_50MiBIn4MiBChunks_HashesOnceAndReducesLatency()
+        {
+            const long fileSize = 50L * 1024 * 1024; // 50 MiB
+            const long chunkSize = 4L * 1024 * 1024; // 4 MiB -> 13 chunks
+            const int expectedChunks = 13;
+
+            string targetFile = Path.Combine(_testOutbound, "large_50mb.bin");
+            byte[] pattern = new byte[1024 * 1024];
+            new Random(42).NextBytes(pattern);
+            using (var fs = File.Create(targetFile))
+            {
+                for (int i = 0; i < 50; i++)
+                {
+                    await fs.WriteAsync(pattern);
+                }
+            }
+
+            // Baseline ("before"): hashing the full 50 MiB file once per chunk (13 full hashes).
+            int baselineHashCalls = 0;
+            string? baselineDigest = null;
+            var baselineSw = Stopwatch.StartNew();
+            for (long offset = 0; offset < fileSize; offset += chunkSize)
+            {
+                baselineDigest = await TransferService.ComputeFileSha256Async(targetFile, CancellationToken.None);
+                baselineHashCalls++;
+            }
+            baselineSw.Stop();
+            Assert.Equal(expectedChunks, baselineHashCalls);
+
+            // After: chunked GetFileForDownloadAsync across all 13 chunks uses the SHA-256 cache.
+            int chunkCount = 0;
+            long totalStreamBytes = 0;
+            var cachedSw = Stopwatch.StartNew();
+            for (long offset = 0; offset < fileSize; offset += chunkSize)
+            {
+                var res = await _service.GetFileForDownloadAsync("outbound", "large_50mb.bin", "pixel9", offset: offset, length: chunkSize);
+                Assert.True(res.Success, res.ErrorMessage);
+                Assert.True(res.IsChunked);
+                Assert.Equal(baselineDigest, res.Sha256);
+                Assert.Equal(fileSize, res.SizeBytes);
+
+                long expectedLen = Math.Min(chunkSize, fileSize - offset);
+                Assert.Equal(expectedLen, res.ChunkLength);
+                totalStreamBytes += res.ChunkLength;
+                res.Stream!.Dispose();
+                chunkCount++;
+            }
+            cachedSw.Stop();
+
+            _output.WriteLine(
+                $"50 MiB / 4 MiB chunks ({expectedChunks} chunks): " +
+                $"uncached={baselineSw.ElapsedMilliseconds} ms ({baselineHashCalls} hashes) vs " +
+                $"cached={cachedSw.ElapsedMilliseconds} ms ({_service.HashComputeCount} hash)");
+
+            Assert.Equal(expectedChunks, chunkCount);
+            Assert.Equal(fileSize, totalStreamBytes);
+            Assert.Equal(1, _service.HashComputeCount);
+            Assert.True(
+                cachedSw.Elapsed < baselineSw.Elapsed,
+                $"Expected cached chunked download ({cachedSw.ElapsedMilliseconds} ms) to be faster than uncached ({baselineSw.ElapsedMilliseconds} ms).");
+        }
+
+        [Fact]
+        public async Task ListFilesAsync_UnchangedDirectory_ComputesSha256OnlyOnceAndPrunesDeleted()
+        {
+            string fileA = Path.Combine(_testOutbound, "alpha.txt");
+            string fileB = Path.Combine(_testOutbound, "beta.txt");
+            await File.WriteAllTextAsync(fileA, "conteudo alpha");
+            await File.WriteAllTextAsync(fileB, "conteudo beta");
+
+            var first = (await _service.ListFilesAsync("outbound", "pixel9")).ToList();
+            Assert.Equal(2, first.Count);
+            Assert.Equal(2, _service.HashComputeCount);
+            Assert.Equal(2, _service.HashCacheCount);
+
+            // Second and third listings on unchanged directory perform zero hashes.
+            var second = (await _service.ListFilesAsync("outbound", "pixel9")).ToList();
+            var third = (await _service.ListFilesAsync("outbound", "pixel9")).ToList();
+            Assert.Equal(2, _service.HashComputeCount);
+            Assert.Equal(first.Select(x => x.Sha256), second.Select(x => x.Sha256));
+            Assert.Equal(first.Select(x => x.Sha256), third.Select(x => x.Sha256));
+
+            // Adding a new file hashes only the new file.
+            string fileC = Path.Combine(_testOutbound, "gamma.txt");
+            await File.WriteAllTextAsync(fileC, "conteudo gamma");
+            var fourth = (await _service.ListFilesAsync("outbound", "pixel9")).ToList();
+            Assert.Equal(3, fourth.Count);
+            Assert.Equal(3, _service.HashComputeCount);
+            Assert.Equal(3, _service.HashCacheCount);
+
+            // Deleting a file prunes its stale cache entry without rehashing remaining files.
+            File.Delete(fileB);
+            var fifth = (await _service.ListFilesAsync("outbound", "pixel9")).ToList();
+            Assert.Equal(2, fifth.Count);
+            Assert.Equal(3, _service.HashComputeCount);
+            Assert.Equal(2, _service.HashCacheCount);
+        }
+
+        [Fact]
+        public async Task Sha256Cache_ModifiedContentOrTimestamp_InvalidatesStaleEntryAndRecomputes()
+        {
+            string filePath = Path.Combine(_testOutbound, "mutable.txt");
+            byte[] v1 = Encoding.UTF8.GetBytes("version 1");
+            await File.WriteAllBytesAsync(filePath, v1);
+
+            var d1 = await _service.GetFileForDownloadAsync("outbound", "mutable.txt", "pixel9");
+            Assert.True(d1.Success);
+            Assert.Equal(CalcSha256(v1), d1.Sha256);
+            d1.Stream!.Dispose();
+            Assert.Equal(1, _service.HashComputeCount);
+            Assert.Equal(1, _service.HashCacheCount);
+
+            // Modify content and size -> cache invalidates stale key and recomputes.
+            byte[] v2 = Encoding.UTF8.GetBytes("version 2 with more bytes");
+            await File.WriteAllBytesAsync(filePath, v2);
+            File.SetLastWriteTimeUtc(filePath, DateTime.UtcNow.AddSeconds(5));
+
+            var d2 = await _service.GetFileForDownloadAsync("outbound", "mutable.txt", "pixel9");
+            Assert.True(d2.Success);
+            Assert.Equal(CalcSha256(v2), d2.Sha256);
+            d2.Stream!.Dispose();
+            Assert.Equal(2, _service.HashComputeCount);
+            Assert.Equal(1, _service.HashCacheCount); // stale key pruned
+
+            // Modify LastWriteTimeUtc ticks only (same length) -> cache invalidates and recomputes.
+            byte[] v3 = Encoding.UTF8.GetBytes("VERSION 3 WITH SAME BYTES");
+            Assert.Equal(v2.Length, v3.Length);
+            await File.WriteAllBytesAsync(filePath, v3);
+            File.SetLastWriteTimeUtc(filePath, DateTime.UtcNow.AddSeconds(10));
+
+            var listed = (await _service.ListFilesAsync("outbound", "pixel9")).Single();
+            Assert.Equal(CalcSha256(v3), listed.Sha256);
+            Assert.Equal(3, _service.HashComputeCount);
+            Assert.Equal(1, _service.HashCacheCount);
+        }
+
+        [Fact]
+        public async Task Sha256Cache_ConcurrentColdRequests_CoalesceToSingleHashPass()
+        {
+            string filePath = Path.Combine(_testOutbound, "concurrent.bin");
+            byte[] data = Encoding.UTF8.GetBytes("payload for single-flight coalescing");
+            await File.WriteAllBytesAsync(filePath, data);
+            string expectedDigest = CalcSha256(data);
+
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            _service.HashComputerOverride = async (path, ct) =>
+            {
+                started.TrySetResult();
+                await release.Task.WaitAsync(ct);
+                return await TransferService.ComputeFileSha256Async(path, ct);
+            };
+
+            const int concurrency = 8;
+            var tasks = Enumerable.Range(0, concurrency)
+                .Select(_ => _service.GetFileForDownloadAsync("outbound", "concurrent.bin", "pixel9"))
+                .ToArray();
+
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            release.TrySetResult();
+
+            var results = await Task.WhenAll(tasks);
+            foreach (var r in results)
+            {
+                Assert.True(r.Success);
+                Assert.Equal(expectedDigest, r.Sha256);
+                r.Stream!.Dispose();
+            }
+
+            Assert.Equal(1, _service.HashComputeCount);
+            Assert.Equal(1, _service.HashCacheCount);
+        }
+
+        [Fact]
+        public async Task Sha256Cache_FailedOrCanceledInFlight_DoesNotPoisonCache()
+        {
+            string filePath = Path.Combine(_testOutbound, "transient.txt");
+            byte[] data = Encoding.UTF8.GetBytes("transient error recovery");
+            await File.WriteAllBytesAsync(filePath, data);
+            string expectedDigest = CalcSha256(data);
+
+            // 1. Transient IO failure removes in-flight entry; next request succeeds.
+            int attempts = 0;
+            _service.HashComputerOverride = async (path, ct) =>
+            {
+                if (Interlocked.Increment(ref attempts) == 1)
+                {
+                    await Task.Yield();
+                    throw new IOException("Simulated transient read error");
+                }
+
+                return await TransferService.ComputeFileSha256Async(path, ct);
+            };
+
+            await Assert.ThrowsAsync<IOException>(() =>
+                _service.GetFileForDownloadAsync("outbound", "transient.txt", "pixel9"));
+            Assert.Equal(0, _service.HashCacheCount);
+
+            var recovered = await _service.GetFileForDownloadAsync("outbound", "transient.txt", "pixel9");
+            Assert.True(recovered.Success);
+            Assert.Equal(expectedDigest, recovered.Sha256);
+            recovered.Stream!.Dispose();
+            Assert.Equal(2, _service.HashComputeCount);
+            Assert.Equal(1, _service.HashCacheCount);
+
+            // 2. Solo canceled request cancels underlying computation and evicts entry.
+            string cancelFile = Path.Combine(_testOutbound, "cancel_solo.txt");
+            await File.WriteAllBytesAsync(cancelFile, data);
+
+            var soloStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var underlyingCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _service.HashComputerOverride = async (path, ct) =>
+            {
+                soloStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                    return string.Empty;
+                }
+                catch (OperationCanceledException)
+                {
+                    underlyingCanceled.TrySetResult();
+                    throw;
+                }
+            };
+
+            using var soloCts = new CancellationTokenSource();
+            var soloTask = _service.GetFileForDownloadAsync("outbound", "cancel_solo.txt", "pixel9", cancellationToken: soloCts.Token);
+            await soloStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            soloCts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => soloTask);
+            await underlyingCanceled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Subsequent un-canceled request succeeds cleanly.
+            _service.HashComputerOverride = null;
+            var afterCancel = await _service.GetFileForDownloadAsync("outbound", "cancel_solo.txt", "pixel9");
+            Assert.True(afterCancel.Success);
+            Assert.Equal(expectedDigest, afterCancel.Sha256);
+            afterCancel.Stream!.Dispose();
+
+            // 3. One of two concurrent waiters canceling does NOT abort the other waiter.
+            string sharedFile = Path.Combine(_testOutbound, "cancel_shared.txt");
+            await File.WriteAllBytesAsync(sharedFile, data);
+
+            var sharedStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var sharedRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _service.HashComputerOverride = async (path, ct) =>
+            {
+                sharedStarted.TrySetResult();
+                await sharedRelease.Task.WaitAsync(ct);
+                return await TransferService.ComputeFileSha256Async(path, ct);
+            };
+
+            using var waiter1Cts = new CancellationTokenSource();
+            var waiter1 = _service.GetFileForDownloadAsync("outbound", "cancel_shared.txt", "pixel9", cancellationToken: waiter1Cts.Token);
+            await sharedStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var waiter2 = _service.GetFileForDownloadAsync("outbound", "cancel_shared.txt", "pixel9");
+
+            waiter1Cts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiter1);
+
+            sharedRelease.TrySetResult();
+            var waiter2Result = await waiter2;
+            Assert.True(waiter2Result.Success);
+            Assert.Equal(expectedDigest, waiter2Result.Sha256);
+            waiter2Result.Stream!.Dispose();
+        }
+
+        [Fact]
+        public async Task Sha256Cache_BoundedSize_EvictsLeastRecentlyUsed()
+        {
+            _service.MaxHashCacheEntries = 3;
+
+            for (int i = 1; i <= 4; i++)
+            {
+                await File.WriteAllTextAsync(Path.Combine(_testOutbound, $"file{i}.txt"), $"content-{i}");
+            }
+
+            // Populate 1, 2, 3 (LRU order: 3, 2, 1)
+            for (int i = 1; i <= 3; i++)
+            {
+                var r = await _service.GetFileForDownloadAsync("outbound", $"file{i}.txt", "pixel9");
+                r.Stream!.Dispose();
+            }
+            Assert.Equal(3, _service.HashComputeCount);
+            Assert.Equal(3, _service.HashCacheCount);
+
+            // Touch file1 so file2 becomes LRU (order: 1, 3, 2)
+            var hit1 = await _service.GetFileForDownloadAsync("outbound", "file1.txt", "pixel9");
+            hit1.Stream!.Dispose();
+            Assert.Equal(3, _service.HashComputeCount);
+
+            // Add file4 -> evicts file2 (order: 4, 1, 3)
+            var miss4 = await _service.GetFileForDownloadAsync("outbound", "file4.txt", "pixel9");
+            miss4.Stream!.Dispose();
+            Assert.Equal(4, _service.HashComputeCount);
+            Assert.Equal(3, _service.HashCacheCount);
+
+            // file1 and file3 are still cached (no recompute)
+            var check1 = await _service.GetFileForDownloadAsync("outbound", "file1.txt", "pixel9");
+            check1.Stream!.Dispose();
+            var check3 = await _service.GetFileForDownloadAsync("outbound", "file3.txt", "pixel9");
+            check3.Stream!.Dispose();
+            Assert.Equal(4, _service.HashComputeCount);
+
+            // file2 was evicted so requesting it recomputes
+            var check2 = await _service.GetFileForDownloadAsync("outbound", "file2.txt", "pixel9");
+            check2.Stream!.Dispose();
+            Assert.Equal(5, _service.HashComputeCount);
+            Assert.Equal(3, _service.HashCacheCount);
+        }
+
+        [Fact]
+        public async Task TransfersController_AsyncListAndDownload_PreservesHeadersAndRequestAborted()
+        {
+            byte[] content = Encoding.UTF8.GetBytes("0123456789abcdef0123456789abcdef");
+            string expectedSha = CalcSha256(content);
+            await File.WriteAllBytesAsync(Path.Combine(_testOutbound, "ctrl.txt"), content);
+            string nestedDir = Path.Combine(_testOutbound, "nested");
+            Directory.CreateDirectory(nestedDir);
+            await File.WriteAllBytesAsync(Path.Combine(nestedDir, "sub.txt"), content);
+
+            var controller = new TransfersController(_service, new DestinationFolderStore(":memory:"))
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+            };
+
+            // ListFiles returns OK with TransferItemDto containing Sha256
+            var listResult = await controller.ListFiles("outbound");
+            var okList = Assert.IsType<OkObjectResult>(listResult);
+            var items = Assert.IsAssignableFrom<IEnumerable<TransferItemDto>>(okList.Value).ToList();
+            Assert.Single(items);
+            Assert.Equal(expectedSha, items[0].Sha256);
+
+            // Full download (200) preserves X-Checksum-Sha256 and X-File-Size
+            controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+            var fullResult = await controller.DownloadFile("outbound", "ctrl.txt");
+            var fullFileResult = Assert.IsType<FileStreamResult>(fullResult);
+            Assert.Equal(expectedSha, controller.Response.Headers["X-Checksum-Sha256"].ToString());
+            Assert.Equal(content.Length.ToString(), controller.Response.Headers["X-File-Size"].ToString());
+            fullFileResult.FileStream.Dispose();
+
+            // Chunked download via DownloadFileByPath (206) preserves X-Checksum-Sha256 and Content-Range
+            controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+            var chunkResult = await controller.DownloadFileByPath("outbound", "nested/sub.txt", offset: 4, length: 8);
+            var chunkFileResult = Assert.IsType<FileStreamResult>(chunkResult);
+            Assert.Equal(StatusCodes.Status206PartialContent, controller.Response.StatusCode);
+            Assert.Equal(expectedSha, controller.Response.Headers["X-Checksum-Sha256"].ToString());
+            Assert.Equal($"bytes 4-11/{content.Length}", controller.Response.Headers["Content-Range"].ToString());
+            chunkFileResult.FileStream.Dispose();
+
+            // HttpContext.RequestAborted propagation
+            using var abortedCts = new CancellationTokenSource();
+            abortedCts.Cancel();
+            controller.ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext { RequestAborted = abortedCts.Token }
+            };
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => controller.ListFiles("outbound"));
         }
 
         private sealed class PausedReadStream : Stream
