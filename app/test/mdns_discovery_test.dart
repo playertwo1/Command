@@ -4,17 +4,20 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
+import 'package:command/src/connection/constants.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:command/src/connection/reconnection_fallback_service.dart';
 
 class MockProbeHttpClient extends http.BaseClient {
   final Map<String, int> responses;
+  final List<Uri> requestedUris = [];
 
   MockProbeHttpClient(this.responses);
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requestedUris.add(request.url);
     final host = request.url.host;
     final statusCode = responses[host] ?? 404;
     return http.StreamedResponse(
@@ -251,7 +254,29 @@ void main() {
       expect(candidates.toSet().length, equals(candidates.length)); // Sem duplicatas
     });
 
-    test('resolveWorkingAddress picks first responding candidate and updates PcStore', () async {
+    test('probeAddress targets /api/ping and accepts only 2xx responses', () async {
+      final mockHttp = MockProbeHttpClient({
+        '192.168.1.55': 200,
+        '192.168.1.56': 204,
+        '192.168.1.20': 404,
+        '192.168.1.21': 401,
+        '192.168.1.22': 500,
+      });
+      final service = ReconnectionFallbackService(httpClient: mockHttp);
+
+      expect(await service.probeAddress('192.168.1.55', '4787'), isTrue);
+      expect(await service.probeAddress('192.168.1.56', '4787'), isTrue);
+      expect(await service.probeAddress('192.168.1.20', '4787'), isFalse);
+      expect(await service.probeAddress('192.168.1.21', '4787'), isFalse);
+      expect(await service.probeAddress('192.168.1.22', '4787'), isFalse);
+
+      expect(mockHttp.requestedUris, hasLength(5));
+      for (final uri in mockHttp.requestedUris) {
+        expect(uri.path, equals('/api/ping'));
+      }
+    });
+
+    test('resolveWorkingAddress rejects 404 stale IP, picks 200 /api/ping candidate, and persists in PcStore', () async {
       final pc = await PcStore.upsert(
         name: 'TargetPC',
         ip: '192.168.1.20',
@@ -265,10 +290,10 @@ void main() {
       );
       final targetPc = (await PcStore.load()).first;
 
-      // Simula: IP antigo (192.168.1.20) está offline (503/timeout), novo IP (192.168.1.55) responde 200
+      // Simula: IP antigo (192.168.1.20) responde 404, novo IP (192.168.1.55) responde 200
       final mockHttp = MockProbeHttpClient({
         '192.168.1.55': 200,
-        '192.168.1.20': 503,
+        '192.168.1.20': 404,
       });
 
       const discovered = [
@@ -283,8 +308,38 @@ void main() {
       final workingIp = await service.resolveWorkingAddress(targetPc, discoveredDevices: discovered);
 
       expect(workingIp, equals('192.168.1.55'));
+      expect(mockHttp.requestedUris.first.toString(), equals('http://192.168.1.55:4787/api/ping'));
       final refreshedList = await PcStore.load();
       expect(refreshedList.first.ip, equals('192.168.1.55'));
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(Constants.ipAddrKey), equals('192.168.1.55'));
+    });
+
+    test('resolveWorkingAddress keeps saved IP when controlCertificatePin is absent', () async {
+      final pc = await PcStore.upsert(
+        name: 'LegacyPC',
+        ip: '192.168.1.20',
+        port: '4787',
+      );
+      final mockHttp = MockProbeHttpClient({
+        '192.168.1.55': 200,
+        '192.168.1.20': 404,
+      });
+      const discovered = [
+        DiscoveredCommandDevice(
+          name: 'LegacyPC',
+          ip: '192.168.1.55',
+          certPin: 'some-pin',
+        ),
+      ];
+
+      final service = ReconnectionFallbackService(httpClient: mockHttp);
+      final workingIp = await service.resolveWorkingAddress(pc, discoveredDevices: discovered);
+
+      expect(workingIp, isNull);
+      expect(mockHttp.requestedUris.map((u) => u.host), equals(['192.168.1.20']));
+      final refreshedList = await PcStore.load();
+      expect(refreshedList.first.ip, equals('192.168.1.20'));
     });
   });
 }

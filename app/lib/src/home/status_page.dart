@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 
 import '../connection/pc_connections.dart';
 import '../connection/pc_store.dart';
+import '../connection/reconnection_fallback_service.dart';
 import '../desktop_stream/desktop_live_stream_viewer.dart';
 import '../desktop_stream/desktop_stream_controller.dart';
 import '../dock/dock_dashboard_page.dart';
@@ -51,6 +52,7 @@ class StatusPage extends StatefulWidget {
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
   final HealthAlertService? healthAlertService;
+  final ReconnectionFallbackService? fallbackService;
 
   const StatusPage({
     super.key,
@@ -60,6 +62,7 @@ class StatusPage extends StatefulWidget {
     this.client,
     this.clientForPc,
     this.healthAlertService,
+    this.fallbackService,
   });
 
   @override
@@ -109,6 +112,15 @@ class _StatusPageState extends State<StatusPage> {
       widget.signalRService ?? Injector.get<SignalRService>();
 
   CommandClient? get _client => _clientResolver.resolvePrimaryClient();
+
+  ReconnectionFallbackService get _fallbackService {
+    if (widget.fallbackService != null) return widget.fallbackService!;
+    try {
+      return Injector.get<ReconnectionFallbackService>();
+    } catch (_) {
+      return ReconnectionFallbackService();
+    }
+  }
 
   SavedPc? get _targetPc => _clientResolver.resolveTargetPc(
     savedPcs: _savedPcs,
@@ -907,13 +919,39 @@ class _StatusPageState extends State<StatusPage> {
                 latencyMs: _latencyTracker.latencyMs,
                 jitterMs: _latencyTracker.jitterMs,
                 onReconnect: () async {
+                  final activePc = _currentPc;
                   if (activePc != null) {
+                    var targetIp = activePc.ip;
+                    if (!kIsWeb && !signalR.isRevoked.value) {
+                      try {
+                        final resolvedIp = await _fallbackService
+                            .resolveWorkingAddress(activePc);
+                        if (resolvedIp != null && resolvedIp.isNotEmpty) {
+                          targetIp = resolvedIp;
+                        }
+                      } catch (_) {
+                        // Mantém o IP salvo se a resolução falhar.
+                      }
+                    }
+                    final targetBaseUrl = 'http://$targetIp:${activePc.port}';
+                    final client = _client;
+                    if (client != null) {
+                      client.setBaseUrl(targetBaseUrl);
+                      if (activePc.apiKey != null) {
+                        client.setApiKey(activePc.apiKey);
+                      }
+                    }
                     await signalR.updateUrl(
-                      'http://${activePc.ip}:${activePc.port}',
+                      targetBaseUrl,
                       apiKey: activePc.apiKey,
                     );
+                    await _loadPc();
                   }
                   await _loadAppsAndJobs();
+                },
+                onOpenSettings: () async {
+                  await Navigator.of(context).pushNamed('/config');
+                  await _loadPc();
                 },
                 onOpenPcSwitcher: () => _openPcSwitcher(context),
                 onMeasureLatency: _measureLatency,

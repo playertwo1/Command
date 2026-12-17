@@ -16,6 +16,7 @@ class StatusConnectionSection extends StatelessWidget {
   final int? latencyMs;
   final int? jitterMs;
   final VoidCallback onReconnect;
+  final VoidCallback onOpenSettings;
   final VoidCallback? onOpenPcSwitcher;
   final VoidCallback onMeasureLatency;
 
@@ -29,6 +30,7 @@ class StatusConnectionSection extends StatelessWidget {
     required this.latencyMs,
     required this.jitterMs,
     required this.onReconnect,
+    required this.onOpenSettings,
     required this.onOpenPcSwitcher,
     required this.onMeasureLatency,
   });
@@ -51,47 +53,69 @@ class StatusConnectionSection extends StatelessWidget {
                 width: 1.0,
               ),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(
-                  Icons.wifi_off,
-                  color: Color(0xFFF87171),
-                  size: 24,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr('Command Bridge Desconectado'),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: Color(0xFFF87171),
-                        ),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.wifi_off,
+                      color: Color(0xFFF87171),
+                      size: 24,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tr('Command Bridge Desconectado'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: Color(0xFFF87171),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            tr(
+                              'Tentando reconectar automaticamente. Verifique se o aplicativo está aberto no PC ou abra as configurações.',
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        tr(
-                          'Verifique se o aplicativo está aberto no PC. Sem retry automático.',
-                        ),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFFA78BFA),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  onPressed: onReconnect,
-                  icon: const Icon(Icons.refresh, size: 16),
-                  label: Text(tr('Reconectar')),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: theme.colorScheme.onSurfaceVariant,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: onOpenSettings,
+                      icon: const Icon(Icons.settings_outlined, size: 16),
+                      label: Text(tr('Configurações')),
+                    ),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFFA78BFA),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: onReconnect,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: Text(tr('Reconectar')),
+                    ),
+                  ],
                 ),
               ],
             ),
