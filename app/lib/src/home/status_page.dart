@@ -148,11 +148,13 @@ class _StatusPageState extends State<StatusPage> {
     _healthAlertCleanup?.call();
     final signalR = _resolveSignalR();
     _healthAlertCleanup = effect(() {
-      final status = signalR.connectionStatus.value;
+      if (signalR.connectionStatus.value != 'Connected') return;
       final stats = signalR.systemStats.value;
-      if (status == 'Connected') {
-        untracked(() => _healthAlertService.evaluate(stats));
-      }
+      untracked(() {
+        if (mounted) {
+          _healthAlertService.evaluate(stats);
+        }
+      });
     });
   }
 
@@ -811,9 +813,6 @@ class _StatusPageState extends State<StatusPage> {
     BuildContext context,
     ThemeData theme, {
     required SignalRService signalR,
-    required SystemStats stats,
-    required bool isConnected,
-    required bool isRevoked,
     required bool compact,
   }) {
     final activePc = _currentPc;
@@ -823,243 +822,246 @@ class _StatusPageState extends State<StatusPage> {
       connections = Injector.get<PcConnections>();
     } catch (_) {}
 
-    final statusColor = isConnected
-        ? const Color(0xFF34D5A0)
-        : const Color(0xFFF87171);
-    final statusLabel = isConnected
-        ? tr('Online')
-        : isRevoked
-        ? tr('Revogado')
-        : tr('Offline');
-    final statusIcon = isConnected
-        ? Icons.check_circle_outline
-        : Icons.cloud_off_outlined;
+    return Watch((context) {
+      final isConnected = signalR.connectionStatus.value == 'Connected';
+      final isRevoked = signalR.isRevoked.value;
+      final currentUrl = signalR.currentUrl.value;
 
-    return Card(
-      key: const ValueKey('unified_pc_header'),
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: statusColor.withValues(alpha: 0.55),
-          width: 1.4,
+      final statusColor = isConnected
+          ? const Color(0xFF34D5A0)
+          : const Color(0xFFF87171);
+      final statusLabel = isConnected
+          ? tr('Online')
+          : isRevoked
+          ? tr('Revogado')
+          : tr('Offline');
+      final statusIcon = isConnected
+          ? Icons.check_circle_outline
+          : Icons.cloud_off_outlined;
+
+      return Card(
+        key: const ValueKey('unified_pc_header'),
+        margin: EdgeInsets.zero,
+        elevation: 0,
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: statusColor.withValues(alpha: 0.55),
+            width: 1.4,
+          ),
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: _savedPcs.length > 1
-                ? () => _openPcSwitcher(context)
-                : null,
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: compact ? 10 : 14,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: EdgeInsets.all(compact ? 8 : 10),
-                    decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: _savedPcs.length > 1
+                  ? () => _openPcSwitcher(context)
+                  : null,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: compact ? 10 : 14,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(compact ? 8 : 10),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.15),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.computer,
+                        color: statusColor,
+                        size: compact ? 22 : 24,
+                      ),
                     ),
-                    child: Icon(
-                      Icons.computer,
-                      color: statusColor,
-                      size: compact ? 22 : 24,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  activePc?.name ?? tr('PC Conectado'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              if (_savedPcs.length > 1) ...[
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.arrow_drop_down,
+                                  size: 20,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            activePc != null
+                                ? '${activePc.ip}:${activePc.port}'
+                                : (currentUrl.isNotEmpty &&
+                                      currentUrl != 'Not Initialized')
+                                ? currentUrl
+                                : '127.0.0.1:4787',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Flexible(
-                              child: Text(
-                                activePc?.name ?? tr('PC Conectado'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            if (_savedPcs.length > 1) ...[
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.arrow_drop_down,
-                                size: 20,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          activePc != null
-                              ? '${activePc.ip}:${activePc.port}'
-                              : (signalR.currentUrl.value.isNotEmpty &&
-                                    signalR.currentUrl.value !=
-                                        'Not Initialized')
-                              ? signalR.currentUrl.value
-                              : '127.0.0.1:4787',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        alignment: WrapAlignment.end,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: statusColor.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(statusIcon, size: 13, color: statusColor),
-                                const SizedBox(width: 5),
-                                Text(
-                                  statusLabel,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: statusColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (stats.hasBattery &&
-                              stats.batteryPercent != null) ...[
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                                horizontal: 10,
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color:
-                                    (stats.isCharging == true
-                                            ? const Color(0xFF34D5A0)
-                                            : const Color(0xFFA78BFA))
-                                        .withValues(alpha: 0.15),
+                                color: statusColor.withValues(alpha: 0.18),
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color:
-                                      (stats.isCharging == true
-                                              ? const Color(0xFF34D5A0)
-                                              : const Color(0xFFA78BFA))
-                                          .withValues(alpha: 0.35),
-                                  width: 0.8,
-                                ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(
-                                    stats.isCharging == true
-                                        ? Icons.bolt
-                                        : (stats.batteryPercent! <= 20
-                                              ? Icons.battery_alert
-                                              : Icons.battery_std),
-                                    size: 13,
-                                    color: stats.isCharging == true
-                                        ? const Color(0xFF34D5A0)
-                                        : (stats.batteryPercent! <= 20
-                                              ? const Color(0xFFF87171)
-                                              : const Color(0xFFA78BFA)),
-                                  ),
-                                  const SizedBox(width: 3),
+                                  Icon(statusIcon, size: 13, color: statusColor),
+                                  const SizedBox(width: 5),
                                   Text(
-                                    '${stats.batteryPercent}%',
+                                    statusLabel,
                                     style: TextStyle(
                                       fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: stats.isCharging == true
-                                          ? const Color(0xFF34D5A0)
-                                          : (stats.batteryPercent! <= 20
-                                                ? const Color(0xFFF87171)
-                                                : const Color(0xFFA78BFA)),
+                                      fontWeight: FontWeight.w600,
+                                      color: statusColor,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
+                            Watch((context) {
+                              final stats = signalR.systemStats.value;
+                              if (!stats.hasBattery ||
+                                  stats.batteryPercent == null) {
+                                return const SizedBox.shrink();
+                              }
+                              final charging = stats.isCharging == true;
+                              final low = stats.batteryPercent! <= 20;
+                              final accent = charging
+                                  ? const Color(0xFF34D5A0)
+                                  : low
+                                  ? const Color(0xFFF87171)
+                                  : const Color(0xFFA78BFA);
+                              final borderAccent = charging
+                                  ? const Color(0xFF34D5A0)
+                                  : const Color(0xFFA78BFA);
+                              return Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: borderAccent.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: borderAccent.withValues(alpha: 0.35),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        charging
+                                            ? Icons.bolt
+                                            : (low
+                                                  ? Icons.battery_alert
+                                                  : Icons.battery_std),
+                                        size: 13,
+                                        color: accent,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        '${stats.batteryPercent}%',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: accent,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
                           ],
-                        ],
-                      ),
-                      if (isConnected && _latencyTracker.latencyMs != null) ...[
-                        const SizedBox(height: 5),
-                        StatusLatencyBadge(
-                          latencyMs: _latencyTracker.latencyMs!,
-                          jitterMs: _latencyTracker.jitterMs,
-                          onTap: _measureLatency,
                         ),
+                        if (isConnected && _latencyTracker.latencyMs != null) ...[
+                          const SizedBox(height: 5),
+                          StatusLatencyBadge(
+                            latencyMs: _latencyTracker.latencyMs!,
+                            jitterMs: _latencyTracker.jitterMs,
+                            onTap: _measureLatency,
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (otherPcs.isNotEmpty) ...[
-            Divider(
-              height: 1,
-              thickness: 0.6,
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-            ),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: compact ? 6 : 8,
-              ),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final pc in otherPcs)
-                    _buildSecondaryPcSwitchChip(
-                      context,
-                      theme,
-                      pc,
-                      connections?.secondaryPc?.id == pc.id
-                          ? connections?.secondary
-                          : null,
                     ),
-                ],
+                  ],
+                ),
               ),
             ),
+            if (otherPcs.isNotEmpty) ...[
+              Divider(
+                height: 1,
+                thickness: 0.6,
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: compact ? 6 : 8,
+                ),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final pc in otherPcs)
+                      _buildSecondaryPcSwitchChip(
+                        context,
+                        theme,
+                        pc,
+                        connections?.secondaryPc?.id == pc.id
+                            ? connections?.secondary
+                            : null,
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ],
-        ],
-      ),
-    );
+        ),
+      );
+    });
   }
 
   Widget _buildSecondaryPcSwitchChip(
@@ -1244,19 +1246,16 @@ class _StatusPageState extends State<StatusPage> {
     BuildContext context,
     ThemeData theme, {
     required SignalRService signalR,
-    required SystemStats stats,
-    required bool isConnected,
-    required DateTime? lastStatsAt,
     required SavedPc? activePc,
     required bool compactLandscape,
   }) {
     switch (_selectedSubTabIndex) {
       case 1:
-        return _buildTelemetryTabChildren(stats);
+        return _buildTelemetryTabChildren(signalR);
       case 2:
         return _buildControlsTabChildren(
           context,
-          stats: stats,
+          signalR: signalR,
           activePc: activePc,
         );
       case 3:
@@ -1279,9 +1278,6 @@ class _StatusPageState extends State<StatusPage> {
           context,
           theme,
           signalR: signalR,
-          stats: stats,
-          isConnected: isConnected,
-          lastStatsAt: lastStatsAt,
           compactLandscape: compactLandscape,
         );
     }
@@ -1291,14 +1287,13 @@ class _StatusPageState extends State<StatusPage> {
     BuildContext context,
     ThemeData theme, {
     required SignalRService signalR,
-    required SystemStats stats,
-    required bool isConnected,
-    required DateTime? lastStatsAt,
     required bool compactLandscape,
   }) {
     return [
-      if (!isConnected)
-        Container(
+      Watch((context) {
+        final isConnected = signalR.connectionStatus.value == 'Connected';
+        if (isConnected) return const SizedBox.shrink();
+        return Container(
           key: const ValueKey('disconnected_banner'),
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(12),
@@ -1413,7 +1408,8 @@ class _StatusPageState extends State<StatusPage> {
               ),
             ],
           ),
-        ),
+        );
+      }),
       ListenableBuilder(
         listenable: _healthAlertService,
         builder: (context, _) {
@@ -1425,58 +1421,63 @@ class _StatusPageState extends State<StatusPage> {
           );
         },
       ),
-      GridView.count(
-        crossAxisCount: compactLandscape ? 4 : 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: compactLandscape ? 1.3 : 1.18,
-        children: [
-          StatusMetricCard(
-            title: 'CPU',
-            value: '${stats.cpuUsage.toStringAsFixed(1)}%',
-            subvalue: tr('Uso do processador'),
-            progress: (stats.cpuUsage / 100.0).clamp(0.0, 1.0),
-            icon: Icons.memory,
-            tempC: stats.cpuTempC,
-            showTempBadge: true,
-            isConnected: isConnected,
-            lastUpdatedAt: lastStatsAt,
-          ),
-          StatusMetricCard(
-            title: 'RAM',
-            value: '${stats.ramUsedPercent.toStringAsFixed(1)}%',
-            subvalue:
-                '${stats.ramUsedGb.toStringAsFixed(1)} / ${stats.ramTotalGb.toStringAsFixed(1)} GB',
-            progress: (stats.ramUsedPercent / 100.0).clamp(0.0, 1.0),
-            icon: Icons.storage,
-            isConnected: isConnected,
-            lastUpdatedAt: lastStatsAt,
-          ),
-          StatusMetricCard(
-            title: tr('Disco'),
-            value: '${stats.diskUsage.toStringAsFixed(1)}%',
-            subvalue:
-                '${(stats.diskTotalGb - stats.diskAvailableGb).toStringAsFixed(0)} / ${stats.diskTotalGb.toStringAsFixed(0)} GB',
-            progress: (stats.diskUsage / 100.0).clamp(0.0, 1.0),
-            icon: Icons.disc_full_outlined,
-            isConnected: isConnected,
-            lastUpdatedAt: lastStatsAt,
-          ),
-          StatusMetricCard(
-            title: 'GPU',
-            value: '${stats.gpuUsage.toStringAsFixed(1)}%',
-            subvalue: tr('Vídeo / 3D Engine'),
-            progress: (stats.gpuUsage / 100.0).clamp(0.0, 1.0),
-            icon: Icons.videogame_asset_outlined,
-            tempC: stats.gpuTempC,
-            showTempBadge: true,
-            isConnected: isConnected,
-            lastUpdatedAt: lastStatsAt,
-          ),
-        ],
-      ),
+      Watch((context) {
+        final stats = signalR.systemStats.value;
+        final isConnected = signalR.connectionStatus.value == 'Connected';
+        final lastStatsAt = signalR.lastStatsAt.value ?? signalR.lastSeen.value;
+        return GridView.count(
+          crossAxisCount: compactLandscape ? 4 : 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: compactLandscape ? 1.3 : 1.18,
+          children: [
+            StatusMetricCard(
+              title: 'CPU',
+              value: '${stats.cpuUsage.toStringAsFixed(1)}%',
+              subvalue: tr('Uso do processador'),
+              progress: (stats.cpuUsage / 100.0).clamp(0.0, 1.0),
+              icon: Icons.memory,
+              tempC: stats.cpuTempC,
+              showTempBadge: true,
+              isConnected: isConnected,
+              lastUpdatedAt: lastStatsAt,
+            ),
+            StatusMetricCard(
+              title: 'RAM',
+              value: '${stats.ramUsedPercent.toStringAsFixed(1)}%',
+              subvalue:
+                  '${stats.ramUsedGb.toStringAsFixed(1)} / ${stats.ramTotalGb.toStringAsFixed(1)} GB',
+              progress: (stats.ramUsedPercent / 100.0).clamp(0.0, 1.0),
+              icon: Icons.storage,
+              isConnected: isConnected,
+              lastUpdatedAt: lastStatsAt,
+            ),
+            StatusMetricCard(
+              title: tr('Disco'),
+              value: '${stats.diskUsage.toStringAsFixed(1)}%',
+              subvalue:
+                  '${(stats.diskTotalGb - stats.diskAvailableGb).toStringAsFixed(0)} / ${stats.diskTotalGb.toStringAsFixed(0)} GB',
+              progress: (stats.diskUsage / 100.0).clamp(0.0, 1.0),
+              icon: Icons.disc_full_outlined,
+              isConnected: isConnected,
+              lastUpdatedAt: lastStatsAt,
+            ),
+            StatusMetricCard(
+              title: 'GPU',
+              value: '${stats.gpuUsage.toStringAsFixed(1)}%',
+              subvalue: tr('Vídeo / 3D Engine'),
+              progress: (stats.gpuUsage / 100.0).clamp(0.0, 1.0),
+              icon: Icons.videogame_asset_outlined,
+              tempC: stats.gpuTempC,
+              showTempBadge: true,
+              isConnected: isConnected,
+              lastUpdatedAt: lastStatsAt,
+            ),
+          ],
+        );
+      }),
       const SizedBox(height: 12),
       LocalQuickCommandBar(
         targetPcName: _targetPc?.name ?? tr('Nenhum PC selecionado'),
@@ -1485,21 +1486,42 @@ class _StatusPageState extends State<StatusPage> {
     ];
   }
 
-  List<Widget> _buildTelemetryTabChildren(SystemStats stats) {
+  List<Widget> _buildTelemetryTabChildren(SignalRService signalR) {
     return [
-      if (stats.history.isNotEmpty) ...[
-        StatusHistorySparklineCard(stats: stats),
-        const SizedBox(height: 12),
-        StatusTempHistoryCard(stats: stats),
-        const SizedBox(height: 12),
-      ],
-      if (stats.disks.isNotEmpty) ...[
-        StatusDiskVolumesCard(disks: stats.disks),
-        const SizedBox(height: 12),
-      ],
-      StatusNetworkCard(netDown: stats.netDown, netUp: stats.netUp),
+      Watch((context) {
+        final stats = signalR.systemStats.value;
+        if (stats.history.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            StatusHistorySparklineCard(stats: stats),
+            const SizedBox(height: 12),
+            StatusTempHistoryCard(stats: stats),
+            const SizedBox(height: 12),
+          ],
+        );
+      }),
+      Watch((context) {
+        final disks = signalR.systemStats.value.disks;
+        if (disks.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: StatusDiskVolumesCard(disks: disks),
+        );
+      }),
+      Watch((context) {
+        final stats = signalR.systemStats.value;
+        return StatusNetworkCard(
+          netDown: stats.netDown,
+          netUp: stats.netUp,
+        );
+      }),
       const SizedBox(height: 12),
-      StatusUptimeCard(formattedUptime: stats.formattedUptime),
+      Watch((context) {
+        return StatusUptimeCard(
+          formattedUptime: signalR.systemStats.value.formattedUptime,
+        );
+      }),
       const SizedBox(height: 12),
       StatusTopProcessesCard(
         topProcesses: _topProcesses,
@@ -1512,7 +1534,7 @@ class _StatusPageState extends State<StatusPage> {
 
   List<Widget> _buildControlsTabChildren(
     BuildContext context, {
-    required SystemStats stats,
+    required SignalRService signalR,
     required SavedPc? activePc,
   }) {
     return [
@@ -1526,7 +1548,7 @@ class _StatusPageState extends State<StatusPage> {
           Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => DockDashboardPage(
-                stats: stats,
+                stats: signalR.systemStats.value,
                 pcName: activePc?.name ?? 'Command PC',
                 onCaptureScreen: _captureScreenshot,
               ),
@@ -1633,65 +1655,50 @@ class _StatusPageState extends State<StatusPage> {
                 ),
               ],
             ),
-      body: Watch((context) {
-        final stats = signalR.systemStats.value;
-        final status = signalR.connectionStatus.value;
-        final isRevoked = signalR.isRevoked.value;
-        final lastStatsAt = signalR.lastStatsAt.value ?? signalR.lastSeen.value;
-        final isConnected = status == 'Connected';
-        final activePc = _currentPc;
-
-        return Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                compactLandscape ? 6 : 10,
-                16,
-                compactLandscape ? 6 : 10,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildUnifiedPcHeader(
-                    context,
-                    theme,
-                    signalR: signalR,
-                    stats: stats,
-                    isConnected: isConnected,
-                    isRevoked: isRevoked,
-                    compact: compactLandscape,
-                  ),
-                  SizedBox(height: compactLandscape ? 8 : 12),
-                  _buildSubTabBar(theme),
-                ],
-              ),
+      body: Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              compactLandscape ? 6 : 10,
+              16,
+              compactLandscape ? 6 : 10,
             ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  await _loadPc();
-                  await Future.delayed(const Duration(milliseconds: 300));
-                },
-                child: ListView(
-                  key: ValueKey('status_subtab_list_$_selectedSubTabIndex'),
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  children: _buildSubTabChildren(
-                    context,
-                    theme,
-                    signalR: signalR,
-                    stats: stats,
-                    isConnected: isConnected,
-                    lastStatsAt: lastStatsAt,
-                    activePc: activePc,
-                    compactLandscape: compactLandscape,
-                  ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildUnifiedPcHeader(
+                  context,
+                  theme,
+                  signalR: signalR,
+                  compact: compactLandscape,
+                ),
+                SizedBox(height: compactLandscape ? 8 : 12),
+                _buildSubTabBar(theme),
+              ],
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () async {
+                await _loadPc();
+                await Future.delayed(const Duration(milliseconds: 300));
+              },
+              child: ListView(
+                key: ValueKey('status_subtab_list_$_selectedSubTabIndex'),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                children: _buildSubTabChildren(
+                  context,
+                  theme,
+                  signalR: signalR,
+                  activePc: _currentPc,
+                  compactLandscape: compactLandscape,
                 ),
               ),
             ),
-          ],
-        );
-      }),
+          ),
+        ],
+      ),
     );
   }
 }

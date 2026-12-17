@@ -25,6 +25,9 @@ class RemoteInputClient {
       throw RemoteInputForbiddenException(
           reason ?? 'Dispositivo sem permissão para controle remoto (ViewerOnly).');
     } else if (statusCode == 409) {
+      if (reason != null && reason.toUpperCase() == 'NO_ACTIVE_SESSION') {
+        throw RemoteInputSessionExpiredException(reason);
+      }
       throw RemoteInputConflictException(
           reason ?? 'Outro dispositivo já está controlando esta sessão.',
           activeDeviceId);

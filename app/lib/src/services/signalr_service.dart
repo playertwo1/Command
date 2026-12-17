@@ -210,6 +210,8 @@ class SystemStats {
   }
 }
 
+enum _StatsDebugState { none, data, parseError, emptyArgs }
+
 class SignalRService {
   HubConnection? _hubConnection;
   final _logger = Logger('SignalRService');
@@ -219,7 +221,6 @@ class SignalRService {
   final connectionStatus = signal<String>("Disconnected");
   final isRevoked = signal<bool>(false);
   final lastSeen = signal<DateTime?>(null);
-
   /// Updates [systemStats] and records the client-side collection timestamp.
   void recordSystemStats(SystemStats stats, {DateTime? collectedAt}) {
     final timestamp = collectedAt ?? DateTime.now();
@@ -227,7 +228,45 @@ class SignalRService {
     lastStatsAt.value = timestamp;
     lastSeen.value = timestamp;
   }
-  final lastDebugData = signal<String>("No Data");
+
+  _StatsDebugState _statsDebugState = _StatsDebugState.none;
+  Object? _lastStatsDebugPayload;
+
+  /// Formata sob demanda o último payload ou erro de `ReceiveSystemStats`,
+  /// evitando `toString()` a cada tick de 1 Hz quando o diálogo de debug está fechado.
+  String get lastDebugData {
+    switch (_statsDebugState) {
+      case _StatsDebugState.none:
+        return 'No Data';
+      case _StatsDebugState.emptyArgs:
+        return 'Empty Args';
+      case _StatsDebugState.parseError:
+        return 'Parse Error: $_lastStatsDebugPayload';
+      case _StatsDebugState.data:
+        return 'Data: $_lastStatsDebugPayload';
+    }
+  }
+
+  @visibleForTesting
+  void handleReceiveSystemStats(List<Object?>? arguments) {
+    if (arguments != null && arguments.isNotEmpty) {
+      try {
+        final raw = arguments[0];
+        // SignalR parses JSON for us roughly, but we check type
+        final data = raw as Map<String, dynamic>;
+        recordSystemStats(SystemStats.fromJson(data));
+        _statsDebugState = _StatsDebugState.data;
+        _lastStatsDebugPayload = raw;
+      } catch (e) {
+        _logger.warning('Error parsing stats: $e');
+        _statsDebugState = _StatsDebugState.parseError;
+        _lastStatsDebugPayload = e;
+      }
+    } else {
+      _statsDebugState = _StatsDebugState.emptyArgs;
+      _lastStatsDebugPayload = null;
+    }
+  }
   final currentUrl = signal<String>(
     "Not Initialized",
   ); // DEBUG: Track current URL
@@ -501,24 +540,7 @@ class SignalRService {
       return;
     }
 
-    _hubConnection?.on('ReceiveSystemStats', (arguments) {
-      if (arguments != null && arguments.isNotEmpty) {
-        try {
-          // Debug Raw Data
-          final raw = arguments[0].toString();
-          lastDebugData.value = "Data: $raw";
-
-          // SignalR parses JSON for us roughly, but we check type
-          final data = arguments[0] as Map<String, dynamic>;
-          recordSystemStats(SystemStats.fromJson(data));
-        } catch (e) {
-          _logger.warning('Error parsing stats: $e');
-          lastDebugData.value = "Parse Error: $e";
-        }
-      } else {
-        lastDebugData.value = "Empty Args";
-      }
-    });
+    _hubConnection?.on('ReceiveSystemStats', handleReceiveSystemStats);
 
     // NEW: Listen for Volume updates
     _hubConnection?.on('ReceiveVolumeChange', (arguments) {
