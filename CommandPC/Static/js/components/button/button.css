@@ -1,25 +1,11 @@
-input[type=range][orient=vertical]
-{
-    writing-mode: bt-lr; /* IE */
-    -webkit-appearance: slider-vertical; /* Chromium */
-    width: 8px;
-    height: 175px;
-    padding: 0 5px;
+g5-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
-.slider-slider {
-    margin: 10px;
+g5-button button.g5-button-control {
+    min-width: 24px;
+    min-height: 24px;
+    cursor: pointer;
 }
-
-
-display: block;
-height: 100px;
-width: 100px;
-background-color: black;
-border: inherit;
-/* position: absolute; */
-/* bottom: -10px; */
-left: calc(50% - 10px);
-clip-path: polygon(0% 0%, 100% 100%, 0% 100%);
-transform: rotate(-90deg);
-border-radius: 0.25em;
