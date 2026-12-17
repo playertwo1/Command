@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
+import 'package:command/core/core.dart';
 import 'friendly_pc_error.dart';
 
 class QuickCommandAction {
@@ -270,7 +271,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
               child: CircularProgressIndicator(strokeWidth: 2, color: scheme.primary),
             )
           else
-            IconButton(
+            AccessibleIconButton(
               icon: Icon(Icons.arrow_forward_rounded, color: scheme.primary, size: 20),
               tooltip: tr('Executar comando rápido'),
               splashRadius: 20,

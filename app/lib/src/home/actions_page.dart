@@ -180,7 +180,8 @@ class _ActionsPageState extends State<ActionsPage> {
           yield* file.openRead(start, end);
         },
       );
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[ActionsPage] Failed to upload picked file: $e');
       _showShareError(tr('Não foi possível abrir o arquivo escolhido.'));
     } finally {
       if (mounted) {
@@ -241,7 +242,8 @@ class _ActionsPageState extends State<ActionsPage> {
     } else if (client != null) {
       try {
         baseUrl = client.baseUrl;
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[ActionsPage] Failed to read client baseUrl: $e');
         baseUrl = '';
       }
     }
@@ -249,7 +251,8 @@ class _ActionsPageState extends State<ActionsPage> {
     if (apiKey == null && client != null) {
       try {
         apiKey = client.apiKey;
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[ActionsPage] Failed to read client apiKey: $e');
         apiKey = null;
       }
     }
@@ -771,15 +774,9 @@ class _ActionsPageState extends State<ActionsPage> {
         final activePc = _controller.currentPc;
 
         return Scaffold(
-          floatingActionButton: FloatingActionButton(
-            onPressed: widget.onToggleFullscreen,
-            mini: true,
-            backgroundColor: theme.colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.7),
-            foregroundColor: theme.colorScheme.onSurface,
-            child: Icon(
-              widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-            ),
+          floatingActionButton: FullscreenFab(
+            isFullscreen: widget.isFullscreen,
+            onToggle: widget.onToggleFullscreen,
           ),
           appBar: widget.isFullscreen
               ? null

@@ -211,7 +211,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           ],
         ),
         actions: [
-          IconButton(
+          AccessibleIconButton(
             icon: _isSaving
                 ? SizedBox(
                     width: 20,
@@ -219,6 +219,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                     child: CircularProgressIndicator(strokeWidth: 2, color: scheme.primary),
                   )
                 : Icon(Icons.check, color: scheme.primary),
+            tooltip: tr('Salvar rotina'),
             onPressed: _isSaving ? null : _handleSave,
           ),
         ],
@@ -435,8 +436,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                   ),
                 ),
               ),
-              IconButton(
+              AccessibleIconButton(
                 icon: Icon(Icons.delete_outline, color: cmd.danger, size: 20),
+                tooltip: tr('Remover passo {n}', {'n': index + 1}),
                 onPressed: () => _removeStep(index),
               ),
             ],
@@ -511,12 +513,14 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               ),
             ],
           ),
-          Slider(
+          LabeledSlider(
+            label: tr('Delay após ação do passo {n}', {'n': index + 1}),
             value: step.delayMs.toDouble().clamp(0.0, 5000.0),
             min: 0,
             max: 5000,
             divisions: 10,
-            label: '${step.delayMs} ms',
+            valueLabel: '${step.delayMs} ms',
+            semanticFormatterCallback: (val) => '${val.round()} ms',
             activeColor: scheme.primary,
             onChanged: (val) {
               setState(() {

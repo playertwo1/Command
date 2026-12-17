@@ -172,7 +172,7 @@ void main() {
           routes: {
             '/': (_) => ConfigPage(
               discoverDevices: () async => [
-                DiscoveredCommandDevice(
+                const DiscoveredCommandDevice(
                   name: 'WORKSTATION-01',
                   ip: '192.168.1.90',
                   port: 4787,

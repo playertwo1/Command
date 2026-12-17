@@ -82,8 +82,9 @@ class PcSwitcherModal extends StatelessWidget {
                     ),
                   ],
                 ),
-                IconButton(
+                AccessibleIconButton(
                   icon: const Icon(Icons.close, size: 20),
+                  tooltip: tr('Fechar'),
                   onPressed: onClose,
                 ),
               ],

@@ -8,9 +8,13 @@ import 'package:flutter/services.dart';
 
 import '../connection/pc_store.dart';
 import '../connection/reconnection_fallback_service.dart';
+import '../services/android_background_bridge.dart';
+import '../services/android_shortcut_service.dart';
 import '../services/health_alert_service.dart';
 import '../services/signalr_service.dart';
+import '../services/wake_on_lan_service.dart';
 import '../transfers/share_receiver_sheet.dart';
+import 'friendly_pc_error.dart';
 import 'pc_dashboard_card.dart';
 import 'pc_detail_page.dart';
 import 'pc_overview_controller.dart';
@@ -37,6 +41,8 @@ class StatusPage extends StatefulWidget {
     this.client,
     this.clientForPc,
     this.healthAlertService,
+    this.shortcutRequestNotifier,
+    this.wakePacketSender,
     this.fallbackService,
   });
 
@@ -47,6 +53,8 @@ class StatusPage extends StatefulWidget {
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
   final HealthAlertService? healthAlertService;
+  final ValueNotifier<AndroidShortcutRequest?>? shortcutRequestNotifier;
+  final WakePacketSender? wakePacketSender;
   final ReconnectionFallbackService? fallbackService;
 
   @override
@@ -59,6 +67,7 @@ class _StatusPageState extends State<StatusPage> {
   PcOverviewController? _ownedController;
   void Function()? _healthAlertCleanup;
   bool _shareReady = false;
+  bool _shortcutReady = false;
 
   PcOverviewController get _controller =>
       widget.controller ?? _ownedController!;
@@ -91,6 +100,7 @@ class _StatusPageState extends State<StatusPage> {
         fallbackServiceOverride: widget.fallbackService,
       );
     }
+    widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
     _registerHealthAlertEffect();
     if (!kIsWeb && Platform.isAndroid) {
       _shareUpload.setMethodCallHandler((call) async {
@@ -110,18 +120,26 @@ class _StatusPageState extends State<StatusPage> {
         oldWidget.healthAlertService != widget.healthAlertService) {
       _registerHealthAlertEffect();
     }
+    if (oldWidget.shortcutRequestNotifier != widget.shortcutRequestNotifier) {
+      oldWidget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
+      widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
+      if (_shortcutReady) _consumePendingShortcutRequest();
+    }
   }
 
   Future<void> _initialize() async {
     await _controller.initialize();
     _shareReady = true;
+    _shortcutReady = true;
     if (!kIsWeb && Platform.isAndroid) {
       unawaited(_receiveSharedFiles());
     }
+    _consumePendingShortcutRequest();
   }
 
   @override
   void dispose() {
+    widget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
     _healthAlertCleanup?.call();
     _healthAlertCleanup = null;
     if (!kIsWeb && Platform.isAndroid) _shareUpload.setMethodCallHandler(null);
@@ -129,6 +147,103 @@ class _StatusPageState extends State<StatusPage> {
     super.dispose();
   }
 
+  void _onShortcutRequestChanged() {
+    if (!_shortcutReady) return;
+    _consumePendingShortcutRequest();
+  }
+
+  void _consumePendingShortcutRequest() {
+    final notifier = widget.shortcutRequestNotifier;
+    final request = notifier?.value;
+    if (request == null || !mounted) return;
+    notifier!.value = null;
+    unawaited(_executeShortcutRequest(request));
+  }
+
+  Future<void> _executeShortcutRequest(AndroidShortcutRequest request) async {
+    if (!mounted) return;
+    switch (request.action) {
+      case AndroidShortcutAction.statusPc:
+        await _controller.loadPc();
+        await _controller.loadAppsAndJobs();
+        return;
+      case AndroidShortcutAction.captureScreen:
+        if (_controller.targetClient == null) {
+          _showShareError(tr('Nenhum PC conectado está selecionado.'));
+          return;
+        }
+        await _controller.captureScreenshot();
+        return;
+      case AndroidShortcutAction.workMode:
+        await _executeWorkModeShortcut(routineId: request.routineId);
+        return;
+      case AndroidShortcutAction.wakeOnLan:
+        await _executeWakeOnLanShortcut();
+        return;
+    }
+  }
+
+  Future<void> _executeWorkModeShortcut({String? routineId}) async {
+    final client = _controller.targetClient;
+    if (client == null) {
+      _showShareError(tr('Nenhum PC pareado para executar a rotina.'));
+      return;
+    }
+    try {
+      final routines = await client.getRoutines();
+      if (routines.isEmpty) {
+        _showShareError(tr('Nenhuma rotina salva encontrada no PC.'));
+        return;
+      }
+      final target = BackgroundActionExecutor.selectWorkModeRoutine(
+        routines,
+        preferredId: routineId,
+      );
+      await client.executeRoutine(
+        target.id,
+        confirmed: true,
+        deviceId: _controller.targetPc?.id,
+      );
+      _showShareError(tr('Rotina "{name}" executada.', {'name': target.name}));
+      unawaited(_controller.fetchJobs());
+    } catch (e) {
+      _showShareError(
+        tr('Falha ao executar rotina: {error}', {'error': friendlyPcError(e)}),
+      );
+    }
+  }
+
+  Future<void> _executeWakeOnLanShortcut() async {
+    final pc = _controller.targetPc;
+    if (pc == null) {
+      _showShareError(tr('Nenhum PC pareado para enviar Wake-on-LAN.'));
+      return;
+    }
+    final wol = pc.wolConfig;
+    if (wol == null || !wol.isConfigured) {
+      _showShareError(
+        tr('Wake-on-LAN não configurado para {name}.', {'name': pc.name}),
+      );
+      return;
+    }
+    try {
+      final sent = await WakeOnLanService.sendWakeOnLan(
+        macAddress: wol.macAddress,
+        broadcastIp: wol.broadcastIp,
+        port: wol.wolPort,
+        sender: widget.wakePacketSender,
+      );
+      _showShareError(
+        sent
+            ? tr('Pacote Wake-on-LAN enviado para {name}.', {'name': pc.name})
+            : tr('Falha ao enviar Wake-on-LAN para {name}.', {'name': pc.name}),
+      );
+    } catch (e) {
+      _showShareError(
+        tr('Falha ao enviar Wake-on-LAN para {name}.', {'name': pc.name}),
+      );
+    }
+  }
   void _showShareError(String message) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -409,16 +524,9 @@ class _StatusPageState extends State<StatusPage> {
     final cmd = CommandTheme.of(context);
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton(
-        onPressed: widget.onToggleFullscreen,
-        mini: true,
-        backgroundColor: theme.colorScheme.surfaceContainerHighest.withValues(
-          alpha: 0.7,
-        ),
-        foregroundColor: theme.colorScheme.onSurface,
-        child: Icon(
-          widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-        ),
+      floatingActionButton: FullscreenFab(
+        isFullscreen: widget.isFullscreen,
+        onToggle: widget.onToggleFullscreen,
       ),
       appBar: widget.isFullscreen
           ? null

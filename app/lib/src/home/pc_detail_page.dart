@@ -124,8 +124,9 @@ class _PcDetailPageState extends State<PcDetailPage> {
                             ),
                           ],
                         ),
-                        IconButton(
+                        AccessibleIconButton(
                           icon: const Icon(Icons.close, size: 20),
+                          tooltip: tr('Fechar'),
                           onPressed: () => Navigator.of(ctx).pop(),
                         ),
                       ],

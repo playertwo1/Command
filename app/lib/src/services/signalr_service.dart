@@ -433,8 +433,11 @@ class SignalRService {
           final client = Injector.get<CommandClient>();
           client.setBaseUrl(resolvedBaseUrl);
           if (apiKey != null) client.setApiKey(apiKey);
-        } catch (_) {
+        } catch (e) {
           // Injector pode não estar inicializado em testes isolados.
+          _logger.fine(
+            'CommandClient indisponivel ao atualizar URL resolvida: ${_redactUrl('$e')}',
+          );
         }
       }
       return resolvedBaseUrl;
@@ -466,8 +469,11 @@ class SignalRService {
       _hubConnection = null;
       try {
         await dead?.stop();
-      } catch (_) {
-        // Conexao ja estava quebrada; nada a fazer.
+      } catch (e) {
+        // Conexao ja estava quebrada; registra em nivel fine para diagnostico.
+        _logger.fine(
+          'Ignorando erro ao encerrar conexao SignalR morta antes de reconectar (${_redactUrl(url)}): ${_redactUrl('$e')}',
+        );
       }
       final targetUrl = await _resolveRetryBaseUrl(_lastBaseUrl ?? url);
       if (_stopped) return;
@@ -485,7 +491,11 @@ class SignalRService {
     _hubConnection = null;
     try {
       await conn?.stop();
-    } catch (_) {}
+    } catch (e) {
+      _logger.fine(
+        'Erro ao encerrar conexao SignalR no dispose: ${_redactUrl('$e')}',
+      );
+    }
   }
 
   /// Mascara o access_token da URL para log/exibição (a chave é um segredo).
@@ -535,7 +545,8 @@ class SignalRService {
           .withAutomaticReconnect(reconnectPolicy: _InfiniteRetryPolicy())
           .build();
     } catch (e) {
-      _logger.severe('Error building HubConnection: $e');
+      final safeError = _redactUrl('$e');
+      _logger.severe('Error building HubConnection: $safeError');
       connectionStatus.value = "Build Error";
       return;
     }
@@ -747,9 +758,10 @@ class SignalRService {
       _retryCount = 0;
       _retryTimer?.cancel();
     } catch (e) {
-      _logger.severe('SignalR Connection Failed: $e');
-      connectionStatus.value = "Conn Error: $e";
-      if ('$e'.contains('401')) isRevoked.value = true;
+      final safeError = _redactUrl('$e');
+      _logger.severe('SignalR Connection Failed: $safeError');
+      connectionStatus.value = "Conn Error: $safeError";
+      if (safeError.contains('401')) isRevoked.value = true;
       _scheduleRetry();
     }
   }
@@ -769,7 +781,11 @@ class SignalRService {
       _hubConnection = null;
       try {
         await conn.stop();
-      } catch (_) {}
+      } catch (e) {
+        _logger.fine(
+          'Erro ao encerrar conexao SignalR anterior em updateUrl (${_redactUrl(baseUrl)}): ${_redactUrl('$e')}',
+        );
+      }
     }
     await init(baseUrl, apiKey: apiKey);
   }

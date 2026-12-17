@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'mobile_notification_service.dart';
 import 'signalr_service.dart';
 
 enum AlertSeverity { warning, critical }
@@ -43,6 +44,12 @@ class HealthThresholds {
 /// Motor de Alertas de Saúde e Cooldown de Recursos (Command v0.2 - S6).
 class HealthAlertService extends ChangeNotifier {
   static final HealthAlertService instance = HealthAlertService();
+
+  HealthAlertService({MobileNotificationService? notificationService})
+      : _notificationService =
+            notificationService ?? MobileNotificationService.instance;
+
+  final MobileNotificationService _notificationService;
 
   HealthThresholds thresholds = HealthThresholds.defaults();
   final List<HealthAlert> _activeAlerts = [];
@@ -93,6 +100,7 @@ class HealthAlertService extends ChangeNotifier {
       _cooldowns[id] = now;
       _activeAlerts.removeWhere((a) => a.id == id);
       _activeAlerts.add(HealthAlert(id: id, title: title, message: message, severity: severity));
+      _notificationService.notifyCriticalAlert(title: title, message: message);
       changed = true;
     }
 
