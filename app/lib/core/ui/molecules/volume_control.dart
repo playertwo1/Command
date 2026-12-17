@@ -3,8 +3,6 @@ import 'dart:typed_data';
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
-import '../../theme/command_colors.dart';
-
 class VolumeControl extends StatefulWidget {
   final String label;
   final int volume;
