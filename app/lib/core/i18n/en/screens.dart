@@ -437,4 +437,12 @@ const Map<String, String> enScreens = {
   'Gerar Envelope Criptografado': 'Generate Encrypted Envelope',
   'Progresso confirmado pelo Windows': 'Progress confirmed by Windows',
   'Envio cancelado.': 'Upload cancelled.',
+  'Início': 'Home',
+  'Ações': 'Actions',
+  'Atividade': 'Activity',
+  'Detalhe do PC': 'PC Detail',
+  'Detalhes do PC': 'PC Details',
+  'Gráficos 60s, volumes de disco, processos e diagnóstico':
+      '60s charts, disk volumes, processes and diagnostics',
+  'Ver todos ({n})': 'View all ({n})',
 };

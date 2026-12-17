@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 import 'package:command/core/core.dart';
-import 'package:command/src/home/status_page.dart';
+import 'package:command/src/home/actions_page.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -101,7 +101,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: StatusPage(
+        home: ActionsPage(
           isFullscreen: false,
           onToggleFullscreen: () {},
           client: fakeClient,
@@ -142,7 +142,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: StatusPage(
+        home: ActionsPage(
           isFullscreen: false,
           onToggleFullscreen: () {},
           client: fakeClient,

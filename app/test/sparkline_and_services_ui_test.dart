@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/home/actions_page.dart';
 import 'package:command/src/home/metric_sparkline.dart';
 import 'package:command/src/home/status_page.dart';
 import 'package:command/src/power/power_control_card.dart';
@@ -190,6 +191,10 @@ void main() {
 
       await tester.pumpAndSettle();
 
+      // Navega para Detalhes do PC onde fica o Histórico de Carga (60s)
+      await tester.tap(find.byKey(const ValueKey('pc_details_entry_card')));
+      await tester.pumpAndSettle();
+
       // Card de Histórico 60s
       expect(find.text('Histórico de Carga (60s)'), findsOneWidget);
       expect(find.byType(MetricSparkline), findsNWidgets(2)); // CPU e RAM
@@ -218,6 +223,7 @@ void main() {
 
           await tester.pumpWidget(
             MaterialApp(
+              key: UniqueKey(),
               locale: locale,
               home: StatusPage(
                 key: UniqueKey(),
@@ -237,19 +243,37 @@ void main() {
           expect(find.text('Modos de Ambiente & Rotinas'), findsNothing);
           expect(find.text('Tailscale Service'), findsNothing);
 
+          // Navega para Detalhes do PC e verifica Top Processos sem blocos removidos
+          final detailsEntry = find.byKey(const ValueKey('pc_details_entry_card'));
           await tester.scrollUntilVisible(
-            find.text('Top Processos'),
-            300,
+            detailsEntry,
+            200,
             scrollable: find.byType(Scrollable).first,
           );
+          await tester.tap(detailsEntry);
+          await tester.pumpAndSettle();
           expect(find.text('Top Processos'), findsOneWidget);
+          expect(find.byType(WorkspaceRoutinesCard), findsNothing);
+          expect(find.text('Serviços do Windows'), findsNothing);
 
-          await tester.scrollUntilVisible(
-            find.byType(PowerControlCard),
-            300,
-            scrollable: find.byType(Scrollable).first,
+          // Verifica aba Ações para PowerControlCard sem blocos removidos
+          await tester.pumpWidget(
+            MaterialApp(
+              key: UniqueKey(),
+              locale: locale,
+              home: ActionsPage(
+                key: UniqueKey(),
+                isFullscreen: false,
+                onToggleFullscreen: () {},
+                signalRService: signalR,
+                client: client,
+              ),
+            ),
           );
+          await tester.pumpAndSettle();
           expect(find.byType(PowerControlCard), findsOneWidget);
+          expect(find.byType(WorkspaceRoutinesCard), findsNothing);
+          expect(find.text('Serviços do Windows'), findsNothing);
 
           // Desconecta e garante que continua sem os blocos removidos
           signalR.connectionStatus.value = 'Disconnected';
@@ -291,14 +315,11 @@ void main() {
         ),
       );
 
-      await tester.pump();
+      await tester.pumpAndSettle();
 
-      // Rola para exibir o Card de Top Processos
-      await tester.scrollUntilVisible(
-        find.text('Top Processos'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      // Navega para Detalhes do PC onde fica o Card de Top Processos
+      await tester.tap(find.byKey(const ValueKey('pc_details_entry_card')));
+      await tester.pumpAndSettle();
 
       // Card de Top Processos inicial em "Por Memória (RAM)"
       expect(find.text('Top Processos'), findsOneWidget);
