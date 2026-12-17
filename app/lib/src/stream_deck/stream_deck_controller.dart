@@ -129,11 +129,13 @@ class StreamDeckController {
   /// Abre no perfil em que o usuário estava da última vez (ou mantém o atual).
   Future<void> _selectInitial(List<DeckProfile> list) async {
     if (list.isEmpty) return;
+    final topLevel = list.where((p) => !p.isFolder).toList();
+    final fallback = topLevel.isNotEmpty ? topLevel.first : list.first;
     final current = currentProfile.value;
     if (current != null) {
       // Recarga: pega a versão nova do mesmo perfil.
       currentProfile.value =
-          list.firstWhere((p) => p.id == current.id, orElse: () => list.first);
+          list.firstWhere((p) => p.id == current.id, orElse: () => fallback);
       return;
     }
     String? last;
@@ -141,7 +143,7 @@ class StreamDeckController {
       last = (await SharedPreferences.getInstance()).getString(_lastProfileKey);
     } catch (_) {}
     currentProfile.value =
-        list.firstWhere((p) => p.id == last, orElse: () => list.first);
+        topLevel.firstWhere((p) => p.id == last, orElse: () => fallback);
   }
 
   /// Lembra o perfil visível para abrir nele da próxima vez.
@@ -287,16 +289,77 @@ class StreamDeckController {
       final saved = await _client.saveProfile(updatedProfile);
       currentProfile.value = saved;
 
-      // Update in list
+      // Update in list (or append if newly created)
       final index = profiles.value.indexWhere((p) => p.id == updatedProfile.id);
       if (index != -1) {
         profiles.value[index] = saved;
         profiles.value = List.from(profiles.value); // Trigger notify
+      } else {
+        profiles.value = [...profiles.value, saved];
       }
-
+      _saveCache(profiles.value);
     } catch (e) {
       await loadProfiles();
       actionFailure.value = deckEditError(e);
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  /// Cria um perfil ou pasta no PC e atualiza a lista local.
+  Future<DeckProfile?> createProfile({
+    required String name,
+    bool isFolder = false,
+  }) async {
+    try {
+      isLoading.value = true;
+      actionFailure.value = null;
+      final profile = DeckProfile(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        name: name.trim(),
+        rows: 3,
+        columns: 5,
+        isFolder: isFolder,
+      );
+      final saved = await _client.saveProfile(profile);
+      final index = profiles.value.indexWhere((p) => p.id == saved.id);
+      if (index != -1) {
+        final next = List<DeckProfile>.from(profiles.value);
+        next[index] = saved;
+        profiles.value = next;
+      } else {
+        profiles.value = [...profiles.value, saved];
+      }
+      _saveCache(profiles.value);
+      return saved;
+    } catch (e) {
+      await loadProfiles();
+      actionFailure.value = deckEditError(e);
+      return null;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  /// Persiste a nova ordem de perfis no PC e atualiza a lista local.
+  Future<String?> reorderProfiles(List<String> profileIds) async {
+    try {
+      isLoading.value = true;
+      actionFailure.value = null;
+      final reordered = await _client.reorderProfiles(profileIds);
+      profiles.value = reordered;
+      final current = currentProfile.value;
+      if (current != null) {
+        final updated = reordered.where((p) => p.id == current.id).firstOrNull;
+        if (updated != null) currentProfile.value = updated;
+      }
+      _saveCache(reordered);
+      return null;
+    } catch (e) {
+      await loadProfiles();
+      final msg = deckEditError(e);
+      actionFailure.value = msg;
+      return msg;
     } finally {
       isLoading.value = false;
     }
@@ -336,25 +399,42 @@ class StreamDeckController {
     }
   }
 
-  Future<void> deleteProfile(String id) async {
+  bool canDeleteProfile(DeckProfile profile) {
+    if (profile.isFolder) return true;
+    final topLevelCount = profiles.value.where((p) => !p.isFolder).length;
+    return topLevelCount > 1;
+  }
+
+  Future<String?> deleteProfile(String id) async {
+    final target = profiles.value.where((p) => p.id == id).firstOrNull;
+    if (target != null && !canDeleteProfile(target)) {
+      return tr('Mantenha pelo menos um perfil principal.');
+    }
     try {
       isLoading.value = true;
+      actionFailure.value = null;
       await _client.deleteProfile(id);
 
       // Remove from list
-      profiles.value.removeWhere((p) => p.id == id);
-      profiles.value = List.from(profiles.value); // Notify
+      profiles.value = profiles.value.where((p) => p.id != id).toList();
+      _saveCache(profiles.value);
 
-      // If current profile was deleted, switch
+      // If current profile was deleted, switch to a top-level profile when available
       if (currentProfile.value?.id == id) {
-        if (profiles.value.isNotEmpty) {
+        final topLevel = profiles.value.where((p) => !p.isFolder).toList();
+        if (topLevel.isNotEmpty) {
+          currentProfile.value = topLevel.first;
+        } else if (profiles.value.isNotEmpty) {
           currentProfile.value = profiles.value.first;
         } else {
           currentProfile.value = null;
         }
       }
+      return null;
     } catch (e) {
-      error.value = e.toString();
+      final msg = deckEditError(e);
+      actionFailure.value = msg;
+      return msg;
     } finally {
       isLoading.value = false;
     }

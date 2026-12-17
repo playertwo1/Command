@@ -19,6 +19,7 @@ DeckProfile _$DeckProfileFromJson(Map<String, dynamic> json) => DeckProfile(
   gap: (json['gap'] as num?)?.toInt() ?? 8,
   margin: (json['margin'] as num?)?.toInt() ?? 0,
   isDefault: json['isDefault'] as bool? ?? false,
+  isFolder: json['isFolder'] as bool? ?? false,
   buttons:
       (json['buttons'] as List<dynamic>?)
           ?.map((e) => DeckButton.fromJson(e as Map<String, dynamic>))
@@ -43,6 +44,7 @@ Map<String, dynamic> _$DeckProfileToJson(DeckProfile instance) =>
       'gap': instance.gap,
       'margin': instance.margin,
       'isDefault': instance.isDefault,
+      'isFolder': instance.isFolder,
       'buttons': instance.buttons,
       'autoSwitchApps': instance.autoSwitchApps,
     };

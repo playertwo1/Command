@@ -1,0 +1,211 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+class _SecondaryActivateIntent extends Intent {
+  const _SecondaryActivateIntent();
+}
+
+/// Superfície interativa acessível que combina foco por teclado, anel de foco
+/// de alto contraste (WCAG 2.2 SC 2.4.7 / G195), semântica de botão e estado
+/// (SC 4.1.2 / G108), tamanho mínimo de alvo 24×24 (SC 2.5.8 / C42) e gestos
+/// táteis sem alterar a pintura personalizada do filho.
+class AccessibleSurface extends StatefulWidget {
+  const AccessibleSurface({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.onTapDown,
+    this.onTapUp,
+    this.onTapCancel,
+    this.onLongPress,
+    this.semanticLabel,
+    this.semanticHint,
+    this.onLongPressHint,
+    this.button = true,
+    this.selected,
+    this.toggled,
+    this.excludeSemantics = false,
+    this.minWidth = 24.0,
+    this.minHeight = 24.0,
+    this.borderRadius,
+    this.shape = BoxShape.rectangle,
+    this.focusColor,
+    this.focusBackgroundColor,
+    this.focusNode,
+    this.autofocus = false,
+    this.onFocusChange,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final GestureTapDownCallback? onTapDown;
+  final GestureTapUpCallback? onTapUp;
+  final GestureTapCancelCallback? onTapCancel;
+  final VoidCallback? onLongPress;
+  final String? semanticLabel;
+  final String? semanticHint;
+  final String? onLongPressHint;
+  final bool button;
+  final bool? selected;
+  final bool? toggled;
+  final bool excludeSemantics;
+  final double minWidth;
+  final double minHeight;
+  final BorderRadiusGeometry? borderRadius;
+  final BoxShape shape;
+  final Color? focusColor;
+  final Color? focusBackgroundColor;
+  final FocusNode? focusNode;
+  final bool autofocus;
+  final ValueChanged<bool>? onFocusChange;
+
+  /// Calcula a razão de contraste WCAG 2.2 entre duas cores opacas (1.0 a 21.0).
+  static double contrastRatio(Color a, Color b) {
+    final l1 = a.computeLuminance();
+    final l2 = b.computeLuminance();
+    final lighter = l1 > l2 ? l1 : l2;
+    final darker = l1 > l2 ? l2 : l1;
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  /// Escolhe uma cor de anel de foco com contraste mínimo de 3.0:1 em relação
+  /// ao fundo adjacente (WCAG 2.2 SC 2.4.7 / 1.4.11 / Técnica G195).
+  static Color resolveFocusColor(
+    BuildContext context, {
+    Color? focusColor,
+    Color? backgroundColor,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final bg = backgroundColor ?? theme.scaffoldBackgroundColor;
+
+    if (focusColor != null && contrastRatio(focusColor, bg) >= 3.0) {
+      return focusColor;
+    }
+    if (contrastRatio(scheme.primary, bg) >= 3.0) {
+      return scheme.primary;
+    }
+    if (contrastRatio(scheme.onSurface, bg) >= 3.0) {
+      return scheme.onSurface;
+    }
+    return bg.computeLuminance() > 0.5 ? Colors.black : Colors.white;
+  }
+
+  @override
+  State<AccessibleSurface> createState() => _AccessibleSurfaceState();
+}
+
+class _AccessibleSurfaceState extends State<AccessibleSurface> {
+  bool _focused = false;
+
+  static const Map<ShortcutActivator, Intent> _shortcuts = {
+    SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.f10, shift: true):
+        _SecondaryActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.contextMenu): _SecondaryActivateIntent(),
+  };
+
+  bool get _isInteractive => widget.onTap != null || widget.onLongPress != null;
+
+  BoxDecoration _focusDecoration(BuildContext context) {
+    final ringColor = AccessibleSurface.resolveFocusColor(
+      context,
+      focusColor: widget.focusColor,
+      backgroundColor: widget.focusBackgroundColor,
+    );
+    return BoxDecoration(
+      shape: widget.shape,
+      borderRadius: widget.shape == BoxShape.rectangle
+          ? (widget.borderRadius ?? BorderRadius.circular(8))
+          : null,
+      border: Border.all(
+        color: ringColor,
+        width: 2.5,
+        strokeAlign: BorderSide.strokeAlignOutside,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isInteractive) {
+      return widget.child;
+    }
+
+    final actions = <Type, Action<Intent>>{
+      if (widget.onTap != null) ...{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap?.call();
+            return null;
+          },
+        ),
+        ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap?.call();
+            return null;
+          },
+        ),
+      },
+      if (widget.onLongPress != null)
+        _SecondaryActivateIntent: CallbackAction<_SecondaryActivateIntent>(
+          onInvoke: (_) {
+            widget.onLongPress?.call();
+            return null;
+          },
+        ),
+    };
+
+    return Semantics(
+      container: true,
+      button: widget.button,
+      enabled: _isInteractive,
+      label: widget.semanticLabel,
+      hint: widget.semanticHint,
+      onLongPressHint: widget.onLongPressHint,
+      selected: widget.selected,
+      toggled: widget.toggled,
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      child: FocusableActionDetector(
+        enabled: _isInteractive,
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+        mouseCursor: SystemMouseCursors.click,
+        shortcuts: _shortcuts,
+        actions: actions,
+        onShowFocusHighlight: (focused) {
+          if (_focused != focused) {
+            setState(() => _focused = focused);
+          }
+        },
+        onFocusChange: widget.onFocusChange,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: widget.minWidth,
+            minHeight: widget.minHeight,
+          ),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration:
+                _focused ? _focusDecoration(context) : const BoxDecoration(),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: widget.onTapDown,
+              onTapUp: widget.onTapUp,
+              onTapCancel: widget.onTapCancel,
+              onTap: widget.onTap,
+              onLongPress: widget.onLongPress,
+              child: ExcludeSemantics(
+                excluding: widget.excludeSemantics,
+                child: widget.child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

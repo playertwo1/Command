@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../i18n/i18n.dart';
 import '../../theme/color_contrast.dart';
 import '../../theme/deck_theme.dart';
 import '../../theme/theme_controller.dart';
+import '../accessible_surface.dart';
 
 /// Moldura de um botão do deck, no estilo do tema atual. O conteúdo (ícone,
 /// rótulo) herda a cor certa via IconTheme/DefaultTextStyle — leia com
@@ -24,6 +26,8 @@ class DeckTile extends StatefulWidget {
     this.borderWidth,
     this.borderColor,
     this.haptic,
+    this.semanticLabel,
+    this.onLongPressHint,
   });
 
   final Widget child;
@@ -49,6 +53,8 @@ class DeckTile extends StatefulWidget {
 
   /// off, light, medium, heavy. Nulo usa a vibração do app.
   final String? haptic;
+  final String? semanticLabel;
+  final String? onLongPressHint;
 
   static const pressedOverlayKey = ValueKey('deck_tile_pressed_overlay');
   static const errorIndicatorKey = ValueKey('deck_tile_error_indicator');
@@ -263,13 +269,22 @@ class _DeckTileState extends State<DeckTile> {
     );
 
     if (widget.onTap == null && widget.onLongPress == null) return animatedTile;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    final focusRadius = BorderRadius.circular(
+      widget.radius ?? (deck.tileStyle == DeckTileStyle.outline ? 10 : 8),
+    );
+    return AccessibleSurface(
       onTapDown: _handleTapDown,
       onTapUp: (_) => _setPressed(false),
       onTapCancel: () => _setPressed(false),
       onTap: widget.onTap,
       onLongPress: widget.onLongPress == null ? null : _handleLongPress,
+      toggled: widget.active,
+      semanticLabel: widget.semanticLabel,
+      onLongPressHint: widget.onLongPress != null
+          ? (widget.onLongPressHint ?? tr('Editar botão'))
+          : null,
+      borderRadius: focusRadius,
+      focusBackgroundColor: deck.background,
       child: animatedTile,
     );
   }
@@ -369,10 +384,16 @@ void playButtonHaptic(String? level) {
 
 /// Slot sem botão. Toque cria um botão novo.
 class DeckEmptyTile extends StatelessWidget {
-  const DeckEmptyTile({super.key, this.onTap, this.onLongPress});
+  const DeckEmptyTile({
+    super.key,
+    this.onTap,
+    this.onLongPress,
+    this.semanticLabel,
+  });
 
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -422,10 +443,16 @@ class DeckEmptyTile extends StatelessWidget {
       );
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    if (onTap == null && onLongPress == null) return tile;
+    return AccessibleSurface(
       onTap: onTap,
       onLongPress: onLongPress,
+      semanticLabel: semanticLabel ?? tr('Adicionar botão'),
+      excludeSemantics: true,
+      borderRadius: BorderRadius.circular(
+        deck.tileStyle == DeckTileStyle.outline ? 10 : 8,
+      ),
+      focusBackgroundColor: deck.background,
       child: tile,
     );
   }
