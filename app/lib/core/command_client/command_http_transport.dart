@@ -1,5 +1,6 @@
 import 'package:command/core/i18n/i18n.dart';
 import 'package:dio/dio.dart';
+import 'package:logging/logging.dart';
 
 /// Transporte HTTP compartilhado por todos os módulos de domínio do [CommandClient].
 /// Centraliza a instância do [Dio], `baseUrl`, `X-API-KEY`, `Accept-Language`
@@ -8,6 +9,15 @@ class CommandHttpTransport {
   static const String apiKeyHeader = 'X-API-KEY';
   static const String acceptLanguageHeader = 'Accept-Language';
   static const String deviceIdHeader = 'X-Device-Id';
+  static final Logger _logger = Logger('CommandClient');
+
+  static String sanitizeError(Object error) => error
+      .toString()
+      .replaceAll(RegExp(r'access_token=[^&\s]+'), 'access_token=***');
+
+  void logWarning(String operation, Object error) {
+    _logger.warning('$operation failed: ${sanitizeError(error)}');
+  }
 
   final Dio dio;
   final String baseUrl;

@@ -88,11 +88,12 @@ namespace Command.Services
                 {
                     _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
                 }
-                catch
+                catch (Exception ex)
                 {
+                    _logger.LogDebug(ex, "Contador de CPU em ingles indisponivel; tentando fallback PT-BR");
                     // Fallback for PT-BR
                     try { _cpuCounter = new PerformanceCounter("Processador", "% tempo de processador", "_Total"); }
-                    catch (Exception ex) { _logger.LogError(ex, "Failed to init CPU Counter"); }
+                    catch (Exception ptEx) { _logger.LogError(ptEx, "Failed to init CPU Counter"); }
                 }
 
                 if (_cpuCounter != null) _cpuCounter.NextValue();
@@ -141,7 +142,14 @@ namespace Command.Services
                             await _hubContext.Clients.All.SendAsync("ReceiveMediaStatus",
                                 new { playing }, cancellationToken: stoppingToken);
                         }
-                        catch { }
+                        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                        {
+                            // Encerramento normal do servico durante poll de midia.
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogDebug(ex, "Falha ao consultar ou transmitir status de midia (ReceiveMediaStatus)");
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -154,8 +162,13 @@ namespace Command.Services
             }
 
             // Libera os PerformanceCounter ao encerrar o serviço.
-            try { _cpuCounter?.Dispose(); } catch { }
-            foreach (var c in _gpuCounters.Values) { try { c.Dispose(); } catch { } }
+            try { _cpuCounter?.Dispose(); }
+            catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar contador de CPU ao encerrar servico"); }
+            foreach (var c in _gpuCounters.Values)
+            {
+                try { c.Dispose(); }
+                catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar contador de GPU ao encerrar servico"); }
+            }
             _gpuCounters.Clear();
         }
 
@@ -174,8 +187,8 @@ namespace Command.Services
             }
 
             var (netUp, netDown) = SampleNetwork();
-            var disks = SampleDisks();
-            var (diskUsage, diskTotal, diskFree) = SampleDisk(disks);
+            var disks = SampleDisks(_logger);
+            var (diskUsage, diskTotal, diskFree) = SampleDisk(disks, _logger);
             long uptime = Environment.TickCount64 / 1000;
 
             // Telemetria estendida de sensores e energia (v0.2)
@@ -237,7 +250,14 @@ namespace Command.Services
                     recv += s.BytesReceived;
                 }
             }
-            catch { }
+            catch (NetworkInformationException ex)
+            {
+                _logger.LogDebug(ex, "Falha ao consultar interfaces de rede em SampleNetwork");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Erro inesperado ao coletar metricas de rede em SampleNetwork");
+            }
 
             var now = DateTime.UtcNow;
             var elapsed = (now - _lastNetTime).TotalSeconds;
@@ -253,7 +273,7 @@ namespace Command.Services
             return (up, down);
         }
 
-        public static List<DiskVolumeDto> SampleDisks()
+        public static List<DiskVolumeDto> SampleDisks(ILogger? logger = null)
         {
             var disks = new List<DiskVolumeDto>();
             try
@@ -267,7 +287,19 @@ namespace Command.Services
                         float used = total - free;
                         float usage = total > 0 ? (used / total) * 100f : 0f;
                         string label = string.Empty;
-                        try { label = drive.VolumeLabel; } catch { }
+                        try { label = drive.VolumeLabel; }
+                        catch (IOException ex)
+                        {
+                            logger?.LogDebug(ex, "Falha de I/O ao ler rotulo do volume {Drive}", drive.Name);
+                        }
+                        catch (UnauthorizedAccessException ex)
+                        {
+                            logger?.LogDebug(ex, "Sem permissao para ler rotulo do volume {Drive}", drive.Name);
+                        }
+                        catch (Exception ex)
+                        {
+                            logger?.LogDebug(ex, "Erro inesperado ao ler rotulo do volume {Drive}", drive.Name);
+                        }
                         if (string.IsNullOrWhiteSpace(label))
                         {
                             label = drive.Name.TrimEnd('\\');
@@ -284,11 +316,14 @@ namespace Command.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                logger?.LogDebug(ex, "Falha ao enumerar discos fixos em SampleDisks");
+            }
             return disks;
         }
 
-        private static (float usage, float totalGb, float freeGb) SampleDisk(List<DiskVolumeDto> disks)
+        private static (float usage, float totalGb, float freeGb) SampleDisk(List<DiskVolumeDto> disks, ILogger? logger = null)
         {
             try
             {
@@ -300,7 +335,10 @@ namespace Command.Services
                     return (primary.UsagePercent, primary.TotalGB, primary.AvailableGB);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                logger?.LogDebug(ex, "Falha ao selecionar disco principal em SampleDisk");
+            }
             return (0, 0, 0);
         }
 
@@ -321,13 +359,22 @@ namespace Command.Services
                         if (!_gpuCounters.ContainsKey(n))
                         {
                             var c = new PerformanceCounter("GPU Engine", "Utilization Percentage", n, true);
-                            try { c.NextValue(); } catch { } // prime: 1ª leitura é 0
+                            try { c.NextValue(); } // prime: 1ª leitura é 0
+                            catch (InvalidOperationException ex)
+                            {
+                                _logger.LogDebug(ex, "Instancia de GPU {Instance} encerrada durante inicializacao do contador", n);
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogDebug(ex, "Falha ao inicializar contador de GPU {Instance}", n);
+                            }
                             _gpuCounters[n] = c;
                         }
                     }
                     foreach (var key in _gpuCounters.Keys.Where(k => !names.Contains(k)).ToList())
                     {
-                        try { _gpuCounters[key].Dispose(); } catch { }
+                        try { _gpuCounters[key].Dispose(); }
+                        catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar contador de GPU obsoleto {Instance}", key); }
                         _gpuCounters.Remove(key);
                     }
                 }
@@ -335,12 +382,21 @@ namespace Command.Services
                 float sum = 0;
                 foreach (var c in _gpuCounters.Values)
                 {
-                    try { sum += c.NextValue(); } catch { }
+                    try { sum += c.NextValue(); }
+                    catch (InvalidOperationException ex)
+                    {
+                        _logger.LogDebug(ex, "Instancia de GPU encerrada durante leitura do contador");
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "Falha ao ler contador de GPU");
+                    }
                 }
                 return Math.Min(sum, 100f);
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogDebug(ex, "GPU Engine indisponivel neste sistema");
                 return 0; // GPU Engine indisponível neste sistema
             }
         }

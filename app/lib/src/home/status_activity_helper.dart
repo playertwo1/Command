@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:flutter/foundation.dart';
 
 import '../connection/pc_store.dart';
 
@@ -68,7 +69,8 @@ class StatusActivityHelper {
           }
           final jobs = await client.getJobs();
           return (pc: pc, jobs: jobs, available: true);
-        } catch (_) {
+        } catch (e) {
+          debugPrint('[StatusActivityHelper] Failed to fetch jobs for ${pc.id}: $e');
           return (pc: pc, jobs: const <CommandJob>[], available: false);
         }
       }),
@@ -105,7 +107,8 @@ class StatusActivityHelper {
         }
         await client.clearJobs();
         cleared.add(pc.id);
-      } catch (_) {
+      } catch (e) {
+        debugPrint('[StatusActivityHelper] Failed to clear jobs for ${pc.id}: $e');
         failed.add(pc.id);
       }
     }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -148,10 +149,12 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
           'Botão movido para linha {row}, coluna {column}.',
           {'row': targetRow + 1, 'column': targetColumn + 1},
         );
-        SemanticsService.sendAnnouncement(
-          view,
-          announcement,
-          Directionality.of(context),
+        unawaited(
+          SemanticsService.sendAnnouncement(
+            view,
+            announcement,
+            Directionality.of(context),
+          ),
         );
       }
     } catch (_) {
@@ -282,7 +285,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
-                    initialValue: '${_columnSpan}x${_rowSpan}',
+                    initialValue: '${_columnSpan}x$_rowSpan',
                     decoration: InputDecoration(
                       labelText: tr('Tamanho na grade'),
                       border: const OutlineInputBorder(),

@@ -161,11 +161,11 @@ class HomeController {
       final data = MixerData(volume: volume);
       if (isInput) {
         await _client.setInput(id, data);
-        fetchInputs();
+        unawaited(fetchInputs());
       } else {
         await _client.setOutput(id, data);
         // Refresh immediately - slider won't jump because of _isDragging flag
-        fetchOutputs();
+        unawaited(fetchOutputs());
       }
     } catch (e) {
       error.value = e.toString();
@@ -178,11 +178,11 @@ class HomeController {
       final data = MixerData(mute: !currentMute);
       if (isInput) {
         await _client.setInput(id, data);
-        fetchInputs();
+        unawaited(fetchInputs());
       } else {
         await _client.setOutput(id, data);
         // Refresh immediately on mute for instant feedback
-        fetchOutputs();
+        unawaited(fetchOutputs());
       }
     } catch (e) {
       error.value = e.toString();
@@ -196,11 +196,11 @@ class HomeController {
       final data = MixerData(session: sessionId, volume: volume);
       if (isInput) {
         await _client.setInput(deviceId, data);
-        fetchInputs();
+        unawaited(fetchInputs());
       } else {
         await _client.setOutput(deviceId, data);
         // Refresh immediately - slider won't jump because of _isDragging flag
-        fetchOutputs();
+        unawaited(fetchOutputs());
       }
     } catch (e) {
       error.value = e.toString();
@@ -214,10 +214,10 @@ class HomeController {
       final data = MixerData(session: sessionId, mute: !currentMute);
       if (isInput) {
         await _client.setInput(deviceId, data);
-        fetchInputs();
+        unawaited(fetchInputs());
       } else {
         await _client.setOutput(deviceId, data);
-        fetchOutputs();
+        unawaited(fetchOutputs());
       }
     } catch (e) {
       error.value = e.toString();
@@ -288,12 +288,12 @@ class HomeController {
       }
 
       // Recarrega para pegar faixa/capa novas (next/previous trocam a musica).
-      fetchMediaSessions();
+      unawaited(fetchMediaSessions());
       return null;
     } catch (e) {
       debugPrint('DEBUG ERROR (send media command): $e');
       // A lista pode estar velha (sessão fechada, aba nova): recarrega.
-      fetchMediaSessions();
+      unawaited(fetchMediaSessions());
       return describeMediaCommandError(e);
     }
   }

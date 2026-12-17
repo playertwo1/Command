@@ -202,7 +202,8 @@ class StreamDeckClient {
         'rows': (m['rows'] as num).toInt(),
         'columns': (m['columns'] as num).toInt(),
       };
-    } catch (_) {
+    } catch (e) {
+      _transport.logWarning('getLayout', e);
       return null;
     }
   }

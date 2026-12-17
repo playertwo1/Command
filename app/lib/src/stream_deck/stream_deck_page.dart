@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
@@ -233,9 +235,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         _offlineNotice(messenger);
         return;
       }
-      controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
-        if (!ok && mounted) _actionFailureNotice(messenger);
-      });
+      unawaited(
+        controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
+          if (!ok && mounted) _actionFailureNotice(messenger);
+        }),
+      );
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
@@ -243,9 +247,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       _offlineNotice(messenger);
       return;
     }
-    controller.executeButtonAction(b, gesture: gesture).then((ok) {
-      if (!ok) _actionFailureNotice(messenger);
-    });
+    unawaited(
+      controller.executeButtonAction(b, gesture: gesture).then((ok) {
+        if (!ok) _actionFailureNotice(messenger);
+      }),
+    );
   }
 
   bool _needsPowerConfirm(DeckAction? action) {
@@ -855,8 +861,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                               .watch(context);
                           Color color = Colors.grey;
                           if (status == "Connected") color = Colors.green;
-                          if (status.startsWith("Conn Error"))
+                          if (status.startsWith("Conn Error")) {
                             color = Colors.red;
+                          }
                           return IconButton(
                             onPressed: () {
                               // Show Debug Info
@@ -894,7 +901,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                   color: Theme.of(context).colorScheme.surface,
                                   width: 2,
                                 ),
-                                boxShadow: [
+                                boxShadow: const [
                                   BoxShadow(
                                     color: Colors.black26,
                                     blurRadius: 2,
@@ -1163,7 +1170,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       onApplied: (created) async {
         await controller.loadProfiles();
         controller.switchProfile(created.id);
-        controller.rememberProfile(created.id);
+        await controller.rememberProfile(created.id);
       },
     );
   }

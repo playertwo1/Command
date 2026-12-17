@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
@@ -151,6 +153,48 @@ void main() {
       expect(device!.name, equals('Legacy-PC'));
       expect(device.ip, equals('192.168.0.55'));
       expect(device.port, equals(4787));
+    });
+
+    test('parseDatagram logs malformed legacy JSON and preserves null return', () {
+      final logs = <String>[];
+      final previousDebugPrint = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        if (message != null) logs.add(message);
+      };
+      addTearDown(() => debugPrint = previousDebugPrint);
+
+      final malformed = utf8.encode('{not-valid-json');
+      final datagram = Datagram(malformed, InternetAddress('192.168.0.99'), 7573);
+
+      final device = MdnsDiscoveryService.parseDatagram(datagram);
+      expect(device, isNull);
+      expect(
+        logs.any((m) => m.contains('[mDNS]') && m.contains('192.168.0.99')),
+        isTrue,
+      );
+    });
+
+    test('discoverDevices logs send failures and preserves empty list fallback', () async {
+      final logs = <String>[];
+      final previousDebugPrint = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        if (message != null) logs.add(message);
+      };
+      addTearDown(() => debugPrint = previousDebugPrint);
+
+      final fakeSocket = _FailingSendDatagramSocket();
+      final service = MdnsDiscoveryService();
+
+      final devices = await service.discoverDevices(
+        timeout: const Duration(milliseconds: 50),
+        socketOverride: fakeSocket,
+      );
+
+      expect(devices, isEmpty);
+      expect(
+        logs.any((m) => m.contains('[mDNS]') && m.contains('broadcast')),
+        isTrue,
+      );
     });
   });
 
@@ -342,4 +386,36 @@ void main() {
       expect(refreshedList.first.ip, equals('192.168.1.20'));
     });
   });
+}
+
+class _FailingSendDatagramSocket extends Stream<RawSocketEvent>
+    implements RawDatagramSocket {
+  @override
+  bool broadcastEnabled = false;
+
+  @override
+  int send(List<int> buffer, InternetAddress address, int port) {
+    throw const SocketException('Simulated broadcast send failure');
+  }
+
+  @override
+  StreamSubscription<RawSocketEvent> listen(
+    void Function(RawSocketEvent event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    return const Stream<RawSocketEvent>.empty().listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+
+  @override
+  void close() {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

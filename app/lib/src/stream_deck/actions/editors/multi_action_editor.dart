@@ -270,7 +270,7 @@ class _RecordingDialogState extends State<_RecordingDialog> {
           _seconds = s.seconds;
           _max = s.maxSeconds;
         });
-        if (!s.recording) _stop();
+        if (!s.recording) unawaited(_stop());
       } catch (_) {}
     });
   }
