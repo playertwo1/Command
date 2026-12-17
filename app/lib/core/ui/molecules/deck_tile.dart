@@ -163,7 +163,8 @@ class _DeckTileState extends State<DeckTile> {
           borderRadius: borderRadius,
         ),
       );
-    } else switch (deck.tileStyle) {
+    } else {
+      switch (deck.tileStyle) {
       case DeckTileStyle.solid:
         final fill = widget.active ? on : (widget.color ?? deck.tileColor);
         fg = bestForegroundColor(fill);
@@ -259,6 +260,7 @@ class _DeckTileState extends State<DeckTile> {
             );
           },
         );
+    }
     }
 
     final animatedTile = AnimatedScale(

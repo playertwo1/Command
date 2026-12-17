@@ -112,7 +112,7 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                     ),
                   ],
                 ),
-                IconButton(
+                AccessibleIconButton(
                   icon: const Icon(Icons.close, size: 20),
                   tooltip: tr('Fechar'),
                   onPressed: () => Navigator.of(context).pop(),

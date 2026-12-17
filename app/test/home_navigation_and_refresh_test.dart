@@ -88,19 +88,19 @@ void main() {
         ..connectionStatus.value = 'Connected';
       final client = _TrackingCommandClient();
       if (GetIt.I.isRegistered<CommandClient>()) {
-        GetIt.I.unregister<CommandClient>();
+        await GetIt.I.unregister<CommandClient>();
       }
       if (GetIt.I.isRegistered<SignalRService>()) {
-        GetIt.I.unregister<SignalRService>();
+        await GetIt.I.unregister<SignalRService>();
       }
       GetIt.I.registerSingleton<CommandClient>(client);
       GetIt.I.registerSingleton<SignalRService>(signalR);
-      addTearDown(() {
+      addTearDown(() async {
         if (GetIt.I.isRegistered<CommandClient>()) {
-          GetIt.I.unregister<CommandClient>();
+          await GetIt.I.unregister<CommandClient>();
         }
         if (GetIt.I.isRegistered<SignalRService>()) {
-          GetIt.I.unregister<SignalRService>();
+          await GetIt.I.unregister<SignalRService>();
         }
       });
       final overview = PcOverviewController(
@@ -166,19 +166,19 @@ void main() {
         ..connectionStatus.value = 'Connected';
       final client = _TrackingCommandClient();
       if (GetIt.I.isRegistered<CommandClient>()) {
-        GetIt.I.unregister<CommandClient>();
+        await GetIt.I.unregister<CommandClient>();
       }
       if (GetIt.I.isRegistered<SignalRService>()) {
-        GetIt.I.unregister<SignalRService>();
+        await GetIt.I.unregister<SignalRService>();
       }
       GetIt.I.registerSingleton<CommandClient>(client);
       GetIt.I.registerSingleton<SignalRService>(signalR);
-      addTearDown(() {
+      addTearDown(() async {
         if (GetIt.I.isRegistered<CommandClient>()) {
-          GetIt.I.unregister<CommandClient>();
+          await GetIt.I.unregister<CommandClient>();
         }
         if (GetIt.I.isRegistered<SignalRService>()) {
-          GetIt.I.unregister<SignalRService>();
+          await GetIt.I.unregister<SignalRService>();
         }
       });
       final overview = PcOverviewController(

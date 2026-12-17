@@ -173,7 +173,7 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
                               _update(() => step['type'] = v ?? 'hotkey'),
                         ),
                       ),
-                      IconButton(
+                      AccessibleIconButton(
                         icon: const Icon(Icons.delete_outline,
                             color: Colors.redAccent),
                         tooltip: tr('Remover ação'),
@@ -270,7 +270,7 @@ class _RecordingDialogState extends State<_RecordingDialog> {
           _seconds = s.seconds;
           _max = s.maxSeconds;
         });
-        if (!s.recording) _stop();
+        if (!s.recording) unawaited(_stop());
       } catch (_) {}
     });
   }

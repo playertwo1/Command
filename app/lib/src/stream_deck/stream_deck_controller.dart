@@ -103,7 +103,7 @@ class StreamDeckController {
       final cached = await _loadCache();
       if (cached.isNotEmpty && profiles.value.isEmpty) {
         profiles.value = cached;
-        _selectInitial(cached);
+        unawaited(_selectInitial(cached));
       }
     }
     try {
@@ -114,9 +114,9 @@ class StreamDeckController {
       offline.value = false;
       // Se o app abriu sem o PC, o catálogo de ações (e os estados ao vivo que ele
       // assina, como os timers) ainda não carregou: tenta agora. Já carregado = nada.
-      ActionCatalog.instance.load();
-      _selectInitial(result);
-      _saveCache(result);
+      unawaited(ActionCatalog.instance.load());
+      unawaited(_selectInitial(result));
+      unawaited(_saveCache(result));
     } catch (e) {
       error.value = e.toString();
       // Sem PC: fica o último deck que o aparelho viu (carregado acima), avisando.
@@ -205,7 +205,7 @@ class StreamDeckController {
       if (e is DioException && e.response != null) {
         // O PC respondeu, mas o botão não existe mais lá: o deck daqui está velho.
         if (e.response!.statusCode == 404) {
-          loadProfiles();
+          unawaited(loadProfiles());
           return true;
         }
         final parsed = parseActionError(e);
@@ -297,7 +297,7 @@ class StreamDeckController {
       } else {
         profiles.value = [...profiles.value, saved];
       }
-      _saveCache(profiles.value);
+      unawaited(_saveCache(profiles.value));
     } catch (e) {
       await loadProfiles();
       actionFailure.value = deckEditError(e);
@@ -330,7 +330,7 @@ class StreamDeckController {
       } else {
         profiles.value = [...profiles.value, saved];
       }
-      _saveCache(profiles.value);
+      unawaited(_saveCache(profiles.value));
       return saved;
     } catch (e) {
       await loadProfiles();
@@ -353,7 +353,7 @@ class StreamDeckController {
         final updated = reordered.where((p) => p.id == current.id).firstOrNull;
         if (updated != null) currentProfile.value = updated;
       }
-      _saveCache(reordered);
+      unawaited(_saveCache(reordered));
       return null;
     } catch (e) {
       await loadProfiles();
@@ -417,7 +417,7 @@ class StreamDeckController {
 
       // Remove from list
       profiles.value = profiles.value.where((p) => p.id != id).toList();
-      _saveCache(profiles.value);
+      unawaited(_saveCache(profiles.value));
 
       // If current profile was deleted, switch to a top-level profile when available
       if (currentProfile.value?.id == id) {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:command/src/remote_input/pointer_input_queue.dart';
+// ignore: depend_on_referenced_packages
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 

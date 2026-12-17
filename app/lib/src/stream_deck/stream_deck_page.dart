@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
@@ -234,9 +236,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         _offlineNotice(messenger);
         return;
       }
-      controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
-        if (!ok && mounted) _actionFailureNotice(messenger);
-      });
+      unawaited(
+        controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
+          if (!ok && mounted) _actionFailureNotice(messenger);
+        }),
+      );
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
@@ -244,9 +248,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       _offlineNotice(messenger);
       return;
     }
-    controller.executeButtonAction(b, gesture: gesture).then((ok) {
-      if (!ok) _actionFailureNotice(messenger);
-    });
+    unawaited(
+      controller.executeButtonAction(b, gesture: gesture).then((ok) {
+        if (!ok) _actionFailureNotice(messenger);
+      }),
+    );
   }
 
   bool _needsPowerConfirm(DeckAction? action) {
@@ -866,6 +872,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                   tr('Status: {status}\n\nURL: {url}\n\nÚltimos dados:\n{data}',
                                       {'status': status, 'url': currentUrl, 'data': debugData}),
                                 ),
+                                ),
                               ),
                               actions: [
                                 TextButton(
@@ -1059,7 +1066,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              IconButton(
+                              AccessibleIconButton(
                                 icon: const Icon(
                                   Icons.refresh,
                                   color: Colors.white,
@@ -1134,7 +1141,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       onApplied: (created) async {
         await controller.loadProfiles();
         controller.switchProfile(created.id);
-        controller.rememberProfile(created.id);
+        await controller.rememberProfile(created.id);
       },
     );
   }

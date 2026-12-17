@@ -309,7 +309,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                   ],
                 ),
               ),
-              IconButton(
+              AccessibleIconButton(
                 icon: const Icon(Icons.close),
                 tooltip: tr('Fechar'),
                 onPressed: () => Navigator.of(context).pop(),

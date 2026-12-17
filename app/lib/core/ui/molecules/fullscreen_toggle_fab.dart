@@ -1,4 +1,5 @@
 import 'package:command/core/i18n/i18n.dart';
+import 'package:command/core/ui/atoms/fullscreen_fab.dart';
 import 'package:flutter/material.dart';
 
 /// Shared fullscreen toggle floating action button with localized tooltip and
@@ -15,18 +16,11 @@ class FullscreenToggleFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return FloatingActionButton(
-      onPressed: onPressed,
-      mini: true,
-      materialTapTargetSize: MaterialTapTargetSize.padded,
-      tooltip: isFullscreen ? tr('Sair da tela cheia') : tr('Tela cheia'),
-      backgroundColor:
-          colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
-      foregroundColor: colorScheme.onSurface,
-      child: Icon(
-        isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-      ),
+    return FullscreenFab(
+      isFullscreen: isFullscreen,
+      onToggle: onPressed,
+      enterTooltip: tr('Tela cheia'),
+      exitTooltip: tr('Sair da tela cheia'),
     );
   }
 }

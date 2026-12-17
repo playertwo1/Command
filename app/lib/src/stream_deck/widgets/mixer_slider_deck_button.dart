@@ -74,11 +74,12 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
   Future<void> _loadDevice() async {
     final id = _deviceId;
     if (id.isEmpty) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _loading = false;
           _failed = true;
         });
+      }
       return;
     }
 
@@ -162,7 +163,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
       }
     } finally {
       _sending = false;
-      if (_pendingVolume != null) _drainQueue();
+      if (_pendingVolume != null) unawaited(_drainQueue());
     }
   }
 
@@ -217,12 +218,13 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     )
-                  : Slider(
+                  : LabeledSlider(
+                      label: label,
                       value: volume,
                       min: 0,
                       max: 100,
                       divisions: 100,
-                      label: '${volume.round()}%',
+                      valueLabel: '${volume.round()}%',
                       semanticFormatterCallback: (value) => '${value.round()}%',
                       onChanged: _failed ? null : _queueVolume,
                       onChangeEnd: _failed
