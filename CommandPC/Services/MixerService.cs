@@ -52,6 +52,16 @@ namespace Command.Services
             }
         }
 
+        public virtual string? GetDefaultDevice(bool input)
+        {
+            return Command.Audio.DefaultAudioEndpoint.GetDefault(input);
+        }
+
+        public virtual void SetDefaultDevice(string id)
+        {
+            Command.Audio.DefaultAudioEndpoint.Set(id);
+        }
+
         /// <summary>
         /// Aplica volume e/ou mudo no dispositivo inteiro e devolve o estado resultante
         /// (null se o dispositivo nao existe mais ou nao esta ativo).
