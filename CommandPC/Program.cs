@@ -185,7 +185,7 @@ namespace Command
                                 .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Command.Auth.ApiKeyAuthenticationHandler>("ApiKey", null)
                                 .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Command.Auth.PairedDeviceAuthenticationHandler>("PairedDevice", null);
                         services.AddSingleton(Command.Auth.ControlPairingTicketStore.Shared);
-                        services.AddSingleton<Command.Auth.PairedDeviceCredentialStore>();
+                        services.AddSingleton(Command.Auth.PairedDeviceCredentialStore.Shared);
                         services.AddAuthorization(options =>
                         {
                             // Exige a API key em TODOS os endpoints, exceto os marcados [AllowAnonymous].
