@@ -167,7 +167,7 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                 ),
               ),
               value: _sanitize,
-              activeColor: const Color(0xFFA78BFA),
+              activeThumbColor: const Color(0xFFA78BFA),
               onChanged: (val) {
                 setState(() => _sanitize = val);
               },
