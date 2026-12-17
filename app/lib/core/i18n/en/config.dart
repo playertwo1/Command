@@ -117,6 +117,13 @@ const Map<String, String> enConfig = {
   'Salvar': 'Save',
   'Servidor encontrado: {server}': 'Server found: {server}',
   'Servidor não encontrado': 'Server not found',
+  'Configurar IP manualmente': 'Configure IP manually',
+  'Já pareado': 'Already paired',
+  'Escaneie o QR no PC para parear': 'Scan the QR on the PC to pair',
+  'Escaneie o QR de pareamento exibido em {pc}':
+      'Scan the pairing QR shown on {pc}',
+  'Encontrado: {server} ({ip}) — toque para parear via QR':
+      'Found: {server} ({ip}) — tap to pair via QR',
   'Erro: {error}': 'Error: {error}',
   'Por favor insira um IP válido': 'Please enter a valid IP',
   'QR de pareamento inválido': 'Invalid pairing QR code',

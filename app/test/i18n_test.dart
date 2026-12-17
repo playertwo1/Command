@@ -1,5 +1,6 @@
 import 'package:command/core/i18n/en/en.dart';
 import 'package:command/core/i18n/i18n.dart';
+import 'package:command/core/i18n/web_lang.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -10,6 +11,22 @@ void main() {
     expect(tr('Salvar'), 'Salvar');
     AppLanguage.choice.value = 'en';
     expect(tr('Salvar'), 'Save');
+  });
+
+  test('mapeia código de idioma para tag BCP 47 (pt -> pt-BR, en -> en)', () {
+    expect(AppLanguage.bcp47Tag('pt'), 'pt-BR');
+    expect(AppLanguage.bcp47Tag('en'), 'en');
+    expect(AppLanguage.bcp47Tag('other'), 'pt-BR');
+
+    AppLanguage.choice.value = 'pt';
+    expect(AppLanguage.header, 'pt-BR');
+    AppLanguage.choice.value = 'en';
+    expect(AppLanguage.header, 'en');
+  });
+
+  test('syncDocumentLang executa sem erro em plataformas não-web', () {
+    expect(() => syncDocumentLang('pt'), returnsNormally);
+    expect(() => syncDocumentLang('en'), returnsNormally);
   });
 
   test('placeholders e texto sem tradução', () {
