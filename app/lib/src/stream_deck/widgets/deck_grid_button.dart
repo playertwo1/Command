@@ -12,12 +12,14 @@ class DeckGridButton extends StatefulWidget {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final bool failed;
 
   const DeckGridButton({
     super.key,
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.failed = false,
   });
 
   @override
@@ -31,6 +33,7 @@ class _DeckGridButtonState extends State<DeckGridButton> {
         button: widget.button,
         onTap: _handleTap,
         onLongPress: widget.onLongPress,
+        failed: widget.failed,
       );
 
   @override
@@ -56,6 +59,7 @@ class _DeckGridButtonState extends State<DeckGridButton> {
         onLongPress: widget.onLongPress,
         color: _look.color,
         activeColor: _look.activeColor,
+        failed: widget.failed,
       );
     }
     final renderer = rendererFor(widget.button.action?.type);

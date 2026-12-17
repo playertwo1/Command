@@ -34,6 +34,7 @@ const Map<String, String> enDeck = {
           'Make sure Command is open on it and on the same network.',
   'Modo de edição: toque num botão para editar': 'Edit mode: tap a button to edit it',
   'O PC recusou a alteração.': 'The PC refused the change.',
+  'Não foi possível executar a ação.': 'Could not execute the action.',
 
   // Configurador (PC)
   'PERFIS': 'PROFILES',

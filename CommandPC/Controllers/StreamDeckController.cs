@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Command.Actions;
 using Command.Actions.Providers;
 using Command.Hubs;
 using Command.Lib;
@@ -138,7 +139,11 @@ namespace Command.Controllers
             if (WindowsProvider.NeedsConfirmation(action) && request.Confirmed != true)
                 return StatusCode(409, new { errorCode = "CONFIRMATION_REQUIRED", error = L.T("Confirmação explícita obrigatória.") });
             if (action != null)
-                await _executorService.ExecuteActionAsync(action, button.Id, request.Confirmed);
+            {
+                var result = await _executorService.ExecuteActionAsync(action, button.Id, request.Confirmed);
+                if (!result.Success)
+                    return ActionExecutionError(result);
+            }
             return Ok();
         }
 
@@ -176,8 +181,22 @@ namespace Command.Controllers
                 _logger.LogWarning("Execute remoto recusado: acao privilegiada {Type}", action.Type);
                 return PrivilegedOnlyOnPc(null);
             }
-            await _executorService.ExecuteActionAsync(action, confirmed: confirmed);
+            var result = await _executorService.ExecuteActionAsync(action, confirmed: confirmed);
+            if (!result.Success)
+                return ActionExecutionError(result);
             return Ok();
+        }
+
+        private ActionResult ActionExecutionError(ActionExecutionResult result)
+        {
+            var status = string.Equals(result.ErrorCode, ActionExecutionResult.UnknownActionCode, System.StringComparison.Ordinal)
+                ? 400
+                : 500;
+            return StatusCode(status, new
+            {
+                errorCode = result.ErrorCode ?? ActionExecutionResult.ExecutionFailedCode,
+                error = result.ErrorMessage ?? L.T("Não foi possível executar a ação.")
+            });
         }
 
         private bool IsLocalRequest => ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress);

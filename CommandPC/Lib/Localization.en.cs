@@ -284,6 +284,9 @@ namespace Command.Lib
             ["url é obrigatório"] = "url is required",
             ["URL de som invalida (so http/https)."] = "Invalid sound URL (http/https only).",
             ["Arquivo de som grande demais."] = "Sound file is too large.",
+            ["Tipo de ação desconhecido."] = "Unknown action type.",
+            ["Tipo de ação desconhecido: {type}."] = "Unknown action type: {type}.",
+            ["Não foi possível executar a ação."] = "Could not execute the action.",
 
             // Interface local do Command
             ["Rodando na bandeja — servidor em {url}"] = "Running in the system tray — server at {url}",
