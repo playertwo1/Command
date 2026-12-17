@@ -139,8 +139,15 @@ void main() {
         final controller = _MockHomeController();
         when(() => controller.mediaSessions)
             .thenReturn(signal<Map<String, MediaSession>>({}));
-        when(() => controller.toggleMute(any(), any()))
-            .thenAnswer((_) async {});
+        when(() => controller.defaultOutputId).thenReturn(signal<String?>(null));
+        when(() => controller.defaultInputId).thenReturn(signal<String?>(null));
+        when(
+          () => controller.toggleMute(
+            any(),
+            any(),
+            isInput: any(named: 'isInput'),
+          ),
+        ).thenAnswer((_) async {});
 
         final device = MixerEntity.fromJson({
           'id': 'dev-1',

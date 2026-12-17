@@ -444,7 +444,10 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
 
           // Dropdown ActionType
           DropdownButtonFormField<String>(
-            value: _allowedActionTypes.contains(step.actionType) ? step.actionType : _allowedActionTypes.first,
+            key: ValueKey(
+              'step_action_${step.stepId}_${_allowedActionTypes.contains(step.actionType) ? step.actionType : _allowedActionTypes.first}',
+            ),
+            initialValue: _allowedActionTypes.contains(step.actionType) ? step.actionType : _allowedActionTypes.first,
             dropdownColor: surfaceCard,
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
@@ -523,7 +526,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                 style: const TextStyle(color: Colors.white, fontSize: 13),
               ),
               Switch(
-                activeColor: amethystAccent,
+                activeThumbColor: amethystAccent,
                 value: step.continueOnError,
                 onChanged: (val) {
                   setState(() {
@@ -556,7 +559,8 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
 
     if (step.actionType == 'screenshot.capture') {
       return DropdownButtonFormField<String>(
-        value: 'primary',
+        key: ValueKey('target_screenshot_${step.stepId}'),
+        initialValue: 'primary',
         dropdownColor: surfaceCard,
         style: const TextStyle(color: Colors.white, fontSize: 13),
         decoration: InputDecoration(
@@ -579,7 +583,8 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           ? step.targetId
           : _mediaCommands.first['id']!;
       return DropdownButtonFormField<String>(
-        value: currentTarget,
+        key: ValueKey('target_media_${step.stepId}_$currentTarget'),
+        initialValue: currentTarget,
         dropdownColor: surfaceCard,
         style: const TextStyle(color: Colors.white, fontSize: 13),
         decoration: InputDecoration(
@@ -611,7 +616,8 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           ? step.targetId
           : _powerCommands.first['id']!;
       return DropdownButtonFormField<String>(
-        value: currentTarget,
+        key: ValueKey('target_power_${step.stepId}_$currentTarget'),
+        initialValue: currentTarget,
         dropdownColor: surfaceCard,
         style: const TextStyle(color: Colors.white, fontSize: 13),
         decoration: InputDecoration(
@@ -645,7 +651,8 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DropdownButtonFormField<String>(
-            value: currentTarget,
+            key: ValueKey('target_shortcut_${step.stepId}_$currentTarget'),
+            initialValue: currentTarget,
             dropdownColor: surfaceCard,
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
@@ -699,7 +706,10 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
     final currentApp = appOptions.contains(step.targetId) ? step.targetId : appOptions.first;
 
     return DropdownButtonFormField<String>(
-      value: currentApp,
+      key: ValueKey(
+        'target_app_${step.stepId}_${step.actionType}_${appOptions.length}_$currentApp',
+      ),
+      initialValue: currentApp,
       dropdownColor: surfaceCard,
       style: const TextStyle(color: Colors.white, fontSize: 13),
       decoration: InputDecoration(

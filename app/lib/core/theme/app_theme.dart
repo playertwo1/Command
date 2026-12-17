@@ -1,6 +1,7 @@
 import 'package:command/core/i18n/i18n.dart';
 import 'package:flutter/material.dart';
 
+import 'color_contrast.dart';
 import 'deck_theme.dart';
 
 /// Tema nomeado: define o visual escuro inteiro (fundo, superfícies, destaque e
@@ -165,8 +166,7 @@ class ThemeSettings {
   }
 }
 
-Color _onColor(Color c) =>
-    c.computeLuminance() > 0.45 ? Colors.black : Colors.white;
+Color _onColor(Color c) => bestForegroundColor(c);
 
 ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
   final preset = s.preset;
@@ -177,13 +177,27 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
   var scheme = ColorScheme.fromSeed(
     seedColor: accent,
     brightness: brightness,
-  ).copyWith(primary: accent, onPrimary: _onColor(accent));
+  );
+  if (dark) {
+    scheme = scheme.copyWith(primary: accent, onPrimary: _onColor(accent));
+  }
 
   DeckTheme deck;
   Color scaffold;
+  Color cardBorderColor;
   if (dark) {
     // Superfícies do tema, em degraus a partir do fundo.
     Color step(double t) => Color.lerp(preset.background, preset.outline, t)!;
+    final darkReferenceSurface = [
+      preset.background,
+      preset.surface,
+      preset.tile,
+    ].reduce((a, b) => a.computeLuminance() >= b.computeLuminance() ? a : b);
+    final outlineStroke = ensureMinContrast(
+      preset.outline.withValues(alpha: 0.45),
+      darkReferenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
     scheme = scheme.copyWith(
       surface: preset.surface,
       surfaceContainerLowest: preset.background,
@@ -191,8 +205,9 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       surfaceContainer: step(0.07),
       surfaceContainerHigh: step(0.10),
       surfaceContainerHighest: step(0.14),
-      outlineVariant: preset.outline.withValues(alpha: 0.16),
+      outlineVariant: outlineStroke,
     );
+    cardBorderColor = outlineStroke;
     scaffold = preset.background;
     deck = DeckTheme(
       tileStyle: style,
@@ -205,6 +220,18 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       activeColor: const Color(0xFFB71C1C),
     );
   } else {
+    final lightReferenceSurface = [
+      scheme.surface,
+      scheme.surfaceContainerLow,
+      scheme.surfaceContainerHighest,
+    ].reduce((a, b) => a.computeLuminance() <= b.computeLuminance() ? a : b);
+    final lightOutlineStroke = ensureMinContrast(
+      scheme.outlineVariant,
+      lightReferenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
+    scheme = scheme.copyWith(outlineVariant: lightOutlineStroke);
+    cardBorderColor = lightOutlineStroke;
     scaffold = scheme.surface;
     deck = DeckTheme.fromScheme(scheme, style: style);
   }
@@ -251,7 +278,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: dark ? preset.outline.withValues(alpha: 0.45) : Colors.transparent,
+          color: cardBorderColor,
           width: 1.0,
         ),
       ),
