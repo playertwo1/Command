@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:command/core/i18n/i18n.dart';
+import 'package:command/core/theme/color_contrast.dart';
 import 'friendly_pc_error.dart';
 
 class QuickCommandAction {
@@ -249,7 +250,11 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
               decoration: InputDecoration(
                 hintText: tr('Comando rápido (ex: abrir obsidian, capturar tela)...'),
                 hintStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.35),
+                  color: ensureMinContrast(
+                    Theme.of(context).colorScheme.onSurfaceVariant,
+                    barBackground,
+                    minRatio: kWcagMinNormalTextContrast,
+                  ),
                   fontSize: 13,
                 ),
                 border: InputBorder.none,

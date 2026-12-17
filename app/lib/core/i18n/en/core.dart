@@ -44,6 +44,7 @@ const Map<String, String> enCore = {
   'A senha deve conter pelo menos 7 caracteres.':
       'The password must be at least 7 characters long.',
   // Mídia
+  'Definir padrão': 'Set default',
   'Faixa desconhecida': 'Unknown track',
   'Artista desconhecido': 'Unknown artist',
   'Mais de uma aba ou janela usa este player e o Windows não as distingue. Nenhuma (ou mais de uma) está tocando, então os controles ficam desligados para não pausar a errada.':

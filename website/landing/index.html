@@ -243,8 +243,8 @@ footer{border-top:1px solid var(--border);padding:var(--s6) 0;color:var(--muted)
         <h1 data-i18n-html="hero.title">Your PC, <em>in your pocket</em>.</h1>
         <p class="lead" data-i18n="hero.lead">Command turns the Android phone in your drawer into a control panel for your Windows PC: buttons with live state, trackpad and keyboard, power and Wake‑on‑LAN, Discord, OBS and smart lights. Think Stream Deck, on hardware you already own.</p>
         <div class="cta">
-          <a class="btn btn-primary" href="#download"><svg><use href="#i-win"/></svg><span data-i18n="cta.download">Download for free</span></a>
-          <a class="link" href="docs/" data-docs><svg><use href="#i-book"/></svg><span data-i18n="cta.docs">Read the docs</span></a>
+          <a class="btn btn-primary" href="#download"><svg aria-hidden="true"><use href="#i-win"/></svg><span data-i18n="cta.download">Download for free</span></a>
+          <a class="link" href="docs/" data-docs><svg aria-hidden="true"><use href="#i-book"/></svg><span data-i18n="cta.docs">Read the docs</span></a>
         </div>
         <p class="meta" data-i18n="hero.meta">Free and open source · Windows 10/11 · Android 7+ · No account or subscription</p>
       </div>
@@ -342,11 +342,11 @@ footer{border-top:1px solid var(--border);padding:var(--s6) 0;color:var(--muted)
       <aside class="api" aria-labelledby="api-t">
         <h3 id="api-t" data-i18n="api.t">For tinkerers</h3>
         <p data-i18n="api.d">A documented REST + SignalR API lets you script Command or build your own client.</p>
-<pre class="code"><span class="c" data-i18n="api.c"># toggle Discord mute from a script</span>
+<pre class="code" tabindex="0" role="region" aria-label="REST API curl example" data-i18n-aria="api.code"><span class="c" data-i18n="api.c"># toggle Discord mute from a script</span>
 curl -X POST http://pc:4787/api/StreamDeck/execute \
   -H <span class="s">"X-API-KEY: $KEY"</span> \
   -d <span class="s">'{"type":"discord","parameters":{"operation":"toggleMute"}}'</span></pre>
-        <a class="link" href="docs/developers/architecture/" data-docs><svg><use href="#i-book"/></svg><span data-i18n="api.link">Developer docs</span></a>
+        <a class="link" href="docs/developers/architecture/" data-docs><svg aria-hidden="true"><use href="#i-book"/></svg><span data-i18n="api.link">Developer docs</span></a>
       </aside>
     </div>
   </section>
@@ -373,8 +373,8 @@ curl -X POST http://pc:4787/api/StreamDeck/execute \
       </ul>
       <p class="release" id="release"><a href="https://github.com/playertwo1/Command/releases/latest" data-i18n="dl.release">Latest release on GitHub</a></p>
       <div class="cta">
-        <a class="link" href="docs/getting-started/installation/" data-docs><svg><use href="#i-book"/></svg><span data-i18n="dl.guide">Installation guide</span></a>
-        <a class="link" href="https://github.com/playertwo1/Command"><svg><use href="#i-gh"/></svg><span data-i18n="dl.gh">Star on GitHub</span></a>
+        <a class="link" href="docs/getting-started/installation/" data-docs><svg aria-hidden="true"><use href="#i-book"/></svg><span data-i18n="dl.guide">Installation guide</span></a>
+        <a class="link" href="https://github.com/playertwo1/Command"><svg aria-hidden="true"><use href="#i-gh"/></svg><span data-i18n="dl.gh">Star on GitHub</span></a>
       </div>
     </div>
   </section>
@@ -427,7 +427,7 @@ const PT = {
   "c2":"<b>Pareado, não aberto.</b> Toda requisição exige a chave do seu QR code; o editor no navegador só funciona no próprio PC.",
   "c3":"<b>Leve no PC.</b> As estatísticas só são coletadas enquanto há um celular conectado.",
   "api.t":"Para quem gosta de mexer","api.d":"Uma API REST + SignalR documentada deixa você automatizar o Command ou criar seu próprio cliente.",
-  "api.c":"# alterna o mute do Discord a partir de um script","api.link":"Documentação para desenvolvedores",
+  "api.c":"# alterna o mute do Discord a partir de um script","api.code":"Exemplo curl da API REST","api.link":"Documentação para desenvolvedores",
   "dl.title":"Dê um novo emprego àquele celular antigo.","dl.lead":"Grátis e open source. Instale as duas partes da mesma versão no GitHub.",
   "dl.win":"App para Windows","dl.win.note":"Ainda sem assinatura de código. Se o Windows disser que protegeu o PC, escolha Mais informações e depois Executar assim mesmo.",
   "dl.android":"App para Android","dl.android.note":"Abra no celular. O Android vai pedir para permitir instalações desta fonte.",

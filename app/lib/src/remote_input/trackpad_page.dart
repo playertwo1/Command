@@ -808,7 +808,13 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                       tr('Arraste para mover · Toque para clique esquerdo\n2 dedos ou duplo toque para clique direito'),
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.3),
+                                        color: ensureMinContrast(
+                                          Theme.of(
+                                            context,
+                                          ).colorScheme.onSurfaceVariant,
+                                          trackpadColor,
+                                          minRatio: kWcagMinNormalTextContrast,
+                                        ),
                                         fontSize: 11,
                                       ),
                                     ),
