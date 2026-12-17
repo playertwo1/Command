@@ -175,7 +175,7 @@ namespace Command.Integrations
 
         /// <summary>Botoes de todos os perfis com uma acao deste tipo (em qualquer gesto).</summary>
         protected IEnumerable<DeckAction> ActionsOfType(string type) =>
-            Config.GetProfiles()
+            Config.GetProfilesSnapshot()
                 .SelectMany(p => p.Buttons ?? new List<DeckButton>())
                 .SelectMany(b => DeckButton.ActionSlots.Select(b.ActionFor))
                 .Where(a => a != null && string.Equals(a.Type, type, StringComparison.OrdinalIgnoreCase))!;

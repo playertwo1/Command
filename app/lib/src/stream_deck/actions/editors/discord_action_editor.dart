@@ -139,7 +139,7 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
     final fields = <Widget>[
       _warning(),
       DropdownButtonFormField<String>(
-        value: _op,
+        initialValue: _op,
         isExpanded: true,
         decoration: InputDecoration(
             labelText: tr('Ação do Discord'), border: const OutlineInputBorder()),
@@ -176,9 +176,14 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
     ];
 
     if (op == 'joinChannel') {
+      final selectedGuild =
+          _guilds.any((g) => g['id'] == _guildId) ? _guildId : null;
+      final selectedChannel =
+          _channels.any((c) => c['id'] == _channelId) ? _channelId : null;
       fields.addAll([
         DropdownButtonFormField<String>(
-          value: _guilds.any((g) => g['id'] == _guildId) ? _guildId : null,
+          key: ValueKey('guild_${_guilds.length}_$selectedGuild'),
+          initialValue: selectedGuild,
           isExpanded: true,
           decoration: InputDecoration(
             labelText: tr('Servidor'),
@@ -201,8 +206,8 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
-          value:
-              _channels.any((c) => c['id'] == _channelId) ? _channelId : null,
+          key: ValueKey('channel_${_guildId}_${_channels.length}_$selectedChannel'),
+          initialValue: selectedChannel,
           isExpanded: true,
           decoration: InputDecoration(
               labelText: tr('Canal de voz'), border: const OutlineInputBorder()),
@@ -222,11 +227,12 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
           EditorHint(tr('Canal salvo: {name}', {'name': _channelName!})),
       ]);
     } else if (op == 'userMute' || op == 'userVolume') {
+      final selectedParticipant =
+          _participants.any((p) => '${p['id']}' == _userId) ? _userId : null;
       fields.addAll([
         DropdownButtonFormField<String>(
-          value: _participants.any((p) => '${p['id']}' == _userId)
-              ? _userId
-              : null,
+          key: ValueKey('participant_${_participants.length}_$selectedParticipant'),
+          initialValue: selectedParticipant,
           isExpanded: true,
           decoration: InputDecoration(
             labelText: tr('Usuário na call'),

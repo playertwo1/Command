@@ -183,7 +183,7 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
           )),
     ];
     return DropdownButtonFormField<String?>(
-      value: (value != null && ids.contains(value)) ? value : null,
+      initialValue: (value != null && ids.contains(value)) ? value : null,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: label,

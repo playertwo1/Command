@@ -83,7 +83,8 @@ namespace Command.Controllers
             {
                 foreach (var p in profiles)
                 {
-                    var violation = ActionPolicy.FindRemoteViolation(p, _config.GetProfile(p.Id));
+                    _config.TryGetProfile(p.Id, out var existing);
+                    var violation = ActionPolicy.FindRemoteViolation(p, existing);
                     if (violation != null)
                         return StatusCode(StatusCodes.Status403Forbidden, new
                         {

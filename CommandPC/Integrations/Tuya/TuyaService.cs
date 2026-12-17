@@ -38,16 +38,20 @@ namespace Command.Services
         private TuyaApiClient? _api;
         private TuyaDeviceRepository? _repo;
         private TuyaMqttClient? _mqtt;
+        private int _connectedEpoch = -1;
+        private Task? _inFlightRefresh;
+        private int _inFlightRefreshEpoch = -1;
 
         // Pareamento em andamento (o QR expira em 1-2 min, entao isso e efemero de proposito).
         private (string Token, string UserCode, DateTime Expires)? _pendingPairing;
 
         // Revogacao x gravacao da sessao. _sessionEpoch sobe a cada revogacao; quem comecou antes
-        // dela (poll de pareamento, renovacao de token de uma conexao antiga) descobre aqui que
-        // a sessao nao existe mais e nao a regrava. _sessionLock serializa todo acesso ao
-        // tuya.json e as trocas de _config, para a gravacao nunca cruzar com a remocao.
+        // dela (poll de pareamento, renovacao de token de uma conexao antiga, refresh em voo)
+        // descobre aqui que a sessao nao existe mais e nao a regrava. _sessionLock serializa todo
+        // acesso ao tuya.json, as trocas de _config e o cancelamento do refresh ativo.
         private readonly object _sessionLock = new();
         private int _sessionEpoch;
+        private CancellationTokenSource? _activeRefreshCts;
 
         public bool Connected => _api != null;
 
@@ -197,42 +201,66 @@ namespace Command.Services
 
         public async Task ConnectAsync()
         {
+            Task? existingRefresh = null;
+            TaskCompletionSource? ownedRefresh = null;
+            int epoch = 0;
+            TuyaApiClient? api = null;
+            TuyaDeviceRepository? repo = null;
+            CancellationTokenSource? refreshCts = null;
+
             await _connectLock.WaitAsync();
             try
             {
-                if (!_config.HasSession)
-                    throw new InvalidOperationException("Tuya nao pareado.");
-
-                int epoch;
-                lock (_sessionLock) epoch = _sessionEpoch;
-                var api = new TuyaApiClient(_http, _logger, _config.Token!, _config.ClientId);
-                api.TokenRefreshed += token => PersistRefreshedToken(epoch, token);
-
-                _api = api;
-                _repo = new TuyaDeviceRepository(api, _logger);
-
-                try
+                TuyaToken token;
+                string clientId;
+                lock (_sessionLock)
                 {
-                    await RefreshDevicesInternalAsync();
-                    await StartPushAsync();
-                }
-                catch
-                {
-                    // Sem isso o servico fica preso em "conectado" com zero dispositivo: o
-                    // watchdog so reage a !Connected, e Connected e so _api != null. Foi o que
-                    // aconteceu numa queda de energia -- o connect do boot pegou a rede ainda
-                    // subindo, falhou aqui, e ninguem tentou de novo por dois dias.
-                    _api = null;
-                    _repo = null;
-                    throw;
+                    if (!_config.HasSession)
+                        throw new InvalidOperationException("Tuya nao pareado.");
+
+                    epoch = _sessionEpoch;
+                    token = _config.Token!;
+                    clientId = _config.ClientId;
+
+                    if (_inFlightRefresh != null && _inFlightRefreshEpoch == epoch)
+                    {
+                        existingRefresh = _inFlightRefresh;
+                    }
+                    else
+                    {
+                        refreshCts = new CancellationTokenSource();
+                        _activeRefreshCts = refreshCts;
+                    }
                 }
 
-                await BroadcastStateAsync();
+                if (existingRefresh == null)
+                {
+                    api = new TuyaApiClient(_http, _logger, token, clientId);
+                    var capturedEpoch = epoch;
+                    api.TokenRefreshed += refreshed => PersistRefreshedToken(capturedEpoch, refreshed);
+
+                    repo = new TuyaDeviceRepository(api, _logger);
+                    _api = api;
+                    _repo = repo;
+                    _connectedEpoch = epoch;
+
+                    ownedRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _inFlightRefresh = ownedRefresh.Task;
+                    _inFlightRefreshEpoch = epoch;
+                }
             }
             finally
             {
                 _connectLock.Release();
             }
+
+            if (existingRefresh != null)
+            {
+                await existingRefresh;
+                return;
+            }
+
+            await ExecuteRefreshAndCommitAsync(epoch, api!, repo!, refreshCts!, ownedRefresh!, resetApiOnFailure: true);
         }
 
         /// <summary>
@@ -241,52 +269,188 @@ namespace Command.Services
         /// </summary>
         public async Task RefreshDevicesAsync()
         {
-            // No mesmo lock da conexao e da revogacao: sem isso uma revogacao no meio zerava
-            // _repo sob os pes da reenumeracao (e ela repovoava os aparelhos ja revogados).
+            Task? existingRefresh = null;
+            TaskCompletionSource? ownedRefresh = null;
+            int epoch = 0;
+            TuyaApiClient? api = null;
+            TuyaDeviceRepository? repo = null;
+            CancellationTokenSource? refreshCts = null;
+
             await _connectLock.WaitAsync();
             try
             {
-                if (_repo == null) throw new InvalidOperationException("Tuya nao conectado.");
-                await RefreshDevicesInternalAsync();
-                await StartPushAsync();
+                if (_repo == null || _api == null)
+                    throw new InvalidOperationException("Tuya nao conectado.");
+
+                lock (_sessionLock)
+                {
+                    if (_connectedEpoch != _sessionEpoch)
+                        throw new InvalidOperationException("Tuya nao conectado.");
+
+                    epoch = _sessionEpoch;
+                    if (_inFlightRefresh != null && _inFlightRefreshEpoch == epoch)
+                    {
+                        existingRefresh = _inFlightRefresh;
+                    }
+                    else
+                    {
+                        refreshCts = new CancellationTokenSource();
+                        _activeRefreshCts = refreshCts;
+                    }
+                }
+
+                if (existingRefresh == null)
+                {
+                    api = _api;
+                    repo = _repo;
+                    ownedRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _inFlightRefresh = ownedRefresh.Task;
+                    _inFlightRefreshEpoch = epoch;
+                }
             }
             finally
             {
                 _connectLock.Release();
             }
-            await BroadcastStateAsync();
-        }
 
-        private async Task RefreshDevicesInternalAsync()
-        {
-            _homes = await _repo!.QueryHomesAsync();
-
-            _devices.Clear();
-            foreach (var home in _homes)
+            if (existingRefresh != null)
             {
-                foreach (var device in await _repo.QueryDevicesAsync(home.Id, home.Name))
-                    _devices[device.Id] = device;
+                await existingRefresh;
+                return;
             }
 
-            _logger.LogInformation("Tuya: {N} dispositivo(s) em {H} casa(s)", _devices.Count, _homes.Count);
+            await ExecuteRefreshAndCommitAsync(epoch, api!, repo!, refreshCts!, ownedRefresh!, resetApiOnFailure: false);
         }
 
-        private async Task StartPushAsync()
+        private async Task ExecuteRefreshAndCommitAsync(
+            int epoch,
+            TuyaApiClient api,
+            TuyaDeviceRepository repo,
+            CancellationTokenSource refreshCts,
+            TaskCompletionSource ownedRefresh,
+            bool resetApiOnFailure)
         {
-            if (_api == null) return;
+            TuyaMqttClient? oldMqtt = null;
+            bool committed = false;
 
-            if (_mqtt != null)
+            try
             {
-                await _mqtt.DisposeAsync();
-                _mqtt = null;
-            }
+                var (homes, devices) = await RefreshDevicesInternalAsync(repo, refreshCts.Token);
 
-            var mqtt = new TuyaMqttClient(_api, _logger);
-            mqtt.UpdateDevices(_homes, _devices.Values.ToList());
+                await _connectLock.WaitAsync();
+                try
+                {
+                    bool stale;
+                    lock (_sessionLock) stale = epoch != _sessionEpoch;
+
+                    if (stale || !ReferenceEquals(_api, api))
+                    {
+                        _logger.LogInformation("Tuya: refresh descartado (sessao revogada ou substituida)");
+                    }
+                    else
+                    {
+                        _homes = homes;
+                        _devices.Clear();
+                        foreach (var device in devices)
+                            _devices[device.Id] = device;
+
+                        oldMqtt = ReplacePushLocked(api, homes, devices);
+                        committed = true;
+                    }
+                }
+                finally
+                {
+                    if (ReferenceEquals(_inFlightRefresh, ownedRefresh.Task))
+                        _inFlightRefresh = null;
+                    _connectLock.Release();
+                }
+
+                if (oldMqtt != null)
+                {
+                    try { await oldMqtt.DisposeAsync(); }
+                    catch (Exception ex) { _logger.LogDebug("Tuya: falha ao encerrar MQTT anterior: {Msg}", ex.Message); }
+                }
+
+                if (committed)
+                    await BroadcastStateAsync();
+
+                ownedRefresh.TrySetResult();
+            }
+            catch (OperationCanceledException) when (epoch != SessionEpoch)
+            {
+                _logger.LogInformation("Tuya: refresh cancelado por revogacao de sessao");
+                await ClearInFlightRefreshAsync(ownedRefresh.Task, api, resetApi: false);
+                ownedRefresh.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                await ClearInFlightRefreshAsync(ownedRefresh.Task, api, resetApi: resetApiOnFailure);
+                ownedRefresh.TrySetException(ex);
+                throw;
+            }
+            finally
+            {
+                lock (_sessionLock)
+                {
+                    if (ReferenceEquals(_activeRefreshCts, refreshCts))
+                        _activeRefreshCts = null;
+                }
+                refreshCts.Dispose();
+            }
+        }
+
+        private async Task ClearInFlightRefreshAsync(Task ownedTask, TuyaApiClient api, bool resetApi)
+        {
+            await _connectLock.WaitAsync();
+            try
+            {
+                if (ReferenceEquals(_inFlightRefresh, ownedTask))
+                    _inFlightRefresh = null;
+
+                if (resetApi && ReferenceEquals(_api, api))
+                {
+                    // Sem isso o servico fica preso em "conectado" com zero dispositivo: o
+                    // watchdog so reage a !Connected, e Connected e so _api != null. Foi o que
+                    // aconteceu numa queda de energia -- o connect do boot pegou a rede ainda
+                    // subindo, falhou aqui, e ninguem tentou de novo por dois dias.
+                    _api = null;
+                    _repo = null;
+                }
+            }
+            finally
+            {
+                _connectLock.Release();
+            }
+        }
+
+        private async Task<(List<TuyaHome> Homes, List<TuyaDevice> Devices)> RefreshDevicesInternalAsync(
+            TuyaDeviceRepository repo, CancellationToken ct)
+        {
+            var homes = await repo.QueryHomesAsync(ct);
+
+            var homeTasks = homes
+                .Select(home => repo.QueryDevicesAsync(home.Id, home.Name, ct))
+                .ToArray();
+
+            var devicesByHome = await Task.WhenAll(homeTasks);
+            var devices = new List<TuyaDevice>();
+            foreach (var homeDevices in devicesByHome)
+                devices.AddRange(homeDevices);
+
+            _logger.LogInformation("Tuya: {N} dispositivo(s) em {H} casa(s)", devices.Count, homes.Count);
+            return (homes, devices);
+        }
+
+        private TuyaMqttClient? ReplacePushLocked(TuyaApiClient api, List<TuyaHome> homes, List<TuyaDevice> devices)
+        {
+            var oldMqtt = _mqtt;
+            var mqtt = new TuyaMqttClient(api, _logger);
+            mqtt.UpdateDevices(homes, devices);
             mqtt.StatusReported += OnStatusReported;
             mqtt.ConnectionChanged += connected => { ConnectionChanged?.Invoke(connected); _ = BroadcastStateAsync(); };
             mqtt.Start();
             _mqtt = mqtt;
+            return oldMqtt;
         }
 
         private void OnStatusReported(TuyaStatusReport report)
@@ -346,54 +510,67 @@ namespace Command.Services
         /// <summary>Revoga a sessao local da Tuya sem desparear apps OEM.</summary>
         public async Task RevokeAsync()
         {
-            await _connectLock.WaitAsync();
             Exception? cleanupError = null;
-            try
+            TuyaMqttClient? oldMqtt;
+
+            // 1) Invalida a sessao em memoria e no disco sob o mesmo lock que protege as
+            //    gravacoes: depois daqui nenhum poll/renovacao/refresh antigo consegue regravar
+            //    ou repovoar dispositivos, e qualquer refresh em andamento e cancelado na hora.
+            lock (_sessionLock)
             {
-                // 1) Invalida a sessao em memoria e no disco sob o mesmo lock que protege as
-                //    gravacoes: depois daqui nenhum poll/renovacao antigo consegue regravar.
-                lock (_sessionLock)
-                {
-                    _sessionEpoch++;
-                    _pendingPairing = null;
-                    _api = null;
-                    _repo = null;
-                    _config.Token = null;
-                    _config.UserCode = null;
+                _sessionEpoch++;
+                var ctsToCancel = _activeRefreshCts;
+                _activeRefreshCts = null;
+                try { ctsToCancel?.Cancel(); }
+                catch (ObjectDisposedException) { }
 
-                    foreach (var path in new[] { ConfigPath, ConfigPath + ".tmp" })
+                _pendingPairing = null;
+                _config.Token = null;
+                _config.UserCode = null;
+
+                foreach (var path in new[] { ConfigPath, ConfigPath + ".tmp" })
+                {
+                    try
                     {
-                        try
-                        {
-                            File.Delete(path);
-                            if (File.Exists(path)) throw new IOException("O arquivo de sessão ainda existe.");
-                        }
-                        catch (Exception ex)
-                        {
-                            cleanupError ??= ex;
-                            _logger.LogWarning("Tuya: falha ao remover arquivo da sessão local ({Msg})", ex.Message);
-                        }
+                        File.Delete(path);
+                        if (File.Exists(path)) throw new IOException("O arquivo de sessão ainda existe.");
                     }
-                }
-
-                // 2) Encerra o push e esvazia o cache de aparelhos.
-                if (_mqtt != null)
-                {
-                    try { await _mqtt.DisposeAsync(); }
                     catch (Exception ex)
                     {
                         cleanupError ??= ex;
-                        _logger.LogWarning("Tuya: falha ao encerrar conexão MQTT na revogação ({Msg})", ex.Message);
+                        _logger.LogWarning("Tuya: falha ao remover arquivo da sessão local ({Msg})", ex.Message);
                     }
-                    finally { _mqtt = null; }
                 }
+            }
 
+            // 2) Troca curta de estado em memoria sob _connectLock (nunca bloqueada por I/O de rede).
+            await _connectLock.WaitAsync();
+            try
+            {
+                _api = null;
+                _repo = null;
+                _connectedEpoch = -1;
+                _inFlightRefresh = null;
+                _inFlightRefreshEpoch = -1;
+                oldMqtt = _mqtt;
+                _mqtt = null;
                 _devices.Clear();
                 _homes.Clear();
             }
             finally
             {
                 _connectLock.Release();
+            }
+
+            // 3) Encerra o push fora do lock para nao atrasar outras operacoes.
+            if (oldMqtt != null)
+            {
+                try { await oldMqtt.DisposeAsync(); }
+                catch (Exception ex)
+                {
+                    cleanupError ??= ex;
+                    _logger.LogWarning("Tuya: falha ao encerrar conexão MQTT na revogação ({Msg})", ex.Message);
+                }
             }
 
             ConnectionChanged?.Invoke(false);
@@ -473,6 +650,12 @@ namespace Command.Services
 
         public async ValueTask DisposeAsync()
         {
+            lock (_sessionLock)
+            {
+                try { _activeRefreshCts?.Cancel(); }
+                catch (ObjectDisposedException) { }
+                _activeRefreshCts = null;
+            }
             Buttons.Dispose();
             if (_mqtt != null) await _mqtt.DisposeAsync();
             _connectLock.Dispose();

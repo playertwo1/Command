@@ -99,7 +99,7 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
   Widget build(BuildContext context) {
     final fields = <Widget>[
       DropdownButtonFormField<String>(
-        value: _operation,
+        initialValue: _operation,
         isExpanded: true,
         decoration:
             InputDecoration(labelText: tr('Ação'), border: const OutlineInputBorder()),
@@ -119,7 +119,7 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
       // operação "play": escolhe a fonte do som
       fields
         ..add(DropdownButtonFormField<String>(
-          value: _source,
+          initialValue: _source,
           isExpanded: true,
           decoration: InputDecoration(
               labelText: tr('Fonte'), border: const OutlineInputBorder()),

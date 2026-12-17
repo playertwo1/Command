@@ -196,13 +196,17 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
       }
     }
 
+    final selectedDevice =
+        visibleDevices.any((d) => d['id'] == _deviceId) ? _deviceId : null;
+    final selectedFunction = allowedFunctions.containsKey(_code) ? _code : null;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (hasRooms) ...[
           DropdownButtonFormField<String>(
             key: const ValueKey('tuya-room-filter'),
-            value: activeRoom ?? '',
+            initialValue: activeRoom ?? '',
             isExpanded: true,
             decoration: InputDecoration(
               labelText: tr('Cômodo'),
@@ -233,65 +237,72 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
           ),
           const SizedBox(height: 12),
         ],
-        DropdownButtonFormField<String>(
+        KeyedSubtree(
           key: const ValueKey('tuya-device-dropdown'),
-          value: visibleDevices.any((d) => d['id'] == _deviceId)
-              ? _deviceId
-              : null,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: tr('Dispositivo'),
-            border: const OutlineInputBorder(),
-            helperText: devices.isEmpty
-                ? tr('Nenhum dispositivo — atualize em Configurações')
-                : null,
+          child: DropdownButtonFormField<String>(
+            key: ValueKey(
+                'tuya-device_${activeRoom ?? ''}_${visibleDevices.length}_$selectedDevice'),
+            initialValue: selectedDevice,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: tr('Dispositivo'),
+              border: const OutlineInputBorder(),
+              helperText: devices.isEmpty
+                  ? tr('Nenhum dispositivo — atualize em Configurações')
+                  : null,
+            ),
+            items: deviceItems,
+            onChanged: (v) {
+              if (v == null || v.startsWith('__room__:')) return;
+              _update(() {
+                _deviceId = v;
+                // Trocar de aparelho invalida a funcao: os DPs sao de cada modelo.
+                _code = null;
+                _value = '';
+              });
+            },
           ),
-          items: deviceItems,
-          onChanged: (v) {
-            if (v == null || v.startsWith('__room__:')) return;
-            _update(() {
-              _deviceId = v;
-              // Trocar de aparelho invalida a funcao: os DPs sao de cada modelo.
-              _code = null;
-              _value = '';
-            });
-          },
         ),
         const SizedBox(height: 12),
         if (device != null) ...[
-          DropdownButtonFormField<String>(
+          KeyedSubtree(
             key: const ValueKey('tuya-function-dropdown'),
-            value: allowedFunctions.containsKey(_code) ? _code : null,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: tr('O que controlar'),
-              border: const OutlineInputBorder(),
+            child: DropdownButtonFormField<String>(
+              key: ValueKey(
+                  'tuya-fn_${_deviceId}_${allowedFunctions.length}_$selectedFunction'),
+              initialValue: selectedFunction,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: tr('O que controlar'),
+                border: const OutlineInputBorder(),
+              ),
+              items: allowedFunctions.entries
+                  .map((e) => DropdownMenuItem(
+                        value: e.key,
+                        child: Text('${e.key}  -  ${e.value['type']}',
+                            overflow: TextOverflow.ellipsis),
+                      ))
+                  .toList(),
+              onChanged: (v) => _update(() {
+                _code = v;
+                _value = '';
+                // So booleano pode alternar; o resto exige um valor explicito. DP de brilho
+                // do aparelho usa o controle em % (so oferecido quando ele declara brilho).
+                _op = _function()?['type'] == 'Boolean'
+                    ? 'toggle'
+                    : (v != null && tuyaBrightnessCode(allowedFunctions) == v
+                        ? 'brightness'
+                        : 'set');
+              }),
             ),
-            items: allowedFunctions.entries
-                .map((e) => DropdownMenuItem(
-                      value: e.key,
-                      child: Text('${e.key}  -  ${e.value['type']}',
-                          overflow: TextOverflow.ellipsis),
-                    ))
-                .toList(),
-            onChanged: (v) => _update(() {
-              _code = v;
-              _value = '';
-              // So booleano pode alternar; o resto exige um valor explicito. DP de brilho
-              // do aparelho usa o controle em % (so oferecido quando ele declara brilho).
-              _op = _function()?['type'] == 'Boolean'
-                  ? 'toggle'
-                  : (v != null && tuyaBrightnessCode(allowedFunctions) == v
-                      ? 'brightness'
-                      : 'set');
-            }),
           ),
           const SizedBox(height: 12),
         ],
         if (fn != null) ...[
           if (type == 'Boolean')
             DropdownButtonFormField<String>(
-              value: (_op == 'toggle' || _op == 'set') ? _op : null,
+              key: ValueKey('tuya-bool-op_${_deviceId}_${_code}_$_op'),
+              initialValue: (_op == 'toggle' || _op == 'set') ? _op : null,
               isExpanded: true,
               decoration: InputDecoration(
                 labelText: tr('Ação'),
@@ -358,7 +369,8 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
     return [
       const SizedBox(height: 12),
       DropdownButtonFormField<String>(
-        value: _op == 'brightness' ? 'brightness' : 'set',
+        key: ValueKey('tuya-bright-op_${_deviceId}_${_code}_$_op'),
+        initialValue: _op == 'brightness' ? 'brightness' : 'set',
         isExpanded: true,
         decoration: InputDecoration(
           labelText: tr('Ação'),
@@ -422,11 +434,13 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
   List<Widget> _enumField() {
     final range =
         (_values()['range'] as List? ?? const []).map((e) => '$e').toList();
+    final selectedEnum = range.contains(_value) ? _value : null;
 
     return [
       const SizedBox(height: 12),
       DropdownButtonFormField<String>(
-        value: range.contains(_value) ? _value : null,
+        key: ValueKey('tuya-enum_${_deviceId}_${_code}_${range.length}_$selectedEnum'),
+        initialValue: selectedEnum,
         isExpanded: true,
         decoration: InputDecoration(
           labelText: tr('Valor'),

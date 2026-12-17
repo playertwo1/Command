@@ -102,7 +102,7 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DropdownButtonFormField<String>(
-          value: _target,
+          initialValue: _target,
           decoration: InputDecoration(
             labelText: tr('Alvo'),
             border: const OutlineInputBorder(),
@@ -125,7 +125,7 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
         const SizedBox(height: 16),
         if (isDevice) ...[
           DropdownButtonFormField<String>(
-            value: _deviceKind,
+            initialValue: _deviceKind,
             decoration: InputDecoration(
               labelText: tr('Tipo'),
               border: const OutlineInputBorder(),
@@ -144,7 +144,8 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
-            value: knownIds.contains(_deviceId) ? _deviceId : null,
+            key: ValueKey('device_${_deviceKind}_${devices.length}_$_deviceId'),
+            initialValue: knownIds.contains(_deviceId) ? _deviceId : null,
             decoration: InputDecoration(
               labelText: tr('Dispositivo'),
               border: const OutlineInputBorder(),
@@ -177,7 +178,8 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
           const SizedBox(height: 16),
         ],
         DropdownButtonFormField<String>(
-          value: _operation,
+          key: ValueKey('op_${_target}_$_operation'),
+          initialValue: _operation,
           decoration: InputDecoration(
             labelText: tr('Operação'),
             border: const OutlineInputBorder(),
