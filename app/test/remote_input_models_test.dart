@@ -82,6 +82,15 @@ void main() {
       expect(ex.toString(), contains('device-2'));
     });
 
+    test('RemoteInputSessionExpiredException (409 NO_ACTIVE_SESSION)', () {
+      const exDefault = RemoteInputSessionExpiredException();
+      expect(exDefault.message, contains('expirada'));
+      expect(exDefault.toString(), contains('RemoteInputSessionExpiredException'));
+
+      const exCustom = RemoteInputSessionExpiredException('NO_ACTIVE_SESSION');
+      expect(exCustom.message, 'NO_ACTIVE_SESSION');
+    });
+
     test('RemoteInputTextTooLargeException (413)', () {
       const ex = RemoteInputTextTooLargeException();
       expect(ex.message, contains('500 caracteres'));

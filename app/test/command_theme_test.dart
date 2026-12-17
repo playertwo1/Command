@@ -11,6 +11,7 @@ import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -43,9 +44,10 @@ Widget _wrapWithTheme(ThemeData theme, Widget child) {
 }
 
 void main() {
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    BiometricGuardService.instance.isGuardEnabled = false;
+    FlutterSecureStorage.setMockInitialValues({});
+    await BiometricGuardService.instance.load();
   });
 
   group('CommandTheme & buildAppTheme contracts', () {
@@ -259,7 +261,9 @@ void main() {
       });
 
       testWidgets('BiometricGuardService PIN dialog follows $label theme', (tester) async {
-        BiometricGuardService.instance.isGuardEnabled = true;
+        final guard = BiometricGuardService();
+        await guard.setPin('1234');
+        await guard.setGuardEnabled(true);
         await tester.pumpWidget(
           MaterialApp(
             theme: theme,
@@ -267,7 +271,7 @@ void main() {
               builder: (ctx) => Scaffold(
                 body: ElevatedButton(
                   onPressed: () {
-                    BiometricGuardService.confirm(ctx, actionTitle: 'Desligar PC');
+                    guard.confirmCriticalAction(ctx, actionTitle: 'Desligar PC');
                   },
                   child: const Text('Trigger'),
                 ),

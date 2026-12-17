@@ -260,9 +260,11 @@ namespace Command.Tests
 
             var transfer = await controller.TransferButton(new DeckTransfer("move", "a", "x", "r", "b", "r", 0, 0));
             var save = await controller.SaveProfile(new DeckProfile());
+            var reorder = await controller.ReorderProfiles(new ReorderProfilesRequest { ProfileIds = new List<string> { "a" } });
 
             Assert.Equal(403, Assert.IsAssignableFrom<ObjectResult>(transfer).StatusCode);
             Assert.Equal(403, Assert.IsAssignableFrom<ObjectResult>(save).StatusCode);
+            Assert.Equal(403, Assert.IsAssignableFrom<ObjectResult>(reorder.Result).StatusCode);
         }
 
         [Fact]
@@ -275,6 +277,45 @@ namespace Command.Tests
             svc.TransferButton(Req("duplicate", a, c, "x", 0, 0), remote: true);
 
             Assert.Equal(new[] { "a", "b", "c" }, Service().GetProfiles().Select(p => p.Id));
+        }
+
+        [Fact]
+        public void ReorderProfiles_PersisteOrdemNoDisco_ERejeitaDuplicadosOuDesconhecidos()
+        {
+            var (svc, _, _) = Seed();
+            svc.SaveProfile(Profile("c"));
+
+            var reordered = svc.ReorderProfiles(new[] { "c", "a", "b" });
+            Assert.Equal(new[] { "c", "a", "b" }, reordered.Select(p => p.Id));
+            Assert.Equal(new[] { "c", "a", "b" }, Service().GetProfiles().Select(p => p.Id));
+
+            // Duplicate ID rejected
+            Assert.Equal(400, Assert.Throws<DeckEditException>(() => svc.ReorderProfiles(new[] { "a", "a", "b" })).Status);
+            // Unknown ID rejected
+            Assert.Equal(400, Assert.Throws<DeckEditException>(() => svc.ReorderProfiles(new[] { "a", "b", "unknown" })).Status);
+            // Missing ID rejected
+            Assert.Equal(400, Assert.Throws<DeckEditException>(() => svc.ReorderProfiles(new[] { "a", "b" })).Status);
+        }
+
+        [Fact]
+        public void PerfilLegadoSemIsFolder_CarregaComoFalso_EIsFolderPersiste()
+        {
+            File.WriteAllText(
+                Path.Combine(_dir, "deck-profiles.json"),
+                "[{\"id\":\"legacy\",\"name\":\"Legacy\",\"rows\":3,\"columns\":4,\"buttons\":[]}]");
+
+            var svc = Service();
+            var legacy = svc.GetProfile("legacy");
+            Assert.NotNull(legacy);
+            Assert.False(legacy!.IsFolder);
+
+            var folder = Profile("media");
+            folder.IsFolder = true;
+            svc.SaveProfile(folder);
+
+            var reloaded = Service().GetProfile("media");
+            Assert.NotNull(reloaded);
+            Assert.True(reloaded!.IsFolder);
         }
     }
 }

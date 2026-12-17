@@ -334,7 +334,7 @@ void main() {
           );
           await tester.pump();
 
-          final helperFinder = find.textContaining('Arraste para mover');
+          final helperFinder = find.textContaining('Arraste: mover');
           expect(helperFinder, findsOneWidget);
           final helperText = tester.widget<Text>(helperFinder);
           final helperColor = helperText.style?.color;

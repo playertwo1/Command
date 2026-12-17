@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
 import 'package:flutter/material.dart';
 import '../home/friendly_pc_error.dart';
@@ -17,6 +18,7 @@ class PowerControlCard extends StatefulWidget {
   final Future<String?> Function()? localIpProvider;
   final int wolMaxAttempts;
   final Duration wolPollInterval;
+  final BiometricGuardService? guardService;
 
   const PowerControlCard({
     super.key,
@@ -31,6 +33,7 @@ class PowerControlCard extends StatefulWidget {
     this.localIpProvider,
     this.wolMaxAttempts = WakeOnLanService.defaultMaxAttempts,
     this.wolPollInterval = WakeOnLanService.defaultPollInterval,
+    this.guardService,
   });
 
   @override
@@ -53,6 +56,9 @@ class _PowerControlCardState extends State<PowerControlCard> {
   int _wakeMaxAttempts = WakeOnLanService.defaultMaxAttempts;
   String? _wakeSummary;
   List<String> _wakeSteps = const [];
+
+  BiometricGuardService get _guard =>
+      widget.guardService ?? BiometricGuardService.instance;
 
   String get _effectivePcName =>
       widget.targetPc?.name ?? widget.targetPcName ?? tr('PC selecionado');
@@ -221,7 +227,13 @@ class _PowerControlCardState extends State<PowerControlCard> {
       },
     );
 
-    if (confirmed == true && widget.client != null) {
+    if (confirmed == true && widget.client != null && mounted) {
+      final authorized = await _guard.confirmCriticalAction(
+        context,
+        actionTitle: actionName,
+      );
+      if (!authorized || !mounted) return;
+
       setState(() => _isProcessing = true);
       try {
         final result = await widget.client!.executePowerAction(
@@ -322,7 +334,13 @@ class _PowerControlCardState extends State<PowerControlCard> {
       },
     );
 
-    if (confirmed == true && widget.client != null) {
+    if (confirmed == true && widget.client != null && mounted) {
+      final authorized = await _guard.confirmCriticalAction(
+        context,
+        actionTitle: tr('Desligar tela do PC'),
+      );
+      if (!authorized || !mounted) return;
+
       setState(() => _isProcessing = true);
       try {
         final result = await widget.client!.executePowerAction(
@@ -435,6 +453,14 @@ class _PowerControlCardState extends State<PowerControlCard> {
     );
 
     if (confirmed != true || !mounted) return;
+
+    final authorized = await _guard.confirmCriticalAction(
+      context,
+      actionTitle: targetKeepAwake
+          ? tr('Manter PC ligado com a tampa fechada')
+          : tr('Restaurar política da tampa'),
+    );
+    if (!authorized || !mounted) return;
 
     final generation = _lidGeneration;
     setState(() => _isLidUpdating = true);
