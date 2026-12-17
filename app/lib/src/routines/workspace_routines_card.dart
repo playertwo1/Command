@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/routines/routine_builder_page.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:flutter/material.dart';
 import '../services/signalr_service.dart';
 
@@ -26,6 +27,7 @@ class WorkspaceRoutinesCard extends StatefulWidget {
   final String? targetPcName;
   final String? deviceId;
   final List<RoutinePcTarget> dualTargets;
+  final BiometricGuardService? guardService;
 
   const WorkspaceRoutinesCard({
     super.key,
@@ -34,6 +36,7 @@ class WorkspaceRoutinesCard extends StatefulWidget {
     this.targetPcName,
     this.deviceId,
     this.dualTargets = const [],
+    this.guardService,
   });
 
   @override
@@ -53,6 +56,9 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
   static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color cardBackground = Color(0xFF161424);
   static const Color itemBackground = Color(0xFF1E1B2E);
+
+  BiometricGuardService get _guard =>
+      widget.guardService ?? BiometricGuardService.instance;
 
   @override
   void initState() {
@@ -224,7 +230,13 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
+      final authorized = await _guard.confirmCriticalAction(
+        context,
+        actionTitle: '${tr('Excluir Rotina')}: ${routine.name}',
+      );
+      if (!authorized || !mounted) return;
+
       try {
         final client = widget.client;
         if (client == null) throw StateError(tr('PC não conectado.'));
@@ -340,7 +352,13 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
+      final authorized = await _guard.confirmCriticalAction(
+        context,
+        actionTitle: '${tr('Executar Rotina')}: ${routine.name}',
+      );
+      if (!authorized || !mounted) return;
+
       setState(() => _executingRoutineId = routine.id);
       try {
         final effectiveClient = widget.client ?? CommandClient(baseUrl: 'http://10.0.2.2:4787');
@@ -418,6 +436,13 @@ class _WorkspaceRoutinesCardState extends State<WorkspaceRoutinesCard> {
       ),
     );
     if (confirmed != true || !mounted) return;
+
+    final authorized = await _guard.confirmCriticalAction(
+      context,
+      actionTitle: '${tr('Executar nos dois PCs')}: ${routine.name}',
+    );
+    if (!authorized || !mounted) return;
+
     if (targets.any((target) => target.connection.connectionStatus.value != 'Connected')) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(tr('A conexão de um dos PCs caiu. Nenhuma execução pareada foi iniciada.'))),

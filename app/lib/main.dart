@@ -1,5 +1,6 @@
 import 'package:command/src/binding/app_binding.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:flutter/material.dart';
 
 import 'src/pages/splash/splash_page.dart';
@@ -13,6 +14,7 @@ Future<void> main() async {
   // Carrega o tema antes do primeiro frame para não piscar o padrão.
   await ThemeController.instance.load();
   await AppLanguage.load();
+  await BiometricGuardService.instance.load();
   runApp(const MyApp());
 }
 

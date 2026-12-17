@@ -1,8 +1,10 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/routines/workspace_routines_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeWorkspaceClient extends CommandClient {
   int executeCalls = 0;
@@ -456,6 +458,110 @@ void main() {
         tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Nova Rotina')).onPressed,
         isNull,
       );
+    });
+
+    testWidgets('exige PIN para executar, executar nos dois PCs e excluir rotina quando guard está ativo',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final guard = BiometricGuardService();
+      await guard.setPin('6543');
+      await guard.setGuardEnabled(true);
+
+      final routine = _routine(id: 'r1', name: 'Rotina Protegida');
+      final primaryClient = FakeWorkspaceClient(routines: [routine]);
+      final secondaryClient = FakeWorkspaceClient(routines: [routine]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: WorkspaceRoutinesCard(
+                client: primaryClient,
+                targetPcName: 'PC 1',
+                dualTargets: [
+                  _target('pc-1', 'PC 1', primaryClient),
+                  _target('pc-2', 'PC 2', secondaryClient),
+                ],
+                guardService: guard,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1) Execução simples: cancelar PIN bloqueia; PIN correto executa
+      await tester.tap(find.text('Executar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Executar Rotina'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Guardião de Segurança'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(primaryClient.executeCalls, 0);
+
+      await tester.tap(find.text('Executar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Executar Rotina'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('field_pin_verify')), '6543');
+      await tester.tap(find.text('Autorizar'));
+      await tester.pumpAndSettle();
+      expect(primaryClient.executeCalls, 1);
+
+      // Fecha sheet de resultado
+      await tester.tap(find.text('Fechar'));
+      await tester.pumpAndSettle();
+
+      // 2) Execução pareada nos dois PCs: exige PIN
+      await tester.tap(find.text('Executar nos dois PCs'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirmar nos dois'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Guardião de Segurança'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(primaryClient.executeCalls, 1);
+      expect(secondaryClient.executeCalls, 0);
+
+      await tester.tap(find.text('Executar nos dois PCs'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirmar nos dois'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('field_pin_verify')), '6543');
+      await tester.tap(find.text('Autorizar'));
+      await tester.pumpAndSettle();
+      expect(primaryClient.executeCalls, 2);
+      expect(secondaryClient.executeCalls, 1);
+
+      await tester.tap(find.text('Fechar'));
+      await tester.pumpAndSettle();
+
+      // 3) Exclusão de rotina: exige PIN
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Excluir'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Guardião de Segurança'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(primaryClient.deleteCalls, 0);
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Excluir'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('field_pin_verify')), '6543');
+      await tester.tap(find.text('Autorizar'));
+      await tester.pumpAndSettle();
+      expect(primaryClient.deleteCalls, 1);
     });
   });
 }
