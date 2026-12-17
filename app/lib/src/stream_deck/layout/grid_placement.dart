@@ -172,3 +172,100 @@ List<DeckButton> reflowButtons(List<DeckButton> buttons, int columns) {
       ),
   ];
 }
+
+bool _footprintsOverlap(
+  int rowA,
+  int colA,
+  int rowSpanA,
+  int colSpanA,
+  int rowB,
+  int colB,
+  int rowSpanB,
+  int colSpanB,
+) {
+  return rowA < rowB + rowSpanB &&
+      rowA + rowSpanA > rowB &&
+      colA < colB + colSpanB &&
+      colA + colSpanA > colB;
+}
+
+/// Verifica se dois botões podem trocar de âncora na mesma grade sem sair dos
+/// limites, sem se sobreporem e sem colidir com nenhum outro botão.
+bool canSwapButtons({
+  required List<DeckButton> buttons,
+  required DeckButton dragged,
+  required DeckButton target,
+  required int maxRows,
+  required int maxColumns,
+}) {
+  if (dragged.id == target.id) return false;
+  if (dragged.row == target.row && dragged.column == target.column) return false;
+
+  final draggedRows = dragged.rowSpan.clamp(1, 4).toInt();
+  final draggedCols = dragged.columnSpan.clamp(1, 4).toInt();
+  final targetRows = target.rowSpan.clamp(1, 4).toInt();
+  final targetCols = target.columnSpan.clamp(1, 4).toInt();
+
+  // Limites para o botão arrastado na posição do alvo.
+  if (target.row < 0 ||
+      target.column < 0 ||
+      target.row + draggedRows > maxRows ||
+      target.column + draggedCols > maxColumns) {
+    return false;
+  }
+
+  // Limites para o botão alvo na posição do arrastado.
+  if (dragged.row < 0 ||
+      dragged.column < 0 ||
+      dragged.row + targetRows > maxRows ||
+      dragged.column + targetCols > maxColumns) {
+    return false;
+  }
+
+  // Os dois botões trocados não podem se sobrepor entre si.
+  if (_footprintsOverlap(
+    target.row,
+    target.column,
+    draggedRows,
+    draggedCols,
+    dragged.row,
+    dragged.column,
+    targetRows,
+    targetCols,
+  )) {
+    return false;
+  }
+
+  // Nenhum dos dois pode colidir com outros botões da grade.
+  for (final other in buttons) {
+    if (other.id == dragged.id || other.id == target.id) continue;
+    final otherRows = other.rowSpan.clamp(1, 4).toInt();
+    final otherCols = other.columnSpan.clamp(1, 4).toInt();
+    if (_footprintsOverlap(
+      target.row,
+      target.column,
+      draggedRows,
+      draggedCols,
+      other.row,
+      other.column,
+      otherRows,
+      otherCols,
+    )) {
+      return false;
+    }
+    if (_footprintsOverlap(
+      dragged.row,
+      dragged.column,
+      targetRows,
+      targetCols,
+      other.row,
+      other.column,
+      otherRows,
+      otherCols,
+    )) {
+      return false;
+    }
+  }
+
+  return true;
+}

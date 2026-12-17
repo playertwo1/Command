@@ -41,6 +41,10 @@ class DeckProfile {
   @JsonKey(name: 'isDefault')
   final bool isDefault;
 
+  /// Quando verdadeiro, o perfil funciona como pasta e não entra nas páginas principais.
+  @JsonKey(name: 'isFolder', defaultValue: false)
+  final bool isFolder;
+
   @JsonKey(name: 'buttons')
   final List<DeckButton> buttons;
 
@@ -61,6 +65,7 @@ class DeckProfile {
     int gap = 8,
     int margin = 0,
     this.isDefault = false,
+    this.isFolder = false,
     this.buttons = const [],
     this.autoSwitchApps,
   })  : gap = gap.clamp(4, 24).toInt(),
@@ -78,6 +83,7 @@ class DeckProfile {
     int? gap,
     int? margin,
     bool clearBackgroundImage = false,
+    bool? isFolder,
     List<DeckButton>? buttons,
     List<String>? autoSwitchApps,
   }) =>
@@ -96,6 +102,7 @@ class DeckProfile {
         gap: gap ?? this.gap,
         margin: margin ?? this.margin,
         isDefault: isDefault,
+        isFolder: isFolder ?? this.isFolder,
         buttons: buttons ?? this.buttons,
         autoSwitchApps: autoSwitchApps ?? this.autoSwitchApps,
       );

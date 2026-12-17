@@ -148,11 +148,13 @@ class _StatusPageState extends State<StatusPage> {
     _healthAlertCleanup?.call();
     final signalR = _resolveSignalR();
     _healthAlertCleanup = effect(() {
-      final status = signalR.connectionStatus.value;
+      if (signalR.connectionStatus.value != 'Connected') return;
       final stats = signalR.systemStats.value;
-      if (status == 'Connected') {
-        untracked(() => _healthAlertService.evaluate(stats));
-      }
+      untracked(() {
+        if (mounted) {
+          _healthAlertService.evaluate(stats);
+        }
+      });
     });
   }
 
@@ -886,26 +888,28 @@ class _StatusPageState extends State<StatusPage> {
                 ),
               ],
             ),
-      body: Watch((context) {
-        final stats = signalR.systemStats.value;
-        final isConnected = signalR.connectionStatus.value == 'Connected';
-        final activePc = _currentPc;
-
-        return RefreshIndicator(
-          onRefresh: () async {
-            await _loadPc();
-            await Future.delayed(const Duration(milliseconds: 300));
-          },
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _buildPcDashboardCard(),
-              const SizedBox(height: 12),
-              StatusConnectionSection(
+      body: RefreshIndicator(
+        onRefresh: () async {
+          await _loadPc();
+          await Future.delayed(const Duration(milliseconds: 300));
+        },
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _buildPcDashboardCard(),
+            const SizedBox(height: 12),
+            Watch((context) {
+              final isConnected = signalR.connectionStatus.value == 'Connected';
+              final currentUrl = signalR.currentUrl.value;
+              return StatusConnectionSection(
                 isConnected: isConnected,
-                activePc: activePc,
-                currentUrl: signalR.currentUrl.value,
-                stats: stats,
+                activePc: _currentPc,
+                currentUrl: currentUrl,
+                batteryBadge: Watch(
+                  (context) => StatusConnectionSection.buildBatteryBadge(
+                    signalR.systemStats.value,
+                  ),
+                ),
                 canSwitchPc: _savedPcs.length > 1,
                 latencyMs: _latencyTracker.latencyMs,
                 jitterMs: _latencyTracker.jitterMs,
@@ -946,20 +950,23 @@ class _StatusPageState extends State<StatusPage> {
                 },
                 onOpenPcSwitcher: () => _openPcSwitcher(context),
                 onMeasureLatency: _measureLatency,
-              ),
-              ListenableBuilder(
-                listenable: _healthAlertService,
-                builder: (context, _) {
-                  final alerts = _healthAlertService.activeAlerts;
-                  if (alerts.isEmpty) return const SizedBox.shrink();
-                  return StatusHealthAlertsBanner(
-                    alerts: alerts,
-                    onDismiss: _healthAlertService.dismissAlert,
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              GridView.count(
+              );
+            }),
+            ListenableBuilder(
+              listenable: _healthAlertService,
+              builder: (context, _) {
+                final alerts = _healthAlertService.activeAlerts;
+                if (alerts.isEmpty) return const SizedBox.shrink();
+                return StatusHealthAlertsBanner(
+                  alerts: alerts,
+                  onDismiss: _healthAlertService.dismissAlert,
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            Watch((context) {
+              final stats = signalR.systemStats.value;
+              return GridView.count(
                 crossAxisCount: 2,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -1002,120 +1009,142 @@ class _StatusPageState extends State<StatusPage> {
                     showTempBadge: true,
                   ),
                 ],
-              ),
-              if (stats.history.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                StatusHistorySparklineCard(stats: stats),
-                const SizedBox(height: 12),
-                StatusTempHistoryCard(stats: stats),
-              ],
-              if (stats.disks.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                StatusDiskVolumesCard(disks: stats.disks),
-              ],
-              const SizedBox(height: 12),
-              StatusNetworkCard(netDown: stats.netDown, netUp: stats.netUp),
-              const SizedBox(height: 12),
-              StatusUptimeCard(formattedUptime: stats.formattedUptime),
-              const SizedBox(height: 12),
-              LocalQuickCommandBar(
-                targetPcName: _targetPc?.name ?? tr('Nenhum PC selecionado'),
-                onTriggerAction: _executeConfirmedQuickCommand,
-              ),
-              const SizedBox(height: 12),
-              _buildLiveStreamCard(),
-              const SizedBox(height: 12),
-              StatusScreenshotCard(
-                lastScreenshot: _lastScreenshot,
-                lastScreenshotBytes: _lastScreenshotBytes,
-                capturing: _capturingScreenshot,
-                error: _screenshotError,
-                onCapture: _captureScreenshot,
-              ),
-              const SizedBox(height: 12),
-              StatusTransferCard(
-                targetPcName: _targetPc?.name,
-                outboundFiles: _outboundFiles,
-                loading: _loadingTransfers,
-                error: _transferError,
-                pendingDownloads: _pendingDownloads,
-                uploadingInbound: _uploadingInbound,
-                onOpenRemoteFileManager: () => _openRemoteFileManager(context),
-                onRefresh: _fetchTransfers,
-                onDownloadFile: _downloadFile,
-                onPickAndSendFile: _pickAndSendFile,
-              ),
-              const SizedBox(height: 12),
-              StatusTopProcessesCard(
-                topProcesses: _topProcesses,
-                loading: _loadingProcesses,
-                error: _processesError,
-                onRefresh: _fetchTopProcesses,
-              ),
-              const SizedBox(height: 12),
-              StatusDiagnosticsExportCard(
-                onExport: () => _openExportReportSheet(context, stats),
-              ),
-              const SizedBox(height: 12),
-              PowerControlCard(
-                client: _targetClient,
-                targetPc: _targetPc,
-                targetPcName: _targetPc?.name,
-                savedMacAddress: _targetPc?.wolConfig?.macAddress,
-                onWakeConfigSaved: (_) => _loadPc(),
-                onOpenDockMode: () {
-                  final hasTargetClient = _targetClient != null;
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => DockDashboardPage(
-                        initialStats: stats,
-                        signalRService: signalR,
-                        pcName:
-                            _targetPc?.name ?? activePc?.name ?? 'Command PC',
-                        onLockPc: hasTargetClient ? _lockTargetPcForDock : null,
-                        onCaptureScreen: hasTargetClient
-                            ? () => _captureScreenshot(rethrowOnError: true)
-                            : null,
-                      ),
+              );
+            }),
+            Watch((context) {
+              final stats = signalR.systemStats.value;
+              if (stats.history.isEmpty) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 12),
+                  StatusHistorySparklineCard(stats: stats),
+                  const SizedBox(height: 12),
+                  StatusTempHistoryCard(stats: stats),
+                ],
+              );
+            }),
+            Watch((context) {
+              final disks = signalR.systemStats.value.disks;
+              if (disks.isEmpty) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: StatusDiskVolumesCard(disks: disks),
+              );
+            }),
+            const SizedBox(height: 12),
+            Watch((context) {
+              final stats = signalR.systemStats.value;
+              return StatusNetworkCard(
+                netDown: stats.netDown,
+                netUp: stats.netUp,
+              );
+            }),
+            const SizedBox(height: 12),
+            Watch((context) {
+              return StatusUptimeCard(
+                formattedUptime: signalR.systemStats.value.formattedUptime,
+              );
+            }),
+            const SizedBox(height: 12),
+            LocalQuickCommandBar(
+              targetPcName: _targetPc?.name ?? tr('Nenhum PC selecionado'),
+              onTriggerAction: _executeConfirmedQuickCommand,
+            ),
+            const SizedBox(height: 12),
+            _buildLiveStreamCard(),
+            const SizedBox(height: 12),
+            StatusScreenshotCard(
+              lastScreenshot: _lastScreenshot,
+              lastScreenshotBytes: _lastScreenshotBytes,
+              capturing: _capturingScreenshot,
+              error: _screenshotError,
+              onCapture: _captureScreenshot,
+            ),
+            const SizedBox(height: 12),
+            StatusTransferCard(
+              targetPcName: _targetPc?.name,
+              outboundFiles: _outboundFiles,
+              loading: _loadingTransfers,
+              error: _transferError,
+              pendingDownloads: _pendingDownloads,
+              uploadingInbound: _uploadingInbound,
+              onOpenRemoteFileManager: () => _openRemoteFileManager(context),
+              onRefresh: _fetchTransfers,
+              onDownloadFile: _downloadFile,
+              onPickAndSendFile: _pickAndSendFile,
+            ),
+            const SizedBox(height: 12),
+            StatusTopProcessesCard(
+              topProcesses: _topProcesses,
+              loading: _loadingProcesses,
+              error: _processesError,
+              onRefresh: _fetchTopProcesses,
+            ),
+            const SizedBox(height: 12),
+            StatusDiagnosticsExportCard(
+              onExport: () =>
+                  _openExportReportSheet(context, signalR.systemStats.value),
+            ),
+            const SizedBox(height: 12),
+            PowerControlCard(
+              client: _targetClient,
+              targetPc: _targetPc,
+              targetPcName: _targetPc?.name,
+              savedMacAddress: _targetPc?.wolConfig?.macAddress,
+              onWakeConfigSaved: (_) => _loadPc(),
+              onOpenDockMode: () {
+                final hasTargetClient = _targetClient != null;
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => DockDashboardPage(
+                      initialStats: signalR.systemStats.value,
+                      signalRService: signalR,
+                      pcName:
+                          _targetPc?.name ?? _currentPc?.name ?? 'Command PC',
+                      onLockPc: hasTargetClient ? _lockTargetPcForDock : null,
+                      onCaptureScreen: hasTargetClient
+                          ? () => _captureScreenshot(rethrowOnError: true)
+                          : null,
                     ),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              RemoteInputCard(
-                client: _targetClient,
-                targetPc: _targetPc,
-                onOpenTrackpad: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => TrackpadPage(
-                        client: _targetClient,
-                        initialPc: _targetPc,
-                        availablePcs: _activityPcs,
-                        clientForPc: widget.clientForPc,
-                      ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            RemoteInputCard(
+              client: _targetClient,
+              targetPc: _targetPc,
+              onOpenTrackpad: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => TrackpadPage(
+                      client: _targetClient,
+                      initialPc: _targetPc,
+                      availablePcs: _activityPcs,
+                      clientForPc: widget.clientForPc,
                     ),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              SecurityCenterCard(client: _targetClient),
-              const SizedBox(height: 12),
-              StatusActivityCard(
-                activityPcs: _activityPcs,
-                visibleJobs: _visibleJobs,
-                unavailablePcIds: _unavailableActivityPcIds,
-                selectedFilter: _activityPcFilter,
-                loading: _loadingJobs,
-                onFilterChanged: (value) =>
-                    setState(() => _activityPcFilter = value),
-                onRefresh: _fetchJobs,
-                onClear: _clearJobs,
-              ),
-            ],
-          ),
-        );
-      }),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            SecurityCenterCard(client: _targetClient),
+            const SizedBox(height: 12),
+            StatusActivityCard(
+              activityPcs: _activityPcs,
+              visibleJobs: _visibleJobs,
+              unavailablePcIds: _unavailableActivityPcIds,
+              selectedFilter: _activityPcFilter,
+              loading: _loadingJobs,
+              onFilterChanged: (value) =>
+                  setState(() => _activityPcFilter = value),
+              onRefresh: _fetchJobs,
+              onClear: _clearJobs,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

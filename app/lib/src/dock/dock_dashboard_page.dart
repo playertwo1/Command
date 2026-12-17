@@ -20,7 +20,7 @@ enum _FreshnessState { live, stale, offline, staticMode }
 
 /// Painel horizontal compacto de alto contraste para uso do celular em dock/mesa (Onda v0.6 - W3).
 class DockDashboardPage extends StatefulWidget {
-  final SystemStats? stats;
+  final SystemStats? _stats;
   final SystemStats? initialStats;
   final String pcName;
   final SignalRService? signalRService;
@@ -30,14 +30,16 @@ class DockDashboardPage extends StatefulWidget {
 
   const DockDashboardPage({
     super.key,
-    this.stats,
+    SystemStats? stats,
     this.initialStats,
     required this.pcName,
     this.signalRService,
     this.onLockPc,
     this.onCaptureScreen,
     this.nowProvider,
-  });
+  }) : _stats = stats;
+
+  SystemStats get stats => initialStats ?? _stats ?? SystemStats();
 
   static const Duration staleThreshold = Duration(seconds: 10);
 
@@ -270,7 +272,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
       backgroundColor: DockDashboardPage.darkBackground,
       body: SafeArea(
         child: Watch((context) {
-          final fallbackStats = widget.initialStats ?? widget.stats;
+          final fallbackStats = widget.initialStats ?? widget._stats;
           final signalR = _signalR;
 
           late final SystemStats stats;
