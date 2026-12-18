@@ -35,6 +35,8 @@ export 'ui/atoms/fullscreen_fab.dart';
 export 'ui/atoms/labeled_slider.dart';
 export 'ui/molecules/volume_control.dart';
 export 'ui/molecules/media_control_widget.dart';
+export 'ui/molecules/section_state_view.dart';
+export 'ui/molecules/blocking_progress_dialog.dart';
 
 
 export 'theme/color_contrast.dart';

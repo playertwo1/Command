@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
@@ -30,10 +32,20 @@ class ActivityPage extends StatefulWidget {
 }
 
 class _ActivityPageState extends State<ActivityPage> {
+  static const int _pageSize = 10;
+
   PcOverviewController? _ownedController;
+  int _visibleLimit = _pageSize;
 
   PcOverviewController get _controller =>
       widget.controller ?? _ownedController!;
+
+  Future<void> _refreshJobs() async {
+    if (_visibleLimit != _pageSize) {
+      setState(() => _visibleLimit = _pageSize);
+    }
+    await _controller.fetchJobs();
+  }
 
   @override
   void initState() {
@@ -86,6 +98,9 @@ class _ActivityPageState extends State<ActivityPage> {
 
     final result = await _controller.clearVisibleJobs(pcs);
     if (!mounted) return;
+    if (_visibleLimit != _pageSize) {
+      setState(() => _visibleLimit = _pageSize);
+    }
 
     final clearedNames = result.clearedLabels.join(', ');
     final failedNames = result.failedLabels.join(', ');
@@ -115,6 +130,9 @@ class _ActivityPageState extends State<ActivityPage> {
         final visibleJobs = _controller.visibleJobs;
         final unavailableIds = _controller.unavailableActivityPcIds;
         final loadingJobs = _controller.loadingJobs;
+        final totalCount = visibleJobs.length;
+        final shownCount = math.min(_visibleLimit, totalCount);
+        final remainingCount = totalCount - shownCount;
 
         return Scaffold(
           floatingActionButton: FullscreenFab(
@@ -137,7 +155,7 @@ class _ActivityPageState extends State<ActivityPage> {
                   ],
                 ),
           body: RefreshIndicator(
-            onRefresh: _controller.fetchJobs,
+            onRefresh: _refreshJobs,
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -185,7 +203,7 @@ class _ActivityPageState extends State<ActivityPage> {
                                   icon: const Icon(Icons.refresh, size: 18),
                                   tooltip: tr('Atualizar'),
                                   onPressed:
-                                      loadingJobs ? null : _controller.fetchJobs,
+                                      loadingJobs ? null : _refreshJobs,
                                 ),
                                 IconButton(
                                   icon: const Icon(
@@ -232,6 +250,9 @@ class _ActivityPageState extends State<ActivityPage> {
                               ],
                               onChanged: (value) {
                                 if (value != null) {
+                                  if (_visibleLimit != _pageSize) {
+                                    setState(() => _visibleLimit = _pageSize);
+                                  }
                                   _controller.setActivityPcFilter(value);
                                 }
                               },
@@ -258,31 +279,53 @@ class _ActivityPageState extends State<ActivityPage> {
                             ),
                           ),
                         if (loadingJobs && visibleJobs.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 16),
-                            child: Center(
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
+                          SectionStateView(
+                            kind: SectionStateKind.loading,
+                            title: tr('Carregando atividade...'),
                           )
                         else if (visibleJobs.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Text(
-                              unavailableIds.isNotEmpty
-                                  ? tr(
-                                      'Não foi possível carregar a atividade deste PC.',
-                                    )
-                                  : tr('Nenhuma atividade registrada.'),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
+                          SectionStateView(
+                            kind: unavailableIds.isNotEmpty
+                                ? SectionStateKind.offline
+                                : SectionStateKind.empty,
+                            icon: unavailableIds.isNotEmpty
+                                ? Icons.cloud_off_rounded
+                                : Icons.history_toggle_off_rounded,
+                            title: unavailableIds.isNotEmpty
+                                ? tr(
+                                    'Não foi possível carregar a atividade deste PC.',
+                                  )
+                                : tr('Nenhuma atividade registrada.'),
                           )
-                        else
+                        else ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.format_list_numbered_rounded,
+                                  size: 16,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  tr('Mostrando {shown} de {total}', {
+                                    'shown': shownCount,
+                                    'total': totalCount,
+                                  }),
+                                  key: const ValueKey('activity-visible-count'),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                           ListView.separated(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
-                            itemCount: visibleJobs.take(10).length,
+                            itemCount: shownCount,
                             separatorBuilder: (_, __) =>
                                 const Divider(height: 8, thickness: 0.3),
                             itemBuilder: (context, index) {
@@ -388,6 +431,27 @@ class _ActivityPageState extends State<ActivityPage> {
                               );
                             },
                           ),
+                          if (remainingCount > 0) ...[
+                            const SizedBox(height: 12),
+                            Center(
+                              child: OutlinedButton.icon(
+                                key: const ValueKey('activity-load-more'),
+                                onPressed: () => setState(
+                                  () => _visibleLimit += _pageSize,
+                                ),
+                                icon: const Icon(
+                                  Icons.expand_more_rounded,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  tr('Carregar mais ({remaining} restantes)', {
+                                    'remaining': remainingCount,
+                                  }),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ],
                     ),
                   ),
