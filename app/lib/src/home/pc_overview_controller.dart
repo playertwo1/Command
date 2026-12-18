@@ -4,6 +4,7 @@ import 'package:command/core/core.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
+import '../connection/pc_client_config.dart';
 import '../connection/pc_connections.dart';
 import '../connection/pc_store.dart';
 import '../connection/reconnection_fallback_service.dart';
@@ -245,13 +246,9 @@ class PcOverviewController extends ChangeNotifier {
     if (pc == null || pc.id == _currentPc?.id) return client;
     final existing = _targetClients.putIfAbsent(
       pc.id,
-      () =>
-          clientForPc?.call(pc) ??
-          CommandClient(baseUrl: pc.baseUrl),
+      () => clientForPc?.call(pc) ?? createCommandClientForPc(pc),
     );
-    existing
-      ..setBaseUrl(pc.baseUrl)
-      ..setApiKey(pc.apiKey);
+    configureCommandClientForPc(existing, pc);
     return existing;
   }
 
@@ -259,11 +256,7 @@ class PcOverviewController extends ChangeNotifier {
     if (pc.id == _currentPc?.id || pc.id == 'current') return client;
     return _targetClients.putIfAbsent(
       pc.id,
-      () =>
-          clientForPc?.call(pc) ??
-          (CommandClient(baseUrl: pc.baseUrl)
-            ..setBaseUrl(pc.baseUrl)
-            ..setApiKey(pc.apiKey)),
+      () => clientForPc?.call(pc) ?? createCommandClientForPc(pc),
     );
   }
 
@@ -318,10 +311,18 @@ class PcOverviewController extends ChangeNotifier {
     if (sr != null &&
         sr.connectionStatus.value != 'Connected' &&
         activePc != null) {
-      await sr.updateUrl(
-        'http://${activePc.ip}:${activePc.port}',
-        apiKey: activePc.apiKey,
-      );
+      if (activePc.hasPinnedControl) {
+        await sr.updateUrl(
+          activePc.baseUrl,
+          bearerToken: activePc.controlCredential,
+          certificatePin: activePc.controlCertificatePin,
+        );
+      } else {
+        await sr.updateUrl(
+          activePc.baseUrl,
+          apiKey: activePc.apiKey,
+        );
+      }
     }
     await loadAppsAndJobs();
   }
@@ -345,18 +346,23 @@ class PcOverviewController extends ChangeNotifier {
           );
         }
       }
-      final targetBaseUrl = 'http://$targetIp:${activePc.port}';
+      final updatedPc = activePc.copyWith(ip: targetIp);
       final c = client;
       if (c != null) {
-        c.setBaseUrl(targetBaseUrl);
-        if (activePc.apiKey != null) {
-          c.setApiKey(activePc.apiKey);
-        }
+        configureCommandClientForPc(c, updatedPc);
       }
-      await sr.updateUrl(
-        targetBaseUrl,
-        apiKey: activePc.apiKey,
-      );
+      if (updatedPc.hasPinnedControl) {
+        await sr.updateUrl(
+          updatedPc.baseUrl,
+          bearerToken: updatedPc.controlCredential,
+          certificatePin: updatedPc.controlCertificatePin,
+        );
+      } else {
+        await sr.updateUrl(
+          updatedPc.baseUrl,
+          apiKey: updatedPc.apiKey,
+        );
+      }
       await loadPc();
     }
     await loadAppsAndJobs();
@@ -382,12 +388,19 @@ class PcOverviewController extends ChangeNotifier {
       await PcStore.select(pc);
       final c = client;
       if (c != null) {
-        c.setBaseUrl(pc.baseUrl);
-        c.setApiKey(pc.apiKey);
+        configureCommandClientForPc(c, pc);
       }
       final sr = signalR;
       if (sr != null) {
-        await sr.updateUrl(pc.baseUrl, apiKey: pc.apiKey);
+        if (pc.hasPinnedControl) {
+          await sr.updateUrl(
+            pc.baseUrl,
+            bearerToken: pc.controlCredential,
+            certificatePin: pc.controlCertificatePin,
+          );
+        } else {
+          await sr.updateUrl(pc.baseUrl, apiKey: pc.apiKey);
+        }
       }
       await loadPc(resetTarget: true);
       try {

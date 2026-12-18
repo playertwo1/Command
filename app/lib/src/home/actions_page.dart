@@ -757,7 +757,7 @@ class _ActionsPageState extends State<ActionsPage>
             },
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              scrollCacheExtent: const ScrollCacheExtent.pixels(3000),
+              cacheExtent: 3000,
               padding: const EdgeInsets.all(16),
               children: [
                 LocalQuickCommandBar(
