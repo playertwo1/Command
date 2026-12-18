@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Modal do configurador web para exibir um QR temporário de pareamento,
 /// acompanhar o status em tempo real via polling e gerar novos códigos.

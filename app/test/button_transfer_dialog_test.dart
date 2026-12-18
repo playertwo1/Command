@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/widgets/button_transfer_dialog.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 DeckProfile _profile(String id, List<DeckButton> buttons, {int rows = 2, int columns = 2}) =>

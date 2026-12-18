@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Minimum WCAG 2.2 Level AA contrast ratio for normal text (SC 1.4.3, G18).
 const double kWcagMinNormalTextContrast = 4.5;

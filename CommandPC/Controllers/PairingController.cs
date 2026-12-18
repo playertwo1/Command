@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Linq;
 using System.Net;
 using Command.Auth;
 using Command.Lib;
+using Command.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Command.Controllers
 {
@@ -15,11 +19,16 @@ namespace Command.Controllers
         private readonly ControlPairingTicketStore _tickets;
         private readonly PairedDeviceCredentialStore _credentials;
         private readonly Func<string> _apiKeyProvider;
+        private readonly IRemoteControlSessionService? _sessionService;
         private readonly Func<string> _lanIpProvider;
         private readonly Func<string> _pinProvider;
 
-        public PairingController(ControlPairingTicketStore tickets, PairedDeviceCredentialStore credentials)
-            : this(tickets, credentials, ApiKeyProvider.GetKey, NetworkInfo.GetLanIp, BridgeCertificateProvider.GetSha256Pin)
+        [ActivatorUtilitiesConstructor]
+        public PairingController(
+            ControlPairingTicketStore tickets,
+            PairedDeviceCredentialStore credentials,
+            IRemoteControlSessionService? sessionService = null)
+            : this(tickets, credentials, ApiKeyProvider.GetKey, sessionService, NetworkInfo.GetLanIp, BridgeCertificateProvider.GetSha256Pin)
         {
         }
 
@@ -27,12 +36,14 @@ namespace Command.Controllers
             ControlPairingTicketStore tickets,
             PairedDeviceCredentialStore credentials,
             Func<string> apiKeyProvider,
+            IRemoteControlSessionService? sessionService = null,
             Func<string>? lanIpProvider = null,
             Func<string>? pinProvider = null)
         {
             _tickets = tickets;
             _credentials = credentials;
             _apiKeyProvider = apiKeyProvider;
+            _sessionService = sessionService;
             _lanIpProvider = lanIpProvider ?? NetworkInfo.GetLanIp;
             _pinProvider = pinProvider ?? BridgeCertificateProvider.GetSha256Pin;
         }
@@ -91,7 +102,7 @@ namespace Command.Controllers
 
             try
             {
-                var created = _credentials.Create();
+                var created = _credentials.Create(request.DeviceName, request.Platform);
                 var apiKey = _apiKeyProvider();
                 if (!string.IsNullOrEmpty(sessionId))
                 {
@@ -113,9 +124,32 @@ namespace Command.Controllers
         }
 
         [Authorize(AuthenticationSchemes = "ApiKey")]
+        [HttpGet("devices")]
+        public ActionResult<IReadOnlyList<PairedDeviceDto>> ListDevices()
+        {
+            var activeDeviceId = _sessionService?.ActiveSession?.DeviceId;
+            var devices = _credentials.List()
+                .Select(r => new PairedDeviceDto(
+                    r.DeviceId,
+                    r.DeviceName,
+                    r.Platform,
+                    r.Role,
+                    r.CreatedAtUtc,
+                    r.LastSeenAtUtc,
+                    IsSessionActive: activeDeviceId is not null &&
+                        string.Equals(activeDeviceId, r.DeviceId, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            return Ok(devices);
+        }
+
+        [Authorize(AuthenticationSchemes = "ApiKey")]
         [HttpPost("devices/{deviceId}/revoke")]
-        public IActionResult Revoke(string deviceId) =>
-            _credentials.Revoke(deviceId) ? NoContent() : NotFound();
+        public IActionResult Revoke(string deviceId)
+        {
+            if (!_credentials.Revoke(deviceId)) return NotFound();
+            _sessionService?.TryEndSession(deviceId, "DeviceRevoked");
+            return NoContent();
+        }
 
         private bool IsLoopbackBrowserRequest()
         {
@@ -160,6 +194,18 @@ namespace Command.Controllers
         string? DeviceId,
         DateTimeOffset? PairedAtUtc);
 
-    public sealed record ExchangeControlTicketRequest([Required] string Ticket);
+    public sealed record ExchangeControlTicketRequest(
+        [Required] string Ticket,
+        string? DeviceName = null,
+        string? Platform = null);
     public sealed record ExchangeControlTicketResponse(string DeviceId, string Credential, string ApiKey);
+
+    public sealed record PairedDeviceDto(
+        string DeviceId,
+        string? DeviceName,
+        string? Platform,
+        string Role,
+        DateTimeOffset CreatedAtUtc,
+        DateTimeOffset? LastSeenAtUtc,
+        bool IsSessionActive);
 }
