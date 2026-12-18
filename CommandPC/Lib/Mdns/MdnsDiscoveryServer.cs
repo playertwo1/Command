@@ -15,6 +15,15 @@ namespace Command.Lib.Mdns
         public const int MdnsPort = 5353;
         private static readonly IPAddress MulticastAddress = IPAddress.Parse("224.0.0.251");
 
+        private static volatile bool _isCurrentlyBound;
+        private static volatile string? _lastBindError;
+
+        /// <summary>Indica se o servidor mDNS conseguiu vincular a porta UDP 5353 nesta execução.</summary>
+        public static bool IsCurrentlyBound => _isCurrentlyBound;
+
+        /// <summary>Último erro de bind/multicast do servidor mDNS, se houver.</summary>
+        public static string? LastBindError => _lastBindError;
+
         private readonly ILogger<MdnsDiscoveryServer> _logger;
         private Socket? _socket;
         private readonly string _machineName;
@@ -36,6 +45,8 @@ namespace Command.Lib.Mdns
                 _socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
                 _socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 _socket.Bind(new IPEndPoint(IPAddress.Any, MdnsPort));
+                _isCurrentlyBound = true;
+                _lastBindError = null;
 
                 try
                 {
@@ -45,6 +56,7 @@ namespace Command.Lib.Mdns
                 }
                 catch (Exception ex)
                 {
+                    _lastBindError = ex.Message;
                     _logger.LogWarning(ex, "[mDNS] Não foi possível ingressar no grupo multicast 224.0.0.251");
                 }
 
@@ -86,14 +98,19 @@ namespace Command.Lib.Mdns
             }
             catch (SocketException ex)
             {
+                _isCurrentlyBound = false;
+                _lastBindError = ex.Message;
                 _logger.LogWarning(ex, "[mDNS] Falha ao vincular socket mDNS na porta 5353 (pode estar em uso por outro serviço). mDNS desativado localmente.");
             }
             catch (Exception ex)
             {
+                _isCurrentlyBound = false;
+                _lastBindError = ex.Message;
                 _logger.LogError(ex, "[mDNS] Erro inesperado no serviço mDNS");
             }
             finally
             {
+                _isCurrentlyBound = false;
                 // Envia pacote de adeus (TTL=0) informando que o serviço saiu da rede
                 try
                 {

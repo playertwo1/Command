@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:command/core/command_client/models/json_parse_helpers.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/connection_event_log.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/signalr_client.dart';
@@ -735,6 +736,12 @@ class SignalRService {
     _hubConnection?.onclose(({error}) {
       connectionStatus.value = "Disconnected: $error";
       if ('$error'.contains('401')) isRevoked.value = true;
+      ConnectionEventLog.instance.record(
+        category: 'signalr',
+        level: ConnectionEventLevel.warning,
+        message: 'Conexão SignalR encerrada: ${_redactUrl('$error')}',
+        targetHost: Uri.tryParse(currentUrl.value)?.host,
+      );
       // Cai aqui quando o servidor fecha a conexao ou o reconnect automatico
       // desiste. Sem reagendar, o estado ao vivo nunca mais voltava.
       _scheduleRetry();
@@ -742,12 +749,24 @@ class SignalRService {
 
     _hubConnection?.onreconnecting(({error}) {
       connectionStatus.value = "Reconnecting...";
+      ConnectionEventLog.instance.record(
+        category: 'signalr',
+        level: ConnectionEventLevel.warning,
+        message: 'Reconectando SignalR…',
+        targetHost: Uri.tryParse(currentUrl.value)?.host,
+      );
     });
 
     _hubConnection?.onreconnected(({connectionId}) {
       connectionStatus.value = "Connected";
       isRevoked.value = false;
       _retryCount = 0;
+      ConnectionEventLog.instance.record(
+        category: 'signalr',
+        level: ConnectionEventLevel.info,
+        message: 'SignalR reconectado',
+        targetHost: Uri.tryParse(currentUrl.value)?.host,
+      );
     });
 
     try {
@@ -757,11 +776,23 @@ class SignalRService {
       isRevoked.value = false;
       _retryCount = 0;
       _retryTimer?.cancel();
+      ConnectionEventLog.instance.record(
+        category: 'signalr',
+        level: ConnectionEventLevel.info,
+        message: 'SignalR conectado',
+        targetHost: Uri.tryParse(currentUrl.value)?.host,
+      );
     } catch (e) {
       final safeError = _redactUrl('$e');
       _logger.severe('SignalR Connection Failed: $safeError');
       connectionStatus.value = "Conn Error: $safeError";
       if (safeError.contains('401')) isRevoked.value = true;
+      ConnectionEventLog.instance.record(
+        category: 'signalr',
+        level: ConnectionEventLevel.error,
+        message: 'Falha ao conectar SignalR: $safeError',
+        targetHost: Uri.tryParse(currentUrl.value)?.host,
+      );
       _scheduleRetry();
     }
   }

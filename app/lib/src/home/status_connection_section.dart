@@ -1,6 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
+import '../connection/connection_troubleshooter_sheet.dart';
 import '../connection/pc_store.dart';
 import '../services/signalr_service.dart';
 import 'status_latency_badge.dart';
@@ -18,6 +19,7 @@ class StatusConnectionSection extends StatelessWidget {
   final int? jitterMs;
   final VoidCallback onReconnect;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onTroubleshoot;
   final VoidCallback? onOpenPcSwitcher;
   final VoidCallback onMeasureLatency;
 
@@ -33,6 +35,7 @@ class StatusConnectionSection extends StatelessWidget {
     required this.jitterMs,
     required this.onReconnect,
     required this.onOpenSettings,
+    this.onTroubleshoot,
     required this.onOpenPcSwitcher,
     required this.onMeasureLatency,
   });
@@ -163,6 +166,22 @@ class StatusConnectionSection extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 4,
                   children: [
+                    TextButton.icon(
+                      key: const ValueKey('troubleshoot_connection_button'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFFFBBF24),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: onTroubleshoot ??
+                          () => showConnectionTroubleshooterSheet(
+                                context: context,
+                                pc: activePc,
+                                onOpenSettings: onOpenSettings,
+                                onReconnect: onReconnect,
+                              ),
+                      icon: const Icon(Icons.troubleshoot, size: 16),
+                      label: Text(tr('Diagnosticar')),
+                    ),
                     TextButton.icon(
                       style: TextButton.styleFrom(
                         foregroundColor: theme.colorScheme.onSurfaceVariant,

@@ -1,0 +1,399 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:command/src/config/config_page.dart';
+import 'package:command/src/connection/connection_event_log.dart';
+import 'package:command/src/connection/connection_troubleshooter_service.dart';
+import 'package:command/src/connection/connection_troubleshooter_sheet.dart';
+import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/home/export_health_report_sheet.dart';
+import 'package:command/src/home/status_connection_section.dart';
+import 'package:command/src/services/health_report_generator.dart';
+import 'package:command/src/services/mdns_discovery_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    PcStore.currentId = null;
+    ConnectionEventLog.instance.clear();
+  });
+
+  group('ConnectionEventLog', () {
+    test('caps rolling buffer at 100 entries and strips secrets', () {
+      final log = ConnectionEventLog();
+      for (var i = 0; i < 120; i++) {
+        log.record(
+          category: 'signalr',
+          message:
+              'Event $i access_token=SECRET123 Bearer TOPSECRET999 from 192.168.1.50',
+          targetHost: '192.168.1.50',
+        );
+      }
+
+      expect(log.entries.length, ConnectionEventLog.maxEntries);
+      expect(log.entries.first.message, contains('Event 20'));
+      expect(log.entries.last.message, contains('Event 119'));
+      expect(log.entries.last.message, isNot(contains('SECRET123')));
+      expect(log.entries.last.message, isNot(contains('TOPSECRET999')));
+
+      final sanitized = log.entries.last.toJson(sanitize: true);
+      expect(sanitized['targetHost'], '192.168.*.***');
+      expect(sanitized['message'], contains('192.168.*.***'));
+      expect(sanitized['message'], isNot(contains('192.168.1.50')));
+    });
+  });
+
+  group('ConnectionTroubleshooterService', () {
+    const samplePc = SavedPc(
+      id: 'pc-1',
+      name: 'Desktop-Lab',
+      ip: '192.168.1.42',
+      port: '4787',
+      apiKey: 'MY-SECRET-API-KEY-999',
+    );
+
+    test('passes all 6 checks when network, discovery, ports and auth succeed',
+        () async {
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/ping') {
+          return http.Response('{"ok":true}', 200);
+        }
+        if (request.url.path == '/api/v1/diagnostics/network') {
+          expect(request.headers['X-API-KEY'], 'MY-SECRET-API-KEY-999');
+          return http.Response('{"overallStatus":"pass"}', 200);
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [
+          DiscoveredCommandDevice(name: 'Desktop-Lab', ip: '192.168.1.42'),
+        ],
+        httpClient: mockHttp,
+        probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+      );
+
+      final result = await service.run(pc: samplePc);
+
+      expect(result.checks.length, 6);
+      expect(result.hasFailures, isFalse);
+      expect(result.hasWarnings, isFalse);
+      expect(
+        result.checks.every((c) => c.status == TroubleshootStatus.pass),
+        isTrue,
+      );
+      expect(ConnectionEventLog.instance.lastChecks.length, 6);
+    });
+
+    test('identifies subnet mismatch, HTTP timeout, HTTPS refused, and 401 auth',
+        () async {
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/ping') {
+          return http.Response('{"ok":true}', 200);
+        }
+        if (request.url.path == '/api/v1/diagnostics/network') {
+          return http.Response('Unauthorized', 401);
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.2.15',
+        discoverDevices: (_) async => const [],
+        httpClient: mockHttp,
+        probeTcpPort: (_, _, _) async => TcpProbeOutcome.refused,
+      );
+
+      final result = await service.run(pc: samplePc);
+
+      final byId = {for (final c in result.checks) c.id: c};
+      expect(byId['wifi']!.status, TroubleshootStatus.pass);
+      expect(byId['subnet']!.status, TroubleshootStatus.fail);
+      expect(byId['subnet']!.remediation, isNotNull);
+      expect(byId['discovery']!.status, TroubleshootStatus.warning);
+      expect(byId['discovery']!.remediation, contains('Liberar no firewall'));
+      expect(byId['http_ping']!.status, TroubleshootStatus.pass);
+      expect(byId['https_control']!.status, TroubleshootStatus.fail);
+      expect(byId['auth']!.status, TroubleshootStatus.fail);
+      expect(byId['auth']!.summary, contains('401'));
+    });
+
+    test('identifies HTTP connection refused and skips auth gracefully',
+        () async {
+      final mockHttp = MockClient((request) async {
+        throw const SocketException('Connection refused');
+      });
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: mockHttp,
+        probeTcpPort: (_, _, _) async => TcpProbeOutcome.timeout,
+      );
+
+      final result = await service.run(pc: samplePc);
+      final byId = {for (final c in result.checks) c.id: c};
+
+      expect(byId['http_ping']!.status, TroubleshootStatus.fail);
+      expect(byId['http_ping']!.summary, contains('recusada'));
+      expect(byId['https_control']!.status, TroubleshootStatus.fail);
+      expect(byId['auth']!.status, TroubleshootStatus.warning);
+    });
+
+    test('handles HTTP timeout within bounded duration', () async {
+      final mockHttp = MockClient((request) async {
+        throw TimeoutException('timed out');
+      });
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: mockHttp,
+        probeTcpPort: (_, _, _) async => TcpProbeOutcome.timeout,
+      );
+
+      final result = await service.run(
+        pc: samplePc,
+        checkTimeout: const Duration(milliseconds: 200),
+      );
+      final byId = {for (final c in result.checks) c.id: c};
+
+      expect(byId['http_ping']!.status, TroubleshootStatus.fail);
+      expect(byId['http_ping']!.summary, contains('Tempo esgotado'));
+    });
+  });
+
+  group('Offline Health Report with Connection Diagnostics & Events', () {
+    test('includes connection checks and sanitized events when stats is null',
+        () {
+      const pc = SavedPc(
+        id: 'pc-offline',
+        name: 'Home-PC',
+        ip: '192.168.1.88',
+        port: '4787',
+        apiKey: 'DO-NOT-LEAK-KEY',
+      );
+      final checks = [
+        const ConnectionCheckResult(
+          id: 'http_ping',
+          title: 'Conexão HTTP (/api/ping)',
+          status: TroubleshootStatus.fail,
+          summary: 'Tempo esgotado em 192.168.1.88:4787',
+          remediation: 'Libere o firewall no Windows.',
+          durationMs: 3000,
+        ),
+      ];
+      final events = [
+        ConnectionEventEntry(
+          timestampUtc: DateTime.utc(2026, 12, 18, 10, 0),
+          category: 'discovery',
+          level: ConnectionEventLevel.warning,
+          message: 'Nenhum PC encontrado em 192.168.1.88',
+          targetHost: '192.168.1.88',
+        ),
+      ];
+
+      final input = HealthReportInput(
+        pc: pc,
+        stats: null,
+        sanitize: true,
+        connectionChecks: checks,
+        connectionEvents: events,
+      );
+
+      final md = HealthReportGenerator.generateMarkdown(input);
+      expect(md, contains('## 4. Diagnóstico de Conexão'));
+      expect(md, contains('## 5. Eventos Recentes de Conexão'));
+      expect(md, contains('192.168.*.***'));
+      expect(md, isNot(contains('192.168.1.88')));
+      expect(md, isNot(contains('DO-NOT-LEAK-KEY')));
+
+      final jsonStr = HealthReportGenerator.generateJson(input);
+      final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+      expect((decoded['connectionDiagnostics']['checks'] as List).length, 1);
+      expect((decoded['connectionEvents'] as List).length, 1);
+      expect(jsonStr, isNot(contains('192.168.1.88')));
+      expect(jsonStr, isNot(contains('DO-NOT-LEAK-KEY')));
+    });
+
+    testWidgets('ExportHealthReportSheet renders offline report with probes',
+        (tester) async {
+      const pc = SavedPc(
+        id: 'pc-offline',
+        name: 'Offline-PC',
+        ip: '192.168.1.77',
+        port: '4787',
+      );
+      ConnectionEventLog.instance.record(
+        category: 'signalr',
+        level: ConnectionEventLevel.error,
+        message: 'Falha ao conectar em 192.168.1.77',
+        targetHost: '192.168.1.77',
+      );
+      ConnectionEventLog.instance.recordTroubleshootResult(const [
+        ConnectionCheckResult(
+          id: 'wifi',
+          title: 'Rede Wi-Fi local',
+          status: TroubleshootStatus.pass,
+          summary: 'Wi-Fi conectado (IP local: 192.168.*.***).',
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ExportHealthReportSheet(
+              pc: pc,
+              stats: null,
+              topProcesses: null,
+              latencyMs: null,
+              jitterMs: null,
+            ),
+          ),
+        ),
+      );
+
+      final preview = tester
+          .widget<SelectableText>(
+            find.byKey(const ValueKey('report_preview_text')),
+          )
+          .data!;
+      expect(preview, contains('## 4. Diagnóstico de Conexão'));
+      expect(preview, contains('Rede Wi-Fi local'));
+      expect(preview, contains('## 5. Eventos Recentes de Conexão'));
+      expect(preview, contains('192.168.*.***'));
+      expect(preview, isNot(contains('192.168.1.77')));
+    });
+  });
+
+  group('UI Triggers for Connection Troubleshooter', () {
+    testWidgets('StatusConnectionSection offline banner shows Troubleshoot button',
+        (tester) async {
+      var troubleshootTapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatusConnectionSection(
+              isConnected: false,
+              activePc: const SavedPc(
+                id: '1',
+                name: 'MyPC',
+                ip: '192.168.1.5',
+                port: '4787',
+              ),
+              currentUrl: 'http://192.168.1.5:4787',
+              canSwitchPc: false,
+              latencyMs: null,
+              jitterMs: null,
+              onReconnect: () {},
+              onOpenSettings: () {},
+              onTroubleshoot: () => troubleshootTapped = true,
+              onOpenPcSwitcher: null,
+              onMeasureLatency: () {},
+            ),
+          ),
+        ),
+      );
+
+      final btn = find.byKey(const ValueKey('troubleshoot_connection_button'));
+      expect(btn, findsOneWidget);
+      await tester.tap(btn);
+      expect(troubleshootTapped, isTrue);
+    });
+
+    testWidgets(
+        'ConfigPage empty LAN scan shows Run Diagnostics and opens troubleshooter sheet',
+        (tester) async {
+      final mockService = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: MockClient((_) async => http.Response('ok', 200)),
+        probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConfigPage(
+            discoverDevices: () async => const [],
+            troubleshooterService: mockService,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Pesquisar Servidor'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('empty_lan_scan_card')), findsOneWidget);
+      final runDiagBtn =
+          find.byKey(const ValueKey('run_diagnostics_empty_scan_button'));
+      expect(runDiagBtn, findsOneWidget);
+
+      await tester.tap(runDiagBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Diagnóstico de Conexão'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('troubleshoot_check_wifi')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('troubleshooter_export_button')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('ConnectionTroubleshooterSheet exports offline diagnostics report',
+        (tester) async {
+      final mockService = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => null,
+        discoverDevices: (_) async => const [],
+        httpClient: MockClient((_) async => throw TimeoutException('timeout')),
+        probeTcpPort: (_, _, _) async => TcpProbeOutcome.timeout,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConnectionTroubleshooterSheet(
+              pc: const SavedPc(
+                id: 'pc-1',
+                name: 'Studio',
+                ip: '192.168.1.20',
+                port: '4787',
+              ),
+              service: mockService,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Diagnóstico de Conexão'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('troubleshooter_export_button')),
+        findsOneWidget,
+      );
+
+      await tester
+          .tap(find.byKey(const ValueKey('troubleshooter_export_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Diagnóstico do PC'), findsOneWidget);
+      final preview = tester
+          .widget<SelectableText>(
+            find.byKey(const ValueKey('report_preview_text')),
+          )
+          .data!;
+      expect(preview, contains('## 4. Diagnóstico de Conexão'));
+      expect(preview, contains('192.168.*.***'));
+    });
+  });
+}

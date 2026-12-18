@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:command/core/core.dart';
+import '../connection/connection_event_log.dart';
 import '../connection/pc_store.dart';
 import 'signalr_service.dart';
 
@@ -13,6 +14,8 @@ class HealthReportInput {
   final int? jitterMs;
   final DateTime generatedAt;
   final bool sanitize;
+  final List<ConnectionCheckResult> connectionChecks;
+  final List<ConnectionEventEntry> connectionEvents;
 
   HealthReportInput({
     this.pc,
@@ -23,6 +26,8 @@ class HealthReportInput {
     this.jitterMs,
     DateTime? generatedAt,
     this.sanitize = true,
+    this.connectionChecks = const [],
+    this.connectionEvents = const [],
   }) : generatedAt = generatedAt ?? DateTime.now().toUtc();
 }
 
@@ -105,6 +110,14 @@ class HealthReportGenerator {
                 .toList() ??
             [],
       },
+      'connectionDiagnostics': {
+        'checks': input.connectionChecks
+            .map((c) => c.toJson(sanitize: sanitize))
+            .toList(),
+      },
+      'connectionEvents': input.connectionEvents
+          .map((e) => e.toJson(sanitize: sanitize))
+          .toList(),
     };
   }
 
@@ -187,6 +200,47 @@ class HealthReportGenerator {
       }
       sb.writeln();
     }
+
+    sb.writeln('## 4. Diagnóstico de Conexão');
+    sb.writeln();
+    if (input.connectionChecks.isNotEmpty) {
+      sb.writeln('| Verificação | Status | Detalhes |');
+      sb.writeln('| :--- | :--- | :--- |');
+      for (final check in input.connectionChecks) {
+        final summary = sanitize
+            ? ConnectionEventLog.sanitizeText(check.summary)
+            : check.summary;
+        final remediation = check.remediation == null
+            ? ''
+            : ' — ${sanitize ? ConnectionEventLog.sanitizeText(check.remediation!) : check.remediation!}';
+        sb.writeln(
+          '| ${check.title} | `${check.status.name.toUpperCase()}` | $summary$remediation |',
+        );
+      }
+    } else {
+      sb.writeln('_Nenhuma verificação de conexão executada nesta sessão._');
+    }
+    sb.writeln();
+
+    sb.writeln('## 5. Eventos Recentes de Conexão');
+    sb.writeln();
+    if (input.connectionEvents.isNotEmpty) {
+      for (final event in input.connectionEvents) {
+        final msg = sanitize
+            ? ConnectionEventLog.sanitizeText(event.message)
+            : event.message;
+        final hostSuffix =
+            event.targetHost != null && event.targetHost!.isNotEmpty
+                ? ' (${sanitize ? maskIp(event.targetHost) : event.targetHost})'
+                : '';
+        sb.writeln(
+          '- `${event.timestampUtc.toIso8601String()}` [${event.level.name.toUpperCase()}] `${event.category}`$hostSuffix: $msg',
+        );
+      }
+    } else {
+      sb.writeln('_Nenhum evento de conexão registrado._');
+    }
+    sb.writeln();
 
     sb.writeln('---');
     sb.writeln('_Relatório gerado pelo Command Mobile v0.2.0 · 100% IA-Independente_');

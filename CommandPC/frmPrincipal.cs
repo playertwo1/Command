@@ -255,6 +255,12 @@ namespace Command
             };
             _firewallItem.Click += (_, _) => AllowFirewall();
 
+            var diagnosticsItem = new ToolStripMenuItem(L.Ui("Diagnóstico de rede…"));
+            diagnosticsItem.Click += (_, _) => ShowNetworkDiagnosticsDialog();
+
+            var logsItem = new ToolStripMenuItem(L.Ui("Abrir logs da Bridge"));
+            logsItem.Click += (_, _) => OpenBridgeLogs();
+
             var migrateItem = new ToolStripMenuItem(L.Ui("Migrar dados da versão anterior…"));
             migrateItem.Click += (_, _) => PromptLegacyMigrationIfAvailable(showWhenNoData: true);
 
@@ -285,6 +291,8 @@ namespace Command
             menu.Items.Add(_endRemoteControlItem);
             menu.Items.Add(_autoStartItem);
             menu.Items.Add(_firewallItem);
+            menu.Items.Add(diagnosticsItem);
+            menu.Items.Add(logsItem);
             menu.Items.Add(migrateItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(versionItem);
@@ -294,6 +302,46 @@ namespace Command
 
             ntiTray.ContextMenuStrip = menu;
             ntiTray.DoubleClick += (_, _) => OpenWebUi();
+        }
+
+        private void ShowNetworkDiagnosticsDialog()
+        {
+            using var dialog = new frmNetworkDiagnostics(
+                new Services.NetworkDiagnosticsService(),
+                onFirewallUpdated: () =>
+                {
+                    if (!IsDisposed && _firewallItem != null)
+                        _firewallItem.Checked = Lib.FirewallSetup.RulesExist();
+                });
+            dialog.ShowDialog();
+        }
+
+        private static void OpenBridgeLogs()
+        {
+            var logPath = Lib.Log.GetLogFilePath();
+            if (!File.Exists(logPath))
+            {
+                MessageBox.Show(
+                    L.Ui("Nenhum arquivo de log (Command.log) foi encontrado ainda em {path}.", ("path", logPath)),
+                    "Command",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{logPath}\"")
+                {
+                    UseShellExecute = true,
+                });
+            }
+            catch (Exception ex)
+            {
+                Lib.Log.Error($"Falha ao abrir pasta de logs: {ex.Message}");
+                var folder = Lib.Log.GetLogDirectory();
+                OpenUrl(folder);
+            }
         }
 
         private static void OpenWebUi() => OpenUrl(WebUrl);

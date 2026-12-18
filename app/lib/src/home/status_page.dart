@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../connection/connection_troubleshooter_sheet.dart';
 import '../connection/pc_store.dart';
 import '../connection/reconnection_fallback_service.dart';
 import '../services/android_background_bridge.dart';
@@ -633,6 +634,33 @@ class _StatusPageState extends State<StatusPage> {
                             spacing: 8,
                             runSpacing: 4,
                             children: [
+                              TextButton.icon(
+                                key: const ValueKey(
+                                  'troubleshoot_bridge_button',
+                                ),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: const Color(0xFFFBBF24),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                ),
+                                onPressed: () {
+                                  showConnectionTroubleshooterSheet(
+                                    context: context,
+                                    pc: _controller.targetPc ??
+                                        _controller.currentPc,
+                                    onOpenSettings: () async {
+                                      await Navigator.of(
+                                        context,
+                                      ).pushNamed('/config');
+                                      await _controller.loadPc();
+                                    },
+                                    onReconnect: _controller.reconnect,
+                                  );
+                                },
+                                icon: const Icon(Icons.troubleshoot, size: 16),
+                                label: Text(tr('Diagnosticar')),
+                              ),
                               TextButton.icon(
                                 style: TextButton.styleFrom(
                                   foregroundColor:

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -6,6 +7,21 @@ using System.Net.Sockets;
 
 namespace Command.Lib
 {
+    public enum NetworkAdapterCategory
+    {
+        PhysicalLan,
+        Vpn,
+        Virtual,
+    }
+
+    public sealed record NetworkAdapterInfo(
+        string Name,
+        string Description,
+        NetworkAdapterCategory Category,
+        bool HasGateway,
+        string MaskedIp,
+        bool IsPrivate);
+
     public static class NetworkInfo
     {
         /// <summary>
@@ -51,6 +67,97 @@ namespace Command.Lib
             return FindLanIpFromInterfaces() ?? "127.0.0.1";
         }
 
+        /// <summary>
+        /// Enumera interfaces IPv4 ativas classificadas como LAN fisica, VPN ou virtual,
+        /// sempre com o endereco IP mascarado para exibicao segura em diagnosticos.
+        /// </summary>
+        public static IReadOnlyList<NetworkAdapterInfo> GetActiveAdapters()
+        {
+            var result = new List<NetworkAdapterInfo>();
+            try
+            {
+                foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                    if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+
+                    IPInterfaceProperties props;
+                    try { props = nic.GetIPProperties(); }
+                    catch { continue; }
+
+                    var hasGateway = props.GatewayAddresses.Count > 0;
+                    var category = ClassifyAdapter(nic.Name, nic.Description, nic.NetworkInterfaceType);
+
+                    foreach (var addr in props.UnicastAddresses)
+                    {
+                        if (addr.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        var ipStr = addr.Address.ToString();
+                        result.Add(new NetworkAdapterInfo(
+                            Name: nic.Name,
+                            Description: nic.Description,
+                            Category: category,
+                            HasGateway: hasGateway,
+                            MaskedIp: MaskIp(ipStr),
+                            IsPrivate: IsPrivate(addr.Address)));
+                    }
+                }
+            }
+            catch
+            {
+                // Melhor esforco: nao quebra diagnosticos se a enumeracao falhar.
+            }
+
+            return result
+                .OrderBy(a => a.Category)
+                .ThenByDescending(a => a.HasGateway)
+                .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        public static NetworkAdapterCategory ClassifyAdapter(
+            string name,
+            string description,
+            NetworkInterfaceType interfaceType)
+        {
+            var combined = $"{description} {name}".ToLowerInvariant();
+            if (interfaceType == NetworkInterfaceType.Tunnel
+                || combined.Contains("vpn", StringComparison.Ordinal)
+                || combined.Contains("tailscale", StringComparison.Ordinal)
+                || combined.Contains("wireguard", StringComparison.Ordinal)
+                || combined.Contains("wintun", StringComparison.Ordinal)
+                || combined.Contains("zerotier", StringComparison.Ordinal)
+                || combined.Contains("hamachi", StringComparison.Ordinal)
+                || combined.Contains("radmin", StringComparison.Ordinal)
+                || combined.Contains("tap-", StringComparison.Ordinal)
+                || combined.Contains("openvpn", StringComparison.Ordinal))
+            {
+                return NetworkAdapterCategory.Vpn;
+            }
+
+            if (combined.Contains("virtual", StringComparison.Ordinal)
+                || combined.Contains("hyper-v", StringComparison.Ordinal)
+                || combined.Contains("vethernet", StringComparison.Ordinal)
+                || combined.Contains("vmware", StringComparison.Ordinal)
+                || combined.Contains("virtualbox", StringComparison.Ordinal)
+                || combined.Contains("wsl", StringComparison.Ordinal)
+                || combined.Contains("docker", StringComparison.Ordinal)
+                || combined.Contains("loopback", StringComparison.Ordinal))
+            {
+                return NetworkAdapterCategory.Virtual;
+            }
+
+            return NetworkAdapterCategory.PhysicalLan;
+        }
+
+        public static string MaskIp(string? ip)
+        {
+            if (string.IsNullOrWhiteSpace(ip)) return "N/A";
+            var parts = ip.Trim().Split('.');
+            if (parts.Length == 4)
+                return $"{parts[0]}.{parts[1]}.*.***";
+            return "***.***.***.***";
+        }
+
         private static string? FindLanIpFromInterfaces()
         {
             var candidates =
@@ -66,13 +173,8 @@ namespace Command.Lib
             return candidates.FirstOrDefault();
         }
 
-        private static bool IsVirtual(NetworkInterface nic)
-        {
-            var d = (nic.Description + " " + nic.Name).ToLowerInvariant();
-            return d.Contains("virtual") || d.Contains("hyper-v") || d.Contains("vethernet")
-                || d.Contains("vmware") || d.Contains("virtualbox") || d.Contains("wsl")
-                || d.Contains("vpn") || d.Contains("tap-") || d.Contains("wireguard");
-        }
+        private static bool IsVirtual(NetworkInterface nic) =>
+            ClassifyAdapter(nic.Name, nic.Description, nic.NetworkInterfaceType) != NetworkAdapterCategory.PhysicalLan;
 
         private static bool IsPrivate(IPAddress ip)
         {

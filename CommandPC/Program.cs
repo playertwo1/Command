@@ -196,6 +196,7 @@ namespace Command
 
                         services.AddSingleton<Command.Audio.IAudioDeviceEnumerator, Command.Audio.NAudioDeviceEnumerator>();
                         services.AddSingleton<Command.Services.MixerService>();
+                        services.AddSingleton<Command.Services.INetworkDiagnosticsService, Command.Services.NetworkDiagnosticsService>();
                         // Cliente HTTP p/ integrações externas (ex.: busca de sons no MyInstants).
                         services.AddHttpClient();
 
@@ -335,6 +336,39 @@ namespace Command
                                     return Microsoft.AspNetCore.Http.Results.StatusCode(403);
 
                                 return Microsoft.AspNetCore.Http.Results.Ok(new { key = Command.Auth.ApiKeyProvider.GetKey() });
+                            }).AllowAnonymous();
+
+                            // Diagnóstico de rede somente leitura: acessível via loopback ou cliente LAN autenticado.
+                            endpoints.MapGet("/api/v1/diagnostics/network", async (
+                                Microsoft.AspNetCore.Http.HttpContext ctx,
+                                Command.Services.INetworkDiagnosticsService diagnostics,
+                                CancellationToken ct) =>
+                            {
+                                var isAuthenticated = ctx.User?.Identity?.IsAuthenticated == true;
+                                if (!isAuthenticated)
+                                {
+                                    var pairedAuth = await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions
+                                        .AuthenticateAsync(ctx, "PairedDevice");
+                                    isAuthenticated = pairedAuth.Succeeded;
+                                }
+
+                                if (!isAuthenticated)
+                                {
+                                    var ip = ctx.Connection.RemoteIpAddress;
+                                    if (ip == null || !System.Net.IPAddress.IsLoopback(ip))
+                                        return Microsoft.AspNetCore.Http.Results.StatusCode(401);
+
+                                    var secFetchSite = ctx.Request.Headers["Sec-Fetch-Site"].ToString();
+                                    if (!string.IsNullOrEmpty(secFetchSite) &&
+                                        secFetchSite != "same-origin" && secFetchSite != "none")
+                                        return Microsoft.AspNetCore.Http.Results.StatusCode(403);
+                                    var origin = ctx.Request.Headers["Origin"].ToString();
+                                    if (!string.IsNullOrEmpty(origin) && !IsLocalOrLanOrigin(origin))
+                                        return Microsoft.AspNetCore.Http.Results.StatusCode(403);
+                                }
+
+                                var report = await diagnostics.RunAsync(ct);
+                                return Microsoft.AspNetCore.Http.Results.Ok(report);
                             }).AllowAnonymous();
 
                             // Telemetria de hardware (Command)

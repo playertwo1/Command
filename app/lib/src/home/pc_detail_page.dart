@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../connection/connection_event_log.dart';
 import '../connection/pc_store.dart';
 import '../services/health_report_generator.dart';
 import '../services/signalr_service.dart';
@@ -79,6 +80,8 @@ class _PcDetailPageState extends State<PcDetailPage> {
               latencyMs: _controller.latencyMs,
               jitterMs: _controller.jitterMs,
               sanitize: sanitize,
+              connectionChecks: ConnectionEventLog.instance.lastChecks,
+              connectionEvents: ConnectionEventLog.instance.entries,
             );
             final reportText = isMarkdown
                 ? HealthReportGenerator.generateMarkdown(input)
