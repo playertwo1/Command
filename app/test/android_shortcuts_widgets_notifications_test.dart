@@ -884,6 +884,8 @@ void main() {
       adapter.simulateTap(MobileNotificationService.actionsTapPayload);
       await tester.pumpAndSettle();
       expect(homeState.selectedIndex, 1);
+      // Para o timer de polling de 60s antes da verificação de invariantes do teste.
+      homeController.stopPolling();
     });
 
     testWidgets('ActionsPage shows loading then preview on capture_screen and opens WoL modal on wol_setup', (tester) async {
