@@ -19,16 +19,29 @@ namespace Command.Auth
             PairedDeviceCredentialStore credentials) : base(options, logger, encoder) =>
             _credentials = credentials;
 
+        private const string AccessTokenQueryName = "access_token";
+
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             if (!Request.IsHttps)
                 return Task.FromResult(AuthenticateResult.Fail("HTTPS required"));
 
+            string? credential = null;
             var header = Request.Headers["Authorization"].ToString();
-            if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            if (header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                credential = header["Bearer ".Length..].Trim();
+            }
+            else if (Request.Path.StartsWithSegments("/deckHub", StringComparison.OrdinalIgnoreCase) &&
+                     Request.Query.TryGetValue(AccessTokenQueryName, out var queryToken) &&
+                     queryToken.Count > 0)
+            {
+                credential = queryToken.ToString().Trim();
+            }
+
+            if (string.IsNullOrEmpty(credential))
                 return Task.FromResult(AuthenticateResult.Fail("Missing device credential"));
 
-            var credential = header["Bearer ".Length..].Trim();
             if (!_credentials.TryAuthenticate(credential, out var device) || device is null)
                 return Task.FromResult(AuthenticateResult.Fail("Invalid device credential"));
 

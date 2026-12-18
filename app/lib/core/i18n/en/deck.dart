@@ -341,4 +341,12 @@ const Map<String, String> enDeck = {
   'Executar ação de toque duplo': 'Run double-tap action',
   'Executar ação de toque longo': 'Run long-press action',
   'Opções do botão': 'Button options',
+  'Importando backup para o PC...': 'Importing backup to the PC...',
+  'Importando botões seguros para o PC...':
+      'Importing safe buttons to the PC...',
+  'Carregando modelos...': 'Loading templates...',
+  'Não foi possível carregar os modelos': 'Could not load templates',
+  'Nenhum modelo disponível': 'No templates available',
+  'O PC não retornou modelos prontos no momento.':
+      'The PC did not return any starter templates right now.',
 };

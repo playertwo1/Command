@@ -190,8 +190,9 @@ namespace Command
                         services.AddSingleton(Command.Auth.PairedDeviceCredentialStore.Shared);
                         services.AddAuthorization(options =>
                         {
-                            // Exige a API key em TODOS os endpoints, exceto os marcados [AllowAnonymous].
-                            options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+                            // Exige dispositivo pareado (HTTPS) ou API key em TODOS os endpoints,
+                            // exceto os marcados [AllowAnonymous].
+                            options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder("PairedDevice", "ApiKey")
                                 .RequireAuthenticatedUser()
                                 .Build();
                         });
