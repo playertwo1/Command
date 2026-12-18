@@ -21,7 +21,12 @@ object BackgroundFlutterBridge {
     private const val ENTRYPOINT_FUNCTION = "commandBackgroundEntryPoint"
     private const val TIMEOUT_MS = 20_000L
 
-    data class ActionResult(val ok: Boolean, val message: String)
+    data class ActionResult(
+        val ok: Boolean,
+        val message: String,
+        val errorCode: String? = null,
+        val launchUri: String? = null,
+    )
 
     private data class QueuedAction(
         val action: String,
@@ -41,7 +46,7 @@ object BackgroundFlutterBridge {
         context: Context,
         action: String,
         routineId: String? = null,
-        showToast: Boolean = true,
+        showToast: Boolean = false,
         onComplete: (ActionResult) -> Unit = {},
     ) {
         val appContext = context.applicationContext
@@ -107,7 +112,9 @@ object BackgroundFlutterBridge {
 
         val activeChannel = channel
         if (activeChannel == null) {
-            next.callback(ActionResult(false, "Motor em segundo plano indisponível."))
+            next.callback(
+                ActionResult(false, appContext.getString(R.string.bg_engine_unavailable)),
+            )
             drainNext(appContext)
             return
         }
@@ -118,7 +125,9 @@ object BackgroundFlutterBridge {
         val timeoutTask = Runnable {
             if (!completed) {
                 completed = true
-                next.callback(ActionResult(false, "Tempo limite excedido ao executar ação."))
+                next.callback(
+                    ActionResult(false, appContext.getString(R.string.bg_action_timeout)),
+                )
                 drainNext(appContext)
             }
         }
@@ -140,8 +149,12 @@ object BackgroundFlutterBridge {
                     val map = result as? Map<*, *>
                     val ok = map?.get("ok") as? Boolean ?: false
                     val message = map?.get("message") as? String
-                        ?: if (ok) "Ação concluída." else "Não foi possível concluir a ação."
-                    next.callback(ActionResult(ok, message))
+                        ?: appContext.getString(
+                            if (ok) R.string.bg_action_completed else R.string.bg_action_failed,
+                        )
+                    val errorCode = map?.get("errorCode") as? String
+                    val launchUri = map?.get("launchUri") as? String
+                    next.callback(ActionResult(ok, message, errorCode, launchUri))
                     drainNext(appContext)
                 }
 
@@ -152,7 +165,8 @@ object BackgroundFlutterBridge {
                     next.callback(
                         ActionResult(
                             false,
-                            errorMessage ?: "Erro ao executar ação ($errorCode).",
+                            errorMessage
+                                ?: appContext.getString(R.string.bg_action_error, errorCode),
                         ),
                     )
                     drainNext(appContext)
@@ -162,7 +176,9 @@ object BackgroundFlutterBridge {
                     if (completed) return
                     completed = true
                     mainHandler.removeCallbacks(timeoutTask)
-                    next.callback(ActionResult(false, "Ação não suportada."))
+                    next.callback(
+                        ActionResult(false, appContext.getString(R.string.bg_action_unsupported)),
+                    )
                     drainNext(appContext)
                 }
             },

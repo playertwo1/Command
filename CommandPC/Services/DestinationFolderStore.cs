@@ -37,7 +37,13 @@ namespace Command.Services
                 if (File.Exists(_storagePath))
                     _items = JsonSerializer.Deserialize<List<DestinationFolder>>(File.ReadAllText(_storagePath)) ?? new();
             }
-            catch (Exception) { _items = new(); } // arquivo corrompido: começa vazio, o inbound segue como padrão
+#pragma warning disable CA1031 // Arquivo corrompido ou ilegivel faz fallback para lista vazia mantendo inbound padrao
+            catch (Exception ex)
+            {
+                Lib.Log.Warning(ex, $"Falha ao carregar pastas de destino em {_storagePath}; iniciando lista vazia");
+                _items = new();
+            }
+#pragma warning restore CA1031
         }
 
         public IReadOnlyList<DestinationFolder> List() { lock (_gate) return _items.ToList(); }

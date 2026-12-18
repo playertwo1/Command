@@ -111,13 +111,24 @@ namespace Command.Services
                 if (File.Exists(ConfigPath))
                     return JsonSerializer.Deserialize<DiscordConfig>(SecretFile.ReadAllText(ConfigPath)) ?? new DiscordConfig();
             }
-            catch { }
+#pragma warning disable CA1031 // Fallback to default Discord config on IO, JSON, or DPAPI read failure
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Discord: falha ao carregar configuracao em {Path}", ConfigPath);
+            }
+#pragma warning restore CA1031
             return new DiscordConfig();
         }
 
         public void SaveConfig(DiscordConfig c)
         {
-            try { SecretFile.WriteAllText(ConfigPath, JsonSerializer.Serialize(c)); } catch { }
+            try { SecretFile.WriteAllText(ConfigPath, JsonSerializer.Serialize(c)); }
+#pragma warning disable CA1031 // Best-effort persistence: log failure without crashing caller
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Discord: falha ao salvar configuracao em {Path}", ConfigPath);
+            }
+#pragma warning restore CA1031
         }
 
         public void SetCredentials(string clientId, string clientSecret)
@@ -169,7 +180,13 @@ namespace Command.Services
             if (!string.IsNullOrEmpty(cfg.AccessToken))
             {
                 try { await SendCommandAsync("AUTHENTICATE", new { access_token = cfg.AccessToken }); authed = true; }
-                catch { authed = false; }
+#pragma warning disable CA1031 // Saved token rejected or expired; fall through to refresh flow
+                catch (Exception ex)
+                {
+                    Log.Debug(ex, "Discord: autenticacao com token salvo falhou; tentando renovacao");
+                    authed = false;
+                }
+#pragma warning restore CA1031
             }
             // Token expirado (Discord expira em ~7 dias)? Renova SEM popup usando o
             // refresh_token salvo. Isso faz a auto-conexão voltar a funcionar sozinha em
@@ -195,7 +212,9 @@ namespace Command.Services
                     SaveConfig(cfg);
                     _logger.LogWarning("Discord: autorização revogada ou expirada ({Msg}); é preciso reconectar pelo app", ex.Message);
                 }
+#pragma warning disable CA1031 // Best-effort token refresh before falling back to interactive auth
                 catch (Exception ex) { _logger.LogWarning("Discord: renovação do token falhou: {Msg}", ex.Message); }
+#pragma warning restore CA1031
             }
             if (!authed)
             {
@@ -207,7 +226,13 @@ namespace Command.Services
             }
 
             await SendCommandAsync("SUBSCRIBE", null, evt: "VOICE_SETTINGS_UPDATE");
-            try { await SendCommandAsync("SUBSCRIBE", null, evt: "VOICE_CHANNEL_SELECT"); } catch { }
+            try { await SendCommandAsync("SUBSCRIBE", null, evt: "VOICE_CHANNEL_SELECT"); }
+#pragma warning disable CA1031 // Best-effort subscription; older Discord clients may reject VOICE_CHANNEL_SELECT
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "Discord: falha ao assinar evento VOICE_CHANNEL_SELECT");
+            }
+#pragma warning restore CA1031
             var vs = await SendCommandAsync("GET_VOICE_SETTINGS", null);
             if (vs.TryGetProperty("data", out var data)) UpdateVoiceFromData(data);
 
@@ -372,12 +397,15 @@ namespace Command.Services
                     _participants = new();
                 }
             }
-            catch
+#pragma warning disable CA1031 // Best-effort voice channel refresh falls back to cleared state
+            catch (Exception ex)
             {
+                Log.Debug(ex, "Discord: falha ao atualizar canal de voz");
                 VoiceChannelId = null;
                 VoiceChannelName = null;
                 _participants = new();
             }
+#pragma warning restore CA1031
             await BroadcastStateAsync();
         }
 
@@ -514,7 +542,18 @@ namespace Command.Services
                     _pipe = p;
                     return;
                 }
-                catch { /* tenta o próximo */ }
+                catch (IOException ex)
+                {
+                    Log.Debug(ex, "Discord: pipe discord-ipc-{Index} indisponivel", i);
+                }
+                catch (TimeoutException ex)
+                {
+                    Log.Debug(ex, "Discord: timeout conectando ao pipe discord-ipc-{Index}", i);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    Log.Debug(ex, "Discord: sem permissao no pipe discord-ipc-{Index}", i);
+                }
             }
             throw new IOException("Pipe do Discord não encontrado — o Discord está aberto?");
         }
@@ -645,7 +684,9 @@ namespace Command.Services
                         _ = RefreshVoiceChannelAsync();
                 }
             }
+#pragma warning disable CA1031 // Isolate malformed Discord IPC frames
             catch (Exception ex) { _logger.LogDebug(ex, "Discord: frame inválido"); }
+#pragma warning restore CA1031
         }
 
         private void UpdateVoiceFromData(JsonElement data)
@@ -669,13 +710,18 @@ namespace Command.Services
             {
                 await _hub.Clients.All.SendAsync("ReceiveDiscordState", GetStatePayload());
             }
-            catch { }
+#pragma warning disable CA1031 // Best-effort SignalR broadcast
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "Discord: falha ao transmitir estado (ReceiveDiscordState)");
+            }
+#pragma warning restore CA1031
         }
 
         public void Disconnect()
         {
-            try { _readCts?.Cancel(); } catch { }
-            try { _pipe?.Dispose(); } catch { }
+            try { _readCts?.Cancel(); } catch (ObjectDisposedException) { }
+            try { _pipe?.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
             _pipe = null;
             Connected = false;
             VoiceChannelId = null;

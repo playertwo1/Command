@@ -160,8 +160,9 @@ class MixerDeviceCard extends StatelessWidget {
     if (bytes == null) {
       return Icon(isInput ? Icons.mic : Icons.speaker, size: 32);
     }
-    return Image.memory(
+    return AccessibleImage.memory(
       bytes,
+      decorative: true,
       width: 32,
       height: 32,
       gaplessPlayback: true,

@@ -15,10 +15,13 @@ namespace Command.Services
                 using var proc = Process.GetCurrentProcess();
                 _startTimeUtc = proc.StartTime.ToUniversalTime();
             }
-            catch
+#pragma warning disable CA1031 // Process.StartTime fallback to UtcNow if inaccessible
+            catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "SystemStabilityMonitor: falha ao ler StartTime do processo; usando UtcNow");
                 _startTimeUtc = DateTime.UtcNow;
             }
+#pragma warning restore CA1031
         }
 
         public SystemStabilityDto GetCurrentSnapshot()

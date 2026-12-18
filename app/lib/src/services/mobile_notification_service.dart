@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:command/core/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -222,6 +223,9 @@ class MobileNotificationService {
   static const String mediaActionNext = 'media_next';
 
   static const String statusTapPayload = 'command://notification/status';
+  static const String actionsTapPayload = 'command://notification/actions';
+  static const String audioTapPayload = 'command://notification/audio';
+  static const String wolSetupPayload = 'command://shortcut/wol_setup';
 
   void Function(String? payload)? onNotificationTap;
   void Function(String command)? onMediaAction;
@@ -328,8 +332,8 @@ class MobileNotificationService {
       _dispatchOsNotification(
         id: _nextId++,
         channelId: channelCriticalAlerts,
-        channelName: 'Alertas Críticos do PC',
-        channelDescription: 'Alertas de temperatura, CPU, RAM, disco e bateria do PC.',
+        channelName: tr('Alertas Críticos do PC'),
+        channelDescription: tr('Alertas de temperatura, CPU, RAM, disco e bateria do PC.'),
         title: safeTitle,
         body: safeMessage,
         highImportance: true,
@@ -342,16 +346,20 @@ class MobileNotificationService {
   void notifyJobCompleted({
     required String title,
     required String message,
+    String? payload,
   }) {
     if (!notificationsEnabled) return;
 
     final safeTitle = sanitizeNotificationText(title);
     final safeMessage = sanitizeNotificationText(message);
+    final effectivePayload =
+        (payload != null && payload.trim().isNotEmpty) ? payload.trim() : statusTapPayload;
 
     dispatchedNotifications.add({
       'channel': channelTransferJobs,
       'title': safeTitle,
       'message': safeMessage,
+      'payload': effectivePayload,
       'timestamp': DateTime.now().toIso8601String(),
     });
 
@@ -360,12 +368,12 @@ class MobileNotificationService {
       _dispatchOsNotification(
         id: _nextId++,
         channelId: channelTransferJobs,
-        channelName: 'Transferências e Ações',
-        channelDescription: 'Conclusão de transferências de arquivos, rotinas e ações rápidas.',
+        channelName: tr('Transferências e Ações'),
+        channelDescription: tr('Conclusão de transferências de arquivos, rotinas e ações rápidas.'),
         title: safeTitle,
         body: safeMessage,
         highImportance: false,
-        payload: statusTapPayload,
+        payload: effectivePayload,
       ),
     );
   }
@@ -382,42 +390,42 @@ class MobileNotificationService {
     if (!notificationsEnabled || !permissionGranted) return;
 
     final safeTitle = sanitizeNotificationText(
-      title.trim().isEmpty ? 'Mídia no PC' : title.trim(),
+      title.trim().isEmpty ? tr('Mídia no PC') : title.trim(),
     );
     final rawSubtitle = artist != null && artist.trim().isNotEmpty
         ? artist.trim()
-        : (isPlaying ? 'Reproduzindo no PC' : 'Pausado no PC');
+        : (isPlaying ? tr('Reproduzindo no PC') : tr('Pausado no PC'));
     final safeBody = sanitizeNotificationText(rawSubtitle);
 
     final actions = <NotificationActionItem>[
       if (canGoPrevious)
-        const NotificationActionItem(
+        NotificationActionItem(
           id: mediaActionPrevious,
-          title: 'Anterior',
+          title: tr('Anterior'),
         ),
       if (canPlayPause)
         NotificationActionItem(
           id: mediaActionPlayPause,
-          title: isPlaying ? 'Pausar' : 'Reproduzir',
+          title: isPlaying ? tr('Pausar') : tr('Reproduzir'),
         ),
       if (canGoNext)
-        const NotificationActionItem(
+        NotificationActionItem(
           id: mediaActionNext,
-          title: 'Próxima',
+          title: tr('Próxima'),
         ),
     ];
 
     await _dispatchOsNotification(
       id: mediaNotificationId,
       channelId: channelMediaControls,
-      channelName: 'Controles de Mídia do PC',
-      channelDescription: 'Controles de reprodução da mídia ativa no PC conectado.',
+      channelName: tr('Controles de Mídia do PC'),
+      channelDescription: tr('Controles de reprodução da mídia ativa no PC conectado.'),
       title: safeTitle,
       body: safeBody,
       highImportance: false,
       ongoing: true,
       silent: true,
-      payload: statusTapPayload,
+      payload: audioTapPayload,
       actions: actions,
     );
   }

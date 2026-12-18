@@ -66,9 +66,13 @@ namespace Command.Services
                     return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
                 }
             }
-            catch
+            catch (IOException ex)
             {
-                // Fallback gracioso
+                Lib.Log.Debug(ex, "UpdateVerification: falha ao ler assembly para calcular hash proprio");
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                Lib.Log.Debug(ex, "UpdateVerification: sem permissao ao ler assembly para calcular hash proprio");
             }
 
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("Command-DroidDeck-v1.1.0"))).ToLowerInvariant();

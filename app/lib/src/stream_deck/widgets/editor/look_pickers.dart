@@ -111,8 +111,9 @@ class ImagePreview extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               child: bytes == null
                   ? const Icon(Icons.error, color: Colors.red)
-                  : Image.memory(
+                  : AccessibleImage.memory(
                       bytes,
+                      decorative: true,
                       fit: BoxFit.contain,
                       gaplessPlayback: true,
                       errorBuilder: (_, __, ___) => const Icon(Icons.error, color: Colors.red),
