@@ -14,7 +14,9 @@ import '../dock/dock_dashboard_page.dart';
 import '../power/power_control_card.dart';
 import '../remote_input/remote_input_card.dart';
 import '../remote_input/trackpad_page.dart';
+import '../routines/pc_routines_card.dart';
 import '../security/security_center_card.dart';
+import '../services/biometric_guard_service.dart';
 import '../services/signalr_service.dart';
 import '../transfers/remote_file_manager_page.dart';
 import '../transfers/share_receiver_sheet.dart';
@@ -33,6 +35,9 @@ class ActionsPage extends StatefulWidget {
     this.signalRService,
     this.client,
     this.clientForPc,
+    this.guardService,
+    this.showRoutineBindingPrompt = false,
+    this.onRoutineBindingPromptHandled,
   });
 
   final bool isFullscreen;
@@ -41,6 +46,9 @@ class ActionsPage extends StatefulWidget {
   final SignalRService? signalRService;
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
+  final BiometricGuardService? guardService;
+  final bool showRoutineBindingPrompt;
+  final VoidCallback? onRoutineBindingPromptHandled;
 
   @override
   State<ActionsPage> createState() => _ActionsPageState();
@@ -50,9 +58,17 @@ class _ActionsPageState extends State<ActionsPage> {
   static const _shareUpload = MethodChannel('command/share_upload');
 
   PcOverviewController? _ownedController;
+  int _routinesRefreshTick = 0;
 
   PcOverviewController get _controller =>
       widget.controller ?? _ownedController!;
+
+  Future<void> _handleRefresh() async {
+    await _controller.refreshAll();
+    if (mounted) {
+      setState(() => _routinesRefreshTick++);
+    }
+  }
 
   @override
   void initState() {
@@ -806,7 +822,7 @@ class _ActionsPageState extends State<ActionsPage> {
                   ],
                 ),
           body: RefreshIndicator(
-            onRefresh: _controller.refreshAll,
+            onRefresh: _handleRefresh,
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -867,7 +883,20 @@ class _ActionsPageState extends State<ActionsPage> {
                 const SizedBox(height: 12),
                 _buildTransferCard(theme),
                 const SizedBox(height: 12),
-                SecurityCenterCard(client: _controller.targetClient),
+                PcRoutinesCard(
+                  client: _controller.targetClient,
+                  targetPc: targetPc,
+                  guardService: widget.guardService,
+                  refreshTick: _routinesRefreshTick,
+                  showBindingPrompt: widget.showRoutineBindingPrompt,
+                  onBindingPromptHandled: widget.onRoutineBindingPromptHandled,
+                  onRoutineExecuted: () => unawaited(_controller.fetchJobs()),
+                ),
+                const SizedBox(height: 12),
+                SecurityCenterCard(
+                  client: _controller.targetClient,
+                  guardService: widget.guardService,
+                ),
               ],
             ),
           ),

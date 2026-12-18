@@ -8,8 +8,11 @@ import 'package:flutter/services.dart';
 
 import '../connection/pc_store.dart';
 import '../connection/reconnection_fallback_service.dart';
+import '../routines/routine_execution_sheet.dart';
+import '../routines/routine_shortcut_store.dart';
 import '../services/android_background_bridge.dart';
 import '../services/android_shortcut_service.dart';
+import '../services/biometric_guard_service.dart';
 import '../services/health_alert_service.dart';
 import '../services/signalr_service.dart';
 import '../services/wake_on_lan_service.dart';
@@ -44,6 +47,8 @@ class StatusPage extends StatefulWidget {
     this.shortcutRequestNotifier,
     this.wakePacketSender,
     this.fallbackService,
+    this.guardService,
+    this.onOpenActionsTab,
   });
 
   final bool isFullscreen;
@@ -56,6 +61,8 @@ class StatusPage extends StatefulWidget {
   final ValueNotifier<AndroidShortcutRequest?>? shortcutRequestNotifier;
   final WakePacketSender? wakePacketSender;
   final ReconnectionFallbackService? fallbackService;
+  final BiometricGuardService? guardService;
+  final void Function({bool promptRoutineBinding})? onOpenActionsTab;
 
   @override
   State<StatusPage> createState() => _StatusPageState();
@@ -189,21 +196,51 @@ class _StatusPageState extends State<StatusPage> {
       _showShareError(tr('Nenhum PC pareado para executar a rotina.'));
       return;
     }
+
+    final pcId = _controller.targetPc?.id;
+    final explicitId = routineId?.trim();
+    final effectiveId = (explicitId != null && explicitId.isNotEmpty)
+        ? explicitId
+        : await RoutineShortcutStore.getBoundRoutineId(pcId: pcId);
+
+    if (effectiveId == null || effectiveId.isEmpty) {
+      widget.onOpenActionsTab?.call(promptRoutineBinding: true);
+      _showShareError(
+        tr(
+          'Nenhuma rotina vinculada ao Atalho Android. Escolha uma em Ações.',
+        ),
+      );
+      return;
+    }
+
     try {
       final routines = await client.getRoutines();
-      if (routines.isEmpty) {
-        _showShareError(tr('Nenhuma rotina salva encontrada no PC.'));
-        return;
-      }
+      if (!mounted) return;
       final target = BackgroundActionExecutor.selectWorkModeRoutine(
         routines,
-        preferredId: routineId,
+        preferredId: effectiveId,
       );
-      await client.executeRoutine(
-        target.id,
-        confirmed: true,
-        deviceId: _controller.targetPc?.id,
+      if (target == null) {
+        widget.onOpenActionsTab?.call(promptRoutineBinding: true);
+        _showShareError(
+          tr(
+            'A rotina vinculada não foi encontrada no PC. Escolha outra em Ações.',
+          ),
+        );
+        return;
+      }
+
+      final guard = widget.guardService ?? BiometricGuardService.instance;
+      final result = await confirmAndExecuteRoutine(
+        context: context,
+        client: client,
+        routine: target,
+        guardService: guard,
+        targetPcId: pcId,
+        targetPcName: _controller.targetPc?.name,
       );
+      if (!mounted || result == null) return;
+
       _showShareError(tr('Rotina "{name}" executada.', {'name': target.name}));
       unawaited(_controller.fetchJobs());
     } catch (e) {

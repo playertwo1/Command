@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
+import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:flutter/material.dart';
@@ -65,6 +66,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
     } else {
       await _guard.promptDisableGuard(context);
     }
+    await RoutineShortcutStore.syncAndroidWidget(
+      pinGuardEnabled: _guard.isGuardEnabled,
+    );
   }
 
   Future<void> _handleChangePin() async {

@@ -1,23 +1,32 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/routines/routine_shortcut_store.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Resultado de uma ação rápida disparada em segundo plano (widget ou Quick Settings tile).
 class BackgroundActionResult {
   const BackgroundActionResult({
     required this.ok,
     required this.message,
+    this.requiresForeground = false,
+    this.routineId,
   });
 
   final bool ok;
   final String message;
+  final bool requiresForeground;
+  final String? routineId;
 
   Map<String, dynamic> toMap() => {
         'ok': ok,
         'message': message,
+        'requiresForeground': requiresForeground,
+        if (routineId != null) 'routineId': routineId,
       };
 }
 
@@ -28,19 +37,41 @@ class BackgroundActionExecutor {
     CommandClient Function(SavedPc pc)? clientFactory,
     WakePacketSender? wakeSender,
     MobileNotificationService? notificationService,
+    Future<String?> Function(String pcId)? loadBoundRoutineId,
+    Future<bool> Function()? isPinGuardEnabled,
   })  : _loadCurrentPc = loadCurrentPc ?? PcStore.current,
         _clientFactory = clientFactory ?? _defaultClientFactory,
         _wakeSender = wakeSender,
         _notificationService =
-            notificationService ?? MobileNotificationService.instance;
+            notificationService ?? MobileNotificationService.instance,
+        _loadBoundRoutineId = loadBoundRoutineId ?? _defaultLoadBoundRoutineId,
+        _isPinGuardEnabled = isPinGuardEnabled ?? _defaultIsPinGuardEnabled;
 
   final Future<SavedPc?> Function() _loadCurrentPc;
   final CommandClient Function(SavedPc pc) _clientFactory;
   final WakePacketSender? _wakeSender;
   final MobileNotificationService _notificationService;
+  final Future<String?> Function(String pcId) _loadBoundRoutineId;
+  final Future<bool> Function() _isPinGuardEnabled;
 
   static CommandClient _defaultClientFactory(SavedPc pc) =>
       CommandClient(baseUrl: pc.baseUrl)..setApiKey(pc.apiKey);
+
+  static Future<String?> _defaultLoadBoundRoutineId(String pcId) =>
+      RoutineShortcutStore.getBoundRoutineId(pcId: pcId);
+
+  static Future<bool> _defaultIsPinGuardEnabled() async {
+    if (BiometricGuardService.instance.isGuardEnabled) {
+      return true;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(BiometricGuardService.enabledPrefKey) ?? false;
+    } catch (_) {
+      // Fail-closed se não for possível ler o estado do PIN em segundo plano.
+      return true;
+    }
+  }
 
   /// Executa a ação solicitada (`wake_on_lan`, `capture_screen`, `work_mode` / `routine`).
   Future<BackgroundActionResult> execute(
@@ -139,20 +170,76 @@ class BackgroundActionExecutor {
     SavedPc pc, {
     String? routineId,
   }) async {
-    final client = _clientFactory(pc);
-    final routines = await client.getRoutines();
-    if (routines.isEmpty) {
+    final explicitId = routineId?.trim();
+    final effectiveId = (explicitId != null && explicitId.isNotEmpty)
+        ? explicitId
+        : await _loadBoundRoutineId(pc.id);
+
+    if (effectiveId == null || effectiveId.isEmpty) {
       final msg = MobileNotificationService.sanitizeNotificationText(
-        'Nenhuma rotina salva encontrada em ${pc.name}.',
+        'Nenhuma rotina vinculada em ${pc.name}. Abra Ações para escolher.',
       );
       _notificationService.notifyJobCompleted(
-        title: 'Modo Trabalho',
+        title: 'Atalho Android',
         message: msg,
       );
-      return BackgroundActionResult(ok: false, message: msg);
+      return BackgroundActionResult(
+        ok: false,
+        message: msg,
+        requiresForeground: true,
+      );
     }
 
-    final target = selectWorkModeRoutine(routines, preferredId: routineId);
+    if (await _isPinGuardEnabled()) {
+      final msg = MobileNotificationService.sanitizeNotificationText(
+        'Confirme com o PIN no Command para executar a rotina em ${pc.name}.',
+      );
+      _notificationService.notifyJobCompleted(
+        title: 'Confirmação necessária',
+        message: msg,
+      );
+      return BackgroundActionResult(
+        ok: false,
+        message: msg,
+        requiresForeground: true,
+        routineId: effectiveId,
+      );
+    }
+
+    final client = _clientFactory(pc);
+    final routines = await client.getRoutines();
+    final target = selectWorkModeRoutine(routines, preferredId: effectiveId);
+    if (target == null) {
+      final msg = MobileNotificationService.sanitizeNotificationText(
+        'A rotina vinculada não foi encontrada em ${pc.name}. Escolha outra em Ações.',
+      );
+      _notificationService.notifyJobCompleted(
+        title: 'Atalho Android',
+        message: msg,
+      );
+      return BackgroundActionResult(
+        ok: false,
+        message: msg,
+        requiresForeground: true,
+      );
+    }
+
+    if (target.requiresConfirmation) {
+      final msg = MobileNotificationService.sanitizeNotificationText(
+        'Abra o Command para confirmar a execução de "${target.name}".',
+      );
+      _notificationService.notifyJobCompleted(
+        title: 'Confirmação necessária',
+        message: msg,
+      );
+      return BackgroundActionResult(
+        ok: false,
+        message: msg,
+        requiresForeground: true,
+        routineId: target.id,
+      );
+    }
+
     await client.executeRoutine(
       target.id,
       confirmed: true,
@@ -165,36 +252,23 @@ class BackgroundActionExecutor {
       title: 'Rotina executada',
       message: msg,
     );
-    return BackgroundActionResult(ok: true, message: msg);
+    return BackgroundActionResult(ok: true, message: msg, routineId: target.id);
   }
 
-  /// Seleciona a rotina desejada por ID explícito, ou prioriza rotinas de trabalho/dev.
-  static RoutineDefinitionData selectWorkModeRoutine(
+  /// Seleciona exclusivamente a rotina cujo ID foi explicitamente vinculado.
+  /// Nunca escolhe presets por tentativa ou fallback.
+  static RoutineDefinitionData? selectWorkModeRoutine(
     List<RoutineDefinitionData> routines, {
     String? preferredId,
   }) {
-    if (preferredId != null && preferredId.isNotEmpty) {
-      for (final r in routines) {
-        if (r.id == preferredId) return r;
-      }
+    final targetId = preferredId?.trim();
+    if (targetId == null || targetId.isEmpty) {
+      return null;
     }
     for (final r in routines) {
-      final idLower = r.id.toLowerCase();
-      final nameLower = r.name.toLowerCase();
-      if (idLower == 'work_mode' ||
-          nameLower.contains('trabalho') ||
-          nameLower.contains('work')) {
-        return r;
-      }
+      if (r.id == targetId) return r;
     }
-    for (final r in routines) {
-      final idLower = r.id.toLowerCase();
-      final nameLower = r.name.toLowerCase();
-      if (idLower.contains('dev') || nameLower.contains('dev')) {
-        return r;
-      }
-    }
-    return routines.first;
+    return null;
   }
 }
 

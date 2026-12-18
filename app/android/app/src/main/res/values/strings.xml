@@ -12,6 +12,7 @@
     <string name="widget_label">Command — Ações Rápidas</string>
     <string name="widget_description">Acorde seu PC, capture a tela ou execute uma rotina em 1 toque.</string>
     <string name="widget_status_ready">Toque em uma ação para executar no PC</string>
+    <string name="widget_status_bound_routine">Rotina: %1$s</string>
     <string name="widget_btn_wol">Ligar PC</string>
     <string name="widget_btn_capture">Tela</string>
     <string name="widget_btn_routine">Rotina</string>

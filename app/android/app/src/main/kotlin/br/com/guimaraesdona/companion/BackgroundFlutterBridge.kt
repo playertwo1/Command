@@ -21,7 +21,12 @@ object BackgroundFlutterBridge {
     private const val ENTRYPOINT_FUNCTION = "commandBackgroundEntryPoint"
     private const val TIMEOUT_MS = 20_000L
 
-    data class ActionResult(val ok: Boolean, val message: String)
+    data class ActionResult(
+        val ok: Boolean,
+        val message: String,
+        val requiresForeground: Boolean = false,
+        val routineId: String? = null,
+    )
 
     private data class QueuedAction(
         val action: String,
@@ -141,7 +146,9 @@ object BackgroundFlutterBridge {
                     val ok = map?.get("ok") as? Boolean ?: false
                     val message = map?.get("message") as? String
                         ?: if (ok) "Ação concluída." else "Não foi possível concluir a ação."
-                    next.callback(ActionResult(ok, message))
+                    val requiresForeground = map?.get("requiresForeground") as? Boolean ?: false
+                    val routineId = map?.get("routineId") as? String
+                    next.callback(ActionResult(ok, message, requiresForeground, routineId))
                     drainNext(appContext)
                 }
 

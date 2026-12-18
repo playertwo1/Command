@@ -486,4 +486,56 @@ const Map<String, String> enScreens = {
   'Modo: Toque Direto. Alternar para Trackpad': 'Mode: Direct Touch. Switch to Trackpad',
   'Modo: Trackpad. Alternar para Toque Direto': 'Mode: Trackpad. Switch to Direct Touch',
   'Executar comando rápido': 'Run quick command',
+  'Nenhuma rotina vinculada ao Atalho Android. Escolha uma em Ações.':
+      'No routine is bound to the Android Shortcut. Choose one in Actions.',
+  'A rotina vinculada não foi encontrada no PC. Escolha outra em Ações.':
+      'The bound routine was not found on the PC. Choose another in Actions.',
+  'Iniciar aplicativo: {target}': 'Launch app: {target}',
+  'Encerrar aplicativo: {target}': 'Close app: {target}',
+  'Capturar tela ({target})': 'Capture screen ({target})',
+  'Atalho de teclado: {target}': 'Keyboard shortcut: {target}',
+  'Controle de mídia: {target}': 'Media control: {target}',
+  'Energia do PC: {target}': 'PC power: {target}',
+  'Aguardar {ms} ms': 'Wait {ms} ms',
+  'Executar rotina: {name}': 'Run routine: {name}',
+  '1 passo': '1 step',
+  '{count} passos': '{count} steps',
+  'Confirmar execução': 'Confirm execution',
+  'Preset': 'Preset',
+  'Espera após passo: {ms} ms': 'Delay after step: {ms} ms',
+  'O PIN de 4 dígitos será solicitado a seguir.':
+      'The 4-digit PIN will be requested next.',
+  'Conecte-se a um PC para gerenciar rotinas.':
+      'Connect to a PC to manage routines.',
+  'Rotina "{name}" salva.': 'Routine "{name}" saved.',
+  '"{name}" vinculada ao Atalho Android.':
+      '"{name}" bound to Android Shortcut.',
+  'Vínculo do Atalho Android removido de "{name}".':
+      'Android Shortcut binding removed from "{name}".',
+  'Excluir rotina?': 'Delete routine?',
+  'Deseja excluir "{name}" do PC? Essa ação não pode ser desfeita.':
+      'Delete "{name}" from the PC? This action cannot be undone.',
+  'Rotina "{name}" excluída.': 'Routine "{name}" deleted.',
+  'Falha ao excluir rotina: {error}': 'Failed to delete routine: {error}',
+  'Rotina "{name}" falhou ({status}).': 'Routine "{name}" failed ({status}).',
+  'Rotinas do PC': 'PC Routines',
+  'Escolha uma rotina tocando no ícone de alfinete para vincular ao Atalho Android.':
+      'Choose a routine by tapping the pin icon to bind it to the Android Shortcut.',
+  'Nenhum PC conectado para carregar rotinas.':
+      'No PC connected to load routines.',
+  'Nenhuma rotina configurada no PC ainda. Crie a primeira com "Nova Rotina".':
+      'No routines configured on the PC yet. Create the first one with "New Routine".',
+  'PIN de 4 dígitos exigido antes de executar rotinas.':
+      '4-digit PIN required before running routines.',
+  'Confirmação exibida antes de executar rotinas. Ative o PIN no Centro de Segurança para proteção extra.':
+      'Confirmation is shown before running routines. Enable PIN in Security Center for extra protection.',
+  'Atalho Android': 'Android Shortcut',
+  'Personalizada': 'Custom',
+  'Fixar como Atalho Android': 'Pin as Android Shortcut',
+  'Editar {name}': 'Edit {name}',
+  'Excluir {name}': 'Delete {name}',
+  'Passos ({count})': 'Steps ({count})',
+  'Remover Atalho Android': 'Remove Android Shortcut',
+  'Definir como Atalho Android': 'Set as Android Shortcut',
+  'Carregando rotinas…': 'Loading routines…',
 };
