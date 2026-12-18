@@ -44,11 +44,21 @@ namespace Command.Lib
             ["Escaneie este QR no app Command para parear deck, telemetria e controle remoto."] = "Escanea este QR en la app Command para vincular deck, telemetría y control remoto.",
             ["Expira em {remaining}"] = "Expira en {remaining}",
             ["QR expirado. Clique em Atualizar QR para gerar um novo código."] = "QR expirado. Haz clic en Actualizar QR para generar un nuevo código.",
+            ["Dispositivo pareado com sucesso!"] = "¡Dispositivo vinculado con éxito!",
             ["HTTPS: {ip}:{httpsPort}  ·  HTTP: {httpPort}"] = "HTTPS: {ip}:{httpsPort}  ·  HTTP: {httpPort}",
             ["Atualizar QR"] = "Actualizar QR",
             ["No app Command, vá em Configurar → Parear (QR)\ne escaneie este código para conectar com segurança."] = "En la app Command, ve a Configuración → Vincular (QR)\ny escanea este código para conectarte de forma segura.",
             ["IP: {ip}    Chave: {key}"] = "IP: {ip}    Clave: {key}",
             ["Fechar"] = "Cerrar",
+            ["Diagnóstico de rede…"] = "Diagnóstico de red…",
+            ["Abrir logs da Bridge"] = "Abrir registros de Bridge",
+            ["Nenhum arquivo de log (Command.log) foi encontrado ainda em {path}."] = "Todavía no se encontró ningún archivo de registro (Command.log) en {path}.",
+            ["Command — Diagnóstico de rede"] = "Command — Diagnóstico de red",
+            ["Executando diagnóstico de rede…"] = "Ejecutando diagnóstico de red…",
+            ["Atualizar"] = "Actualizar",
+            ["Corrigir regras do firewall"] = "Corregir reglas del firewall",
+            ["Copiar resumo de suporte"] = "Copiar resumen de soporte",
+            ["Resumo sanitizado copiado para a área de transferência."] = "Resumen sanitizado copiado al portapapeles.",
         };
     }
 }

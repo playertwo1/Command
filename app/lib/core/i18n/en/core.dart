@@ -117,6 +117,9 @@ const Map<String, String> enCore = {
   'Margem da tela': 'Screen margin',
   'Volume do soundboard': 'Soundboard volume',
   'Ação de toque duplo': 'Double-tap action',
+  'Erro na execução': 'Action failed',
+  '{label}: falha ao executar ação.': '{label}: failed to run action.',
+  'Falha ao executar ação.': 'Failed to run action.',
   // Acessibilidade (imagens)
   'QR code de pareamento da conta Tuya': 'Tuya account pairing QR code',
   'Captura de tela do PC': 'PC screenshot',
