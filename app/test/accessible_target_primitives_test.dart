@@ -7,7 +7,7 @@ import 'package:command/src/home/pc_dashboard_card.dart';
 import 'package:command/src/home/status_latency_badge.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/transfers/remote_file_manager_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
