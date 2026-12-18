@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../connection/pc_store.dart';
 import '../services/signalr_service.dart';
 import 'pc_overview_controller.dart';
+import 'pc_overview_controller_owner_mixin.dart';
 
 /// Dedicated Atividade tab displaying multi-PC job history with PC filtering,
 /// refresh, and clear history confirmation.
@@ -29,34 +30,24 @@ class ActivityPage extends StatefulWidget {
   State<ActivityPage> createState() => _ActivityPageState();
 }
 
-class _ActivityPageState extends State<ActivityPage> {
-  PcOverviewController? _ownedController;
-
-  PcOverviewController get _controller =>
-      widget.controller ?? _ownedController!;
+class _ActivityPageState extends State<ActivityPage>
+    with PcOverviewControllerOwnerMixin<ActivityPage> {
+  @override
+  PcOverviewController? get externalOverviewController => widget.controller;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.controller == null) {
-      _ownedController = PcOverviewController(
-        signalRServiceOverride: widget.signalRService,
-        clientOverride: widget.client,
-        clientForPc: widget.clientForPc,
-      );
-      _ownedController!.initialize();
-    }
-  }
+  SignalRService? get overviewSignalRService => widget.signalRService;
 
   @override
-  void dispose() {
-    _ownedController?.dispose();
-    super.dispose();
-  }
+  CommandClient? get overviewClient => widget.client;
+
+  @override
+  CommandClient Function(SavedPc pc)? get overviewClientForPc =>
+      widget.clientForPc;
 
   Future<void> _confirmAndClearJobs() async {
-    final filter = _controller.activityPcFilter;
-    final pcs = _controller.activityPcs
+    final filter = overviewController.activityPcFilter;
+    final pcs = overviewController.activityPcs
         .where((pc) => filter == 'all' || pc.id == filter)
         .toList();
     if (pcs.isEmpty) return;
@@ -67,7 +58,7 @@ class _ActivityPageState extends State<ActivityPage> {
         title: Text(tr('Limpar histórico')),
         content: Text(
           tr('Remover a atividade dos PCs: {pcs}?', {
-            'pcs': pcs.map(_controller.activityPcLabel).join(', '),
+            'pcs': pcs.map(overviewController.activityPcLabel).join(', '),
           }),
         ),
         actions: [
@@ -84,7 +75,7 @@ class _ActivityPageState extends State<ActivityPage> {
     );
     if (confirmed != true || !mounted) return;
 
-    final result = await _controller.clearVisibleJobs(pcs);
+    final result = await overviewController.clearVisibleJobs(pcs);
     if (!mounted) return;
 
     final clearedNames = result.clearedLabels.join(', ');
@@ -108,13 +99,13 @@ class _ActivityPageState extends State<ActivityPage> {
     final theme = Theme.of(context);
 
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: overviewController,
       builder: (context, _) {
-        final activityPcs = _controller.activityPcs;
-        final filter = _controller.activityPcFilter;
-        final visibleJobs = _controller.visibleJobs;
-        final unavailableIds = _controller.unavailableActivityPcIds;
-        final loadingJobs = _controller.loadingJobs;
+        final activityPcs = overviewController.activityPcs;
+        final filter = overviewController.activityPcFilter;
+        final visibleJobs = overviewController.visibleJobs;
+        final unavailableIds = overviewController.unavailableActivityPcIds;
+        final loadingJobs = overviewController.loadingJobs;
 
         return Scaffold(
           floatingActionButton: FullscreenFab(
@@ -131,13 +122,13 @@ class _ActivityPageState extends State<ActivityPage> {
                       tooltip: tr('Configurações'),
                       onPressed: () async {
                         await Navigator.of(context).pushNamed('/config');
-                        await _controller.loadPc();
+                        await overviewController.loadPc();
                       },
                     ),
                   ],
                 ),
           body: RefreshIndicator(
-            onRefresh: _controller.fetchJobs,
+            onRefresh: overviewController.fetchJobs,
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -184,8 +175,9 @@ class _ActivityPageState extends State<ActivityPage> {
                                 IconButton(
                                   icon: const Icon(Icons.refresh, size: 18),
                                   tooltip: tr('Atualizar'),
-                                  onPressed:
-                                      loadingJobs ? null : _controller.fetchJobs,
+                                  onPressed: loadingJobs
+                                      ? null
+                                      : overviewController.fetchJobs,
                                 ),
                                 IconButton(
                                   icon: const Icon(
@@ -225,14 +217,14 @@ class _ActivityPageState extends State<ActivityPage> {
                                     value: pc.id,
                                     key: ValueKey('activity-filter-${pc.id}'),
                                     child: Text(
-                                      _controller.activityPcLabel(pc),
+                                      overviewController.activityPcLabel(pc),
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                               ],
                               onChanged: (value) {
                                 if (value != null) {
-                                  _controller.setActivityPcFilter(value);
+                                  overviewController.setActivityPcFilter(value);
                                 }
                               },
                             ),
@@ -248,7 +240,7 @@ class _ActivityPageState extends State<ActivityPage> {
                                     .where(
                                       (pc) => unavailableIds.contains(pc.id),
                                     )
-                                    .map(_controller.activityPcLabel)
+                                    .map(overviewController.activityPcLabel)
                                     .join(', '),
                               }),
                               style: theme.textTheme.bodySmall?.copyWith(
@@ -316,7 +308,9 @@ class _ActivityPageState extends State<ActivityPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      _controller.activityPcLabel(entry.pc),
+                                      overviewController.activityPcLabel(
+                                        entry.pc,
+                                      ),
                                       style:
                                           theme.textTheme.bodySmall?.copyWith(
                                         color:
