@@ -506,6 +506,136 @@ const Map<String, String> enScreens = {
   'Modo: Toque Direto. Alternar para Trackpad': 'Mode: Direct Touch. Switch to Trackpad',
   'Modo: Trackpad. Alternar para Toque Direto': 'Mode: Trackpad. Switch to Direct Touch',
   'Executar comando rápido': 'Run quick command',
+  'Diagnosticar': 'Troubleshoot',
+  'Diagnóstico de Conexão': 'Connection Troubleshooter',
+  'Executar Diagnóstico': 'Run Diagnostics',
+  'Nenhum PC encontrado na rede local': 'No PC found on the local network',
+  'Execute o diagnóstico guiado para verificar Wi-Fi, sub-rede, mDNS (UDP 5353) e portas da Bridge.':
+      'Run the guided troubleshooter to check Wi-Fi, subnet, mDNS (UDP 5353), and Bridge ports.',
+  'Executando verificações de rede e da Bridge…':
+      'Running network and Bridge checks…',
+  'Foram encontrados problemas que impedem a conexão. Siga as recomendações abaixo.':
+      'Issues preventing connection were found. Follow the recommendations below.',
+  'Verificação concluída com avisos. Revise os itens destacados.':
+      'Checks completed with warnings. Review the highlighted items.',
+  'Todas as verificações passaram com sucesso.':
+      'All checks passed successfully.',
+  'Executar novamente': 'Run again',
+  'Exportar diagnóstico': 'Export diagnostics',
+  'Rede Wi-Fi local': 'Local Wi-Fi network',
+  'Aguardando verificação…': 'Waiting for check…',
+  'Comparação de sub-rede': 'Subnet comparison',
+  'Descoberta mDNS e UDP': 'mDNS and UDP discovery',
+  'Conexão HTTP (/api/ping)': 'HTTP connection (/api/ping)',
+  'Porta de controle HTTPS (4788)': 'HTTPS control port (4788)',
+  'Autenticação (API Key)': 'Authentication (API Key)',
+  'Verificando interface Wi-Fi do celular…':
+      'Checking phone Wi-Fi interface…',
+  'Wi-Fi conectado (IP local: {ip}).': 'Wi-Fi connected (local IP: {ip}).',
+  'No navegador não é possível inspecionar diretamente o IP do Wi-Fi.':
+      'In the browser it is not possible to inspect the Wi-Fi IP directly.',
+  'Nenhum endereço IPv4 local de Wi-Fi foi detectado.':
+      'No local Wi-Fi IPv4 address was detected.',
+  'Ative o Wi-Fi do celular e conecte-se à mesma rede local do computador (evite dados móveis 4G/5G).':
+      'Enable Wi-Fi on your phone and connect to the same local network as your PC (avoid 4G/5G mobile data).',
+  'Comparando sub-rede do celular e do PC…':
+      'Comparing phone and PC subnets…',
+  'Procurando PCs Command via mDNS (UDP 5353) e UDP 7573…':
+      'Searching for Command PCs via mDNS (UDP 5353) and UDP 7573…',
+  '{count} PC(s) encontrado(s) na rede (ex.: {name}).':
+      '{count} PC(s) found on the network (e.g., {name}).',
+  'Nenhum PC respondeu à descoberta mDNS (UDP 5353) ou broadcast UDP 7573.':
+      'No PC responded to mDNS (UDP 5353) or UDP 7573 broadcast discovery.',
+  'No Windows, clique com o botão direito no ícone do Command na bandeja e use "Liberar no firewall (rede local)" ou "Diagnóstico de rede…". Verifique também se o roteador não isola clientes Wi-Fi.':
+      'On Windows, right-click the Command tray icon and use "Allow through firewall (local network)" or "Network diagnostics…". Also verify your router does not isolate Wi-Fi clients.',
+  'Testando /api/ping na porta HTTP {port}…':
+      'Testing /api/ping on HTTP port {port}…',
+  'Nenhum IP de PC salvo ou descoberto para testar /api/ping.':
+      'No saved or discovered PC IP to test /api/ping.',
+  'Pareie o PC pelo QR Code na bandeja do Windows ou informe o IP manualmente em Configurações.':
+      'Pair the PC using the QR Code in the Windows tray or enter the IP manually in Settings.',
+  'Verificando porta HTTPS {port}…': 'Checking HTTPS port {port}…',
+  'Sem endereço do PC para verificar a porta HTTPS 4788.':
+      'No PC address available to check HTTPS port 4788.',
+  'Validando chave de autenticação (API Key)…':
+      'Validating authentication key (API Key)…',
+  'Nenhum PC selecionado para testar autenticação.':
+      'No PC selected to test authentication.',
+  'Verificação ignorada porque o servidor HTTP não respondeu.':
+      'Check skipped because the HTTP server did not respond.',
+  'Resolva primeiro a conectividade da porta HTTP para validar a chave de acesso.':
+      'Resolve HTTP port connectivity first to validate the access key.',
+  'Nenhuma API Key salva para este PC.': 'No API Key saved for this PC.',
+  'Abra "Parear dispositivo (QR)…" no ícone da bandeja do Windows e escaneie o código no app.':
+      'Open "Pair device (QR)…" from the Windows tray icon and scan the code in the app.',
+  'Nenhum IP de PC salvo para comparar a sub-rede.':
+      'No saved PC IP to compare subnets.',
+  'Escaneie o QR Code na bandeja do Windows ou digite o IP do PC em Configurações.':
+      'Scan the QR Code in the Windows tray or enter the PC IP in Settings.',
+  'O IP salvo pertence à rede Tailscale (CGNAT 100.64.x.x); comparação de sub-rede LAN não se aplica.':
+      'The saved IP belongs to the Tailscale network (CGNAT 100.64.x.x); LAN subnet comparison does not apply.',
+  'Não foi possível comparar a sub-rede sem o IP Wi-Fi local.':
+      'Could not compare subnets without a local Wi-Fi IP.',
+  'Conecte o celular ao mesmo Wi-Fi do computador e tente novamente.':
+      'Connect your phone to the same Wi-Fi network as your computer and try again.',
+  'Celular e PC estão na mesma sub-rede local ({subnet}).':
+      'Phone and PC are on the same local subnet ({subnet}).',
+  'Sub-rede diferente: celular em {phone} e PC salvo em {pc}.':
+      'Different subnet: phone on {phone} and saved PC on {pc}.',
+  'Conecte o celular e o PC na mesma rede Wi-Fi (evite rede de visitantes ou VPN ativa) ou atualize o IP do PC via QR Code.':
+      'Connect both phone and PC to the same Wi-Fi network (avoid guest Wi-Fi or active VPN) or update the PC IP via QR Code.',
+  'Bridge respondeu em {ms} ms na porta {port}.':
+      'Bridge responded in {ms} ms on port {port}.',
+  'Servidor HTTP respondeu com status {code}.':
+      'HTTP server responded with status {code}.',
+  'Verifique se o Command Bridge está rodando normalmente no PC e se a porta {port} está correta.':
+      'Check that Command Bridge is running normally on the PC and that port {port} is correct.',
+  'Tempo esgotado ao tentar acessar a porta HTTP {port}.':
+      'Timed out trying to reach HTTP port {port}.',
+  'O Firewall do Windows pode estar bloqueando a porta TCP {port} ou o PC mudou de IP. Execute "Liberar no firewall (rede local)" na bandeja do Windows.':
+      'Windows Firewall may be blocking TCP port {port} or the PC IP changed. Run "Allow through firewall (local network)" from the Windows tray.',
+  'Conexão recusada na porta HTTP {port}.':
+      'Connection refused on HTTP port {port}.',
+  'Falha de rede ao acessar a porta HTTP {port}.':
+      'Network failure reaching HTTP port {port}.',
+  'Abra o Command Bridge no PC Windows e confirme que o ícone está ativo na bandeja do sistema.':
+      'Open Command Bridge on your Windows PC and confirm its icon is active in the system tray.',
+  'Verifique se o PC está ligado, na mesma rede Wi-Fi e com o firewall liberado.':
+      'Verify that the PC is powered on, on the same Wi-Fi network, and allowed through the firewall.',
+  'Não foi possível conectar ao endpoint /api/ping.':
+      'Could not connect to the /api/ping endpoint.',
+  'Confirme o IP do PC em Configurações e verifique se o Command Bridge está aberto.':
+      'Confirm the PC IP in Settings and verify that Command Bridge is running.',
+  'Porta HTTPS {port} acessível ({ms} ms).':
+      'HTTPS port {port} reachable ({ms} ms).',
+  'Conexão recusada na porta HTTPS {port}.':
+      'Connection refused on HTTPS port {port}.',
+  'Reinicie o Command Bridge no PC para reativar o listener HTTPS da porta {port}.':
+      'Restart Command Bridge on the PC to re-enable the HTTPS listener on port {port}.',
+  'Tempo esgotado na porta HTTPS {port}.':
+      'Timed out on HTTPS port {port}.',
+  'Use "Liberar no firewall (rede local)" na bandeja do Windows para liberar a porta TCP {port}.':
+      'Use "Allow through firewall (local network)" in the Windows tray to allow TCP port {port}.',
+  'Não foi possível verificar a porta HTTPS {port}.':
+      'Could not check HTTPS port {port}.',
+  'Verifique o Firewall do Windows e confirme se o Command Bridge está em execução.':
+      'Check Windows Firewall and confirm that Command Bridge is running.',
+  'Chave de acesso aceita pela Bridge.': 'Access key accepted by the Bridge.',
+  'API Key recusada pela Bridge (HTTP {code}).':
+      'API Key rejected by the Bridge (HTTP {code}).',
+  'A chave foi revogada ou alterada no PC. Refaça o pareamento usando "Parear dispositivo (QR)…" no Windows.':
+      'The key was revoked or changed on the PC. Re-pair using "Pair device (QR)…" on Windows.',
+  'Resposta inesperada ao validar autenticação (HTTP {code}).':
+      'Unexpected response while validating authentication (HTTP {code}).',
+  'Tempo esgotado ao validar a API Key.':
+      'Timed out while validating the API Key.',
+  'Verifique a estabilidade da rede local e tente novamente.':
+      'Check local network stability and try again.',
+  'Falha ao validar a autenticação com a Bridge.':
+      'Failed to validate authentication with the Bridge.',
+  'Tente reconectar ou refaça o pareamento via QR Code.':
+      'Try reconnecting or re-pair via QR Code.',
+
   // Sugestões de comandos rápidos locais
   'abrir obsidian': 'Open Obsidian',
   'capturar tela': 'Take screenshot',

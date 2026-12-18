@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:command/core/command_client/pinned_tls_client.dart';
+import 'package:command/src/connection/connection_event_log.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -97,6 +98,7 @@ class ReconnectionFallbackService {
         !kIsWeb && (pc.controlCertificatePin?.isNotEmpty ?? false);
 
     for (final ip in candidateList) {
+      final probedPort = usePinnedHttps ? pc.controlPort : pc.port;
       final success = usePinnedHttps
           ? await probeAddress(
               ip,
@@ -111,6 +113,14 @@ class ReconnectionFallbackService {
               apiKey: pc.apiKey,
               timeout: probeTimeout,
             );
+      ConnectionEventLog.instance.record(
+        category: 'reconnect',
+        level: success ? ConnectionEventLevel.info : ConnectionEventLevel.warning,
+        message: success
+            ? 'Fallback encontrou Bridge respondendo na porta $probedPort'
+            : 'Fallback sem resposta na porta $probedPort',
+        targetHost: ip,
+      );
       if (success) {
         // Se o IP funcional for diferente do salvo, atualiza o PcStore se a identidade bater
         if (ip != pc.ip) {
