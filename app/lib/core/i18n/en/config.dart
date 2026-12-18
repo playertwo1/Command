@@ -110,6 +110,10 @@ const Map<String, String> enConfig = {
   'PCs pareados': 'Paired PCs',
   'Renomear': 'Rename',
   'Esquecer este PC': 'Forget this PC',
+  'Esquecer este PC?': 'Forget this PC?',
+  'Esquecer PC: {pcName}': 'Forget PC: {pcName}',
+  'Deseja esquecer "{pcName}"? As credenciais de pareamento deste PC serão apagadas e será necessário parear novamente para reconectar.':
+      'Forget "{pcName}"? Pairing credentials for this PC will be erased and you will need to pair again to reconnect.',
   'Para acrescentar outro PC, pareie com o QR dele (ou digite o IP abaixo).':
       'To add another PC, pair with its QR code (or type the IP below).',
   'Nome do PC': 'PC name',

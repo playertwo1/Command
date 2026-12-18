@@ -809,7 +809,7 @@ void main() {
       expect(pinSemantics.label, contains('4-digit PIN'));
       expect(pinSemantics.flagsCollection.isTextField, isTrue);
 
-      await tester.tap(find.text('Cancelar'));
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       handle.dispose();
     });
