@@ -233,6 +233,60 @@ namespace Command.Tests
         }
 
         [Fact]
+        public void ExecutePowerAction_WhenJobHistoryThrows_StillExecutesActionAndReturnsSuccess()
+        {
+            bool lockCalled = false;
+            var failingCreateHistory = new Mock<IJobHistoryService>();
+            bool isNew = true;
+            failingCreateHistory
+                .Setup(j => j.GetOrCreateJob(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), out isNew))
+                .Throws(new InvalidOperationException("Simulated job storage failure"));
+
+            var serviceOnCreateFailure = new PowerControlService(
+                jobHistory: failingCreateHistory.Object,
+                lockWorkstationInvoker: () => { lockCalled = true; return true; });
+
+            var createFailureResult = serviceOnCreateFailure.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "lock",
+                Confirmed = true,
+                RequestId = "req_job_create_fail"
+            }, deviceId: "device_x");
+
+            Assert.True(lockCalled);
+            Assert.True(createFailureResult.Success);
+            Assert.Equal("succeeded", createFailureResult.Status);
+            Assert.Equal("lock", createFailureResult.Action);
+            Assert.Null(createFailureResult.JobId);
+
+            bool sleepCalled = false;
+            var failingUpdateHistory = new Mock<IJobHistoryService>();
+            failingUpdateHistory
+                .Setup(j => j.GetOrCreateJob(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), out isNew))
+                .Returns(new CommandJob { Id = "job-1", Status = "running" });
+            failingUpdateHistory
+                .Setup(j => j.UpdateJob(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>()))
+                .Throws(new IOException("Simulated job update failure"));
+
+            var serviceOnUpdateFailure = new PowerControlService(
+                jobHistory: failingUpdateHistory.Object,
+                suspendStateInvoker: () => { sleepCalled = true; return true; });
+
+            var updateFailureResult = serviceOnUpdateFailure.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "sleep",
+                Confirmed = true,
+                RequestId = "req_job_update_fail"
+            }, deviceId: "device_y");
+
+            Assert.True(sleepCalled);
+            Assert.True(updateFailureResult.Success);
+            Assert.Equal("succeeded", updateFailureResult.Status);
+            Assert.Equal("sleep", updateFailureResult.Action);
+            Assert.Equal("job-1", updateFailureResult.JobId);
+        }
+
+        [Fact]
         public void PowerController_EndpointsWorkProperly()
         {
             var service = new PowerControlService(

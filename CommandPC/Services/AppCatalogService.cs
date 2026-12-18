@@ -209,10 +209,20 @@ namespace Command.Services
                     {
                         startTimeUtc = p.StartTime.ToUniversalTime();
                     }
-                    catch { }
+#pragma warning disable CA1031 // Process may exit or deny StartTime access under UAC
+                    catch (Exception ex)
+                    {
+                        Lib.Log.Debug(ex, "AppCatalog: falha ao ler StartTime do processo {ProcessName} (PID {Pid})", item.ProcessName, pid);
+                    }
+#pragma warning restore CA1031
                 }
             }
-            catch { }
+#pragma warning disable CA1031 // Best-effort process running status probe
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "AppCatalog: falha ao consultar processos de {ProcessName}", item.ProcessName);
+            }
+#pragma warning restore CA1031
 
             return new AppSummaryDto
             {
@@ -255,6 +265,7 @@ namespace Command.Services
                     ProcessId = proc?.Id
                 });
             }
+#pragma warning disable CA1031 // Launch fault boundary returns structured AppOperationResult
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Falha ao iniciar app '{Id}'", id);
@@ -264,6 +275,7 @@ namespace Command.Services
                     ErrorMessage = $"Falha ao iniciar o aplicativo: {ex.Message}"
                 });
             }
+#pragma warning restore CA1031
         }
 
         public async Task<AppOperationResult> KillAsync(string id, int? expectedPid = null, DateTime? expectedStartTimeUtc = null)
@@ -329,7 +341,12 @@ namespace Command.Services
                                 };
                             }
                         }
-                        catch { }
+#pragma warning disable CA1031 // Best-effort PID reuse check when StartTime is inaccessible
+                        catch (Exception ex)
+                        {
+                            Lib.Log.Debug(ex, "AppCatalog: falha ao validar StartTime do PID {Pid}", expectedPid.Value);
+                        }
+#pragma warning restore CA1031
                     }
                 }
                 else
@@ -361,6 +378,7 @@ namespace Command.Services
                     ProcessId = killedPid
                 };
             }
+#pragma warning disable CA1031 // Kill fault boundary returns structured AppOperationResult
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Erro ao encerrar processo do app '{Id}'", id);
@@ -370,6 +388,7 @@ namespace Command.Services
                     ErrorMessage = $"Falha ao encerrar processo: {ex.Message}"
                 };
             }
+#pragma warning restore CA1031
         }
     }
 }

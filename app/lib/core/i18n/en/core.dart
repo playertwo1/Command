@@ -200,4 +200,10 @@ const Map<String, String> enCore = {
   'Link': 'Link',
   'Reiniciar': 'Restart',
   'Suspender': 'Sleep',
+  // Acessibilidade (imagens)
+  'QR code de pareamento da conta Tuya': 'Tuya account pairing QR code',
+  'Captura de tela do PC': 'PC screenshot',
+  'Captura de tela do PC para anotação': 'PC screenshot for annotation',
+  'Transmissão ao vivo da tela do PC': 'Live PC screen stream',
+  'Logotipo do Command': 'Command logo',
 };

@@ -36,10 +36,13 @@ namespace Command.Services
                     var path = key?.GetValue("SteamPath") as string;
                     return path != null && Directory.Exists(path) ? Path.GetFullPath(path) : null;
                 }
-                catch
+#pragma warning disable CA1031 // Best-effort Steam registry path lookup
+                catch (Exception ex)
                 {
+                    Lib.Log.Debug(ex, "SteamLibrary: falha ao ler SteamPath do registro");
                     return null;
                 }
+#pragma warning restore CA1031
             }
         }
 
@@ -124,10 +127,13 @@ namespace Command.Services
                 bmp.Save(ms, ImageFormat.Png);
                 return Convert.ToBase64String(ms.ToArray());
             }
-            catch
+#pragma warning disable CA1031 // Best-effort Steam cover image crop
+            catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "SteamLibrary: falha ao carregar icone do app {AppId}", appId);
                 return null;
             }
+#pragma warning restore CA1031
         }
     }
 }

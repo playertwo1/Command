@@ -248,8 +248,9 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                 SizedBox(
                   height: 48,
                   child: switch (Base64ImageCache.decode(_image)) {
-                    final bytes? => Image.memory(
+                    final bytes? => AccessibleImage.memory(
                       bytes,
+                      decorative: true,
                       fit: BoxFit.cover,
                       gaplessPlayback: true,
                       errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined),

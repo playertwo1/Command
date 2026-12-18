@@ -115,7 +115,7 @@ namespace Command.Integrations
         {
             _error = null;
             _reconnect?.Cancel();
-            try { _socket?.Abort(); } catch { }
+            try { _socket?.Abort(); } catch (ObjectDisposedException) { } catch (WebSocketException) { }
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
