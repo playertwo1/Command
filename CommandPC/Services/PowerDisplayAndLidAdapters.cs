@@ -74,10 +74,13 @@ namespace Command.Services
 
                 return WTSGetActiveConsoleSessionId() != InvalidSessionId;
             }
-            catch
+#pragma warning disable CA1031 // Best-effort powercfg process probe
+            catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "PowerLidAdapter: falha ao executar powercfg");
                 return false;
             }
+#pragma warning restore CA1031
         }
 
         public bool TryTurnOffDisplays(out string? errorMessage)

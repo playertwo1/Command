@@ -130,10 +130,12 @@ namespace Command.Services
             {
                 return new EncryptedBackupRestoreResponse(false, 0, 0, "DECRYPTION_FAILED", "Invalid passphrase or corrupted payload.");
             }
+#pragma warning disable CA1031 // Decryption boundary returns structured error response
             catch (Exception ex)
             {
                 return new EncryptedBackupRestoreResponse(false, 0, 0, "DECRYPTION_FAILED", ex.Message);
             }
+#pragma warning restore CA1031
 
             string computedSha256 = Convert.ToHexString(SHA256.HashData(plaintext)).ToLowerInvariant();
             if (!string.Equals(computedSha256, envelope.PlaintextSha256, StringComparison.OrdinalIgnoreCase))
@@ -146,10 +148,12 @@ namespace Command.Services
             {
                 payload = JsonSerializer.Deserialize<BackupPayload>(plaintext, JsonOptions);
             }
+#pragma warning disable CA1031 // Deserialization boundary returns structured error response
             catch (Exception ex)
             {
                 return new EncryptedBackupRestoreResponse(false, 0, 0, "DESERIALIZATION_FAILED", ex.Message);
             }
+#pragma warning restore CA1031
 
             var profiles = payload?.Profiles?
                 .Where(p => p != null && StreamDeckConfigService.IsValidProfileId(p.Id))
@@ -233,10 +237,12 @@ namespace Command.Services
                             _routineService.SaveCustomRoutine(routine);
                             restoredRoutines++;
                         }
-                        catch
+#pragma warning disable CA1031 // Skip invalid or preset routines while logging the failure
+                        catch (Exception ex)
                         {
-                            // Presets ou validação inválida ignorados
+                            Lib.Log.Warning(ex, "Backup: falha ao restaurar rotina {RoutineId}", routine.Id);
                         }
+#pragma warning restore CA1031
                     }
                 }
             }
@@ -253,10 +259,12 @@ namespace Command.Services
                             _securityPolicyService.SetDeviceRole(perm.DeviceId, perm.Role);
                             restoredPermissions++;
                         }
-                        catch
+#pragma warning disable CA1031 // Skip invalid roles while logging the failure
+                        catch (Exception ex)
                         {
-                            // Ignora papel inválido
+                            Lib.Log.Warning(ex, "Backup: falha ao restaurar permissao do dispositivo {DeviceId}", perm.DeviceId);
                         }
+#pragma warning restore CA1031
                     }
                 }
             }

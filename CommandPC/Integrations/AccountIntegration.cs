@@ -123,11 +123,13 @@ namespace Command.Integrations
                             ? JsonSerializer.Deserialize<Dictionary<string, string>>(SecretFile.ReadAllText(StorePath)) ?? new()
                             : new();
                     }
+#pragma warning disable CA1031 // Fallback to empty store when config file is unreadable or corrupt
                     catch (Exception ex)
                     {
                         Logger.LogWarning(ex, "{Name}: configuração ilegível, começando do zero", Name);
                         _store = new();
                     }
+#pragma warning restore CA1031
                     return _store;
                 }
             }
@@ -146,7 +148,9 @@ namespace Command.Integrations
                     else store[key] = value;
                 }
                 try { SecretFile.WriteAllText(StorePath, JsonSerializer.Serialize(store)); }
+#pragma warning disable CA1031 // Best-effort config persistence
                 catch (Exception ex) { Logger.LogWarning(ex, "{Name}: falha ao gravar a configuração", Name); }
+#pragma warning restore CA1031
             }
         }
 
@@ -161,7 +165,12 @@ namespace Command.Integrations
                     if (keep.Count == 0) File.Delete(StorePath);
                     else SecretFile.WriteAllText(StorePath, JsonSerializer.Serialize(keep));
                 }
-                catch { }
+#pragma warning disable CA1031 // Best-effort store clear: log failure without breaking logout flow
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "{Name}: falha ao limpar a configuracao persistida", Name);
+                }
+#pragma warning restore CA1031
             }
         }
 
@@ -170,7 +179,12 @@ namespace Command.Integrations
         protected async Task BroadcastAsync()
         {
             try { await Hub.Clients.All.SendAsync(StateEvent, GetState()); }
-            catch { }
+#pragma warning disable CA1031 // Best-effort SignalR broadcast
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "{Name}: falha ao transmitir estado ({StateEvent})", Name, StateEvent);
+            }
+#pragma warning restore CA1031
         }
 
         /// <summary>Botoes de todos os perfis com uma acao deste tipo (em qualquer gesto).</summary>
@@ -184,7 +198,12 @@ namespace Command.Integrations
         public static void OpenBrowser(string url)
         {
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-            catch { }
+#pragma warning disable CA1031 // Best-effort shell launch without logging OAuth URL query parameters
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "Falha ao abrir navegador padrao");
+            }
+#pragma warning restore CA1031
         }
 
         public static string RedirectUriFor(string name) => $"http://127.0.0.1:4787/api/integrations/{name}/callback";
@@ -365,7 +384,14 @@ namespace Command.Integrations
                     return e.ToString();
                 }
             }
-            catch { }
+            catch (JsonException ex)
+            {
+                Log.Debug(ex, "Falha ao interpretar corpo de erro HTTP {Status} como JSON", status);
+            }
+            catch (ArgumentException ex)
+            {
+                Log.Debug(ex, "Corpo de erro HTTP {Status} invalido", status);
+            }
             return $"HTTP {status}";
         }
     }

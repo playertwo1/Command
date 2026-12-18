@@ -205,8 +205,9 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
     final bytes = Base64ImageCache.decode(thumb);
     final Widget? cover = bytes == null
         ? null
-        : Image.memory(
+        : AccessibleImage.memory(
             bytes,
+            decorative: true,
             fit: BoxFit.cover,
             gaplessPlayback: true,
             errorBuilder: (_, __, ___) => const Icon(Icons.music_note),

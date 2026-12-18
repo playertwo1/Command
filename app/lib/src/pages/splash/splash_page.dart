@@ -87,8 +87,9 @@ class SplashPageState extends State<SplashPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Image.asset(
+            AccessibleImage.asset(
               'assets/images/logo.png',
+              semanticLabel: tr('Logotipo do Command'),
               width: 150,
               height: 150,
             ),

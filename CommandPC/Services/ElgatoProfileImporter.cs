@@ -82,8 +82,10 @@ namespace Command.Services
                 {
                     rootDoc = ReadJson(manifestEntry);
                 }
-                catch
+#pragma warning disable CA1031 // Skip malformed root manifest while recording skipped item
+                catch (Exception ex)
                 {
+                    Lib.Log.Debug(ex, "Elgato: manifest raiz malformado em {Prefix}", rootPrefix);
                     result.SkippedActions.Add(new SkippedImportItem
                     {
                         ProfileName = rootPrefix.TrimEnd('/'),
@@ -93,6 +95,7 @@ namespace Command.Services
                     });
                     continue;
                 }
+#pragma warning restore CA1031
 
                 if (rootDoc == null) continue;
                 using (rootDoc)
@@ -186,8 +189,10 @@ namespace Command.Services
                 {
                     pageDoc = ReadJson(pageEntry);
                 }
-                catch
+#pragma warning disable CA1031 // Skip malformed page manifest while recording skipped item
+                catch (Exception ex)
                 {
+                    Lib.Log.Debug(ex, "Elgato: manifest de pagina malformado ({ProfileName}/{PageUuid})", profileName, pageUuid);
                     result.SkippedActions.Add(new SkippedImportItem
                     {
                         ProfileName = profileName,
@@ -197,6 +202,7 @@ namespace Command.Services
                     });
                     continue;
                 }
+#pragma warning restore CA1031
 
                 if (pageDoc == null) continue;
                 using (pageDoc)

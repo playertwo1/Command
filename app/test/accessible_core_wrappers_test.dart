@@ -1,8 +1,22 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+final Uint8List _transparentPngBytes = Uint8List.fromList(const <int>[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+  0x42, 0x60, 0x82,
+]);
 
 void main() {
   tearDown(() {
@@ -77,6 +91,181 @@ void main() {
         ),
         throwsAssertionError,
       );
+    });
+  });
+
+  group('AccessibleImage', () {
+    testWidgets('exposes semanticLabel and forwards parameters for memory image',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AccessibleImage.memory(
+              _transparentPngBytes,
+              semanticLabel: 'PC screenshot',
+              width: 120,
+              height: 80,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              errorBuilder: (_, __, ___) => const Icon(Icons.broken_image),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        tester.getSemantics(find.byType(AccessibleImage)),
+        matchesSemantics(
+          label: 'PC screenshot',
+          isImage: true,
+        ),
+      );
+
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(image.width, 120);
+      expect(image.height, 80);
+      expect(image.fit, BoxFit.contain);
+      expect(image.gaplessPlayback, isTrue);
+      expect(image.errorBuilder, isNotNull);
+      expect(image.excludeFromSemantics, isFalse);
+      expect(image.semanticLabel, 'PC screenshot');
+      handle.dispose();
+    });
+
+    testWidgets('exposes semanticLabel for informative asset image',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: AccessibleImage.asset(
+              'assets/images/logo.png',
+              semanticLabel: 'Command logo',
+              height: 88,
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        tester.getSemantics(find.byType(AccessibleImage)),
+        matchesSemantics(
+          label: 'Command logo',
+          isImage: true,
+        ),
+      );
+
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(image.height, 88);
+      expect(image.excludeFromSemantics, isFalse);
+      expect(image.semanticLabel, 'Command logo');
+      handle.dispose();
+    });
+
+    testWidgets('excludes decorative images from the semantics tree',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                AccessibleImage.memory(
+                  _transparentPngBytes,
+                  decorative: true,
+                  width: 32,
+                  height: 32,
+                ),
+                const AccessibleImage.asset(
+                  'assets/images/logo.png',
+                  decorative: true,
+                  width: 24,
+                  height: 24,
+                ),
+                const Text('Spotify'),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final images = tester.widgetList<Image>(find.byType(Image)).toList();
+      expect(images, hasLength(2));
+      for (final image in images) {
+        expect(image.excludeFromSemantics, isTrue);
+        expect(image.semanticLabel, isNull);
+      }
+
+      var hasImageSemanticsNode = false;
+      void visit(SemanticsNode node) {
+        if (node.getSemanticsData().flagsCollection.isImage) {
+          hasImageSemanticsNode = true;
+        }
+        node.visitChildren((child) {
+          visit(child);
+          return true;
+        });
+      }
+
+      visit(tester.getSemantics(find.byType(MaterialApp)));
+      expect(hasImageSemanticsNode, isFalse);
+      expect(find.bySemanticsLabel('Spotify'), findsOneWidget);
+      handle.dispose();
+    });
+
+    test('asserts on missing, empty, or conflicting arguments', () {
+      expect(
+        () => AccessibleImage.asset('assets/images/logo.png'),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleImage.memory(_transparentPngBytes),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleImage.asset('assets/images/logo.png', semanticLabel: ''),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleImage.memory(_transparentPngBytes, semanticLabel: ''),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleImage.asset(
+          'assets/images/logo.png',
+          semanticLabel: 'Command logo',
+          decorative: true,
+        ),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleImage.memory(
+          _transparentPngBytes,
+          semanticLabel: 'Album cover',
+          decorative: true,
+        ),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets('asserts on whitespace-only semanticLabel when built',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AccessibleImage.memory(
+              _transparentPngBytes,
+              semanticLabel: '   ',
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isA<AssertionError>());
     });
   });
 
@@ -428,6 +617,29 @@ void main() {
           }
           if (!file.path.endsWith('labeled_slider.dart')) {
             violations.add('${file.path}: raw Slider outside LabeledSlider');
+          }
+        }
+      }
+
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    });
+
+    test('zero raw Image widgets remain outside AccessibleImage', () {
+      final files = Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .toList();
+
+      final imagePattern =
+          RegExp(r'\bImage\.(?:asset|memory|network|file)\s*\(');
+      final violations = <String>[];
+
+      for (final file in files) {
+        final content = file.readAsStringSync();
+        for (final _ in extractWidgetCalls(content, imagePattern)) {
+          if (!file.path.endsWith('accessible_image.dart')) {
+            violations.add('${file.path}: raw Image outside AccessibleImage');
           }
         }
       }

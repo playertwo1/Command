@@ -111,7 +111,7 @@ namespace Command
             {
                 cts.Cancel();
             }
-            catch { }
+            catch (ObjectDisposedException) { }
 
             // Garante que o servidor finalize junto
             webTask.Wait();
@@ -162,7 +162,9 @@ namespace Command
                     {
                         logging.AddNLog();
                     }
+#pragma warning disable CA1031 // Bootstrap logging fallback: host must still start if NLog provider fails to initialize
                     catch { }
+#pragma warning restore CA1031
                 })
                 .ConfigureWebHostDefaults(webBuilder =>
                 {
@@ -229,10 +231,12 @@ namespace Command
                                 Console.WriteLine("[mDNS] Serviço desativado (config).");
                             }
                         }
+#pragma warning disable CA1031 // Best-effort config read during discovery bootstrap
                         catch (Exception ex)
                         {
                             Console.WriteLine($"[Discovery] Erro lendo config: {ex.Message}");
                         }
+#pragma warning restore CA1031
 
                         services.AddSwaggerGen(c =>
                         {

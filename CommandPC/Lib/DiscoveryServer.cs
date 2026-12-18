@@ -69,6 +69,7 @@ namespace Command.Lib
                     {
                         break; // cancelamento
                     }
+#pragma warning disable CA1031 // UDP discovery listener must stay resilient to transient socket errors
                     catch (Exception ex)
                     {
                         // Erros transitorios NAO podem matar o listener pra sempre: no Windows
@@ -76,17 +77,20 @@ namespace Command.Lib
                         // fica inalcancavel (ICMP port-unreachable). Antes qualquer excecao dava
                         // break e o discovery parava de responder de vez. Agora loga e continua.
                         _logger.LogWarning(ex, "[Discovery] Erro transitorio no listener; continuando");
-                        try { await Task.Delay(500, token); } catch { break; }
+                        try { await Task.Delay(500, token); } catch (OperationCanceledException) { break; }
                     }
+#pragma warning restore CA1031
                 }
             }
+#pragma warning disable CA1031 // Top-level discovery service fault boundary
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error initializing Discovery server");
             }
+#pragma warning restore CA1031
             finally
             {
-                try { udpServer?.Close(); udpServer?.Dispose(); } catch { }
+                try { udpServer?.Close(); udpServer?.Dispose(); } catch (SocketException) { } catch (ObjectDisposedException) { }
             }
         }
     }
