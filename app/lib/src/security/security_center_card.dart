@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
+import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/security/paired_devices_sheet.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
@@ -73,6 +74,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
     } else {
       await _guard.promptDisableGuard(context);
     }
+    await RoutineShortcutStore.syncAndroidWidget(
+      pinGuardEnabled: _guard.isGuardEnabled,
+    );
   }
 
   Future<void> _handleChangePin() async {
@@ -89,6 +93,11 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
 
   Future<void> _handleResetPinGuard() async {
     final wasReset = await _guard.promptRecoverOrResetGuard(context);
+    if (wasReset) {
+      await RoutineShortcutStore.syncAndroidWidget(
+        pinGuardEnabled: _guard.isGuardEnabled,
+      );
+    }
     if (wasReset && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

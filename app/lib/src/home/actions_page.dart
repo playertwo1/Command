@@ -12,8 +12,10 @@ import '../dock/dock_dashboard_page.dart';
 import '../power/power_control_card.dart';
 import '../remote_input/remote_input_card.dart';
 import '../remote_input/trackpad_page.dart';
+import '../routines/pc_routines_card.dart';
 import '../security/security_center_card.dart';
 import '../services/android_shortcut_service.dart';
+import '../services/biometric_guard_service.dart';
 import '../services/signalr_service.dart';
 import '../transfers/android_share_upload_helper.dart';
 import '../transfers/remote_file_manager_page.dart';
@@ -34,6 +36,9 @@ class ActionsPage extends StatefulWidget {
     this.signalRService,
     this.client,
     this.clientForPc,
+    this.guardService,
+    this.showRoutineBindingPrompt = false,
+    this.onRoutineBindingPromptHandled,
     this.shortcutRequestNotifier,
   });
 
@@ -43,6 +48,9 @@ class ActionsPage extends StatefulWidget {
   final SignalRService? signalRService;
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
+  final BiometricGuardService? guardService;
+  final bool showRoutineBindingPrompt;
+  final VoidCallback? onRoutineBindingPromptHandled;
   final ValueNotifier<AndroidShortcutRequest?>? shortcutRequestNotifier;
 
   @override
@@ -51,6 +59,7 @@ class ActionsPage extends StatefulWidget {
 
 class _ActionsPageState extends State<ActionsPage>
     with PcOverviewControllerOwnerMixin<ActionsPage> {
+  int _routinesRefreshTick = 0;
   final GlobalKey<PowerControlCardState> _powerCardKey =
       GlobalKey<PowerControlCardState>();
   final GlobalKey _screenshotCardKey = GlobalKey();
@@ -59,6 +68,13 @@ class _ActionsPageState extends State<ActionsPage>
 
   @override
   PcOverviewController? get externalOverviewController => widget.controller;
+
+  Future<void> _handleRefresh() async {
+    await overviewController.refreshAll();
+    if (mounted) {
+      setState(() => _routinesRefreshTick++);
+    }
+  }
 
   @override
   SignalRService? get overviewSignalRService => widget.signalRService;
@@ -384,7 +400,7 @@ class _ActionsPageState extends State<ActionsPage>
                   ],
                 ),
           body: RefreshIndicator(
-            onRefresh: overviewController.refreshAll,
+            onRefresh: _handleRefresh,
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -487,8 +503,20 @@ class _ActionsPageState extends State<ActionsPage>
                   onPickAndSendFile: _pickAndSendFile,
                 ),
                 const SizedBox(height: 12),
+                PcRoutinesCard(
+                  client: overviewController.targetClient,
+                  targetPc: targetPc,
+                  guardService: widget.guardService,
+                  refreshTick: _routinesRefreshTick,
+                  showBindingPrompt: widget.showRoutineBindingPrompt,
+                  onBindingPromptHandled: widget.onRoutineBindingPromptHandled,
+                  onRoutineExecuted: () =>
+                      unawaited(overviewController.fetchJobs()),
+                ),
+                const SizedBox(height: 12),
                 SecurityCenterCard(
                   client: overviewController.targetClient,
+                  guardService: widget.guardService,
                   currentDeviceId: targetPc?.controlDeviceId,
                 ),
               ],
