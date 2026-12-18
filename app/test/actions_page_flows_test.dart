@@ -101,7 +101,12 @@ class _FakeSignalRService extends SignalRService {
   final List<String> updatedUrls = [];
 
   @override
-  Future<void> updateUrl(String newBaseUrl, {String? apiKey}) async {
+  Future<void> updateUrl(
+    String newBaseUrl, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {
     updatedUrls.add(newBaseUrl);
     currentUrl.value = newBaseUrl;
     connectionStatus.value = 'Connected';

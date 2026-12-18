@@ -757,6 +757,7 @@ class _ActionsPageState extends State<ActionsPage>
             },
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
+              // ignore: deprecated_member_use (o Flutter do CI ainda não tem scrollCacheExtent)
               cacheExtent: 3000,
               padding: const EdgeInsets.all(16),
               children: [
