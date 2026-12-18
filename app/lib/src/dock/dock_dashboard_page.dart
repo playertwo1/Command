@@ -753,11 +753,17 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
   }
 
   Widget _buildStatusStrip({String? disabledReason}) {
+    final String announcement;
+    final Assertiveness assertiveness;
+    final Widget strip;
+
     if (_runningAction != null) {
       final runningText = _runningAction == _DockAction.lock
           ? tr('Bloqueando PC...')
           : tr('Capturando tela...');
-      return Container(
+      announcement = runningText;
+      assertiveness = Assertiveness.polite;
+      strip = Container(
         key: const ValueKey('dock_feedback_strip'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
@@ -793,17 +799,16 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
           ],
         ),
       );
-    }
-
-    final feedback = _feedback;
-    if (feedback != null) {
+    } else if (_feedback != null) {
+      final feedback = _feedback!;
       final isSuccess = feedback.tone == _DockFeedbackTone.success;
       final accent = isSuccess
           ? DockDashboardPage.successColor
           : DockDashboardPage.dangerColor;
       final icon = isSuccess ? Icons.check_circle : Icons.error_outline;
-
-      return Container(
+      announcement = feedback.message;
+      assertiveness = isSuccess ? Assertiveness.polite : Assertiveness.assertive;
+      strip = Container(
         key: const ValueKey('dock_feedback_strip'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
@@ -850,40 +855,48 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
           ],
         ),
       );
-    }
-
-    return Container(
-      key: const ValueKey('dock_feedback_strip'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: DockDashboardPage.surfaceContainer,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: DockDashboardPage.warningColor.withValues(alpha: 0.45),
-        ),
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.info_outline,
-            color: DockDashboardPage.warningColor,
-            size: 16,
+    } else {
+      announcement = disabledReason!;
+      assertiveness = Assertiveness.polite;
+      strip = Container(
+        key: const ValueKey('dock_feedback_strip'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: DockDashboardPage.surfaceContainer,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: DockDashboardPage.warningColor.withValues(alpha: 0.45),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              disabledReason!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.info_outline,
+              color: DockDashboardPage.warningColor,
+              size: 16,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                disabledReason,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
+      );
+    }
+
+    return AccessibleStatusRegion(
+      announcement: announcement,
+      assertiveness: assertiveness,
+      child: strip,
     );
   }
 
