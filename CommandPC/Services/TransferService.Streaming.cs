@@ -324,9 +324,8 @@ public partial class TransferService
 
     private async Task<string> HashFileAsync(string path, CancellationToken cancellation)
     {
-        using var hash = SHA256.Create();
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true);
-        return Convert.ToHexString(await hash.ComputeHashAsync(file, cancellation));
+        return Convert.ToHexString(await SHA256.HashDataAsync(file, cancellation));
     }
 
     /// <summary>
