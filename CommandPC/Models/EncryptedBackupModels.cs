@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Command.Services;
 
 namespace Command.Models
 {
@@ -16,13 +18,24 @@ namespace Command.Models
         string PlaintextSha256
     );
 
-    public record EncryptedBackupRestoreRequest(string Passphrase, EncryptedBackupEnvelopeDto Envelope);
+    public record EncryptedBackupRestoreRequest(
+        string Passphrase,
+        EncryptedBackupEnvelopeDto Envelope,
+        bool StripPrivileged = false
+    );
 
     public record EncryptedBackupRestoreResponse(
         bool Success,
         int RestoredRoutinesCount,
         int RestoredPermissionsCount,
         string? ErrorCode,
-        string? ErrorMessage
+        string? ErrorMessage,
+        int RestoredProfilesCount = 0,
+        int StrippedPrivilegedCount = 0,
+        bool CanStripPrivileged = false,
+        int PrivilegedCount = 0,
+        int SafeButtonCount = 0,
+        List<string>? PrivilegedButtons = null,
+        List<SkippedImportItem>? SkippedActions = null
     );
 }

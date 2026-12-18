@@ -14,17 +14,31 @@ namespace Command.Tests
     {
         private sealed class FakeSession : IMediaSession
         {
-            public FakeSession(string id, bool playing = false) { Id = id; IsPlaying = playing; }
+            public FakeSession(string id, bool playing = false, double durationSeconds = 180.0)
+            {
+                Id = id;
+                IsPlaying = playing;
+                DurationSeconds = durationSeconds;
+            }
             public string Id { get; }
             public bool IsPlaying { get; set; }
+            public double DurationSeconds { get; set; }
             public bool Accepts { get; set; } = true;
             public bool Gone { get; set; }
             public List<string> Received { get; } = new();
+            public List<double> ReceivedSeeks { get; } = new();
 
             public Task<bool> SendAsync(string command)
             {
                 if (Gone) throw new InvalidOperationException("sessão sumiu");
                 Received.Add(command);
+                return Task.FromResult(Accepts);
+            }
+
+            public Task<bool> SeekAsync(double positionSeconds)
+            {
+                if (Gone) throw new InvalidOperationException("sessão sumiu");
+                ReceivedSeeks.Add(positionSeconds);
                 return Task.FromResult(Accepts);
             }
         }
@@ -34,6 +48,9 @@ namespace Command.Tests
 
         private static Task<MediaCommandResult> Run(MediaSelection sel, string cmd = "pause") =>
             MediaCommandRunner.RunAsync(sel, cmd, NullLogger.Instance);
+
+        private static Task<MediaCommandResult> RunSeek(MediaSelection sel, double positionSeconds) =>
+            MediaCommandRunner.SeekAsync(sel, positionSeconds, NullLogger.Instance);
 
         [Fact]
         public void Id_unico_seleciona_mesmo_em_segundo_plano()
@@ -196,8 +213,95 @@ namespace Command.Tests
         {
             public string Id => "x";
             public bool IsPlaying => false;
+            public double DurationSeconds => 120.0;
             public Task<bool> SendAsync(string command) =>
                 throw new System.Runtime.InteropServices.COMException("wrong thread", unchecked((int)0x8001010E));
+            public Task<bool> SeekAsync(double positionSeconds) =>
+                throw new System.Runtime.InteropServices.COMException("wrong thread", unchecked((int)0x8001010E));
+        }
+
+        [Fact]
+        public async Task Seek_sucesso_aplica_posicao_e_faz_clamp_na_duracao()
+        {
+            var s = new FakeSession("Spotify.exe", playing: true, durationSeconds: 200.0);
+            var r1 = await RunSeek(Select("Spotify.exe", null, s), 45.5);
+            Assert.True(r1.Success);
+            Assert.Equal("Spotify.exe", r1.SessionId);
+            Assert.Equal(true, r1.Playing);
+            Assert.Equal(45.5, r1.Position);
+
+            var r2 = await RunSeek(Select("Spotify.exe", null, s), 500.0);
+            Assert.True(r2.Success);
+            Assert.Equal(200.0, r2.Position);
+            Assert.Equal(new[] { 45.5, 200.0 }, s.ReceivedSeeks);
+        }
+
+        [Fact]
+        public async Task Seek_recusado_retorna_rejected()
+        {
+            var s = new FakeSession("chrome.exe", playing: true) { Accepts = false };
+            var r = await RunSeek(Select("chrome.exe", null, s), 30.0);
+            Assert.False(r.Success);
+            Assert.Equal(MediaErrors.Rejected, r.Error);
+            Assert.Equal("chrome.exe", r.SessionId);
+        }
+
+        [Fact]
+        public async Task Seek_sessao_ausente_ou_nao_encontrada_nao_redireciona()
+        {
+            var chrome = new FakeSession("chrome.exe", playing: true);
+            var notFound = await RunSeek(Select("Spotify.exe", chrome, chrome), 15.0);
+            Assert.False(notFound.Success);
+            Assert.Equal(MediaErrors.NotFound, notFound.Error);
+            Assert.Empty(chrome.ReceivedSeeks);
+
+            var noSession = await RunSeek(Select(null, null), 15.0);
+            Assert.False(noSession.Success);
+            Assert.Equal(MediaErrors.NoSession, noSession.Error);
+        }
+
+        [Fact]
+        public async Task Seek_sessao_ambigua_retorna_ambiguous_sem_enviar()
+        {
+            var a = new FakeSession("chrome.exe", playing: false);
+            var b = new FakeSession("chrome.exe", playing: false);
+            var r = await RunSeek(Select("chrome.exe", null, a, b), 60.0);
+            Assert.False(r.Success);
+            Assert.Equal(MediaErrors.Ambiguous, r.Error);
+            Assert.Equal(2, r.Candidates);
+            Assert.Empty(a.ReceivedSeeks);
+            Assert.Empty(b.ReceivedSeeks);
+        }
+
+        [Fact]
+        public async Task Seek_sessao_que_some_retorna_session_gone()
+        {
+            var s = new FakeSession("chrome.exe", playing: true) { Gone = true };
+            var r = await RunSeek(Select("chrome.exe", null, s), 20.0);
+            Assert.False(r.Success);
+            Assert.Equal(MediaErrors.SessionGone, r.Error);
+        }
+
+        [Theory]
+        [InlineData(-1.0)]
+        [InlineData(double.NaN)]
+        [InlineData(double.PositiveInfinity)]
+        [InlineData(double.NegativeInfinity)]
+        public async Task Seek_posicao_invalida_retorna_invalid_position(double position)
+        {
+            var s = new FakeSession("Spotify.exe", playing: true);
+            var r = await RunSeek(Select("Spotify.exe", null, s), position);
+            Assert.False(r.Success);
+            Assert.Equal(MediaErrors.InvalidPosition, r.Error);
+            Assert.Empty(s.ReceivedSeeks);
+        }
+
+        [Fact]
+        public async Task Seek_wrong_thread_sobe_para_recriar_manager()
+        {
+            var s = new WrongThreadSession();
+            await Assert.ThrowsAsync<System.Runtime.InteropServices.COMException>(
+                () => RunSeek(Select("x", null, s), 10.0));
         }
 
         [Theory]
