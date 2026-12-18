@@ -18,6 +18,11 @@
     <string name="qs_tile_label">Command PC</string>
     <string name="qs_tile_subtitle_idle">Wake-on-LAN</string>
     <string name="qs_tile_subtitle_running">Running…</string>
+    <string name="qs_tile_prefs_title">Command Tile Action</string>
+    <string name="qs_tile_prefs_cancel">Cancel</string>
+    <string name="qs_tile_action_wol">Wake-on-LAN</string>
+    <string name="qs_tile_action_capture">Take Screenshot</string>
+    <string name="qs_tile_action_work_mode">Work Mode</string>
     <string name="bg_engine_unavailable">Background engine unavailable.</string>
     <string name="bg_action_timeout">Timed out while running action.</string>
     <string name="bg_action_completed">Action completed.</string>

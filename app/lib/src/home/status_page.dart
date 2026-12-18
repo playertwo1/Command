@@ -164,10 +164,17 @@ class _StatusPageState extends State<StatusPage>
     _consumePendingShortcutRequest();
   }
 
+  static bool _isStatusShortcut(AndroidShortcutAction action) =>
+      action == AndroidShortcutAction.statusPc ||
+      action == AndroidShortcutAction.workMode ||
+      action == AndroidShortcutAction.wakeOnLan;
+
   void _consumePendingShortcutRequest() {
     final notifier = widget.shortcutRequestNotifier;
     final request = notifier?.value;
-    if (request == null || !mounted) return;
+    if (request == null || !mounted || !_isStatusShortcut(request.action)) {
+      return;
+    }
     notifier!.value = null;
     unawaited(_executeShortcutRequest(request));
   }
@@ -179,21 +186,16 @@ class _StatusPageState extends State<StatusPage>
         await overviewController.loadPc();
         await overviewController.loadAppsAndJobs();
         return;
-      case AndroidShortcutAction.captureScreen:
-        if (overviewController.targetClient == null) {
-          showShareErrorSnackBar(
-            context,
-            tr('Nenhum PC conectado está selecionado.'),
-          );
-          return;
-        }
-        await overviewController.captureScreenshot();
-        return;
       case AndroidShortcutAction.workMode:
         await _executeWorkModeShortcut(routineId: request.routineId);
         return;
       case AndroidShortcutAction.wakeOnLan:
         await _executeWakeOnLanShortcut();
+        return;
+      case AndroidShortcutAction.captureScreen:
+      case AndroidShortcutAction.openActions:
+      case AndroidShortcutAction.openAudio:
+      case AndroidShortcutAction.wolSetup:
         return;
     }
   }

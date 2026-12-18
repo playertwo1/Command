@@ -111,7 +111,7 @@ class CommandWidgetProvider : AppWidgetProvider() {
         BackgroundFlutterBridge.executeAction(
             context = context,
             action = actionKey,
-            showToast = true,
+            showToast = false,
         ) { result ->
             updateWidgets(context, result.message)
             pendingResult.finish()

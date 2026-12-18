@@ -37,10 +37,12 @@ namespace Command.Hubs
                     await Clients.Caller.SendAsync("ReceiveLayoutUpdate",
                         new { rows = layout.Rows, columns = layout.Columns });
                 }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco para nao abortar OnConnectedAsync
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Falha ao enviar layout inicial (ReceiveLayoutUpdate) para cliente {ConnectionId}", connectionId);
                 }
+#pragma warning restore CA1031
             }
             // Estado de cada provedor com estado ao vivo (Discord, OBS, Tuya, timers...).
             if (_services.GetService(typeof(Services.ActionExecutorService)) is Services.ActionExecutorService executor)
@@ -48,20 +50,24 @@ namespace Command.Hubs
                 foreach (var provider in executor.StatefulProviders)
                 {
                     try { await Clients.Caller.SendAsync(provider.StateEvent, provider.GetState()); }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por provedor
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "Falha ao enviar estado inicial {StateEvent} para cliente {ConnectionId}", provider.StateEvent, connectionId);
                     }
+#pragma warning restore CA1031
                 }
             }
             // Botoes de dois estados ligados e valores dos botoes de informacao.
             if (_services.GetService(typeof(Services.ButtonToggleService)) is Services.ButtonToggleService toggles)
             {
                 try { await Clients.Caller.SendAsync(Services.ButtonToggleService.Event, toggles.GetState()); }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Falha ao enviar estado inicial de toggles ({Event}) para cliente {ConnectionId}", Services.ButtonToggleService.Event, connectionId);
                 }
+#pragma warning restore CA1031
             }
             if (_services.GetService(typeof(Services.InfoService)) is Services.InfoService info)
             {
@@ -71,19 +77,23 @@ namespace Command.Hubs
                     if (info.NowPlaying is { } np)
                         await Clients.Caller.SendAsync(Services.InfoService.NowPlayingEvent, np);
                 }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Falha ao enviar estado inicial de informacoes ({Event}) para cliente {ConnectionId}", Services.InfoService.Event, connectionId);
                 }
+#pragma warning restore CA1031
             }
             // Perfil do app em foco, para o celular abrir ja no perfil certo.
             if (_services.GetService(typeof(Services.ForegroundWatcher)) is Services.ForegroundWatcher fg)
             {
                 try { await Clients.Caller.SendAsync(Services.ForegroundWatcher.Event, fg.GetState()); }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Falha ao enviar perfil em foco inicial ({Event}) para cliente {ConnectionId}", Services.ForegroundWatcher.Event, connectionId);
                 }
+#pragma warning restore CA1031
             }
             // Historico recente de telemetria (60s) para sparklines imediatos ao conectar/reconectar.
             if (_services.GetService(typeof(Services.SystemMonitorService)) is Services.SystemMonitorService monitor)
@@ -92,10 +102,12 @@ namespace Command.Hubs
                 {
                     await Clients.Caller.SendAsync(Services.SystemMonitorService.HistoryEvent, monitor.GetHistorySnapshot());
                 }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Falha ao enviar historico de telemetria inicial ({Event}) para cliente {ConnectionId}", Services.SystemMonitorService.HistoryEvent, connectionId);
                 }
+#pragma warning restore CA1031
             }
             await base.OnConnectedAsync();
         }
