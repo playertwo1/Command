@@ -28,7 +28,6 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
   String? _errorMessage;
   List<AllowedApp> _availableApps = [];
 
-  static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color darkBackground = Color(0xFF0F0E17);
   static const Color surfaceCard = Color(0xFF161424);
   static const Color stepCardBackground = Color(0xFF1E1B2E);
@@ -192,6 +191,23 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
 
   @override
   Widget build(BuildContext context) {
+    final status = StatusTheme.of(context);
+    final accent = ensureMinContrast(
+      status.accent,
+      surfaceCard,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final onAccent = bestForegroundColor(accent);
+    final hintColor = ensureMinContrast(
+      status.mutedText,
+      surfaceCard,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final borderColor = ensureMinContrast(
+      status.mutedBorder,
+      surfaceCard,
+      minRatio: kWcagMinNonTextContrast,
+    );
     return Scaffold(
       backgroundColor: darkBackground,
       appBar: AppBar(
@@ -199,7 +215,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
         elevation: 0,
         title: Row(
           children: [
-            const Icon(Icons.auto_mode, color: amethystAccent, size: 22),
+            Icon(Icons.auto_mode, color: accent, size: 22),
             const SizedBox(width: 8),
             Text(
               widget.initialRoutine == null ? tr('Nova Rotina') : tr('Editar Rotina'),
@@ -214,12 +230,12 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
         actions: [
           AccessibleIconButton(
             icon: _isSaving
-                ? const SizedBox(
+                ? SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: amethystAccent),
+                    child: CircularProgressIndicator(strokeWidth: 2, color: accent),
                   )
-                : const Icon(Icons.check, color: amethystAccent),
+                : Icon(Icons.check, color: accent),
             tooltip: tr('Salvar rotina'),
             onPressed: _isSaving ? null : _handleSave,
           ),
@@ -239,21 +255,21 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                 labelText: tr('Nome da Rotina'),
                 labelStyle: const TextStyle(color: Colors.white70),
                 hintText: tr('ex: Modo Estudo & Vault'),
-                hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
+                hintStyle: TextStyle(color: hintColor),
                 filled: true,
                 fillColor: surfaceCard,
-                prefixIcon: const Icon(Icons.playlist_play, color: amethystAccent),
+                prefixIcon: Icon(Icons.playlist_play, color: accent),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                  borderSide: BorderSide(color: borderColor),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                  borderSide: BorderSide(color: borderColor),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: amethystAccent),
+                  borderSide: BorderSide(color: accent),
                 ),
               ),
             ),
@@ -268,21 +284,21 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                 labelText: tr('Descrição'),
                 labelStyle: const TextStyle(color: Colors.white70),
                 hintText: tr('ex: Abre apps de anotação e organiza foco'),
-                hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
+                hintStyle: TextStyle(color: hintColor),
                 filled: true,
                 fillColor: surfaceCard,
-                prefixIcon: const Icon(Icons.description_outlined, color: amethystAccent),
+                prefixIcon: Icon(Icons.description_outlined, color: accent),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                  borderSide: BorderSide(color: borderColor),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                  borderSide: BorderSide(color: borderColor),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: amethystAccent),
+                  borderSide: BorderSide(color: accent),
                 ),
               ),
             ),
@@ -307,8 +323,8 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                   icon: const Icon(Icons.add, size: 18),
                   label: Text(tr('Adicionar Passo')),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: amethystAccent,
-                    foregroundColor: Colors.black,
+                    backgroundColor: accent,
+                    foregroundColor: onAccent,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   ),
@@ -377,16 +393,16 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             ElevatedButton(
               onPressed: _isSaving ? null : _handleSave,
               style: ElevatedButton.styleFrom(
-                backgroundColor: amethystAccent,
-                foregroundColor: Colors.black,
+                backgroundColor: accent,
+                foregroundColor: onAccent,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               child: _isSaving
-                  ? const SizedBox(
+                  ? SizedBox(
                       height: 20,
                       width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                      child: CircularProgressIndicator(strokeWidth: 2, color: onAccent),
                     )
                   : Text(
                       tr('Salvar Rotina'),
@@ -400,13 +416,19 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
   }
 
   Widget _buildStepCard(RoutineStepData step, int index) {
+    final accent = ensureMinContrast(
+      StatusTheme.of(context).accent,
+      stepCardBackground,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final onAccent = bestForegroundColor(accent);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: stepCardBackground,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: amethystAccent.withValues(alpha: 0.25)),
+        border: Border.all(color: accent.withValues(alpha: 0.25)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -415,11 +437,11 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             children: [
               CircleAvatar(
                 radius: 12,
-                backgroundColor: amethystAccent,
+                backgroundColor: accent,
                 child: Text(
                   '${index + 1}',
-                  style: const TextStyle(
-                    color: Colors.black,
+                  style: TextStyle(
+                    color: onAccent,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
@@ -498,7 +520,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           // Slider / Input de Delay (ms)
           Row(
             children: [
-              const Icon(Icons.timer_outlined, color: amethystAccent, size: 18),
+              Icon(Icons.timer_outlined, color: accent, size: 18),
               const SizedBox(width: 8),
               Text(
                 tr('Delay após ação: {delayMs} ms', {'delayMs': step.delayMs}),
@@ -514,7 +536,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             divisions: 10,
             valueLabel: '${step.delayMs} ms',
             semanticFormatterCallback: (val) => '${val.round()} ms',
-            activeColor: amethystAccent,
+            activeColor: accent,
             onChanged: (val) {
               setState(() {
                 _steps[index] = step.copyWith(delayMs: val.toInt());
@@ -526,7 +548,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           LabeledSwitchRow(
             label: tr('Continuar se falhar'),
             labelStyle: const TextStyle(color: Colors.white, fontSize: 13),
-            activeThumbColor: amethystAccent,
+            activeThumbColor: accent,
             value: step.continueOnError,
             onChanged: (val) {
               setState(() {

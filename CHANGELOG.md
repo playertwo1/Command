@@ -1,3 +1,81 @@
+# [1.16.0](https://github.com/playertwo1/Command/compare/command-v1.15.1...command-v1.16.0) (2026-12-18)
+
+
+### Bug Fixes
+
+* **a11y:** resolve status_page merge with main and migrate split home pages to accessible wrappers ([7c115c5](https://github.com/playertwo1/Command/commit/7c115c5516fde1e5a4a85d25cd91cead9aabb701))
+* **a11y:** unlock PWA orientation and replace blank docs tables with definition lists ([1c6b985](https://github.com/playertwo1/Command/commit/1c6b985663e372d044a5b3874a99e05ae38436ce))
+* **app:** corrige integração de PIN guard, dispositivos pareados e alvos acessíveis na main ([bb18737](https://github.com/playertwo1/Command/commit/bb1873782d457c86e0cfa8e1fab4d1a7ede0f029))
+* **app:** migrate deprecated DropdownButtonFormField.value and Switch.activeColor ([#56](https://github.com/playertwo1/Command/issues/56)) ([d826f79](https://github.com/playertwo1/Command/commit/d826f7904fb6737fd4e928d195a9ea01b9ecdd5d))
+* **app:** migrate remaining flutter/material imports to material_ui ([1ec6be5](https://github.com/playertwo1/Command/commit/1ec6be56a048264c7d213406bba01f7f09067d39))
+* **app:** migrate remaining flutter/material.dart imports to material_ui ([f7a1e73](https://github.com/playertwo1/Command/commit/f7a1e737472dcf6fb3ec8482a3fbd97624f0fce7))
+* **app:** migrate remaining flutter/material.dart imports to material_ui ([5d4909a](https://github.com/playertwo1/Command/commit/5d4909a5a7ea3691c0b3addadd6831b8dfa6e74e))
+* **app:** migrate remaining flutter/material.dart imports to material_ui ([7300f46](https://github.com/playertwo1/Command/commit/7300f4645804ed8763ef822838fa503998f38374))
+* **app:** migrate remaining flutter/material.dart imports to material_ui ([67b8c81](https://github.com/playertwo1/Command/commit/67b8c811e77f6b092ae1e4af08c97c0387a1152f))
+* **app:** migrate remaining flutter/material.dart imports to material_ui ([cbf44d6](https://github.com/playertwo1/Command/commit/cbf44d6db02e5ccd094ad81242c67b60f7acfba4))
+* **app:** migrate remaining material.dart imports to material_ui ([561564d](https://github.com/playertwo1/Command/commit/561564d780823bd35b17608db2c4dca455711a27))
+* **app:** restore trackpad gestures, expand shortcut keys, and handle idle timeouts ([c11bb1f](https://github.com/playertwo1/Command/commit/c11bb1f87ca50789cef43c874690937f32ba5f6e))
+* **app:** use dart:io WebSocket directly in PinnedWebSocketTransport ([e6c38f0](https://github.com/playertwo1/Command/commit/e6c38f0360f3ccc4b4d7b038c462ef0690b069c0))
+* **app:** use intrinsic-height responsive layout for status cards ([ee21140](https://github.com/playertwo1/Command/commit/ee2114023edf8f8a40b7ce853ac63df524c4c806))
+* **app:** wire reconnection fallback, fix ping probe, and improve offline banner ([#48](https://github.com/playertwo1/Command/issues/48)) ([d6682b4](https://github.com/playertwo1/Command/commit/d6682b40c1462b48de307387ec9c39cf85240e96))
+* **CommandPC:** restaura Log.Debug e supressões CA1031 após merge com main ([#110](https://github.com/playertwo1/Command/issues/110)) ([a26c23c](https://github.com/playertwo1/Command/commit/a26c23c1445739798b4d53e3eaf4841aeb5fbc93))
+* **landing:** make API code block focusable and hide decorative link SVGs ([#39](https://github.com/playertwo1/Command/issues/39)) ([a3cc44a](https://github.com/playertwo1/Command/commit/a3cc44a1cbc300e770c3e3d67a6b07e725c617a2))
+* **landing:** reflow header at 320px, add mobile menu, skip link, and aria-current location ([5c936f1](https://github.com/playertwo1/Command/commit/5c936f1e568e4009b5b260c2b6b78691362932ba))
+* **landing:** resolve WCAG 2.2 focus order, target size, contrast, and label issues ([64cdb7f](https://github.com/playertwo1/Command/commit/64cdb7f91db56e0af6d3f71db86685f6b55a7c7a))
+* **merge:** preserve 5-tab HomePage, PcOverviewController, and i18n keys from main ([7dc5518](https://github.com/playertwo1/Command/commit/7dc551847dfba870df422658ad0f2d914f6524e7))
+* **power:** falha ao atualizar o histórico de job não derruba a ação de energia ([#110](https://github.com/playertwo1/Command/issues/110)) ([594758e](https://github.com/playertwo1/Command/commit/594758eb1142479878d0ea94dcacd5956b61a4b0))
+* properly resolve origin/main merge conflicts for 5-tab StatusPage architecture ([1c2b90b](https://github.com/playertwo1/Command/commit/1c2b90b3ed34d347b6cc67259be0fafe2bbcb116))
+* resolve main merge and wire Dock Mode through ActionsPage and PcOverviewController ([1a7289b](https://github.com/playertwo1/Command/commit/1a7289bd1f7f0e7f68981ab3707ed950ea00410d))
+* **test:** fake de SignalRService segue a assinatura nova de updateUrl ([c1af556](https://github.com/playertwo1/Command/commit/c1af5568b222da84cf76c4b6389b55826c7ffddf)), closes [#115](https://github.com/playertwo1/Command/issues/115) [#116](https://github.com/playertwo1/Command/issues/116)
+* **test:** para o polling do HomeController no fim do teste de roteamento ([#107](https://github.com/playertwo1/Command/issues/107)) ([160db3a](https://github.com/playertwo1/Command/commit/160db3a584d554125a2cf66ab44215e7e6400a52))
+* **test:** satisfy only_throw_errors lint in dock_mode_test.dart ([4292e9b](https://github.com/playertwo1/Command/commit/4292e9b304ec75c794845cb02b682ea165f321d0))
+* **web:** set root HTML lang, sync runtime locale, and enable eager semantics ([#58](https://github.com/playertwo1/Command/issues/58)) ([690fd2c](https://github.com/playertwo1/Command/commit/690fd2c5fc99a30a2fa34d0eacf32dba24cd7344))
+* **website:** improve WCAG 2.2 AA contrast for docs accent and landing controls ([ae4898e](https://github.com/playertwo1/Command/commit/ae4898eb229e8cf59b3998b561d9516a4e3d482e))
+
+
+### Features
+
+* **a11y:** add AccessibleImage atom and migrate all 21 image calls ([e19122d](https://github.com/playertwo1/Command/commit/e19122da158bea11ea3c3e70abe2b7d50fc86c38))
+* **a11y:** add AccessibleStatusRegion atom and DeckTile error semantics ([2587353](https://github.com/playertwo1/Command/commit/258735394e54fc3a2aaa6a9a559d40179fe5127c))
+* **a11y:** add labeled core button, FAB, and slider wrappers ([79ca635](https://github.com/playertwo1/Command/commit/79ca635a9cc55d68dddaeac5d03e598471f3c0c7))
+* **a11y:** adopt shared accessible target primitives across five controls ([20cbcfc](https://github.com/playertwo1/Command/commit/20cbcfca539a59d0507b1cb1e36f208c19228d1b))
+* **a11y:** extend AccessibleSurface and add LabeledSwitchRow and LabeledTextField atoms ([347a05e](https://github.com/playertwo1/Command/commit/347a05e76d00051de7ee20eaf8760ac5e2f99df7))
+* **a11y:** extend AccessibleSurface and unify remote input controls ([29a11b0](https://github.com/playertwo1/Command/commit/29a11b070beb4c8f8519c7239c90c68169823091))
+* add bundled starter templates with mobile and Elgato profile import ([fd07282](https://github.com/playertwo1/Command/commit/fd0728249ef482d0f63283667c268d7a99f457b9))
+* add connection troubleshooter, mDNS UDP 5353 firewall rule, and Bridge diagnostics ([e6e440b](https://github.com/playertwo1/Command/commit/e6e440be97a0e0c14793a3f2e01fc88baf69ad7f))
+* add press-to-record hotkey editor for PC and mobile ([d9a7098](https://github.com/playertwo1/Command/commit/d9a7098dea926f2fe256c27b36ecc3769769af26))
+* add unified paired device management across Bridge tray and Security Center ([454d6b7](https://github.com/playertwo1/Command/commit/454d6b740542bf045418c050f4f35b886e9ee207))
+* **android:** add Flutter-bridged shortcuts, widget, Quick Settings tile, and OS notifications ([75c0446](https://github.com/playertwo1/Command/commit/75c04466f8b19ca59a5ed464adb93ae81f36306b))
+* **android:** route shortcuts and notifications to target tabs with single-channel alerts ([1b6fb95](https://github.com/playertwo1/Command/commit/1b6fb95f65d11272b0c815e9a81459403770e678))
+* **app:** add reusable AccessibleSurface wrapper for keyboard, focus, semantics, and target size ([162e4d9](https://github.com/playertwo1/Command/commit/162e4d97ee9e8672a12516300a835ec13b23c693))
+* **app:** split StatusPage into 5 tabs and Detalhe do PC sub-page ([4f41dc9](https://github.com/playertwo1/Command/commit/4f41dc988b4cfd6fe1dc13ab2bb1026d4dd53d6b))
+* **backup:** unify v2 encrypted deck backups with native mobile file export and restore ([1d3aea3](https://github.com/playertwo1/Command/commit/1d3aea390e555d575575a9fd6919b3536eaecc30))
+* **deck:** add explicit folders, synced mobile profile management, and drag-to-swap ([f05fce4](https://github.com/playertwo1/Command/commit/f05fce41973a237b06b99f4f2a9df5304f1b34b3))
+* **dock:** make Dock Mode reactive with SignalR telemetry and action feedback ([28a9134](https://github.com/playertwo1/Command/commit/28a9134a19a17df4731d91f520de70076b39ac57))
+* **i18n:** unify Flutter and Android localization with bilingual quick commands and parity checks ([a95d232](https://github.com/playertwo1/Command/commit/a95d23282429115d355052873c8b23495a895f9c))
+* **media:** add Now Playing player switcher and seek bar ([0d47a57](https://github.com/playertwo1/Command/commit/0d47a5799ddb8f27b9f70a1ea80cf36c497577b7))
+* **remote-input:** add live typing mode with ordered KeyboardInputQueue ([428dab5](https://github.com/playertwo1/Command/commit/428dab54a31eac49e977bfa55be55138417591ae))
+* **remote-input:** coalesce pointer deltas with single in-flight HTTP queue ([537d5ff](https://github.com/playertwo1/Command/commit/537d5ffde2d3579faa9beee1f26332bce520b130))
+* return action execution errors and show tile tap feedback ([5647c1f](https://github.com/playertwo1/Command/commit/5647c1ffc7c5ca4fe024746816aaac06633083f0))
+* **routines:** surface PC routines in Ações tab with explicit Android shortcut binding and 4-digit PIN enforcement ([684451d](https://github.com/playertwo1/Command/commit/684451d84fc0e96a0e4d8d4e1d9ac454053b178a))
+* **security:** persist custom PIN guard and enforce across critical actions ([#75](https://github.com/playertwo1/Command/issues/75)) ([4e1e565](https://github.com/playertwo1/Command/commit/4e1e56516ac75a9c676e2875e1755113d4c19db6))
+* **security:** route mobile traffic over pinned HTTPS with per-device bearer tokens ([ffa8374](https://github.com/playertwo1/Command/commit/ffa8374238f5090f174d5ccc0a8afb4516b91431))
+* **security:** unify critical action guard with local PIN recovery and i18n ([53f1a73](https://github.com/playertwo1/Command/commit/53f1a732d74bf44b1a29995f365b9f773d4443ec))
+* **stream-deck:** add shared row, column, and nudge controls to ButtonPropertyPanel ([#62](https://github.com/playertwo1/Command/issues/62)) ([183be03](https://github.com/playertwo1/Command/commit/183be03cf84a4962459326d3fec65654e7786f2d))
+* **ui:** add shared state-feedback widgets and adopt across four screens ([381ff1c](https://github.com/playertwo1/Command/commit/381ff1c3e15c3fb79532535e7c9172190b8280ed))
+
+
+### Performance Improvements
+
+* **app:** add bounded LRU cache for decoded base64 images ([eb47038](https://github.com/playertwo1/Command/commit/eb47038ea64fa996e093f93c8e5fc1e21fa698c3))
+* **app:** scope StatusPage Watch builders to telemetry cards and compute SignalR debug strings lazily ([fef6565](https://github.com/playertwo1/Command/commit/fef65657b4f536e15817c86f4f49e5296fa66bb3))
+* **app:** use persistent scan cursor and Uint8List buffer for MJPEG framing ([#52](https://github.com/playertwo1/Command/issues/52)) ([3168feb](https://github.com/playertwo1/Command/commit/3168feba65a742728671d0a27f248dadf8a7a836))
+* **CommandPC:** reuse persistent capture worker thread with async capture ([62aacb8](https://github.com/playertwo1/Command/commit/62aacb86ca04b464750bf3abc25d6a5bedd75e8f))
+* **mixer:** cache process icons and remove duplicate mixer snapshots ([05ccb18](https://github.com/playertwo1/Command/commit/05ccb18d361de4321271bc7f5798883f3ea191c1))
+* **telemetry:** push 60s history on connect and broadcast single-sample deltas ([28f4440](https://github.com/playertwo1/Command/commit/28f4440d236493750b8b90579d9831d9ed901f90))
+* **transfer:** replace global streaming lock with per-session locks and in-memory index ([#50](https://github.com/playertwo1/Command/issues/50)) ([fc1f02d](https://github.com/playertwo1/Command/commit/fc1f02d0cceefe084b254427c66e798e85df0f61))
+* **tuya:** run bounded parallel fetches and narrow connection locking ([#54](https://github.com/playertwo1/Command/issues/54)) ([a166ffa](https://github.com/playertwo1/Command/commit/a166ffac924433adf0b805c88b975cad69d64b4c))
+
 # [1.12.0](https://github.com/playertwo1/Command/compare/command-v1.11.0...command-v1.12.0) (2026-12-06)
 
 

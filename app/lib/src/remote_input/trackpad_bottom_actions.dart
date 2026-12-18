@@ -86,6 +86,10 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
 
   @override
   Widget build(BuildContext context) {
+    final accent = TrackpadPalette.accentOn(
+      context,
+      TrackpadPalette.background,
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       color: TrackpadPalette.background,
@@ -124,9 +128,11 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
             key: const Key('toggle-keyboard-button'),
             style: IconButton.styleFrom(
               backgroundColor: widget.showKeyboardPanel
-                  ? TrackpadPalette.amethystAccent
+                  ? accent
                   : TrackpadPalette.buttonBg,
-              foregroundColor: widget.showKeyboardPanel ? Colors.black : Colors.white,
+              foregroundColor: widget.showKeyboardPanel
+                  ? bestForegroundColor(accent)
+                  : Colors.white,
               minimumSize: const Size(44, 44),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),

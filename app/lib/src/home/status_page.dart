@@ -372,12 +372,19 @@ class _StatusPageState extends State<StatusPage>
   Future<void> _handleSwitchPc(SavedPc pc) async {
     final switched = await overviewController.switchPc(pc);
     if (switched && mounted) {
+      final status = StatusTheme.of(context);
+      final snackFg =
+          contrastRatio(Colors.white, status.success) >=
+              contrastRatio(Colors.black, status.success)
+          ? Colors.white
+          : Colors.black;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             tr('Alternado com sucesso para "{name}".', {'name': pc.name}),
+            style: TextStyle(color: snackFg),
           ),
-          backgroundColor: const Color(0xFF34D5A0),
+          backgroundColor: status.success,
           duration: const Duration(seconds: 2),
         ),
       );
@@ -394,7 +401,11 @@ class _StatusPageState extends State<StatusPage>
     );
   }
 
-  Widget _buildNetworkAndUptimeStrip(SystemStats stats, ThemeData theme) {
+  Widget _buildNetworkAndUptimeStrip(
+    SystemStats stats,
+    ThemeData theme,
+    StatusTheme status,
+  ) {
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
@@ -429,10 +440,10 @@ class _StatusPageState extends State<StatusPage>
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.arrow_downward,
                               size: 14,
-                              color: Color(0xFF34D5A0),
+                              color: status.success,
                             ),
                             const SizedBox(width: 4),
                             Flexible(
@@ -450,10 +461,10 @@ class _StatusPageState extends State<StatusPage>
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.arrow_upward,
                               size: 14,
-                              color: Color(0xFFA78BFA),
+                              color: status.accent,
                             ),
                             const SizedBox(width: 4),
                             Flexible(
@@ -572,6 +583,7 @@ class _StatusPageState extends State<StatusPage>
   Widget build(BuildContext context) {
     final signalR = overviewController.signalR ?? Injector.get<SignalRService>();
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
 
     return Scaffold(
       floatingActionButton: FullscreenToggleFab(
@@ -629,6 +641,21 @@ class _StatusPageState extends State<StatusPage>
                   final isConnected =
                       signalR.connectionStatus.value == 'Connected';
                   if (isConnected) return const SizedBox.shrink();
+                  final errorFg = StatusTheme.onTintedSurface(
+                    status.error,
+                    theme.colorScheme.surface,
+                    tintAlpha: 0.12,
+                  );
+                  final troubleshootFg = StatusTheme.onTintedSurface(
+                    status.warning,
+                    theme.colorScheme.surface,
+                    tintAlpha: 0.12,
+                  );
+                  final reconnectFg = StatusTheme.onTintedSurface(
+                    status.accent,
+                    theme.colorScheme.surface,
+                    tintAlpha: 0.12,
+                  );
                   final disconnectedTitle = tr('Command Bridge Desconectado');
                   final disconnectedDetail = tr(
                     'Tentando reconectar automaticamente. Verifique se o aplicativo está aberto no PC ou abra as configurações.',
@@ -641,10 +668,10 @@ class _StatusPageState extends State<StatusPage>
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                          color: status.error.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: const Color(0xFFF87171).withValues(alpha: 0.4),
+                            color: status.error.withValues(alpha: 0.4),
                             width: 1.0,
                           ),
                         ),
@@ -653,9 +680,9 @@ class _StatusPageState extends State<StatusPage>
                           children: [
                             Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.wifi_off,
-                                  color: Color(0xFFF87171),
+                                  color: errorFg,
                                   size: 24,
                                 ),
                                 const SizedBox(width: 12),
@@ -665,10 +692,10 @@ class _StatusPageState extends State<StatusPage>
                                     children: [
                                       Text(
                                         disconnectedTitle,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 13,
-                                          color: Color(0xFFF87171),
+                                          color: errorFg,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
@@ -696,7 +723,7 @@ class _StatusPageState extends State<StatusPage>
                                     'troubleshoot_bridge_button',
                                   ),
                                   style: TextButton.styleFrom(
-                                    foregroundColor: const Color(0xFFFBBF24),
+                                    foregroundColor: troubleshootFg,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
                                     ),
@@ -741,7 +768,7 @@ class _StatusPageState extends State<StatusPage>
                                 TextButton.icon(
                                   key: const ValueKey('reconnect_bridge_button'),
                                   style: TextButton.styleFrom(
-                                    foregroundColor: const Color(0xFFA78BFA),
+                                    foregroundColor: reconnectFg,
                                     minimumSize: const Size(48, 48),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -890,6 +917,7 @@ class _StatusPageState extends State<StatusPage>
                   (context) => _buildNetworkAndUptimeStrip(
                     signalR.systemStats.value,
                     theme,
+                    status,
                   ),
                 ),
 

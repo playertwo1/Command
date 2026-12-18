@@ -31,6 +31,17 @@ class StatusTransferCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
+    final errorFg = StatusTheme.onTintedSurface(
+      status.error,
+      theme.colorScheme.surface,
+      tintAlpha: 0.12,
+    );
+    final tintedAccentFg = StatusTheme.onTintedSurface(
+      status.accent,
+      theme.colorScheme.surface,
+      tintAlpha: 0.2,
+    );
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
@@ -51,10 +62,10 @@ class StatusTransferCard extends StatelessWidget {
                 Expanded(
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.swap_vert_rounded,
                         size: 20,
-                        color: Color(0xFFA78BFA),
+                        color: status.accent,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -70,10 +81,10 @@ class StatusTransferCard extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.folder_open,
                     size: 20,
-                    color: Color(0xFFA78BFA),
+                    color: status.accent,
                   ),
                   tooltip: tr('Explorador de Arquivos Remoto'),
                   onPressed: onOpenRemoteFileManager,
@@ -100,7 +111,7 @@ class StatusTransferCard extends StatelessWidget {
                 'name': targetPcName ?? tr('Selecione um PC'),
               }),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: const Color(0xFFA78BFA),
+                color: status.accent,
               ),
             ),
             const SizedBox(height: 12),
@@ -109,25 +120,25 @@ class StatusTransferCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                  color: status.error.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: const Color(0xFFF87171).withValues(alpha: 0.3),
+                    color: status.error.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.error_outline,
-                      color: Color(0xFFF87171),
+                      color: errorFg,
                       size: 18,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         error!,
-                        style: const TextStyle(
-                          color: Color(0xFFF87171),
+                        style: TextStyle(
+                          color: errorFg,
                           fontSize: 12,
                         ),
                       ),
@@ -141,7 +152,7 @@ class StatusTransferCard extends StatelessWidget {
             Text(
               tr('Disponíveis para Download (PC Outbound)'),
               style: theme.textTheme.labelMedium?.copyWith(
-                color: const Color(0xFFA78BFA),
+                color: status.accent,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -184,10 +195,10 @@ class StatusTransferCard extends StatelessWidget {
                         color: theme.colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.insert_drive_file_outlined,
                         size: 20,
-                        color: Color(0xFFA78BFA),
+                        color: status.accent,
                       ),
                     ),
                     title: Text(
@@ -243,23 +254,21 @@ class StatusTransferCard extends StatelessWidget {
               width: double.infinity,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(
-                    0xFFA78BFA,
-                  ).withValues(alpha: 0.2),
-                  foregroundColor: const Color(0xFFA78BFA),
+                  backgroundColor: status.accent.withValues(alpha: 0.2),
+                  foregroundColor: tintedAccentFg,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
-                    side: const BorderSide(color: Color(0xFFA78BFA), width: 1),
+                    side: BorderSide(color: status.accent, width: 1),
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: uploadingInbound
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Color(0xFFA78BFA),
+                          color: tintedAccentFg,
                         ),
                       )
                     : const Icon(Icons.upload_file, size: 18),

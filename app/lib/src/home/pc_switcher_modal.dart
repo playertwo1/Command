@@ -56,6 +56,13 @@ class PcSwitcherModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
+    final activeBadgeFg = StatusTheme.onTintedSurface(
+      status.accent,
+      theme.colorScheme.surface,
+      tintAlpha: 0.2,
+      minRatio: kWcagMinNormalTextContrast,
+    );
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
@@ -68,9 +75,9 @@ class PcSwitcherModal extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.computer,
-                      color: Color(0xFFA78BFA),
+                      color: status.accent,
                       size: 22,
                     ),
                     const SizedBox(width: 8),
@@ -98,7 +105,7 @@ class PcSwitcherModal extends StatelessWidget {
                       ? Icons.radio_button_checked
                       : Icons.radio_button_unchecked,
                   color: pc.id == currentPc?.id
-                      ? const Color(0xFFA78BFA)
+                      ? status.accent
                       : theme.colorScheme.onSurfaceVariant,
                 ),
                 title: Text(
@@ -123,17 +130,15 @@ class PcSwitcherModal extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(
-                            0xFFA78BFA,
-                          ).withValues(alpha: 0.2),
+                          color: status.accent.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           tr('Ativo'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFFA78BFA),
+                            color: activeBadgeFg,
                           ),
                         ),
                       )

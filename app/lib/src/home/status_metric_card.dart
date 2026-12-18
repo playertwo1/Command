@@ -30,10 +30,10 @@ class StatusMetricCard extends StatelessWidget {
     this.lastUpdatedAt,
   });
 
-  Color _progressColor(double p) {
-    if (p >= 0.9) return const Color(0xFFF87171); // Vermelho
-    if (p >= 0.7) return const Color(0xFFF0B65F); // Âmbar
-    return const Color(0xFF34D5A0); // Verde
+  Color _progressColor(double p, StatusTheme status) {
+    if (p >= 0.9) return status.error; // Vermelho
+    if (p >= 0.7) return status.warning; // Âmbar
+    return status.success; // Verde
   }
 
   String _formatCollectedTime(DateTime dt) {
@@ -46,6 +46,7 @@ class StatusMetricCard extends StatelessWidget {
 
   Widget _buildTempBadge(
     ThemeData theme,
+    StatusTheme status,
     double? temp, {
     required bool muted,
   }) {
@@ -55,26 +56,39 @@ class StatusMetricCard extends StatelessWidget {
         : 'N/D';
     final Color color = muted
         ? theme.colorScheme.onSurfaceVariant
-        : thermalColor(effectiveTemp);
+        : thermalColor(effectiveTemp, status);
+    final Color fgColor = StatusTheme.onTintedSurface(
+      color,
+      theme.colorScheme.surface,
+      tintAlpha: 0.15,
+      minRatio: kWcagMinNormalTextContrast,
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.8),
+        border: Border.all(
+          color: ensureMinContrast(
+            color.withValues(alpha: 0.4),
+            theme.colorScheme.surface,
+            minRatio: kWcagMinNonTextContrast,
+          ),
+          width: 0.8,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.thermostat, size: 11, color: color),
+          Icon(Icons.thermostat, size: 11, color: fgColor),
           const SizedBox(width: 2),
           Text(
             text,
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
-              color: color,
+              color: fgColor,
             ),
           ),
         ],
@@ -85,6 +99,7 @@ class StatusMetricCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
     final mutedColor = theme.colorScheme.onSurfaceVariant;
     final displayValue = (!isConnected && lastUpdatedAt == null) ? '--' : value;
     final offlineStatusText = lastUpdatedAt != null
@@ -135,7 +150,7 @@ class StatusMetricCard extends StatelessWidget {
                           ),
                         ),
                         if (showTempBadge)
-                          _buildTempBadge(theme, tempC, muted: !isConnected),
+                          _buildTempBadge(theme, status, tempC, muted: !isConnected),
                       ],
                     ),
                   ),
@@ -178,7 +193,7 @@ class StatusMetricCard extends StatelessWidget {
                     minHeight: 5,
                     backgroundColor: theme.colorScheme.surfaceContainerHighest,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      _progressColor(progress),
+                      _progressColor(progress, status),
                     ),
                   ),
                 )

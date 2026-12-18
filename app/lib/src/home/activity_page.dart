@@ -113,6 +113,7 @@ class _ActivityPageState extends State<ActivityPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
 
     return ListenableBuilder(
       listenable: overviewController,
@@ -174,10 +175,10 @@ class _ActivityPageState extends State<ActivityPage>
                           children: [
                             Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.history_rounded,
                                   size: 20,
-                                  color: Color(0xFFA78BFA),
+                                  color: status.accent,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
@@ -264,7 +265,7 @@ class _ActivityPageState extends State<ActivityPage>
                                     .join(', '),
                               }),
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: const Color(0xFFF0B65F),
+                                color: status.warning,
                                 fontSize: 12,
                               ),
                             ),
@@ -325,10 +326,15 @@ class _ActivityPageState extends State<ActivityPage>
                               final isSuccess = job.status == 'succeeded';
                               final isFailed = job.status == 'failed';
                               final color = isSuccess
-                                  ? const Color(0xFF34D5A0)
+                                  ? status.success
                                   : isFailed
-                                  ? const Color(0xFFF87171)
-                                  : const Color(0xFFF0B65F);
+                                  ? status.error
+                                  : status.warning;
+                              final badgeFg = StatusTheme.onTintedSurface(
+                                color,
+                                theme.colorScheme.surface,
+                                tintAlpha: 0.15,
+                              );
                               final icon = isSuccess
                                   ? Icons.check_circle_outline
                                   : isFailed
@@ -367,7 +373,7 @@ class _ActivityPageState extends State<ActivityPage>
                                       style:
                                           theme.textTheme.bodySmall?.copyWith(
                                         color: isFailed
-                                            ? const Color(0xFFF87171)
+                                            ? status.error
                                             : theme
                                                   .colorScheme.onSurfaceVariant,
                                         fontSize: 12,
@@ -381,8 +387,8 @@ class _ActivityPageState extends State<ActivityPage>
                                           tr(
                                             'Estado indeterminado: verifique o PC antes de reenviar (sem retry automático).',
                                           ),
-                                          style: const TextStyle(
-                                            color: Color(0xFFF0B65F),
+                                          style: TextStyle(
+                                            color: status.warning,
                                             fontSize: 12,
                                           ),
                                         ),
@@ -394,8 +400,8 @@ class _ActivityPageState extends State<ActivityPage>
                                           tr(
                                             'Falha: confira a conexão e o alvo antes de tentar novamente.',
                                           ),
-                                          style: const TextStyle(
-                                            color: Color(0xFFF87171),
+                                          style: TextStyle(
+                                            color: status.error,
                                             fontSize: 12,
                                           ),
                                         ),
@@ -415,7 +421,7 @@ class _ActivityPageState extends State<ActivityPage>
                                     job.status,
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: color,
+                                      color: badgeFg,
                                       fontWeight: FontWeight.bold,
                                       fontFamily: 'monospace',
                                     ),

@@ -45,13 +45,20 @@ class ConnectionChip extends StatelessWidget {
             _ when status.startsWith('Conn Error') => tr('Erro'),
             _ => tr('Offline'),
           };
+    final statusTheme = StatusTheme.of(context);
     final color = connected
-        ? const Color(0xFF34D5A0)
+        ? statusTheme.success
         : connecting
-        ? const Color(0xFFF0B65F)
+        ? statusTheme.warning
         : failed
-        ? Theme.of(context).colorScheme.error
-        : Theme.of(context).colorScheme.onSurfaceVariant;
+        ? statusTheme.error
+        : statusTheme.mutedText;
+    final fgColor = StatusTheme.onTintedSurface(
+      color,
+      Theme.of(context).colorScheme.surface,
+      tintAlpha: 0.1,
+      minRatio: kWcagMinNormalTextContrast,
+    );
     final icon = connected
         ? Icons.link
         : connecting
@@ -65,19 +72,25 @@ class ConnectionChip extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: ensureMinContrast(
+            color.withValues(alpha: 0.35),
+            Theme.of(context).colorScheme.surface,
+            minRatio: kWcagMinNonTextContrast,
+          ),
+        ),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: color),
+          Icon(icon, size: 16, color: fgColor),
           const SizedBox(width: 6),
           Text(
             visibleLabel,
             style: (Theme.of(context).textTheme.labelMedium ??
                     const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))
-                .copyWith(color: color),
+                .copyWith(color: fgColor),
           ),
         ],
       ),

@@ -5,12 +5,29 @@ import 'package:command/src/remote_input/trackpad_session_coordinator.dart';
 import 'package:material_ui/material_ui.dart';
 
 abstract final class TrackpadPalette {
-  static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color background = Color(0xFF0F0D17);
   static const Color surface = Color(0xFF161424);
   static const Color trackpadColor = Color(0xFF13101C);
   static const Color buttonBg = Color(0xFF1E1B2E);
   static const Color borderColor = Color(0xFF2E2A4A);
+
+  static Color onDark(
+    Color color,
+    Color bg, {
+    double minRatio = kWcagMinNormalTextContrast,
+  }) =>
+      ensureMinContrast(color, bg, minRatio: minRatio);
+
+  static Color accentOn(
+    BuildContext context,
+    Color bg, {
+    double minRatio = kWcagMinNormalTextContrast,
+  }) =>
+      ensureMinContrast(
+        StatusTheme.of(context).accent,
+        bg,
+        minRatio: minRatio,
+      );
 }
 
 class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
@@ -44,6 +61,17 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final statusTheme = StatusTheme.of(context);
+    final successColor = TrackpadPalette.onDark(
+      statusTheme.success,
+      TrackpadPalette.surface,
+      minRatio: kWcagMinNonTextContrast,
+    );
+    final accentColor = TrackpadPalette.onDark(
+      statusTheme.accent,
+      TrackpadPalette.surface,
+      minRatio: kWcagMinNonTextContrast,
+    );
     return AppBar(
       backgroundColor: TrackpadPalette.surface,
       elevation: 0,
@@ -79,7 +107,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           tooltip: streamEnabled ? tr('Pausar vídeo') : tr('Transmitir vídeo'),
           icon: Icon(
             streamEnabled ? Icons.videocam : Icons.videocam_off,
-            color: streamEnabled ? const Color(0xFF34D5A0) : Colors.white60,
+            color: streamEnabled ? successColor : Colors.white60,
             size: 20,
           ),
           onPressed: onToggleStream,
@@ -94,9 +122,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
               : tr('Mudar para Toque Direto'),
           icon: Icon(
             directTouchMode ? Icons.touch_app : Icons.mouse,
-            color: directTouchMode
-                ? const Color(0xFF34D5A0)
-                : TrackpadPalette.amethystAccent,
+            color: directTouchMode ? successColor : accentColor,
             size: 20,
           ),
           onPressed: onToggleInputMode,
@@ -133,47 +159,54 @@ class TrackpadStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final statusTheme = StatusTheme.of(context);
     Color color;
     String text;
     IconData icon;
 
     switch (status) {
       case RemoteInputStatus.connecting:
-        color = Colors.amber;
+        color = statusTheme.warning;
         text = tr('Conectando');
         icon = Icons.sync;
         break;
       case RemoteInputStatus.connected:
-        color = const Color(0xFF4ADE80);
+        color = statusTheme.success;
         text = tr('Conectado');
         icon = Icons.check_circle_outline;
         break;
       case RemoteInputStatus.locked:
-        color = const Color(0xFFF87171);
+        color = statusTheme.error;
         text = 'Bloqueado (423)';
         icon = Icons.lock_outline;
         break;
       case RemoteInputStatus.forbidden:
-        color = const Color(0xFFFBBF24);
+        color = statusTheme.warning;
         text = 'ViewerOnly (403)';
         icon = Icons.visibility_outlined;
         break;
       case RemoteInputStatus.conflict:
-        color = const Color(0xFFF87171);
+        color = statusTheme.error;
         text = 'Conflito (409)';
         icon = Icons.warning_amber_rounded;
         break;
       case RemoteInputStatus.expired:
-        color = const Color(0xFFFBBF24);
+        color = statusTheme.warning;
         text = tr('Expirada');
         icon = Icons.timer_off_outlined;
         break;
       case RemoteInputStatus.error:
-        color = const Color(0xFFEF4444);
+        color = statusTheme.error;
         text = tr('Erro');
         icon = Icons.error_outline;
         break;
     }
+
+    final fg = StatusTheme.onTintedSurface(
+      color,
+      TrackpadPalette.surface,
+      tintAlpha: 0.15,
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -185,12 +218,12 @@ class TrackpadStatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: color),
+          Icon(icon, size: 14, color: fg),
           const SizedBox(width: 4),
           Text(
             text,
             style: TextStyle(
-              color: color,
+              color: fg,
               fontSize: 12,
               fontWeight: FontWeight.bold,
             ),
@@ -215,6 +248,7 @@ class TrackpadPcSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = TrackpadPalette.accentOn(context, TrackpadPalette.surface);
     if (availablePcs.length <= 1) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -226,7 +260,7 @@ class TrackpadPcSelector extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.computer, size: 14, color: TrackpadPalette.amethystAccent),
+            Icon(Icons.computer, size: 14, color: accent),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
@@ -258,13 +292,13 @@ class TrackpadPcSelector extends StatelessWidget {
               Icon(
                 Icons.computer,
                 size: 16,
-                color: isSelected ? TrackpadPalette.amethystAccent : Colors.white60,
+                color: isSelected ? accent : Colors.white60,
               ),
               const SizedBox(width: 8),
               Text(
                 pc.name,
                 style: TextStyle(
-                  color: isSelected ? TrackpadPalette.amethystAccent : Colors.white,
+                  color: isSelected ? accent : Colors.white,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
@@ -283,7 +317,7 @@ class TrackpadPcSelector extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.computer, size: 14, color: TrackpadPalette.amethystAccent),
+            Icon(Icons.computer, size: 14, color: accent),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
@@ -326,31 +360,38 @@ class TrackpadErrorBanner extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final statusTheme = StatusTheme.of(context);
     final String message;
     final Color bannerColor;
     final IconData icon;
 
     if (status == RemoteInputStatus.locked) {
-      bannerColor = const Color(0xFFF87171);
+      bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.');
       icon = Icons.lock_outline;
     } else if (status == RemoteInputStatus.forbidden) {
-      bannerColor = const Color(0xFFFBBF24);
+      bannerColor = statusTheme.warning;
       message = statusMessage ?? tr('Dispositivo com permissão somente leitura (ViewerOnly). Controle remoto não permitido.');
       icon = Icons.visibility_outlined;
     } else if (status == RemoteInputStatus.conflict) {
-      bannerColor = const Color(0xFFF87171);
+      bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Outro dispositivo já está controlando esta sessão.');
       icon = Icons.warning_amber_rounded;
     } else if (status == RemoteInputStatus.expired) {
-      bannerColor = const Color(0xFFFBBF24);
+      bannerColor = statusTheme.warning;
       message = statusMessage ?? tr('Sessão expirada por inatividade (60s). Toque para reconectar.');
       icon = Icons.timer_off_outlined;
     } else {
-      bannerColor = const Color(0xFFEF4444);
+      bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Ocorreu um erro na sessão remota.');
       icon = Icons.error_outline;
     }
+
+    final bannerFg = StatusTheme.onTintedSurface(
+      bannerColor,
+      TrackpadPalette.background,
+      tintAlpha: 0.12,
+    );
 
     return Container(
       width: double.infinity,
@@ -363,13 +404,13 @@ class TrackpadErrorBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, color: bannerColor, size: 20),
+          Icon(icon, color: bannerFg, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
               style: TextStyle(
-                color: bannerColor,
+                color: bannerFg,
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),
@@ -377,7 +418,7 @@ class TrackpadErrorBanner extends StatelessWidget {
           ),
           IconButton(
             icon: const Icon(Icons.refresh, size: 18),
-            color: bannerColor,
+            color: bannerFg,
             tooltip: tr('Tentar reconectar'),
             onPressed: onReconnect,
           ),
