@@ -159,6 +159,7 @@ const fallbackActionCatalog = <ActionSchema>[
     title: 'Atalho de teclado',
     icon: 'keyboard',
     category: 'Sistema',
+    editor: 'hotkey',
     privileged: true,
     fields: [
       ActionField(
