@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:command/core/core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../connection/pc_store.dart';
@@ -486,7 +486,7 @@ class _StatusPageState extends State<StatusPage>
             return IntrinsicHeight(
               child: Row(
                 children: [
-                  Expanded(child: networkSection),
+                  Expanded(flex: 3, child: networkSection),
                   Container(
                     width: 1,
                     margin: const EdgeInsets.symmetric(horizontal: 12),
@@ -494,7 +494,10 @@ class _StatusPageState extends State<StatusPage>
                       alpha: 0.5,
                     ),
                   ),
-                  buildUptimeSection(CrossAxisAlignment.end),
+                  Flexible(
+                    flex: 2,
+                    child: buildUptimeSection(CrossAxisAlignment.end),
+                  ),
                 ],
               ),
             );
@@ -742,7 +745,7 @@ class _StatusPageState extends State<StatusPage>
 
                 const SizedBox(height: 16),
 
-                // 4. Adaptive Hardware Metrics Grid (CPU, RAM, Disco, GPU)
+                // 4. Adaptive Hardware Metrics Cards (CPU, RAM, Disco, GPU)
                 Watch((context) {
                   final stats = signalR.systemStats.value;
                   final isConnected =
@@ -750,14 +753,22 @@ class _StatusPageState extends State<StatusPage>
                   final lastUpdatedAt =
                       signalR.lastStatsAt.value ?? signalR.lastSeen.value;
                   final size = MediaQuery.sizeOf(context);
+                  final textScale =
+                      MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
                   final isCompactLandscape =
                       size.width > size.height && size.height < 600;
                   return LayoutBuilder(
                     builder: (context, constraints) {
-                      final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-                      final useSingleColumn =
-                          constraints.maxWidth < 320 || textScale >= 1.3;
-                      final metricCards = [
+                      final int columns;
+                      if (isCompactLandscape) {
+                        columns = size.width < 600 && textScale >= 1.6 ? 2 : 4;
+                      } else if (constraints.maxWidth < 320 ||
+                          (size.width < 600 && textScale >= 1.3)) {
+                        columns = 1;
+                      } else {
+                        columns = 2;
+                      }
+                      final cards = <Widget>[
                         StatusMetricCard(
                           title: 'CPU',
                           value: '${stats.cpuUsage.toStringAsFixed(1)}%',
@@ -805,56 +816,45 @@ class _StatusPageState extends State<StatusPage>
                         ),
                       ];
 
-                      if (useSingleColumn) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (int i = 0; i < metricCards.length; i++) ...[
-                              if (i > 0) const SizedBox(height: 12),
-                              metricCards[i],
-                            ],
-                          ],
+                      final rows = <Widget>[];
+                      for (var i = 0; i < cards.length; i += columns) {
+                        final rowCards = cards.sublist(
+                          i,
+                          (i + columns).clamp(0, cards.length),
                         );
-                      }
-
-                      if (isCompactLandscape) {
-                        return IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (int i = 0; i < metricCards.length; i++) ...[
-                                if (i > 0) const SizedBox(width: 12),
-                                Expanded(child: metricCards[i]),
-                              ],
-                            ],
-                          ),
-                        );
+                        if (rows.isNotEmpty) {
+                          rows.add(const SizedBox(height: 12));
+                        }
+                        if (columns == 1) {
+                          rows.add(rowCards.first);
+                        } else {
+                          rows.add(
+                            IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (var j = 0; j < rowCards.length; j++) ...[
+                                    if (j > 0) const SizedBox(width: 12),
+                                    Expanded(child: rowCards[j]),
+                                  ],
+                                  for (
+                                    var j = rowCards.length;
+                                    j < columns;
+                                    j++
+                                  ) ...[
+                                    const SizedBox(width: 12),
+                                    const Expanded(child: SizedBox.shrink()),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        }
                       }
 
                       return Column(
-                        children: [
-                          IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(child: metricCards[0]),
-                                const SizedBox(width: 12),
-                                Expanded(child: metricCards[1]),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(child: metricCards[2]),
-                                const SizedBox(width: 12),
-                                Expanded(child: metricCards[3]),
-                              ],
-                            ),
-                          ),
-                        ],
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: rows,
                       );
                     },
                   );

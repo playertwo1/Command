@@ -1,19 +1,22 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
+import 'package:command/src/security/paired_devices_sheet.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 /// Card Amethyst para o Centro de Segurança, RBAC, Backups e Integridade do Sistema (Ondas P0, P1 e P2).
 class SecurityCenterCard extends StatefulWidget {
   final CommandClient? client;
   final BiometricGuardService? guardService;
+  final String? currentDeviceId;
 
   const SecurityCenterCard({
     super.key,
     this.client,
     this.guardService,
+    this.currentDeviceId,
   });
 
   @override
@@ -123,6 +126,28 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
 
     if (authorized && mounted) {
       await EncryptedBackupSheet.show(context, widget.client!);
+    }
+  }
+
+  Future<void> _handleOpenPairedDevices() async {
+    if (widget.client == null) {
+      setState(() {
+        _checkError = 'Bridge não conectada.';
+      });
+      return;
+    }
+
+    final authorized = await _guard.confirmCriticalAction(
+      context,
+      actionTitle: 'Gerenciar Dispositivos Pareados',
+    );
+
+    if (authorized && mounted) {
+      await PairedDevicesSheet.show(
+        context,
+        widget.client!,
+        currentDeviceId: widget.currentDeviceId,
+      );
     }
   }
 
@@ -324,6 +349,38 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
             },
           ),
           const SizedBox(height: 12),
+
+          // Botão Dispositivos Pareados
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              key: const Key('btn_open_paired_devices'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: buttonBg,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  vertical: 13,
+                  horizontal: 16,
+                ),
+                alignment: Alignment.centerLeft,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: const BorderSide(color: borderColor),
+                ),
+              ),
+              onPressed: _handleOpenPairedDevices,
+              icon: const Icon(
+                Icons.devices_outlined,
+                color: amethystAccent,
+                size: 20,
+              ),
+              label: const Text(
+                'Dispositivos Pareados',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
 
           // Botão Backup Criptografado
           SizedBox(

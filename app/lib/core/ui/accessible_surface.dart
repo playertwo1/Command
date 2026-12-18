@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 class _SecondaryActivateIntent extends Intent {
@@ -27,6 +27,7 @@ class AccessibleSurface extends StatefulWidget {
     this.excludeSemantics = false,
     this.minWidth = 24.0,
     this.minHeight = 24.0,
+    this.alignment = Alignment.center,
     this.borderRadius,
     this.shape = BoxShape.rectangle,
     this.focusColor,
@@ -51,6 +52,7 @@ class AccessibleSurface extends StatefulWidget {
   final bool excludeSemantics;
   final double minWidth;
   final double minHeight;
+  final AlignmentGeometry alignment;
   final BorderRadiusGeometry? borderRadius;
   final BoxShape shape;
   final Color? focusColor;
@@ -198,9 +200,14 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
               onTapCancel: widget.onTapCancel,
               onTap: widget.onTap,
               onLongPress: widget.onLongPress,
-              child: ExcludeSemantics(
-                excluding: widget.excludeSemantics,
-                child: widget.child,
+              child: Align(
+                alignment: widget.alignment,
+                widthFactor: 1.0,
+                heightFactor: 1.0,
+                child: ExcludeSemantics(
+                  excluding: widget.excludeSemantics,
+                  child: widget.child,
+                ),
               ),
             ),
           ),

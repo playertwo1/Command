@@ -5,11 +5,12 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/reconnection_fallback_service.dart';
 import 'package:command/src/home/actions_page.dart';
 import 'package:command/src/home/pc_dashboard_card.dart';
+import 'package:command/src/home/status_metric_card.dart';
 import 'package:command/src/home/status_page.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -529,4 +530,252 @@ void main() {
       }
     },
   );
+
+  group('StatusPage responsive intrinsic-height cards at 200% text scale', () {
+    SystemStats sampleStats() => SystemStats(
+      cpuUsage: 48.5,
+      cpuTempC: 67.0,
+      ramUsage: 64.2,
+      ramTotal: 16384,
+      ramAvailable: 5865.5,
+      diskUsage: 71.0,
+      diskTotalGb: 500.0,
+      diskAvailableGb: 145.0,
+      netDown: 950.0,
+      netUp: 120.0,
+      gpuUsage: 35.0,
+      gpuTempC: 62.0,
+      uptimeSeconds: 3660,
+    );
+
+    testWidgets(
+      'renders connected cards without overflow at 360x800 with TextScaler.linear(2.0) and collapses to 1 column',
+      (tester) async {
+        tester.view.physicalSize = const Size(720, 1600); // 360x800 dp
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final signalR = SignalRService()..connectionStatus.value = 'Connected';
+        signalR.recordSystemStats(sampleStats());
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: StatusPage(
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+              signalRService: signalR,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(StatusMetricCard), findsNWidgets(4));
+
+        // Cards collapse to a single column on narrow screens at >= 1.6x scale.
+        final cpuRect = tester.getRect(find.byType(StatusMetricCard).at(0));
+        final ramRect = tester.getRect(find.byType(StatusMetricCard).at(1));
+        expect(cpuRect.left, closeTo(ramRect.left, 0.5));
+        expect(ramRect.top, greaterThanOrEqualTo(cpuRect.bottom + 11.5));
+
+        expect(find.text('CPU'), findsOneWidget);
+        expect(find.text('48.5%'), findsOneWidget);
+        expect(find.text('67°C'), findsOneWidget);
+        expect(find.text('Uso do processador'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('GPU'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('RAM'), findsOneWidget);
+        expect(find.text('Disco'), findsOneWidget);
+        expect(find.text('GPU'), findsOneWidget);
+        expect(find.text('35.0%'), findsOneWidget);
+        expect(find.text('62°C'), findsOneWidget);
+        expect(find.text('Vídeo / 3D Engine'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'renders offline cards without overflow at 360x800 with TextScaler.linear(2.0)',
+      (tester) async {
+        tester.view.physicalSize = const Size(720, 1600); // 360x800 dp
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final signalR = SignalRService()
+          ..connectionStatus.value = 'Disconnected';
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: StatusPage(
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+              signalRService: signalR,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        // Scroll past the disconnected banner so metric cards enter the ListView viewport.
+        await tester.scrollUntilVisible(
+          find.text('CPU'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(StatusMetricCard), findsNWidgets(4));
+        expect(find.text('Offline · Indisponível'), findsNWidgets(4));
+        expect(find.text('--'), findsNWidgets(4));
+
+        // With previous stats collected while still disconnected
+        signalR.recordSystemStats(
+          sampleStats(),
+          collectedAt: DateTime(2026, 12, 16, 14, 32, 5),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Offline · 14:32:05'), findsNWidgets(4));
+        expect(find.text('48.5%'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'renders connected and offline cards without overflow in compact landscape at TextScaler.linear(2.0)',
+      (tester) async {
+        tester.view.physicalSize = const Size(1688, 780); // 844x390 dp
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final signalR = SignalRService()..connectionStatus.value = 'Connected';
+        signalR.recordSystemStats(sampleStats());
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: StatusPage(
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+              signalRService: signalR,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(StatusMetricCard), findsNWidgets(4));
+
+        // All 4 cards share a single equal-height row in compact landscape.
+        final rects = List.generate(
+          4,
+          (i) => tester.getRect(find.byType(StatusMetricCard).at(i)),
+        );
+        for (var i = 1; i < rects.length; i++) {
+          expect(rects[i].top, closeTo(rects[0].top, 0.5));
+          expect(rects[i].height, closeTo(rects[0].height, 0.5));
+        }
+
+        expect(find.text('CPU'), findsOneWidget);
+        expect(find.text('48.5%'), findsOneWidget);
+        expect(find.text('RAM'), findsOneWidget);
+        expect(find.text('Disco'), findsOneWidget);
+        expect(find.text('GPU'), findsOneWidget);
+
+        // Switch to offline state in compact landscape at 2.0x scale
+        signalR.connectionStatus.value = 'Disconnected';
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.text('CPU'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('Offline ·'), findsNWidgets(4));
+      },
+    );
+
+    testWidgets(
+      'keeps 2x2 equal-height grid at 1.0x text scale on 360x800 portrait',
+      (tester) async {
+        tester.view.physicalSize = const Size(720, 1600); // 360x800 dp
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final signalR = SignalRService()..connectionStatus.value = 'Connected';
+        signalR.recordSystemStats(sampleStats());
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: StatusPage(
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+              signalRService: signalR,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final cpuRect = tester.getRect(find.byType(StatusMetricCard).at(0));
+        final ramRect = tester.getRect(find.byType(StatusMetricCard).at(1));
+        final diskRect = tester.getRect(find.byType(StatusMetricCard).at(2));
+        final gpuRect = tester.getRect(find.byType(StatusMetricCard).at(3));
+
+        // Row 1: CPU and RAM side by side with equal height
+        expect(cpuRect.top, closeTo(ramRect.top, 0.5));
+        expect(cpuRect.height, closeTo(ramRect.height, 0.5));
+        expect(ramRect.left, greaterThan(cpuRect.right));
+
+        // Row 2: Disco and GPU side by side with equal height
+        expect(diskRect.top, closeTo(gpuRect.top, 0.5));
+        expect(diskRect.height, closeTo(gpuRect.height, 0.5));
+        expect(gpuRect.left, greaterThan(diskRect.right));
+      },
+    );
+  });
 }

@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:command/core/core.dart';
 import '../home/friendly_pc_error.dart';
@@ -247,7 +247,8 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           // Barra de Breadcrumbs
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.2),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -263,38 +264,62 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     runSpacing: 4,
                     children: [
-                      InkWell(
+                      AccessibleSurface(
+                        key: const ValueKey('breadcrumb_root'),
+                        minWidth: 24,
+                        minHeight: 32,
+                        borderRadius: BorderRadius.circular(6),
+                        semanticLabel: '${tr('Pasta')}: $_rootId',
+                        excludeSemantics: true,
                         onTap: () => _navigateToCrumbIndex(-1),
-                        child: Text(
-                          _rootId,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFFA78BFA),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            _rootId,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFFA78BFA),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       ),
                       for (int i = 0; i < crumbs.length; i++) ...[
                         const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 4),
+                          padding: EdgeInsets.symmetric(horizontal: 2),
                           child: Text('/', style: TextStyle(color: Colors.white38)),
                         ),
-                        InkWell(
+                        AccessibleSurface(
+                          key: ValueKey('breadcrumb_crumb_$i'),
+                          minWidth: 24,
+                          minHeight: 32,
+                          borderRadius: BorderRadius.circular(6),
+                          semanticLabel: '${tr('Pasta')}: ${crumbs[i]}',
+                          excludeSemantics: true,
                           onTap: () => _navigateToCrumbIndex(i),
-                          child: Text(
-                            crumbs[i],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: i == crumbs.length - 1
-                                  ? Colors.white
-                                  : const Color(0xFFA78BFA),
-                              fontWeight: i == crumbs.length - 1
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              fontSize: 13,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              crumbs[i],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: i == crumbs.length - 1
+                                    ? Colors.white
+                                    : const Color(0xFFA78BFA),
+                                fontWeight: i == crumbs.length - 1
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ),

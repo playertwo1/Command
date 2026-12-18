@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/config/integrations_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeIntegrationsSubClient extends IntegrationsClient {

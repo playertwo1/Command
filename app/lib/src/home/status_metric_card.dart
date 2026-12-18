@@ -1,5 +1,5 @@
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'thermal_color.dart';
 
@@ -120,26 +120,25 @@ class StatusMetricCard extends StatelessWidget {
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Flexible(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: isConnected ? null : mutedColor,
-                            ),
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: isConnected ? null : mutedColor,
                           ),
                         ),
-                        if (showTempBadge) ...[
-                          const SizedBox(width: 6),
+                        if (showTempBadge)
                           _buildTempBadge(theme, tempC, muted: !isConnected),
-                        ],
                       ],
                     ),
                   ),
@@ -151,7 +150,7 @@ class StatusMetricCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -168,8 +167,6 @@ class StatusMetricCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subvalue,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: mutedColor,
                       fontSize: 12,
@@ -177,7 +174,7 @@ class StatusMetricCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               if (isConnected)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
@@ -204,8 +201,6 @@ class StatusMetricCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         offlineStatusText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
