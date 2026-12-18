@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:command/core/command_client/models/power_models.dart';
+import 'package:command/core/core.dart';
 
 /// Função injetável para envio do datagrama UDP (permite testes isolados sem rede real).
 typedef WakePacketSender = Future<int> Function(
@@ -89,25 +89,39 @@ class WakeOnLanService {
 
     if (parts.length != 6) {
       throw FormatException(
-        'Endereço MAC inválido (deve conter 6 octetos hexadecimais): "$mac"',
+        tr('Endereço MAC inválido (deve conter 6 octetos hexadecimais): "{mac}"', {
+          'mac': mac,
+        }),
       );
     }
 
     final bytes = <int>[];
     for (final part in parts) {
       if (part.isEmpty || part.length > 2) {
-        throw FormatException('Octeto inválido "$part" no MAC "$mac"');
+        throw FormatException(
+          tr('Octeto inválido "{part}" no MAC "{mac}"', {
+            'part': part,
+            'mac': mac,
+          }),
+        );
       }
       final byteVal = int.tryParse(part, radix: 16);
       if (byteVal == null || byteVal < 0 || byteVal > 255) {
-        throw FormatException('Valor hex inválido "$part" no MAC "$mac"');
+        throw FormatException(
+          tr('Valor hex inválido "{part}" no MAC "{mac}"', {
+            'part': part,
+            'mac': mac,
+          }),
+        );
       }
       bytes.add(byteVal);
     }
 
     if (bytes.every((b) => b == 0x00) || bytes.every((b) => b == 0xFF)) {
       throw FormatException(
-        'Endereço MAC reservado ou inválido para Wake-on-LAN: "$mac"',
+        tr('Endereço MAC reservado ou inválido para Wake-on-LAN: "{mac}"', {
+          'mac': mac,
+        }),
       );
     }
 
@@ -189,31 +203,31 @@ class WakeOnLanService {
     final steps = <String>[];
     if (tailscaleDetected) {
       steps.add(
-        'Tailscale não transporta broadcast do segmento LAN. Conecte o celular na mesma rede local conhecida do PC.',
+        tr('Tailscale não transporta broadcast do segmento LAN. Conecte o celular na mesma rede local conhecida do PC.'),
       );
     }
     if (wifiChanged) {
       steps.add(
-        'O celular parece estar em outra rede Wi-Fi/sub-rede diferente do PC salvo. Volte ao Wi-Fi da LAN do PC e tente novamente.',
+        tr('O celular parece estar em outra rede Wi-Fi/sub-rede diferente do PC salvo. Volte ao Wi-Fi da LAN do PC e tente novamente.'),
       );
     }
     if (wifiInterface) {
       steps.add(
-        'O MAC salvo é de uma interface Wi-Fi. Prefira cabo Ethernet: despertar por Wi-Fi depende do hardware e nem sempre funciona.',
+        tr('O MAC salvo é de uma interface Wi-Fi. Prefira cabo Ethernet: despertar por Wi-Fi depende do hardware e nem sempre funciona.'),
       );
     } else {
       steps.add(
-        'Confira se o PC está conectado via cabo Ethernet e na mesma rede local conhecida.',
+        tr('Confira se o PC está conectado via cabo Ethernet e na mesma rede local conhecida.'),
       );
     }
     steps.add(
-      'Confira na BIOS/UEFI se Wake-on-LAN / PME está habilitado (e se ErP não corta energia da placa de rede).',
+      tr('Confira na BIOS/UEFI se Wake-on-LAN / PME está habilitado (e se ErP não corta energia da placa de rede).'),
     );
     steps.add(
-      'Confira a placa de rede e o driver no Windows (Gerenciamento de Energia > permitir Magic Packet).',
+      tr('Confira a placa de rede e o driver no Windows (Gerenciamento de Energia > permitir Magic Packet).'),
     );
     steps.add(
-      'Confira o estado de energia suportado: teste primeiro em repouso (S3) na tomada. Despertar por Wi-Fi, notebook fora da tomada, hibernação ou PC desligado depende do hardware e configuração.',
+      tr('Confira o estado de energia suportado: teste primeiro em repouso (S3) na tomada. Despertar por Wi-Fi, notebook fora da tomada, hibernação ou PC desligado depende do hardware e configuração.'),
     );
     return steps;
   }
@@ -233,9 +247,11 @@ class WakeOnLanService {
     if (effectiveMac.isEmpty) {
       return WakeDiagnosticResult(
         readiness: 'error',
-        title: 'Wake-on-LAN não configurado',
-        message:
-            'Nenhum endereço MAC salvo para "$targetName". Valide a interface e confirme o MAC antes de tentar acordar este PC.',
+        title: tr('Wake-on-LAN não configurado'),
+        message: tr(
+          'Nenhum endereço MAC salvo para "{targetName}". Valide a interface e confirme o MAC antes de tentar acordar este PC.',
+          {'targetName': targetName},
+        ),
         steps: defaultTroubleshootingSteps(),
       );
     }
@@ -243,9 +259,11 @@ class WakeOnLanService {
     if (!isValidMacAddress(effectiveMac)) {
       return WakeDiagnosticResult(
         readiness: 'error',
-        title: 'MAC inválido',
-        message:
-            'O endereço MAC "$effectiveMac" de "$targetName" é inválido. Use 6 octetos hexadecimais (ex.: 02:1A:2B:3C:4D:5E).',
+        title: tr('MAC inválido'),
+        message: tr(
+          'O endereço MAC "{mac}" de "{targetName}" é inválido. Use 6 octetos hexadecimais (ex.: 02:1A:2B:3C:4D:5E).',
+          {'mac': effectiveMac, 'targetName': targetName},
+        ),
         steps: defaultTroubleshootingSteps(),
       );
     }
@@ -253,8 +271,11 @@ class WakeOnLanService {
     if (port < 1 || port > 65535) {
       return WakeDiagnosticResult(
         readiness: 'error',
-        title: 'Porta WoL inválida',
-        message: 'A porta UDP $port é inválida. Use uma porta entre 1 e 65535 (padrão: 9).',
+        title: tr('Porta WoL inválida'),
+        message: tr(
+          'A porta UDP {port} é inválida. Use uma porta entre 1 e 65535 (padrão: 9).',
+          {'port': port},
+        ),
         steps: defaultTroubleshootingSteps(),
       );
     }
@@ -271,9 +292,11 @@ class WakeOnLanService {
     if (isTailscale) {
       return WakeDiagnosticResult(
         readiness: 'warning',
-        title: 'Rede Tailscale / VPN detectada',
-        message:
-            'Tailscale não transporta broadcast Wake-on-LAN do segmento local. O pacote pode não alcançar "$targetName" fora da LAN conhecida.',
+        title: tr('Rede Tailscale / VPN detectada'),
+        message: tr(
+          'Tailscale não transporta broadcast Wake-on-LAN do segmento local. O pacote pode não alcançar "{targetName}" fora da LAN conhecida.',
+          {'targetName': targetName},
+        ),
         steps: defaultTroubleshootingSteps(tailscaleDetected: true),
         isTailscaleWarning: true,
       );
@@ -287,9 +310,15 @@ class WakeOnLanService {
     if (wifiChanged) {
       return WakeDiagnosticResult(
         readiness: 'warning',
-        title: 'Possível mudança de Wi-Fi',
-        message:
-            'O IP atual do celular ($currentClientIp) está em uma sub-rede diferente da LAN salva de "$targetName" ($effectiveTargetIp).',
+        title: tr('Possível mudança de Wi-Fi'),
+        message: tr(
+          'O IP atual do celular ({currentClientIp}) está em uma sub-rede diferente da LAN salva de "{targetName}" ({effectiveTargetIp}).',
+          {
+            'currentClientIp': currentClientIp,
+            'targetName': targetName,
+            'effectiveTargetIp': effectiveTargetIp,
+          },
+        ),
         steps: defaultTroubleshootingSteps(wifiChanged: true),
         isWifiChangeWarning: true,
       );
@@ -301,9 +330,11 @@ class WakeOnLanService {
     if (isWifiInterface) {
       return WakeDiagnosticResult(
         readiness: 'warning',
-        title: 'Interface Wi-Fi detectada',
-        message:
-            'O MAC de "$targetName" pertence a uma interface Wi-Fi. Wake-on-LAN sem fio depende do hardware/driver; Ethernet é mais confiável.',
+        title: tr('Interface Wi-Fi detectada'),
+        message: tr(
+          'O MAC de "{targetName}" pertence a uma interface Wi-Fi. Wake-on-LAN sem fio depende do hardware/driver; Ethernet é mais confiável.',
+          {'targetName': targetName},
+        ),
         steps: defaultTroubleshootingSteps(wifiInterface: true),
         isWifiInterfaceWarning: true,
       );
@@ -311,9 +342,14 @@ class WakeOnLanService {
 
     return WakeDiagnosticResult(
       readiness: 'ready',
-      title: 'Pronto na LAN conhecida',
-      message:
-          'MAC ${normalizeMacAddress(effectiveMac)} validado para "$targetName" na rede local.',
+      title: tr('Pronto na LAN conhecida'),
+      message: tr(
+        'MAC {mac} validado para "{targetName}" na rede local.',
+        {
+          'mac': normalizeMacAddress(effectiveMac),
+          'targetName': targetName,
+        },
+      ),
       steps: defaultTroubleshootingSteps(),
     );
   }
@@ -432,7 +468,10 @@ class WakeOnLanService {
       WakeVerificationStatus.sending,
       0,
       maxAttempts,
-      'Enviando pedido Wake-on-LAN para $targetName ($normalizedMac)...',
+      tr('Enviando pedido Wake-on-LAN para {targetName} ({mac})...', {
+        'targetName': targetName,
+        'mac': normalizedMac,
+      }),
     );
 
     bool sent;
@@ -444,7 +483,10 @@ class WakeOnLanService {
         sender: sender,
       );
     } catch (e) {
-      final msg = 'Falha ao enviar Magic Packet para $targetName: $e';
+      final msg = tr('Falha ao enviar Magic Packet para {targetName}: {error}', {
+        'targetName': targetName,
+        'error': e,
+      });
       onStatusChanged?.call(WakeVerificationStatus.error, 0, maxAttempts, msg);
       return WakeVerificationResult(
         status: WakeVerificationStatus.error,
@@ -460,8 +502,9 @@ class WakeOnLanService {
     }
 
     if (!sent) {
-      const msg =
-          'Não foi possível enviar o pacote Wake-on-LAN pela rede atual.';
+      final msg = tr(
+        'Não foi possível enviar o pacote Wake-on-LAN pela rede atual.',
+      );
       onStatusChanged?.call(WakeVerificationStatus.error, 0, maxAttempts, msg);
       return WakeVerificationResult(
         status: WakeVerificationStatus.error,
@@ -485,13 +528,15 @@ class WakeOnLanService {
         port: port,
         attemptsUsed: 0,
         maxAttempts: maxAttempts,
-        summary: 'Verificação cancelada.',
+        summary: tr('Verificação cancelada.'),
         cancelled: true,
       );
     }
 
-    final sentNotice =
-        'Pedido enviado para $targetName ($normalizedMac). Aguardando o PC voltar a responder...';
+    final sentNotice = tr(
+      'Pedido enviado para {targetName} ({mac}). Aguardando o PC voltar a responder...',
+      {'targetName': targetName, 'mac': normalizedMac},
+    );
     onStatusChanged?.call(
       WakeVerificationStatus.sentWaiting,
       0,
@@ -502,8 +547,10 @@ class WakeOnLanService {
     // Se não há cliente/probe pareado para verificar, nunca declarar sucesso falso:
     // informar explicitamente "sem confirmação".
     if (probeConnection == null || maxAttempts <= 0) {
-      final noProbeMsg =
-          'Pedido enviado para $targetName, mas sem confirmação automática da conexão pareada.';
+      final noProbeMsg = tr(
+        'Pedido enviado para {targetName}, mas sem confirmação automática da conexão pareada.',
+        {'targetName': targetName},
+      );
       onStatusChanged?.call(
         WakeVerificationStatus.unconfirmed,
         0,
@@ -533,7 +580,7 @@ class WakeOnLanService {
           port: port,
           attemptsUsed: attempt - 1,
           maxAttempts: maxAttempts,
-          summary: 'Verificação cancelada ao trocar de alvo.',
+          summary: tr('Verificação cancelada ao trocar de alvo.'),
           cancelled: true,
         );
       }
@@ -551,7 +598,7 @@ class WakeOnLanService {
           port: port,
           attemptsUsed: attempt - 1,
           maxAttempts: maxAttempts,
-          summary: 'Verificação cancelada ao trocar de alvo.',
+          summary: tr('Verificação cancelada ao trocar de alvo.'),
           cancelled: true,
         );
       }
@@ -560,7 +607,14 @@ class WakeOnLanService {
         WakeVerificationStatus.sentWaiting,
         attempt,
         maxAttempts,
-        'Pedido enviado — verificando resposta de $targetName ($attempt/$maxAttempts)...',
+        tr(
+          'Pedido enviado — verificando resposta de {targetName} ({attempt}/{maxAttempts})...',
+          {
+            'targetName': targetName,
+            'attempt': attempt,
+            'maxAttempts': maxAttempts,
+          },
+        ),
       );
 
       bool responded = false;
@@ -579,13 +633,15 @@ class WakeOnLanService {
           port: port,
           attemptsUsed: attempt,
           maxAttempts: maxAttempts,
-          summary: 'Verificação cancelada ao trocar de alvo.',
+          summary: tr('Verificação cancelada ao trocar de alvo.'),
           cancelled: true,
         );
       }
 
       if (responded) {
-        final okMsg = '$targetName voltou a responder na conexão pareada.';
+        final okMsg = tr('{targetName} voltou a responder na conexão pareada.', {
+          'targetName': targetName,
+        });
         onStatusChanged?.call(
           WakeVerificationStatus.confirmed,
           attempt,
@@ -605,8 +661,10 @@ class WakeOnLanService {
       }
     }
 
-    final timeoutMsg =
-        'Pedido enviado para $targetName, mas sem confirmação após $maxAttempts verificações. Enviar o pacote não garante que o PC acordou.';
+    final timeoutMsg = tr(
+      'Pedido enviado para {targetName}, mas sem confirmação após {maxAttempts} verificações. Enviar o pacote não garante que o PC acordou.',
+      {'targetName': targetName, 'maxAttempts': maxAttempts},
+    );
     onStatusChanged?.call(
       WakeVerificationStatus.unconfirmed,
       maxAttempts,

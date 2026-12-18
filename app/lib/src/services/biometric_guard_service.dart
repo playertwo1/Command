@@ -113,7 +113,9 @@ class BiometricGuardService extends ChangeNotifier {
   /// Salva um novo PIN de 4 dígitos como hash SHA-256 com salt aleatório.
   Future<void> setPin(String newPin) async {
     if (!isValidPinFormat(newPin)) {
-      throw ArgumentError('O PIN deve conter exatamente 4 dígitos numéricos.');
+      throw ArgumentError(
+        tr('O PIN deve conter exatamente 4 dígitos numéricos.'),
+      );
     }
 
     final salt = _generateSalt();
@@ -198,7 +200,7 @@ class BiometricGuardService extends ChangeNotifier {
   /// Ativa ou desativa a proteção por PIN e persiste a preferência.
   Future<void> setGuardEnabled(bool value) async {
     if (value && !hasPin) {
-      throw StateError('Configure um PIN antes de ativar a proteção.');
+      throw StateError(tr('Configure um PIN antes de ativar a proteção.'));
     }
 
     final prefs = await _prefsProvider();
