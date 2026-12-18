@@ -311,9 +311,9 @@ void main() {
 
         // Emit capture_screen shortcut while running
         shortcutService.emitUri('command://shortcut/capture_screen');
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
-        await tester.pump();
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
 
         // Switched to Actions tab (index 1) and shows loading indicator
         final updatedNavBar = tester.widget<BottomNavigationBar>(

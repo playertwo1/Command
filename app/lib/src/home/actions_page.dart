@@ -57,8 +57,11 @@ class ActionsPage extends StatefulWidget {
 
 class _ActionsPageState extends State<ActionsPage>
     with PcOverviewControllerOwnerMixin<ActionsPage> {
+  final GlobalKey<PowerControlCardState> _powerCardKey =
+      GlobalKey<PowerControlCardState>();
   final GlobalKey _screenshotCardKey = GlobalKey();
   bool _shortcutReady = false;
+  bool _capturedViaShortcut = false;
 
   @override
   PcOverviewController? get externalOverviewController => widget.controller;
@@ -111,6 +114,10 @@ class _ActionsPageState extends State<ActionsPage>
     super.dispose();
   }
 
+  static bool _isActionsShortcut(AndroidShortcutAction action) =>
+      action == AndroidShortcutAction.captureScreen ||
+      action == AndroidShortcutAction.wolSetup ||
+      action == AndroidShortcutAction.openActions;
   void _onShortcutRequestChanged() {
     if (!_shortcutReady) return;
     _consumePendingShortcutRequest();
@@ -119,18 +126,52 @@ class _ActionsPageState extends State<ActionsPage>
   void _consumePendingShortcutRequest() {
     final notifier = widget.shortcutRequestNotifier;
     final request = notifier?.value;
-    if (request == null || !mounted) return;
-    if (request.action != AndroidShortcutAction.captureScreen) return;
+    if (request == null || !mounted || !_isActionsShortcut(request.action)) {
+      return;
+    }
     notifier!.value = null;
-    unawaited(_handleScreenshotShortcut());
+    unawaited(_executeShortcutRequest(request));
   }
 
-  Future<void> _handleScreenshotShortcut() async {
+  Future<void> _executeShortcutRequest(AndroidShortcutRequest request) async {
     if (!mounted) return;
+    switch (request.action) {
+      case AndroidShortcutAction.captureScreen:
+        _scrollToKey(_screenshotCardKey);
+        if (overviewController.targetClient == null) {
+          showShareErrorSnackBar(
+            context,
+            tr('Nenhum PC conectado está selecionado.'),
+          );
+          await overviewController.captureScreenshot();
+          return;
+        }
+        await overviewController.captureScreenshot();
+        if (mounted &&
+            overviewController.screenshotError == null &&
+            overviewController.lastScreenshot != null) {
+          setState(() => _capturedViaShortcut = true);
+        }
+        return;
+      case AndroidShortcutAction.wolSetup:
+        _scrollToKey(_powerCardKey);
+        await _triggerWolSetupDialog();
+        return;
+      case AndroidShortcutAction.openActions:
+        _scrollToKey(_screenshotCardKey);
+        return;
+      case AndroidShortcutAction.statusPc:
+      case AndroidShortcutAction.workMode:
+      case AndroidShortcutAction.wakeOnLan:
+      case AndroidShortcutAction.openAudio:
+        return;
+    }
+  }
+
+  void _scrollToKey(GlobalKey key) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final ctx = _screenshotCardKey.currentContext;
-      if (ctx != null) {
+      final ctx = key.currentContext;
+      if (mounted && ctx != null) {
         Scrollable.ensureVisible(
           ctx,
           duration: const Duration(milliseconds: 250),
@@ -139,12 +180,38 @@ class _ActionsPageState extends State<ActionsPage>
         );
       }
     });
+  }
+
+  Future<void> _triggerWolSetupDialog() async {
+    final state = _powerCardKey.currentState;
+    if (state != null) {
+      await state.openWakeConfigDialog(sendAfterSave: false);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(
+          _powerCardKey.currentState?.openWakeConfigDialog(
+            sendAfterSave: false,
+          ),
+        );
+      }
+    });
+  }
+
+  Future<void> _triggerManualScreenshot() async {
+    if (_capturedViaShortcut && mounted) {
+      setState(() => _capturedViaShortcut = false);
+    }
     await overviewController.captureScreenshot();
   }
 
   Future<void> _handleSwitchPc(SavedPc pc) async {
     final switched = await overviewController.switchPc(pc);
     if (switched && mounted) {
+      if (_capturedViaShortcut) {
+        setState(() => _capturedViaShortcut = false);
+      }
       unawaited(overviewController.fetchRoutines());
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -472,7 +539,6 @@ class _ActionsPageState extends State<ActionsPage>
       ),
     );
   }
-
   Future<void> _pickAndSendFile() async {
     final client = overviewController.targetClient;
     final target = overviewController.targetPc;
@@ -689,121 +755,121 @@ class _ActionsPageState extends State<ActionsPage>
                 overviewController.fetchRoutines(),
               ]);
             },
-            child: SingleChildScrollView(
+            child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
+              scrollCacheExtent: const ScrollCacheExtent.pixels(3000),
               padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  LocalQuickCommandBar(
-                    targetPcName: targetPc?.name ?? tr('Nenhum PC selecionado'),
-                    onTriggerAction:
-                        overviewController.executeConfirmedQuickCommand,
-                  ),
-                  const SizedBox(height: 12),
-                  _buildRoutinesCard(theme),
-                  const SizedBox(height: 12),
-                  PowerControlCard(
-                    client: overviewController.targetClient,
-                    targetPc: targetPc,
-                    targetPcName: targetPc?.name,
-                    savedMacAddress: targetPc?.wolConfig?.macAddress,
-                    guardService: widget.guardService,
-                    onWakeConfigSaved: (_) => overviewController.loadPc(),
-                    onOpenDockMode: () {
-                      final hasTargetClient =
-                          overviewController.targetClient != null;
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => DockDashboardPage(
-                            initialStats: signalR?.systemStats.value,
-                            signalRService: signalR,
-                            pcName:
-                                targetPc?.name ?? activePc?.name ?? 'Command PC',
-                            onLockPc: hasTargetClient
-                                ? overviewController.lockTargetPc
-                                : null,
-                            onCaptureScreen: hasTargetClient
-                                ? () => overviewController.captureScreenshot(
-                                    rethrowOnError: true,
-                                  )
-                                : null,
-                          ),
+              children: [
+                LocalQuickCommandBar(
+                  targetPcName: targetPc?.name ?? tr('Nenhum PC selecionado'),
+                  onTriggerAction:
+                      overviewController.executeConfirmedQuickCommand,
+                ),
+                const SizedBox(height: 12),
+                _buildRoutinesCard(theme),
+                const SizedBox(height: 12),
+                PowerControlCard(
+                  key: _powerCardKey,
+                  client: overviewController.targetClient,
+                  targetPc: targetPc,
+                  targetPcName: targetPc?.name,
+                  savedMacAddress: targetPc?.wolConfig?.macAddress,
+                  guardService: widget.guardService,
+                  onWakeConfigSaved: (_) => overviewController.loadPc(),
+                  onOpenDockMode: () {
+                    final hasTargetClient =
+                        overviewController.targetClient != null;
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => DockDashboardPage(
+                          initialStats: signalR?.systemStats.value,
+                          signalRService: signalR,
+                          pcName:
+                              targetPc?.name ?? activePc?.name ?? 'Command PC',
+                          onLockPc: hasTargetClient
+                              ? overviewController.lockTargetPc
+                              : null,
+                          onCaptureScreen: hasTargetClient
+                              ? () => overviewController.captureScreenshot(
+                                  rethrowOnError: true,
+                                )
+                              : null,
                         ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  RemoteInputCard(
-                    client: overviewController.targetClient,
-                    targetPc: targetPc,
-                    onOpenTrackpad: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => TrackpadPage(
-                            client: overviewController.targetClient,
-                            initialPc: targetPc,
-                            availablePcs: overviewController.activityPcs,
-                            clientForPc: overviewController.clientForPc,
-                          ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                RemoteInputCard(
+                  client: overviewController.targetClient,
+                  targetPc: targetPc,
+                  onOpenTrackpad: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => TrackpadPage(
+                          client: overviewController.targetClient,
+                          initialPc: targetPc,
+                          availablePcs: overviewController.activityPcs,
+                          clientForPc: overviewController.clientForPc,
                         ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  _buildLiveStreamCard(),
-                  const SizedBox(height: 12),
-                  StatusScreenshotCard(
-                    key: _screenshotCardKey,
-                    lastScreenshot: overviewController.lastScreenshot,
-                    lastScreenshotBytes: overviewController.lastScreenshotBytes,
-                    capturing: overviewController.capturingScreenshot,
-                    error: overviewController.screenshotError,
-                    onCapture: overviewController.targetClient != null
-                        ? overviewController.captureScreenshot
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  StatusTransferCard(
-                    targetPcName: targetPc?.name,
-                    outboundFiles: overviewController.outboundFiles,
-                    loading: overviewController.loadingTransfers,
-                    error: overviewController.transferError,
-                    pendingDownloads: overviewController.pendingDownloads,
-                    uploadingInbound: overviewController.uploadingInbound,
-                    onOpenRemoteFileManager: () {
-                      final pc = overviewController.currentPc;
-                      final effectiveClient =
-                          overviewController.client ??
-                          CommandClient(
-                            baseUrl: pc != null
-                                ? 'http://${pc.ip}:${pc.port}'
-                                : 'http://10.0.2.2:4787',
-                          );
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => RemoteFileManagerPage(
-                            client:
-                                overviewController.targetClient ??
-                                effectiveClient,
-                            deviceId: targetPc?.id,
-                            targetPcName: targetPc?.name,
-                          ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                _buildLiveStreamCard(),
+                const SizedBox(height: 12),
+                StatusScreenshotCard(
+                  key: _screenshotCardKey,
+                  lastScreenshot: overviewController.lastScreenshot,
+                  lastScreenshotBytes: overviewController.lastScreenshotBytes,
+                  capturing: overviewController.capturingScreenshot,
+                  error: overviewController.screenshotError,
+                  onCapture: overviewController.targetClient != null
+                      ? _triggerManualScreenshot
+                      : null,
+                  capturedViaShortcut: _capturedViaShortcut,
+                ),
+                const SizedBox(height: 12),
+                StatusTransferCard(
+                  targetPcName: targetPc?.name,
+                  outboundFiles: overviewController.outboundFiles,
+                  loading: overviewController.loadingTransfers,
+                  error: overviewController.transferError,
+                  pendingDownloads: overviewController.pendingDownloads,
+                  uploadingInbound: overviewController.uploadingInbound,
+                  onOpenRemoteFileManager: () {
+                    final pc = overviewController.currentPc;
+                    final effectiveClient =
+                        overviewController.client ??
+                        CommandClient(
+                          baseUrl: pc != null
+                              ? 'http://${pc.ip}:${pc.port}'
+                              : 'http://10.0.2.2:4787',
+                        );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => RemoteFileManagerPage(
+                          client:
+                              overviewController.targetClient ??
+                              effectiveClient,
+                          deviceId: targetPc?.id,
+                          targetPcName: targetPc?.name,
                         ),
-                      );
-                    },
-                    onRefresh: overviewController.fetchTransfers,
-                    onDownloadFile: _handleDownloadFile,
-                    onPickAndSendFile: _pickAndSendFile,
-                  ),
-                  const SizedBox(height: 12),
-                  SecurityCenterCard(
-                    client: overviewController.targetClient,
-                    guardService: widget.guardService,
-                    currentDeviceId: targetPc?.controlDeviceId,
-                  ),
-                ],
-              ),
+                      ),
+                    );
+                  },
+                  onRefresh: overviewController.fetchTransfers,
+                  onDownloadFile: _handleDownloadFile,
+                  onPickAndSendFile: _pickAndSendFile,
+                ),
+                const SizedBox(height: 12),
+                SecurityCenterCard(
+                  client: overviewController.targetClient,
+                  guardService: widget.guardService,
+                  currentDeviceId: targetPc?.controlDeviceId,
+                ),
+              ],
             ),
           ),
         );

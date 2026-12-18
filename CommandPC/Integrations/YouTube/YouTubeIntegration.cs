@@ -130,11 +130,13 @@ namespace Command.Integrations
                 await BroadcastAsync();
                 return Html(L.T("YouTube conectado"), L.T("Canal {channel}. Pode fechar esta aba.", ("channel", Channel)));
             }
+#pragma warning disable CA1031 // Callback OAuth retorna pagina HTML amigavel ao usuario em caso de falha
             catch (Exception ex)
             {
                 _error = ex.Message;
                 return Html("YouTube", L.T("Não deu certo: {error}", ("error", L.T(ex.Message))));
             }
+#pragma warning restore CA1031
         }
 
         public override Task LogoutAsync()
@@ -158,7 +160,9 @@ namespace Command.Integrations
                 {
                     _nextRefresh = DateTime.UtcNow.AddSeconds(60);
                     try { await RefreshAsync(); }
+#pragma warning disable CA1031 // Refresh periodico em background registra falha em debug e tenta novamente no proximo ciclo
                     catch (Exception ex) { Logger.LogDebug(ex, "YouTube: falha ao ler a transmissão"); }
+#pragma warning restore CA1031
                 }
                 await Wait(TimeSpan.FromSeconds(2), stoppingToken);
             }

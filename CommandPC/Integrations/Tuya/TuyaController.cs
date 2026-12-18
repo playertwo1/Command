@@ -39,7 +39,9 @@ namespace Command.Controllers
                 return BadRequest(new { error = L.T("userCode obrigatorio") });
 
             try { return Ok(await _tuya.StartPairingAsync(dto.UserCode!.Trim())); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Tuya traduz falhas de API/rede em 502
             catch (Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         /// <summary>
@@ -51,7 +53,9 @@ namespace Command.Controllers
         {
             try { return Ok(new { scanned = await _tuya.PollPairingAsync() }); }
             catch (InvalidOperationException ex) { return StatusCode(410, new { error = L.T(ex.Message) }); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Tuya traduz falhas de API/rede em 502
             catch (Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         [HttpGet("state")]
@@ -61,7 +65,9 @@ namespace Command.Controllers
         public async Task<IActionResult> Connect()
         {
             try { await _tuya.ConnectAsync(); return Ok(_tuya.GetStatePayload()); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Tuya traduz falhas de API/rede em 502
             catch (Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         /// <summary>Reenumera na nuvem. Caro em cota: so a pedido explicito do usuario.</summary>
@@ -69,7 +75,9 @@ namespace Command.Controllers
         public async Task<IActionResult> RefreshDevices()
         {
             try { await _tuya.RefreshDevicesAsync(); return Ok(_tuya.GetStatePayload()); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Tuya traduz falhas de API/rede em 502
             catch (Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         /// <summary>Usado pelo botao "testar" do editor.</summary>
@@ -97,7 +105,9 @@ namespace Command.Controllers
                 await _tuya.SendCommandAsync(dto.DeviceId!, dto.Code!, dto.Value);
                 return Ok();
             }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Tuya traduz falhas de API/rede em 502
             catch (Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         /// <summary>

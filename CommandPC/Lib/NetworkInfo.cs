@@ -24,9 +24,10 @@ namespace Command.Lib
                 if (socket.LocalEndPoint is IPEndPoint ep && !ep.Address.Equals(IPAddress.Any))
                     return ep.Address.ToString();
             }
-            catch
+            catch (SocketException ex)
             {
                 // sem rota para o remetente: cai no IP genérico da LAN
+                Log.Debug(ex, "NetworkInfo: sem rota UDP para {Remote}; usando IP generico da LAN", remote);
             }
             return GetLanIp();
         }
@@ -44,9 +45,10 @@ namespace Command.Lib
                 if (socket.LocalEndPoint is IPEndPoint ep && !ep.Address.Equals(IPAddress.Any))
                     return ep.Address.ToString();
             }
-            catch
+            catch (SocketException ex)
             {
                 // sem rota padrão (PC offline): procura nas interfaces
+                Log.Debug(ex, "NetworkInfo: sem rota padrao UDP; procurando nas interfaces");
             }
             return FindLanIpFromInterfaces() ?? "127.0.0.1";
         }
