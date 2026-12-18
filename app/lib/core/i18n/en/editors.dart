@@ -204,6 +204,8 @@ const Map<String, String> enEditors = {
   'Desfazer': 'Undo',
   'Salvar': 'Save',
   'Menu Iniciar': 'Start Menu',
+  'Esc': 'Esc',
+  'Enter': 'Enter',
   'Espaço': 'Space',
   'Atualizar': 'Refresh',
   'Tela cheia': 'Fullscreen',
