@@ -19,10 +19,17 @@ namespace Command.Services
         /// <summary>Estado real de reprodução; false se a sessão morreu na leitura.</summary>
         bool IsPlaying { get; }
 
+        /// <summary>Duração total da mídia em segundos (0 se desconhecida ou ao vivo).</summary>
+        double DurationSeconds { get; }
+
         /// <summary>Envia um comando já normalizado (<see cref="MediaCommands"/>). True = o
         /// player aceitou; false = o player recusou (comando não suportado pela fonte).
         /// Lança se a sessão sumiu no meio do comando.</summary>
         Task<bool> SendAsync(string command);
+
+        /// <summary>Move a posição de reprodução para <paramref name="positionSeconds"/>.
+        /// True = o player aceitou; false = o player recusou.</summary>
+        Task<bool> SeekAsync(double positionSeconds);
     }
 
     public static class MediaCommands
@@ -51,6 +58,8 @@ namespace Command.Services
     public static class MediaErrors
     {
         public const string UnknownCommand = "unknown_command";
+        /// <summary>Posição de seek negativa, NaN ou infinita.</summary>
+        public const string InvalidPosition = "invalid_position";
         /// <summary>Nenhuma sessão de mídia no PC (player fechado).</summary>
         public const string NoSession = "no_session";
         /// <summary>O id pedido não existe mais. Não há fallback: o usuário precisa rever.</summary>
@@ -162,6 +171,61 @@ namespace Command.Services
                 return Fail(MediaErrors.SessionGone, id);
             }
 #pragma warning restore CA1031
+        }
+
+        public static async Task<MediaCommandResult> SeekAsync(
+            MediaSelection selection, double positionSeconds, ILogger logger)
+        {
+            if (!double.IsFinite(positionSeconds) || positionSeconds < 0)
+            {
+                logger.LogWarning("Mídia: seek ignorado — posição inválida ({Position}).", positionSeconds);
+                return Fail(MediaErrors.InvalidPosition);
+            }
+
+            switch (selection.Status)
+            {
+                case MediaSelectionStatus.NoSessions:
+                    logger.LogWarning("Mídia: seek ignorado — nenhuma sessão de mídia ativa.");
+                    return Fail(MediaErrors.NoSession);
+                case MediaSelectionStatus.NotFound:
+                    logger.LogWarning("Mídia: seek ignorado — a sessão pedida não existe mais; não vou escolher outra.");
+                    return Fail(MediaErrors.NotFound);
+                case MediaSelectionStatus.Ambiguous:
+                    logger.LogWarning("Mídia: seek ignorado — {N} sessões indistinguíveis; é preciso escolher.", selection.Candidates);
+                    return Fail(MediaErrors.Ambiguous, candidates: selection.Candidates);
+            }
+
+            var session = selection.Session!;
+            string? id = null;
+            try
+            {
+                id = session.Id;
+                var clamped = Math.Max(0.0, positionSeconds);
+                var duration = session.DurationSeconds;
+                if (double.IsFinite(duration) && duration > 0)
+                    clamped = Math.Min(clamped, duration);
+
+                if (!await session.SeekAsync(clamped).ConfigureAwait(false))
+                {
+                    logger.LogWarning("Mídia: '{Id}' recusou seek para {Position}s.", id, clamped);
+                    return Fail(MediaErrors.Rejected, id);
+                }
+
+                logger.LogInformation("Seeked session {sessionId} to {positionSeconds}s", id, clamped);
+                return new MediaCommandResult
+                {
+                    Success = true,
+                    SessionId = id,
+                    Playing = session.IsPlaying,
+                    Position = clamped
+                };
+            }
+            catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Mídia: a sessão '{Id}' sumiu durante o seek.", id);
+                return Fail(MediaErrors.SessionGone, id);
+            }
         }
 
         private static MediaCommandResult Fail(string error, string? id = null, int candidates = 0) =>

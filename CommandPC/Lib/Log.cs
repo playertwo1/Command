@@ -56,30 +56,6 @@ namespace Command.Lib
 
         #region Methods
 
-        #region Trace
-        public static void Trace(string message, params object[] parameters)
-        {
-            _logger.Trace(message, parameters);
-        }
-
-        public static void Trace(Exception exception, string message, params object[] parameters)
-        {
-            _logger.Trace(exception, message, parameters);
-        }
-        #endregion // Trace
-
-        #region Debug
-        public static void Debug(string message, params object[] parameters)
-        {
-            _logger.Debug(message, parameters);
-        }
-
-        public static void Debug(Exception exception, string message, params object[] parameters)
-        {
-            _logger.Debug(exception, message, parameters);
-        }
-        #endregion // Debug
-
         #region Info
         public static void Info(string message, params object[] parameters)
         {
@@ -116,48 +92,7 @@ namespace Command.Lib
         }
         #endregion // Error
 
-        #region Critical
-        public static void Critical(string message, params object[] parameters)
-        {
-            _logger.Fatal(message, parameters);
-        }
-
-        public static void Critical(Exception exception, string message, params object[] parameters)
-        {
-            _logger.Fatal(exception, message, parameters);
-        }
-        #endregion // Critical
-
         #endregion // Methods
-
-        #region External Methods
-        public static void UpdateLog(string logpath, bool generateLog, bool generateDetailed)
-        {
-            var config = new NLog.Config.LoggingConfiguration();
-            NLog.Targets.Target target;
-            var minLevel = generateDetailed ? NLog.LogLevel.Info : NLog.LogLevel.Warn;
-            var maxLevel = NLog.LogLevel.Fatal;
-
-            if (generateLog)
-            {
-                target = new NLog.Targets.FileTarget("logfile")
-                {
-                    FileName = Path.Combine(logpath, "Command.log"),
-                    Layout = "${longdate}|${level}|${message}|${exception:format=tostring}"
-                };
-            }
-            else
-            {
-                target = new NLog.Targets.NullTarget();
-            }
-
-
-            config.AddRule(minLevel, maxLevel, target);
-            NLog.LogManager.Configuration = config;
-
-            _logger = NLog.LogManager.GetCurrentClassLogger();
-        }
-        #endregion // External Methods
 
         #region Helper Methods
         /// <summary>

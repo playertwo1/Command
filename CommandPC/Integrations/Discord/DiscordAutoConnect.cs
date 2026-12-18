@@ -1,7 +1,4 @@
-using System;
-using System.Threading;
-using System.Threading.Tasks;
-using Microsoft.Extensions.Hosting;
+using Command.Integrations;
 using Microsoft.Extensions.Logging;
 
 namespace Command.Services
@@ -9,89 +6,41 @@ namespace Command.Services
     /// <summary>
     /// Watchdog de conexão do Discord. Enquanto o backend roda, verifica a cada poucos
     /// segundos: se há credenciais + token salvos (discord.json) e não estamos conectados,
-    /// tenta reconectar sem popup (interactive:false). Cobre o Discord que abre DEPOIS do
-    /// backend, que reinicia no meio da sessão, ou a conexão que caiu (ex.: PING/CLOSE) —
-    /// sem precisar abrir a config e tocar "Conectar" toda vez. Espelha o ObsAutoConnect.
-    /// Se o token expirou, a tentativa falha em silêncio (Debug) e o usuário reconecta
-    /// manualmente uma vez (aí reautoriza).
+    /// tenta reconectar sem popup (interactive:false).
     /// </summary>
-    public class DiscordAutoConnect : IHostedService
+    public class DiscordAutoConnect : AutoConnectWatchdogService
     {
-        private static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
-
         private readonly DiscordRpcService _discord;
-        private readonly ILogger<DiscordAutoConnect> _logger;
-        private CancellationTokenSource? _cts;
-        private int _consecutiveFailures;
-        private string? _lastWarning;
 
-        public DiscordAutoConnect(DiscordRpcService discord, ILogger<DiscordAutoConnect> logger)
-        {
+        public DiscordAutoConnect(DiscordRpcService discord, ILogger<DiscordAutoConnect> logger) : base(logger) =>
             _discord = discord;
-            _logger = logger;
-        }
 
-        public Task StartAsync(CancellationToken cancellationToken)
+        protected override string ServiceName => "Discord";
+        protected override TimeSpan StartupDelay => TimeSpan.FromMilliseconds(2000);
+        protected override TimeSpan PollInterval => TimeSpan.FromSeconds(10);
+        protected override bool EscalateRepeatedFailures => true;
+        protected override bool DeduplicateFailureWarnings => true;
+        protected override bool ReportRetryCountOnConnect => true;
+
+        // Pipe inexistente = Discord fechado: estado normal, nao e problema.
+        protected override bool IsExpectedTransientError(Exception exception) => exception is IOException;
+
+        protected override async Task<bool> TryConnectAsync(CancellationToken cancellationToken)
         {
-            _cts = new CancellationTokenSource();
-            _ = Task.Run(() => WatchdogAsync(_cts.Token));
-            return Task.CompletedTask;
-        }
-
-        private async Task WatchdogAsync(CancellationToken ct)
-        {
-            // Pequeno atraso pra não competir com o resto do startup.
-            try { await Task.Delay(2000, ct); } catch (OperationCanceledException) { return; }
-
-            while (!ct.IsCancellationRequested)
+            var cfg = _discord.LoadConfig();
+            if (string.IsNullOrEmpty(cfg.ClientId) ||
+                string.IsNullOrEmpty(cfg.AccessToken) ||
+                _discord.Connected)
             {
-                try
-                {
-                    var cfg = _discord.LoadConfig();
-                    if (!string.IsNullOrEmpty(cfg.ClientId) &&
-                        !string.IsNullOrEmpty(cfg.AccessToken) &&
-                        !_discord.Connected)
-                    {
-                        await _discord.ConnectAsync(interactive: false);
-                        _logger.LogInformation("Discord auto-connect: conectado{Apos}.",
-                            _consecutiveFailures > 1 ? $" depois de {_consecutiveFailures} tentativas" : "");
-                        _consecutiveFailures = 0;
-                        _lastWarning = null;
-                    }
-                }
-                catch (IOException ex)
-                {
-                    // Pipe inexistente = Discord fechado: estado normal, nao e problema.
-                    _logger.LogDebug("Discord auto-connect: {Msg}", ex.Message);
-                }
-#pragma warning disable CA1031 // Auto-connect watchdog retries on any transient failure
-                catch (Exception ex)
-                {
-                    // Discord aberto mas a conexao falha (RPC travado, token revogado...): da
-                    // segunda falha seguida em diante precisa aparecer no log -- antes ficava
-                    // em Debug e o deck so dizia "Discord nao esta conectado", sem pista do porque.
-                    // Avisa uma vez por mensagem, para nao repetir a cada 10 s.
-                    _consecutiveFailures++;
-                    if (_consecutiveFailures > 1 && ex.Message != _lastWarning)
-                    {
-                        _logger.LogWarning("Discord auto-connect: {N} tentativas seguidas falharam ({Msg})",
-                            _consecutiveFailures, ex.Message);
-                        _lastWarning = ex.Message;
-                    }
-                    else
-                    {
-                        _logger.LogDebug("Discord auto-connect: {Msg}", ex.Message);
-                    }
-                }
-#pragma warning restore CA1031
-
-                try { await Task.Delay(Interval, ct); } catch (OperationCanceledException) { return; }
+                return false;
             }
+
+            await _discord.ConnectAsync(interactive: false);
+            return true;
         }
 
-        public Task StopAsync(CancellationToken cancellationToken)
+        protected override Task OnShutdownAsync(CancellationToken cancellationToken)
         {
-            try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
             _discord.Disconnect();
             return Task.CompletedTask;
         }

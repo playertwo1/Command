@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
 
 namespace Command.Services.Tuya
 {
@@ -25,10 +24,9 @@ namespace Command.Services.Tuya
 
         private readonly HttpClient _http;
 
-        public TuyaAuth(HttpClient http, ILogger logger)
+        public TuyaAuth(HttpClient http)
         {
             _http = http;
-            _ = logger;
         }
 
         /// <summary>Pede um token de QR. O conteudo a codificar no QR e o QrPayload.</summary>
