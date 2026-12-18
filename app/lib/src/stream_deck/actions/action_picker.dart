@@ -333,7 +333,10 @@ class AllowlistedHotkeyField extends StatelessWidget {
           ),
           items: [
             for (final preset in allowlistedHotkeyPresets)
-              DropdownMenuItem(value: preset.$1, child: Text('${preset.$2} (${preset.$1})')),
+              DropdownMenuItem(
+                value: preset.$1,
+                child: Text('${tr(preset.$2)} (${preset.$1})'),
+              ),
           ],
           onChanged: (next) {
             if (next != null) onChanged(next);

@@ -64,6 +64,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    AppLanguage.choice.value = 'pt';
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     PackageInfo.setMockInitialValues(
@@ -73,6 +74,10 @@ void main() {
       buildNumber: '1015001',
       buildSignature: '',
     );
+  });
+
+  tearDown(() {
+    AppLanguage.choice.value = 'pt';
   });
 
   group('BiometricGuardService', () {
@@ -448,6 +453,91 @@ void main() {
       expect(find.text('Backup Criptografado (AES-256)'), findsWidgets);
       expect(find.text('Exportar Backup'), findsOneWidget);
       expect(find.text('Restaurar Backup'), findsOneWidget);
+    });
+
+    testWidgets('Renderiza SecurityCenterCard e diálogos de PIN integralmente em inglês',
+        (tester) async {
+      AppLanguage.choice.value = 'en';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SecurityCenterCard(
+                client: fakeClient,
+                guardService: guardService,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Security & Integrity Center'), findsOneWidget);
+      expect(find.text('Require PIN for Critical Actions'), findsOneWidget);
+      expect(
+        find.text('Protects session commands, backups, and routines'),
+        findsOneWidget,
+      );
+      expect(find.text('Encrypted Backup (AES-256)'), findsOneWidget);
+      expect(find.text('Check Updates & Stability'), findsOneWidget);
+      expect(find.text('Centro de Segurança e Integridade'), findsNothing);
+
+      // Setup PIN dialog in English
+      await tester.tap(find.byKey(const Key('switch_biometric_guard')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Set Up Security PIN'), findsOneWidget);
+      expect(find.text('New PIN (4 digits)'), findsOneWidget);
+      expect(find.text('Confirm PIN'), findsOneWidget);
+      expect(find.text('Save & Enable'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('field_pin_new')), '1234');
+      await tester.enterText(find.byKey(const Key('field_pin_confirm')), '9999');
+      await tester.tap(find.byKey(const Key('btn_pin_setup_confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('PINs do not match.'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('field_pin_confirm')), '1234');
+      await tester.tap(find.byKey(const Key('btn_pin_setup_confirm')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Change PIN'), findsOneWidget);
+      expect(find.text('Custom PIN saved securely'), findsOneWidget);
+
+      // Change PIN verify dialog in English
+      await tester.tap(find.byKey(const Key('btn_change_pin')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Security Guard'), findsOneWidget);
+      expect(find.text('Protected action: Change PIN'), findsOneWidget);
+      expect(find.text('Authorize'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('field_pin_verify')), '0000');
+      await tester.tap(find.text('Authorize'));
+      await tester.pumpAndSettle();
+      expect(find.text('Incorrect PIN. Try again.'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('field_pin_verify')), '1234');
+      await tester.tap(find.text('Authorize'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Save PIN'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('field_pin_new')), '5678');
+      await tester.enterText(find.byKey(const Key('field_pin_confirm')), '5678');
+      await tester.tap(find.byKey(const Key('btn_pin_setup_confirm')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('PIN updated successfully.'), findsOneWidget);
+
+      // Check updates in English
+      await tester.tap(find.byKey(const Key('btn_check_system_stability')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Bridge up to date: 1.15.1 (stable)'),
+        findsOneWidget,
+      );
     });
   });
 }

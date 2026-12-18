@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:command/core/core.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -77,7 +78,9 @@ class BiometricGuardService extends ChangeNotifier {
   /// Salva um novo PIN de 4 dígitos como hash SHA-256 com salt aleatório.
   Future<void> setPin(String newPin) async {
     if (!isValidPinFormat(newPin)) {
-      throw ArgumentError('O PIN deve conter exatamente 4 dígitos numéricos.');
+      throw ArgumentError(
+        tr('O PIN deve conter exatamente 4 dígitos numéricos.'),
+      );
     }
 
     final salt = _generateSalt();
@@ -103,7 +106,7 @@ class BiometricGuardService extends ChangeNotifier {
   /// Ativa ou desativa a proteção por PIN e persiste a preferência.
   Future<void> setGuardEnabled(bool value) async {
     if (value && !hasPin) {
-      throw StateError('Configure um PIN antes de ativar a proteção.');
+      throw StateError(tr('Configure um PIN antes de ativar a proteção.'));
     }
 
     final prefs = await _prefsProvider();
@@ -154,10 +157,11 @@ class BiometricGuardService extends ChangeNotifier {
       context: context,
       barrierDismissible: false,
       builder: (_) => _PinSetupDialog(
-        title: 'Configurar PIN de Segurança',
-        subtitle:
-            'Crie um PIN de 4 dígitos para proteger comandos de sessão, backups e rotinas:',
-        confirmButtonLabel: 'Salvar e Ativar',
+        title: tr('Configurar PIN de Segurança'),
+        subtitle: tr(
+          'Crie um PIN de 4 dígitos para proteger comandos de sessão, backups e rotinas:',
+        ),
+        confirmButtonLabel: tr('Salvar e Ativar'),
         onSubmit: (pin) async {
           await setPin(pin);
           await setGuardEnabled(true);
@@ -176,7 +180,7 @@ class BiometricGuardService extends ChangeNotifier {
 
     final authorized = await confirmCriticalAction(
       context,
-      actionTitle: 'Desativar proteção por PIN',
+      actionTitle: tr('Desativar proteção por PIN'),
     );
     if (!authorized) {
       return false;
@@ -196,7 +200,7 @@ class BiometricGuardService extends ChangeNotifier {
       context: context,
       barrierDismissible: false,
       builder: (_) => _PinVerifyDialog(
-        actionTitle: 'Alterar PIN',
+        actionTitle: tr('Alterar PIN'),
         onVerify: verifyPin,
       ),
     );
@@ -208,9 +212,9 @@ class BiometricGuardService extends ChangeNotifier {
       context: context,
       barrierDismissible: false,
       builder: (_) => _PinSetupDialog(
-        title: 'Alterar PIN',
-        subtitle: 'Digite e confirme o novo PIN de 4 dígitos:',
-        confirmButtonLabel: 'Salvar PIN',
+        title: tr('Alterar PIN'),
+        subtitle: tr('Digite e confirme o novo PIN de 4 dígitos:'),
+        confirmButtonLabel: tr('Salvar PIN'),
         onSubmit: setPin,
       ),
     );
@@ -269,7 +273,7 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
       Navigator.of(context).pop(true);
     } else {
       setState(() {
-        _errorMessage = 'PIN incorreto. Tente novamente.';
+        _errorMessage = tr('PIN incorreto. Tente novamente.');
       });
     }
   }
@@ -297,10 +301,10 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
             ),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Text(
-              'Guardião de Segurança',
-              style: TextStyle(
+              tr('Guardião de Segurança'),
+              style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
                 fontSize: 18,
@@ -315,7 +319,9 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Ação protegida: ${widget.actionTitle}',
+              tr('Ação protegida: {actionTitle}', {
+                'actionTitle': widget.actionTitle,
+              }),
               style: const TextStyle(
                 color: Color(0xFFA78BFA),
                 fontWeight: FontWeight.w600,
@@ -323,9 +329,9 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
-              'Digite seu PIN de 4 dígitos para autorizar a operação crítica:',
-              style: TextStyle(color: Colors.white70, fontSize: 13),
+            Text(
+              tr('Digite seu PIN de 4 dígitos para autorizar a operação crítica:'),
+              style: const TextStyle(color: Colors.white70, fontSize: 13),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -371,9 +377,9 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
             _controller.clear();
             Navigator.of(context).pop(false);
           },
-          child: const Text(
-            'Cancelar',
-            style: TextStyle(color: Colors.white60),
+          child: Text(
+            tr('Cancelar'),
+            style: const TextStyle(color: Colors.white60),
           ),
         ),
         ElevatedButton(
@@ -385,9 +391,9 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
             ),
           ),
           onPressed: _submit,
-          child: const Text(
-            'Autorizar',
-            style: TextStyle(fontWeight: FontWeight.bold),
+          child: Text(
+            tr('Autorizar'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
         ),
       ],
@@ -435,14 +441,14 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
 
     if (!BiometricGuardService.isValidPinFormat(pin)) {
       setState(() {
-        _errorMessage = 'Digite um PIN numérico de 4 dígitos.';
+        _errorMessage = tr('Digite um PIN numérico de 4 dígitos.');
       });
       return;
     }
 
     if (pin != confirm) {
       setState(() {
-        _errorMessage = 'Os PINs não coincidem.';
+        _errorMessage = tr('Os PINs não coincidem.');
       });
       return;
     }
@@ -463,7 +469,7 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
       if (mounted) {
         setState(() {
           _isSaving = false;
-          _errorMessage = 'Não foi possível salvar o PIN. Tente novamente.';
+          _errorMessage = tr('Não foi possível salvar o PIN. Tente novamente.');
         });
       }
     }
@@ -551,7 +557,7 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
                 letterSpacing: 10,
                 fontWeight: FontWeight.bold,
               ),
-              decoration: _pinDecoration('Novo PIN (4 dígitos)'),
+              decoration: _pinDecoration(tr('Novo PIN (4 dígitos)')),
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 12),
@@ -570,7 +576,7 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
                 fontWeight: FontWeight.bold,
               ),
               decoration: _pinDecoration(
-                'Confirmar PIN',
+                tr('Confirmar PIN'),
                 errorText: _errorMessage,
               ),
               onSubmitted: (_) => _submit(),
@@ -587,9 +593,9 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
                   _confirmController.clear();
                   Navigator.of(context).pop(false);
                 },
-          child: const Text(
-            'Cancelar',
-            style: TextStyle(color: Colors.white60),
+          child: Text(
+            tr('Cancelar'),
+            style: const TextStyle(color: Colors.white60),
           ),
         ),
         ElevatedButton(
