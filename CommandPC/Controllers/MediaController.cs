@@ -74,6 +74,43 @@ namespace Command.Controllers
 
             // Erros estáveis: o app decide o texto. Nunca há redirecionamento silencioso
             // para outra sessão.
+            return MapError(result);
+        }
+
+        [HttpPost("sessions/{id}/seek")]
+        public async Task<IActionResult> Seek(string id, [FromBody] MediaSeekData? seek)
+        {
+            if (seek == null || !double.IsFinite(seek.PositionSeconds) || seek.PositionSeconds < 0)
+            {
+                return BadRequest(new { error = MediaErrors.InvalidPosition, candidates = 0 });
+            }
+
+            _logger.LogDebug("Seek called for {id}: {positionSeconds}s", id, seek.PositionSeconds);
+            var result = await _mediaService.SendSeekAsync(id, seek.PositionSeconds);
+
+            if (result.Success)
+            {
+                await _hubContext.Clients.All.SendAsync("ReceiveMediaState", new
+                {
+                    sessionId = result.SessionId,
+                    command = "seek",
+                    position = result.Position,
+                    playing = result.Playing
+                });
+
+                return Ok(new
+                {
+                    sessionId = result.SessionId,
+                    position = result.Position,
+                    playing = result.Playing
+                });
+            }
+
+            return MapError(result);
+        }
+
+        private IActionResult MapError(MediaCommandResult result)
+        {
             var body = new { error = result.Error ?? "failed", candidates = result.Candidates };
             return result.Error switch
             {
@@ -89,5 +126,10 @@ namespace Command.Controllers
     public class MediaCommandData
     {
         public string Command { get; set; } = string.Empty;
+    }
+
+    public class MediaSeekData
+    {
+        public double PositionSeconds { get; set; }
     }
 }

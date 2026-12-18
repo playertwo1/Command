@@ -34,8 +34,7 @@ namespace Command.Services.Tuya
 
         public static string HmacSha256Hex(string key, string message)
         {
-            using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(key));
-            var bytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(message));
+            var bytes = HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(message));
             return Convert.ToHexString(bytes).ToLowerInvariant();
         }
 

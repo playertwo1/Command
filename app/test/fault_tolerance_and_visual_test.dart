@@ -39,8 +39,8 @@ void main() {
       expect(themeData.colorScheme.primary, const Color(0xFFA78BFA));
     });
 
-    testWidgets('F7-01: ConfigPage não contém botões de backup não entregues', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1000));
+    testWidgets('ConfigPage exibe seção dedicada de Backup (criptografado e .command)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(600, 1200));
       await tester.pumpWidget(
         const MaterialApp(
           home: ConfigPage(),
@@ -48,9 +48,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Não deve encontrar os botões de backup antigos
-      expect(find.text('Exportar backup'), findsNothing);
-      expect(find.text('Importar backup'), findsNothing);
+      expect(find.byKey(const Key('config_encrypted_backup_tile')), findsOneWidget);
+      expect(find.text('Exportar backup do deck'), findsOneWidget);
+      expect(find.text('Importar backup'), findsOneWidget);
     });
 
     test('F7-01: ActionPicker exclui macros (multi) não entregues no MVP', () {
