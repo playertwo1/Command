@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Modal BottomSheet para auditar dispositivos pareados, alterar papéis e revogar acesso.
 class PairedDevicesSheet extends StatefulWidget {
