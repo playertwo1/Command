@@ -35,6 +35,9 @@ namespace Command.Services
         private int _gpuTick = 0;
         private const int GpuRescanEveryTicks = 30;
 
+        public const string StatsEvent = "ReceiveSystemStats";
+        public const string HistoryEvent = "ReceiveSystemStatsHistory";
+
         // Buffer circular para os últimos 60 segundos de telemetria
         private readonly object _historyLock = new();
         private readonly Queue<MetricSampleDto> _history = new(60);
@@ -133,10 +136,8 @@ namespace Command.Services
                         continue;
                     }
 
-                    var stats = SampleStats();
-
-                    // Broadcast to clients listening on "ReceiveSystemStats"
-                    await _hubContext.Clients.All.SendAsync("ReceiveSystemStats", stats, cancellationToken: stoppingToken);
+                    // Broadcast to clients listening on "ReceiveSystemStats" (single-sample delta)
+                    await SampleAndBroadcastAsync(stoppingToken);
 
                     // Estado de reprodução de mídia (pra botões play/pause refletirem).
                     // A cada 3s: o acesso WinRT (RequestAsync) é caro; 1s era exagero.
@@ -182,7 +183,58 @@ namespace Command.Services
             _gpuCounters.Clear();
         }
 
-        public SystemStats SampleStats()
+        public SystemStats SampleStats() => SampleStatsCore(includeFullHistory: true);
+
+        internal SystemStats SampleBroadcastStats() => SampleStatsCore(includeFullHistory: false);
+
+        internal async Task<SystemStats> SampleAndBroadcastAsync(CancellationToken cancellationToken = default)
+        {
+            var stats = SampleBroadcastStats();
+            await _hubContext.Clients.All.SendAsync(StatsEvent, stats, cancellationToken: cancellationToken);
+            return stats;
+        }
+
+        /// <summary>
+        /// Retorna o snapshot completo de telemetria (incluindo até 60 amostras em <see cref="SystemStats.History"/>)
+        /// para endpoints REST (/api/metrics e /api/v1/metrics), sem alocar cópia do histórico a cada tick SignalR.
+        /// </summary>
+        public SystemStats GetMetricsSnapshot()
+        {
+            var current = LastStats;
+            if (current.UptimeSeconds <= 0)
+            {
+                return SampleStats();
+            }
+
+            return CloneWithHistory(current, GetHistorySnapshot());
+        }
+
+        private static SystemStats CloneWithHistory(SystemStats source, List<MetricSampleDto> history)
+        {
+            return new SystemStats
+            {
+                CpuUsage = source.CpuUsage,
+                RamTotal = source.RamTotal,
+                RamAvailable = source.RamAvailable,
+                RamUsage = source.RamUsage,
+                NetUpKBps = source.NetUpKBps,
+                NetDownKBps = source.NetDownKBps,
+                GpuUsage = source.GpuUsage,
+                DiskUsage = source.DiskUsage,
+                DiskTotalGB = source.DiskTotalGB,
+                DiskAvailableGB = source.DiskAvailableGB,
+                UptimeSeconds = source.UptimeSeconds,
+                CpuTempC = source.CpuTempC,
+                GpuTempC = source.GpuTempC,
+                BatteryPercent = source.BatteryPercent,
+                IsCharging = source.IsCharging,
+                HasBattery = source.HasBattery,
+                History = history,
+                Disks = source.Disks
+            };
+        }
+
+        private SystemStats SampleStatsCore(bool includeFullHistory)
         {
             var cpu = _cpuCounter?.NextValue() ?? 0;
 
@@ -239,7 +291,7 @@ namespace Command.Services
                 BatteryPercent = batteryPercent,
                 IsCharging = isCharging,
                 HasBattery = hasBattery,
-                History = GetHistorySnapshot(),
+                History = includeFullHistory ? GetHistorySnapshot() : new List<MetricSampleDto>(1) { sample },
                 Disks = disks
             };
             LastStats = stats;

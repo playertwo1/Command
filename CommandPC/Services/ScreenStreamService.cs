@@ -52,10 +52,9 @@ namespace Command.Services
 
                 while (!cancellationToken.IsCancellationRequested)
                 {
-                    sw.Restart();
                     byte[]? frameBytes = null;
 
-                    var sessionState = _captureProvider.CheckSessionState();
+                    var sessionState = await _captureProvider.CheckSessionStateAsync(cancellationToken);
 
                     if (sessionState != DesktopSessionState.Ready)
                     {
@@ -65,9 +64,10 @@ namespace Command.Services
                         continue;
                     }
 
+                    sw.Restart();
                     try
                     {
-                        frameBytes = _captureProvider.CapturePreview(scale, quality, maxShortSide);
+                        frameBytes = await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, cancellationToken);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {

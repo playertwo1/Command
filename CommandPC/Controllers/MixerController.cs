@@ -45,8 +45,6 @@ namespace Command.Controllers
         public async Task<IActionResult> SetOutput(string id, [FromBody] MixerData data)
         {
             _logger.LogDebug("SetOutput called for {id}", id);
-            var device = new MixerMaster(id);
-            if (device.Id == null) return NotFound(); // id inexistente/desconectado
 
             MixerMaster? result;
             try
@@ -58,17 +56,17 @@ namespace Command.Controllers
                     var state = _mixerService.SetDeviceAudio(id, volume: data.Volume.Value, mute: data.Mute);
                     result = state == null ? null : new MixerMaster(id);
                 }
-                else result = device.SetOptions(id, data);
+                else result = MixerMaster.ApplyOptions(id, data);
             }
 #pragma warning disable CA1031 // Fronteira HTTP do mixer traduz falhas COM/audio em BadRequest com log
             catch (Exception ex)
             {
-                // Ex.: COMException se o device sumiu entre a checagem e o SetOptions.
+                // Ex.: COMException se o device sumiu durante a aplicação.
                 _logger.LogWarning(ex, "SetOutput falhou para {id}", id);
                 return BadRequest();
             }
 #pragma warning restore CA1031
-            if (result == null) return NotFound();
+            if (result == null || result.Id == null) return NotFound();
 
             // Broadcast volume change to all connected clients
             await _hubContext.Clients.All.SendAsync("ReceiveVolumeChange", new
@@ -101,8 +99,6 @@ namespace Command.Controllers
         public async Task<IActionResult> SetInput(string id, [FromBody] MixerData data)
         {
             _logger.LogDebug("SetInput called for {id}", id);
-            var device = new MixerMaster(id);
-            if (device.Id == null) return NotFound(); // id inexistente/desconectado
 
             MixerMaster? result;
             try
@@ -112,7 +108,7 @@ namespace Command.Controllers
                     var state = _mixerService.SetDeviceAudio(id, volume: data.Volume.Value, mute: data.Mute);
                     result = state == null ? null : new MixerMaster(id);
                 }
-                else result = device.SetOptions(id, data);
+                else result = MixerMaster.ApplyOptions(id, data);
             }
 #pragma warning disable CA1031 // Fronteira HTTP do mixer traduz falhas COM/audio em BadRequest com log
             catch (Exception ex)
@@ -121,7 +117,7 @@ namespace Command.Controllers
                 return BadRequest();
             }
 #pragma warning restore CA1031
-            if (result == null) return NotFound();
+            if (result == null || result.Id == null) return NotFound();
 
             // Broadcast volume change to all connected clients
             await _hubContext.Clients.All.SendAsync("ReceiveVolumeChange", new
@@ -149,8 +145,7 @@ namespace Command.Controllers
         public async Task<IActionResult> SetDefaultDevice(string id)
         {
             _logger.LogDebug("SetDefaultDevice called for {id}", id);
-            var device = _mixerService.FindOne(id);
-            if (device == null) return NotFound();
+            if (!_mixerService.DeviceExists(id)) return NotFound();
 
             try
             {

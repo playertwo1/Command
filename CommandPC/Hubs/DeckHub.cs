@@ -95,6 +95,20 @@ namespace Command.Hubs
                 }
 #pragma warning restore CA1031
             }
+            // Historico recente de telemetria (60s) para sparklines imediatos ao conectar/reconectar.
+            if (_services.GetService(typeof(Services.SystemMonitorService)) is Services.SystemMonitorService monitor)
+            {
+                try
+                {
+                    await Clients.Caller.SendAsync(Services.SystemMonitorService.HistoryEvent, monitor.GetHistorySnapshot());
+                }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao enviar historico de telemetria inicial ({Event}) para cliente {ConnectionId}", Services.SystemMonitorService.HistoryEvent, connectionId);
+                }
+#pragma warning restore CA1031
+            }
             await base.OnConnectedAsync();
         }
 

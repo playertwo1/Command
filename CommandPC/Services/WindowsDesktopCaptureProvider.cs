@@ -5,17 +5,39 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Command.Services
 {
-    public class WindowsDesktopCaptureProvider : IDesktopCaptureProvider
+    internal readonly record struct CapturedFrame(byte[] Bytes, int Width, int Height);
+
+    internal interface IDesktopCaptureBackend
+    {
+        DesktopSessionState CheckSessionState();
+        Size GetPrimaryScreenBounds();
+        IntPtr GetCurrentThreadDesktop();
+        IntPtr OpenInputDesktop(uint desiredAccess, out int win32Error);
+        bool SetThreadDesktop(IntPtr hDesktop, out int win32Error);
+        bool CloseDesktop(IntPtr hDesktop);
+        CapturedFrame CaptureFromBoundDesktop(Size logicalBounds, double scale, int? quality, int maxShortSide);
+    }
+
+    public class WindowsDesktopCaptureProvider : IDesktopCaptureProvider, IDisposable
     {
         private const uint DESKTOP_SWITCHDESKTOP = 0x0100;
+        private const uint DESKTOP_CAPTURE_ACCESS = 0x01FF;
         private const int ERROR_ACCESS_DENIED = 5;
-        private static readonly ImageCodecInfo JpegEncoder = Array.Find(
-            ImageCodecInfo.GetImageEncoders(), codec => codec.FormatID == ImageFormat.Jpeg.Guid)!;
+        private const int MaxQueuedRequests = 4;
+        private static readonly TimeSpan DisposeJoinTimeout = TimeSpan.FromSeconds(5);
         private const uint SRCCOPY = 0x00CC0020;
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr GetThreadDesktop(uint dwThreadId);
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern IntPtr OpenInputDesktop(uint dwFlags, bool fInherit, uint dwDesiredAccess);
@@ -90,6 +112,33 @@ namespace Command.Services
         [DllImport("user32.dll")]
         private static extern bool DrawIconEx(IntPtr hdc, int xLeft, int yTop, IntPtr hIcon, int cxWidth, int cyWidth, uint istepIfAniCur, IntPtr hbrFlickerFreeDraw, uint diFlags);
 
+        private readonly IDesktopCaptureBackend _backend;
+        private readonly Channel<WorkItem> _queue = Channel.CreateBounded<WorkItem>(new BoundedChannelOptions(MaxQueuedRequests)
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait
+        });
+        private readonly object _lifecycleLock = new();
+        private Thread? _workerThread;
+        private bool _disposed;
+        // Acessado exclusivamente na thread worker persistente.
+        private IntPtr _currentDesktop;
+
+        public WindowsDesktopCaptureProvider()
+            : this(Win32DesktopCaptureBackend.Instance)
+        {
+        }
+
+        internal WindowsDesktopCaptureProvider(IDesktopCaptureBackend backend)
+        {
+            _backend = backend ?? throw new ArgumentNullException(nameof(backend));
+        }
+
+        internal bool IsWorkerAlive => Volatile.Read(ref _workerThread)?.IsAlive == true;
+
+        internal int? WorkerThreadId => Volatile.Read(ref _workerThread)?.ManagedThreadId;
+
         // Anel de contraste (branco + roxo do app) para achar o ponteiro numa tela reduzida no celular.
         private static void DrawMarker(IntPtr hdc, int cx, int cy, int radius)
         {
@@ -122,40 +171,65 @@ namespace Command.Services
 
         public DesktopSessionState CheckSessionState()
         {
-            if (!System.OperatingSystem.IsWindows())
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
+            return _backend.CheckSessionState();
+        }
+
+        public async Task<DesktopSessionState> CheckSessionStateAsync(CancellationToken cancellationToken = default)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
+            cancellationToken.ThrowIfCancellationRequested();
+            EnsureWorkerStarted();
+
+            var workItem = new SessionStateWorkItem();
+            using var registration = cancellationToken.Register(
+                static state => ((SessionStateWorkItem)state!).TrySetCanceled(),
+                workItem);
+
+            try
             {
-                return DesktopSessionState.NotInteractive;
+                await _queue.Writer.WriteAsync(workItem, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ChannelClosedException)
+            {
+                throw new ObjectDisposedException(nameof(WindowsDesktopCaptureProvider));
             }
 
-            var primary = Screen.PrimaryScreen;
-            if (primary == null || primary.Bounds.Width <= 0 || primary.Bounds.Height <= 0)
-            {
-                return DesktopSessionState.NotInteractive;
-            }
-
-            // Verifica se o desktop de entrada está acessível na sessão interativa
-            IntPtr hDesktop = OpenInputDesktop(0, false, DESKTOP_SWITCHDESKTOP);
-            if (hDesktop == IntPtr.Zero)
-            {
-                int error = Marshal.GetLastWin32Error();
-                if (error == ERROR_ACCESS_DENIED)
-                {
-                    // Workstation locked ou Secure Desktop (UAC / Winlogon)
-                    return DesktopSessionState.SessionLocked;
-                }
-
-                return DesktopSessionState.NotInteractive;
-            }
-
-            CloseDesktop(hDesktop);
-            return DesktopSessionState.Ready;
+            return await workItem.Task.ConfigureAwait(false);
         }
 
         public byte[] CapturePrimaryScreen(out int width, out int height)
-            => CaptureScreen(out width, out height, 1, null, 0);
+            => CaptureScreenSync(out width, out height, 1, null, 0);
 
         public byte[] CapturePreview(double scale, int quality, int maxShortSide)
-            => CaptureScreen(out _, out _, scale, quality, maxShortSide);
+            => CaptureScreenSync(out _, out _, scale, quality, maxShortSide);
+
+        public async Task<byte[]> CapturePreviewAsync(double scale, int quality, int maxShortSide, CancellationToken cancellationToken = default)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Consulta bounds fora da thread worker para nunca criar janelas ou hooks WinForms nela.
+            var bounds = _backend.GetPrimaryScreenBounds();
+            EnsureWorkerStarted();
+
+            var workItem = new CaptureWorkItem(bounds, scale, quality, maxShortSide);
+            using var registration = cancellationToken.Register(
+                static state => ((CaptureWorkItem)state!).TrySetCanceled(),
+                workItem);
+
+            try
+            {
+                await _queue.Writer.WriteAsync(workItem, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ChannelClosedException)
+            {
+                throw new ObjectDisposedException(nameof(WindowsDesktopCaptureProvider));
+            }
+
+            var frame = await workItem.Task.ConfigureAwait(false);
+            return frame.Bytes;
+        }
 
         internal static Size PreviewSize(int width, int height, double scale, int maxShortSide)
         {
@@ -165,147 +239,428 @@ namespace Command.Services
             return new Size(Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale)));
         }
 
-        private byte[] CaptureScreen(out int width, out int height, double scale, int? quality, int maxShortSide)
+        private byte[] CaptureScreenSync(out int width, out int height, double scale, int? quality, int maxShortSide)
         {
-            var primary = Screen.PrimaryScreen;
-            if (primary == null || primary.Bounds.Width <= 0 || primary.Bounds.Height <= 0)
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
+
+            var bounds = _backend.GetPrimaryScreenBounds();
+            EnsureWorkerStarted();
+
+            var workItem = new CaptureWorkItem(bounds, scale, quality, maxShortSide);
+            try
             {
-                throw new InvalidOperationException("Monitor principal não encontrado ou sessão não interativa.");
+                _queue.Writer.WriteAsync(workItem).AsTask().GetAwaiter().GetResult();
+            }
+            catch (ChannelClosedException)
+            {
+                throw new ObjectDisposedException(nameof(WindowsDesktopCaptureProvider));
             }
 
-            var bounds = primary.Bounds;
-            int capturedWidth = bounds.Width;
-            int capturedHeight = bounds.Height;
+            var frame = workItem.Task.GetAwaiter().GetResult();
+            width = frame.Width;
+            height = frame.Height;
+            return frame.Bytes;
+        }
 
-            // Abre o desktop de entrada com permissão de leitura
-            IntPtr hDesktop = OpenInputDesktop(0, false, 0x01FF);
+        private void EnsureWorkerStarted()
+        {
+            if (Volatile.Read(ref _workerThread) != null)
+            {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
+                return;
+            }
+
+            lock (_lifecycleLock)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                if (_workerThread != null)
+                {
+                    return;
+                }
+
+                // Thread dedicada de longa duração sem janelas ou hooks para reutilizar SetThreadDesktop sem churn por frame.
+                var thread = new Thread(WorkerLoop)
+                {
+                    IsBackground = true,
+                    Name = "DesktopCaptureWorker"
+                };
+                Volatile.Write(ref _workerThread, thread);
+                thread.Start();
+            }
+        }
+
+        private void WorkerLoop()
+        {
+            IntPtr initialDesktop = _backend.GetCurrentThreadDesktop();
+            try
+            {
+                while (_queue.Reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
+                {
+                    while (_queue.Reader.TryRead(out var item))
+                    {
+                        if (Volatile.Read(ref _disposed))
+                        {
+                            item.TrySetException(new ObjectDisposedException(nameof(WindowsDesktopCaptureProvider)));
+                            continue;
+                        }
+
+                        if (item.IsCanceled)
+                        {
+                            continue;
+                        }
+
+                        ProcessWorkItem(item, initialDesktop);
+                    }
+                }
+            }
+            finally
+            {
+                while (_queue.Reader.TryRead(out var remaining))
+                {
+                    remaining.TrySetException(new ObjectDisposedException(nameof(WindowsDesktopCaptureProvider)));
+                }
+
+                ReleaseCurrentDesktop(initialDesktop);
+            }
+        }
+
+        private void ProcessWorkItem(WorkItem item, IntPtr initialDesktop)
+        {
+            switch (item)
+            {
+                case SessionStateWorkItem sessionItem:
+                    try
+                    {
+                        var state = _backend.CheckSessionState();
+                        if (state != DesktopSessionState.Ready)
+                        {
+                            ReleaseCurrentDesktop(initialDesktop);
+                        }
+                        sessionItem.TrySetResult(state);
+                    }
+#pragma warning disable CA1031 // Captura excecao da thread worker para propagar ao chamador via TaskCompletionSource
+                    catch (Exception ex)
+                    {
+                        sessionItem.TrySetException(ex);
+                    }
+#pragma warning restore CA1031
+                    break;
+
+                case CaptureWorkItem captureItem:
+                    try
+                    {
+                        var frame = ExecuteCaptureOnWorker(captureItem, initialDesktop);
+                        captureItem.TrySetResult(frame);
+                    }
+#pragma warning disable CA1031 // Captura excecao da thread worker para propagar ao chamador via TaskCompletionSource
+                    catch (Exception ex)
+                    {
+                        captureItem.TrySetException(ex);
+                    }
+#pragma warning restore CA1031
+                    break;
+            }
+        }
+
+        private CapturedFrame ExecuteCaptureOnWorker(CaptureWorkItem request, IntPtr initialDesktop)
+        {
+            IntPtr hDesktop = _backend.OpenInputDesktop(DESKTOP_CAPTURE_ACCESS, out int openErr);
             if (hDesktop == IntPtr.Zero)
             {
-                int err = Marshal.GetLastWin32Error();
-                if (err == ERROR_ACCESS_DENIED)
+                ReleaseCurrentDesktop(initialDesktop);
+                if (openErr == ERROR_ACCESS_DENIED)
                 {
                     throw new InvalidOperationException("SESSION_LOCKED: Área de trabalho bloqueada ou UAC ativo.");
                 }
-                throw new Win32Exception(err, $"Falha ao abrir desktop de entrada: código {err}");
+                throw new Win32Exception(openErr, $"Falha ao abrir desktop de entrada: código {openErr}");
             }
 
-            byte[]? result = null;
-            Exception? threadEx = null;
-
-            // Executa em thread dedicada para permitir SetThreadDesktop sem colisão com janelas ou hooks pré-existentes
-            var thread = new Thread(() =>
+            CapturedFrame frame;
+            try
             {
-                try
+                if (!_backend.SetThreadDesktop(hDesktop, out int setErr))
                 {
-                    if (!SetThreadDesktop(hDesktop))
-                    {
-                        throw new Win32Exception(Marshal.GetLastWin32Error(), "Falha ao vincular thread ao desktop de entrada.");
-                    }
-
-                    IntPtr sDC = GetDC(IntPtr.Zero);
-                    if (sDC == IntPtr.Zero)
-                    {
-                        throw new Win32Exception(Marshal.GetLastWin32Error(), "Falha ao obter DC do monitor.");
-                    }
-
-                    try
-                    {
-                        // DPI-aware: Obter resolução física nativa do monitor para evitar corte de tela em escalas > 100%
-                        int physWidth = GetDeviceCaps(sDC, DESKTOPHORZRES);
-                        int physHeight = GetDeviceCaps(sDC, DESKTOPVERTRES);
-                        if (physWidth > 0 && physHeight > 0)
-                        {
-                            capturedWidth = physWidth;
-                            capturedHeight = physHeight;
-                        }
-
-                        IntPtr mDC = CreateCompatibleDC(sDC);
-                        if (mDC == IntPtr.Zero)
-                        {
-                            throw new Win32Exception(Marshal.GetLastWin32Error(), "Falha ao criar DC compatível em memória.");
-                        }
-
-                        try
-                        {
-                            IntPtr hBmp = CreateCompatibleBitmap(sDC, capturedWidth, capturedHeight);
-                            if (hBmp == IntPtr.Zero)
-                            {
-                                throw new Win32Exception(Marshal.GetLastWin32Error(), "Falha ao alocar bitmap GDI compatível.");
-                            }
-
-                            try
-                            {
-                                IntPtr old = SelectObject(mDC, hBmp);
-                                bool ok = BitBlt(mDC, 0, 0, capturedWidth, capturedHeight, sDC, 0, 0, SRCCOPY);
-                                int bitBltErr = Marshal.GetLastWin32Error();
-                                // Processo sem DPI-awareness lê o cursor em coordenadas lógicas.
-                                if (ok) DrawCursor(mDC, (double)capturedWidth / bounds.Width, (double)capturedHeight / bounds.Height, Math.Max(24, capturedHeight / 45));
-                                SelectObject(mDC, old);
-
-                                if (!ok)
-                                {
-                                    throw new Win32Exception(bitBltErr, $"BitBlt falhou com código de erro {bitBltErr}.");
-                                }
-
-                                using var bmp = Image.FromHbitmap(hBmp);
-                                using var ms = new MemoryStream();
-                                if (quality.HasValue)
-                                {
-                                    var size = PreviewSize(capturedWidth, capturedHeight, scale, maxShortSide);
-                                    using var resized = size == bmp.Size ? null : new Bitmap(bmp, size);
-                                    using var parameters = new EncoderParameters(1);
-                                    parameters.Param[0] = new EncoderParameter(Encoder.Quality, (long)quality.Value);
-                                    (resized ?? bmp).Save(ms, JpegEncoder, parameters);
-                                }
-                                else
-                                {
-                                    bmp.Save(ms, ImageFormat.Jpeg);
-                                }
-                                result = ms.ToArray();
-                            }
-                            finally
-                            {
-                                DeleteObject(hBmp);
-                            }
-                        }
-                        finally
-                        {
-                            DeleteDC(mDC);
-                        }
-                    }
-                    finally
-                    {
-                        ReleaseDC(IntPtr.Zero, sDC);
-                    }
+                    _backend.CloseDesktop(hDesktop);
+                    throw new Win32Exception(setErr, "Falha ao vincular thread ao desktop de entrada.");
                 }
-#pragma warning disable CA1031 // Captura excecao da thread de captura GDI para relancar na thread chamadora
-                catch (Exception ex)
+
+                // Fecha o handle anterior somente após a thread já estar vinculada ao novo desktop (evita ERROR_BUSY).
+                if (_currentDesktop != IntPtr.Zero && _currentDesktop != hDesktop)
                 {
-                    threadEx = ex;
+                    _backend.CloseDesktop(_currentDesktop);
                 }
+                _currentDesktop = hDesktop;
+
+                frame = _backend.CaptureFromBoundDesktop(request.LogicalBounds, request.Scale, request.Quality, request.MaxShortSide);
+            }
+#pragma warning disable CA1031 // Encapsula falhas Win32/GDI da API do Windows em InvalidOperationException
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException($"Falha de captura da API do Windows: {ex.Message}", ex);
+            }
 #pragma warning restore CA1031
-            })
-            {
-                IsBackground = true
-            };
 
-            thread.Start();
-            thread.Join();
-            CloseDesktop(hDesktop);
-
-            if (threadEx != null)
-            {
-                throw new InvalidOperationException($"Falha de captura da API do Windows: {threadEx.Message}", threadEx);
-            }
-
-            if (result == null || result.Length == 0)
+            if (frame.Bytes == null || frame.Bytes.Length == 0)
             {
                 throw new InvalidOperationException("Falha ao codificar buffer de imagem capturado.");
             }
 
-            width = capturedWidth;
-            height = capturedHeight;
-            return result;
+            return frame;
+        }
+
+        private void ReleaseCurrentDesktop(IntPtr initialDesktop)
+        {
+            if (_currentDesktop == IntPtr.Zero)
+            {
+                return;
+            }
+
+            if (initialDesktop != IntPtr.Zero && initialDesktop != _currentDesktop)
+            {
+                _backend.SetThreadDesktop(initialDesktop, out _);
+            }
+
+            _backend.CloseDesktop(_currentDesktop);
+            _currentDesktop = IntPtr.Zero;
+        }
+
+        public void Dispose()
+        {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        protected virtual void Dispose(bool disposing)
+        {
+            if (!disposing)
+            {
+                return;
+            }
+
+            Thread? worker;
+            lock (_lifecycleLock)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                Volatile.Write(ref _disposed, true);
+                _queue.Writer.TryComplete();
+                worker = _workerThread;
+            }
+
+            if (worker != null && worker != Thread.CurrentThread && worker.IsAlive)
+            {
+                worker.Join(DisposeJoinTimeout);
+            }
+        }
+
+        private abstract class WorkItem
+        {
+            public abstract bool IsCanceled { get; }
+            public abstract void TrySetException(Exception exception);
+        }
+
+        private sealed class SessionStateWorkItem : WorkItem
+        {
+            private readonly TaskCompletionSource<DesktopSessionState> _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public Task<DesktopSessionState> Task => _tcs.Task;
+            public override bool IsCanceled => _tcs.Task.IsCanceled;
+
+            public void TrySetResult(DesktopSessionState state) => _tcs.TrySetResult(state);
+            public void TrySetCanceled() => _tcs.TrySetCanceled();
+            public override void TrySetException(Exception exception) => _tcs.TrySetException(exception);
+        }
+
+        private sealed class CaptureWorkItem : WorkItem
+        {
+            private readonly TaskCompletionSource<CapturedFrame> _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public CaptureWorkItem(Size logicalBounds, double scale, int? quality, int maxShortSide)
+            {
+                LogicalBounds = logicalBounds;
+                Scale = scale;
+                Quality = quality;
+                MaxShortSide = maxShortSide;
+            }
+
+            public Size LogicalBounds { get; }
+            public double Scale { get; }
+            public int? Quality { get; }
+            public int MaxShortSide { get; }
+            public Task<CapturedFrame> Task => _tcs.Task;
+            public override bool IsCanceled => _tcs.Task.IsCanceled;
+
+            public void TrySetResult(CapturedFrame frame) => _tcs.TrySetResult(frame);
+            public void TrySetCanceled() => _tcs.TrySetCanceled();
+            public override void TrySetException(Exception exception) => _tcs.TrySetException(exception);
+        }
+
+        private sealed class Win32DesktopCaptureBackend : IDesktopCaptureBackend
+        {
+            private static class JpegCodecHolder
+            {
+                public static readonly ImageCodecInfo Instance = Array.Find(
+                    ImageCodecInfo.GetImageEncoders(), codec => codec.FormatID == ImageFormat.Jpeg.Guid)!;
+            }
+
+            public static Win32DesktopCaptureBackend Instance { get; } = new();
+
+            public DesktopSessionState CheckSessionState()
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    return DesktopSessionState.NotInteractive;
+                }
+
+                var primary = Screen.PrimaryScreen;
+                if (primary == null || primary.Bounds.Width <= 0 || primary.Bounds.Height <= 0)
+                {
+                    return DesktopSessionState.NotInteractive;
+                }
+
+                // Verifica se o desktop de entrada está acessível na sessão interativa
+                IntPtr hDesktop = WindowsDesktopCaptureProvider.OpenInputDesktop(0, false, DESKTOP_SWITCHDESKTOP);
+                if (hDesktop == IntPtr.Zero)
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    if (error == ERROR_ACCESS_DENIED)
+                    {
+                        // Workstation locked ou Secure Desktop (UAC / Winlogon)
+                        return DesktopSessionState.SessionLocked;
+                    }
+
+                    return DesktopSessionState.NotInteractive;
+                }
+
+                WindowsDesktopCaptureProvider.CloseDesktop(hDesktop);
+                return DesktopSessionState.Ready;
+            }
+
+            public Size GetPrimaryScreenBounds()
+            {
+                var primary = Screen.PrimaryScreen;
+                if (primary == null || primary.Bounds.Width <= 0 || primary.Bounds.Height <= 0)
+                {
+                    throw new InvalidOperationException("Monitor principal não encontrado ou sessão não interativa.");
+                }
+
+                return primary.Bounds.Size;
+            }
+
+            public IntPtr GetCurrentThreadDesktop()
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    return IntPtr.Zero;
+                }
+
+                return GetThreadDesktop(GetCurrentThreadId());
+            }
+
+            public IntPtr OpenInputDesktop(uint desiredAccess, out int win32Error)
+            {
+                IntPtr hDesktop = WindowsDesktopCaptureProvider.OpenInputDesktop(0, false, desiredAccess);
+                win32Error = hDesktop == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+                return hDesktop;
+            }
+
+            public bool SetThreadDesktop(IntPtr hDesktop, out int win32Error)
+            {
+                bool ok = WindowsDesktopCaptureProvider.SetThreadDesktop(hDesktop);
+                win32Error = ok ? 0 : Marshal.GetLastWin32Error();
+                return ok;
+            }
+
+            public bool CloseDesktop(IntPtr hDesktop)
+            {
+                return WindowsDesktopCaptureProvider.CloseDesktop(hDesktop);
+            }
+
+            public CapturedFrame CaptureFromBoundDesktop(Size logicalBounds, double scale, int? quality, int maxShortSide)
+            {
+                int capturedWidth = logicalBounds.Width;
+                int capturedHeight = logicalBounds.Height;
+
+                IntPtr sDC = GetDC(IntPtr.Zero);
+                if (sDC == IntPtr.Zero)
+                {
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Falha ao obter DC do monitor.");
+                }
+
+                try
+                {
+                    // DPI-aware: Obter resolução física nativa do monitor para evitar corte de tela em escalas > 100%
+                    int physWidth = GetDeviceCaps(sDC, DESKTOPHORZRES);
+                    int physHeight = GetDeviceCaps(sDC, DESKTOPVERTRES);
+                    if (physWidth > 0 && physHeight > 0)
+                    {
+                        capturedWidth = physWidth;
+                        capturedHeight = physHeight;
+                    }
+
+                    IntPtr mDC = CreateCompatibleDC(sDC);
+                    if (mDC == IntPtr.Zero)
+                    {
+                        throw new Win32Exception(Marshal.GetLastWin32Error(), "Falha ao criar DC compatível em memória.");
+                    }
+
+                    try
+                    {
+                        IntPtr hBmp = CreateCompatibleBitmap(sDC, capturedWidth, capturedHeight);
+                        if (hBmp == IntPtr.Zero)
+                        {
+                            throw new Win32Exception(Marshal.GetLastWin32Error(), "Falha ao alocar bitmap GDI compatível.");
+                        }
+
+                        try
+                        {
+                            IntPtr old = SelectObject(mDC, hBmp);
+                            bool ok = BitBlt(mDC, 0, 0, capturedWidth, capturedHeight, sDC, 0, 0, SRCCOPY);
+                            int bitBltErr = Marshal.GetLastWin32Error();
+                            // Processo sem DPI-awareness lê o cursor em coordenadas lógicas.
+                            if (ok) DrawCursor(mDC, (double)capturedWidth / logicalBounds.Width, (double)capturedHeight / logicalBounds.Height, Math.Max(24, capturedHeight / 45));
+                            SelectObject(mDC, old);
+
+                            if (!ok)
+                            {
+                                throw new Win32Exception(bitBltErr, $"BitBlt falhou com código de erro {bitBltErr}.");
+                            }
+
+                            using var bmp = Image.FromHbitmap(hBmp);
+                            using var ms = new MemoryStream();
+                            if (quality.HasValue)
+                            {
+                                var size = PreviewSize(capturedWidth, capturedHeight, scale, maxShortSide);
+                                using var resized = size == bmp.Size ? null : new Bitmap(bmp, size);
+                                using var parameters = new EncoderParameters(1);
+                                parameters.Param[0] = new EncoderParameter(Encoder.Quality, (long)quality.Value);
+                                (resized ?? bmp).Save(ms, JpegCodecHolder.Instance, parameters);
+                            }
+                            else
+                            {
+                                bmp.Save(ms, ImageFormat.Jpeg);
+                            }
+
+                            return new CapturedFrame(ms.ToArray(), capturedWidth, capturedHeight);
+                        }
+                        finally
+                        {
+                            DeleteObject(hBmp);
+                        }
+                    }
+                    finally
+                    {
+                        DeleteDC(mDC);
+                    }
+                }
+                finally
+                {
+                    ReleaseDC(IntPtr.Zero, sDC);
+                }
+            }
         }
     }
 }
