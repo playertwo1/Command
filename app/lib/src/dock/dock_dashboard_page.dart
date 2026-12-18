@@ -813,18 +813,24 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               ),
             ),
             const SizedBox(width: 4),
-            InkWell(
+            AccessibleIconButton(
               key: const ValueKey('dock_feedback_dismiss'),
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => setState(() => _feedback = null),
-              child: const Padding(
-                padding: EdgeInsets.all(2),
-                child: Icon(
-                  Icons.close,
-                  color: DockDashboardPage.mutedText,
-                  size: 16,
-                ),
+              icon: const Icon(
+                Icons.close,
+                color: DockDashboardPage.mutedText,
               ),
+              iconSize: 18,
+              tooltip: tr('Fechar'),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                minWidth: 44,
+                minHeight: 44,
+              ),
+              style: IconButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () => setState(() => _feedback = null),
             ),
           ],
         ),

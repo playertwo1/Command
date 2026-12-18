@@ -1,3 +1,4 @@
+import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
 /// Compact badge showing network RTT latency and optional jitter, tappable to
@@ -26,14 +27,20 @@ class StatusLatencyBadge extends StatelessWidget {
     }
 
     final jitterText = jitterMs != null ? ' (±$jitterMs)' : '';
+    final tooltipMessage = 'RTT: ${latencyMs}ms | Jitter: ${jitterMs ?? 0}ms';
 
     return Tooltip(
-      message: 'RTT: ${latencyMs}ms | Jitter: ${jitterMs ?? 0}ms',
-      child: InkWell(
+      message: tooltipMessage,
+      child: AccessibleSurface(
         onTap: onTap,
+        minWidth: 24,
+        minHeight: 24,
         borderRadius: BorderRadius.circular(12),
+        semanticLabel: tooltipMessage,
+        excludeSemantics: true,
         child: Container(
           key: const ValueKey('latency_badge'),
+          constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
             color: badgeColor.withValues(alpha: 0.15),
@@ -54,6 +61,7 @@ class StatusLatencyBadge extends StatelessWidget {
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                   color: badgeColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
