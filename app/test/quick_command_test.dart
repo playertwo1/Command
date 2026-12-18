@@ -1,9 +1,12 @@
+import 'package:command/core/i18n/i18n.dart';
 import 'package:command/src/home/local_quick_command_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  tearDown(() => AppLanguage.choice.value = 'pt');
 
   group('QuickCommandParser unit tests', () {
     test('reconhece intenções determinísticas locais', () {
@@ -54,6 +57,75 @@ void main() {
       expect(QuickCommandParser.parseLocalIntent('qual o uso de cpu agora?'), isNull);
       expect(QuickCommandParser.parseLocalIntent('pesquisar na internet'), isNull);
       expect(QuickCommandParser.parseLocalIntent(''), isNull);
+    });
+
+    test('reconhece intenções em inglês e aliases com títulos localizados', () {
+      AppLanguage.choice.value = 'en';
+
+      for (final phrase in ['open obsidian', 'Open Obsidian', 'launch   obsidian']) {
+        final action = QuickCommandParser.parseLocalIntent(phrase);
+        expect(action, isNotNull, reason: 'Should parse "$phrase"');
+        expect(action!.actionType, 'app.launch');
+        expect(action.targetId, 'obsidian');
+        expect(action.title, 'Open Obsidian');
+        expect(action.reason, 'Local quick command');
+      }
+
+      for (final phrase in ['open orbit', 'launch orbit']) {
+        final action = QuickCommandParser.parseLocalIntent(phrase);
+        expect(action, isNotNull, reason: 'Should parse "$phrase"');
+        expect(action!.actionType, 'app.launch');
+        expect(action.targetId, 'orbit');
+        expect(action.title, 'Open Orbit');
+      }
+
+      for (final phrase in ['open notepad', 'launch notepad']) {
+        final action = QuickCommandParser.parseLocalIntent(phrase);
+        expect(action, isNotNull, reason: 'Should parse "$phrase"');
+        expect(action!.actionType, 'app.launch');
+        expect(action.targetId, 'test_notepad');
+        expect(action.title, 'Open Notepad');
+      }
+
+      for (final phrase in ['close notepad', 'kill notepad', 'stop notepad']) {
+        final action = QuickCommandParser.parseLocalIntent(phrase);
+        expect(action, isNotNull, reason: 'Should parse "$phrase"');
+        expect(action!.actionType, 'app.kill');
+        expect(action.targetId, 'test_notepad');
+        expect(action.title, 'Close Notepad');
+      }
+
+      for (final phrase in [
+        'take screenshot',
+        'Take Screenshot',
+        'screenshot',
+        'capture screen',
+        'take a screenshot',
+      ]) {
+        final action = QuickCommandParser.parseLocalIntent(phrase);
+        expect(action, isNotNull, reason: 'Should parse "$phrase"');
+        expect(action!.actionType, 'screenshot.capture');
+        expect(action.targetId, 'primary_monitor');
+        expect(action.title, 'Take Screenshot');
+      }
+
+      // Every localized suggestion must parse cleanly in both EN and PT.
+      for (final suggestion in QuickCommandParser.localizedSuggestions()) {
+        expect(
+          QuickCommandParser.parseLocalIntent(suggestion),
+          isNotNull,
+          reason: 'EN suggestion "$suggestion" must parse',
+        );
+      }
+
+      AppLanguage.choice.value = 'pt';
+      for (final suggestion in QuickCommandParser.localizedSuggestions()) {
+        expect(
+          QuickCommandParser.parseLocalIntent(suggestion),
+          isNotNull,
+          reason: 'PT suggestion "$suggestion" must parse',
+        );
+      }
     });
   });
 
@@ -157,6 +229,50 @@ void main() {
 
       expect(find.textContaining('Falha ao executar ação'), findsOneWidget);
       expect(find.textContaining('executada com sucesso'), findsNothing);
+    });
+
+    testWidgets('executa comando em inglês e chips de sugestão localizados', (tester) async {
+      AppLanguage.choice.value = 'en';
+      QuickCommandAction? executedAction;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: LocalQuickCommandBar(
+                targetPcName: 'WORKSTATION',
+                onTriggerAction: (action) async {
+                  executedAction = action;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Suggestion chips render in English.
+      expect(find.text('Open Obsidian'), findsOneWidget);
+      expect(find.text('Take screenshot'), findsOneWidget);
+      expect(find.text('Open Notepad'), findsOneWidget);
+      expect(find.text('Close Notepad'), findsOneWidget);
+
+      // Tap "Take screenshot" suggestion chip -> opens English confirmation dialog.
+      await tester.tap(find.byKey(const Key('quick_command_chip_1')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Confirm Quick Action'), findsOneWidget);
+      expect(find.text('Take Screenshot'), findsOneWidget);
+      expect(find.text('Run Now'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+
+      await tester.tap(find.text('Run Now'));
+      await tester.pumpAndSettle();
+
+      expect(executedAction, isNotNull);
+      expect(executedAction!.actionType, 'screenshot.capture');
+      expect(executedAction!.targetId, 'primary_monitor');
+      expect(find.text('Action "Take Screenshot" completed!'), findsOneWidget);
     });
   });
 }
