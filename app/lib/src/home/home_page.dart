@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../routines/routine_shortcut_store.dart';
 import '../services/android_shortcut_service.dart';
+import '../services/biometric_guard_service.dart';
 import '../services/mobile_notification_service.dart';
 import '../services/signalr_service.dart';
 import '../stream_deck/stream_deck_page.dart';
@@ -25,6 +27,7 @@ class HomePage extends StatefulWidget {
     this.overviewController,
     this.signalRService,
     this.client,
+    this.guardService,
   });
 
   final HomeController? controller;
@@ -33,6 +36,7 @@ class HomePage extends StatefulWidget {
   final PcOverviewController? overviewController;
   final SignalRService? signalRService;
   final CommandClient? client;
+  final BiometricGuardService? guardService;
 
   /// Retorna o índice da aba dona de cada ação de atalho ou toque em notificação.
   static int tabIndexForShortcut(AndroidShortcutAction action) =>
@@ -62,6 +66,7 @@ class HomePageState extends State<HomePage> {
       ValueNotifier<AndroidShortcutRequest?>(null);
   PcOverviewController? _ownedOverviewController;
   int selectedIndex = 0;
+  bool _showRoutineBindingPrompt = false;
   void Function()? _deckOnlyCleanup;
   StreamSubscription<AndroidShortcutRequest>? _shortcutSub;
 
@@ -107,6 +112,20 @@ class HomePageState extends State<HomePage> {
     _shortcutService.startListening();
     _shortcutSub = _shortcutService.requests.listen(_handleShortcutRequest);
     unawaited(_consumeInitialShortcut());
+    unawaited(RoutineShortcutStore.syncAndroidWidget());
+  }
+
+  void _openActionsTab({bool promptRoutineBinding = false}) {
+    if (!mounted) return;
+    if (_pageController.hasClients) {
+      _pageController.jumpToPage(1);
+    }
+    setState(() {
+      selectedIndex = 1;
+      if (promptRoutineBinding) {
+        _showRoutineBindingPrompt = true;
+      }
+    });
   }
 
   Future<void> _consumeInitialShortcut() async {
@@ -220,11 +239,20 @@ class HomePageState extends State<HomePage> {
             isFullscreen: controller.isFullscreen.value,
             onToggleFullscreen: controller.toggleFullscreen,
             shortcutRequestNotifier: _shortcutRequestNotifier,
+            guardService: widget.guardService,
+            onOpenActionsTab: _openActionsTab,
           ),
           ActionsPage(
             controller: overviewController,
             isFullscreen: controller.isFullscreen.value,
             onToggleFullscreen: controller.toggleFullscreen,
+            guardService: widget.guardService,
+            showRoutineBindingPrompt: _showRoutineBindingPrompt,
+            onRoutineBindingPromptHandled: () {
+              if (_showRoutineBindingPrompt && mounted) {
+                setState(() => _showRoutineBindingPrompt = false);
+              }
+            },
             shortcutRequestNotifier: _shortcutRequestNotifier,
           ),
           StreamDeckPage(

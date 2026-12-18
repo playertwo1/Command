@@ -608,9 +608,9 @@ class ConfigPageState extends State<ConfigPage> {
                         margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
                           dense: true,
-                          leading: const Icon(
+                          leading: Icon(
                             Icons.computer,
-                            color: Color(0xFFA78BFA),
+                            color: StatusTheme.of(context).accent,
                           ),
                           title: Text(
                             dev.name,
@@ -661,11 +661,13 @@ class ConfigPageState extends State<ConfigPage> {
                 const SizedBox(height: 12),
                 Card(
                   key: const ValueKey('empty_lan_scan_card'),
-                  color: const Color(0xFFFBBF24).withValues(alpha: 0.1),
+                  color: StatusTheme.of(context).warning.withValues(alpha: 0.1),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                     side: BorderSide(
-                      color: const Color(0xFFFBBF24).withValues(alpha: 0.4),
+                      color: StatusTheme.of(context)
+                          .warning
+                          .withValues(alpha: 0.4),
                     ),
                   ),
                   child: Padding(
@@ -675,9 +677,13 @@ class ConfigPageState extends State<ConfigPage> {
                       children: [
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.wifi_find,
-                              color: Color(0xFFFBBF24),
+                              color: StatusTheme.onTintedSurface(
+                                StatusTheme.of(context).warning,
+                                Theme.of(context).colorScheme.surface,
+                                tintAlpha: 0.1,
+                              ),
                               size: 20,
                             ),
                             const SizedBox(width: 8),

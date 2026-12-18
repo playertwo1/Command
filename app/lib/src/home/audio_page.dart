@@ -38,6 +38,7 @@ class AudioPage extends StatelessWidget {
               ],
             ),
       body: Watch((context) {
+        final status = StatusTheme.of(context);
         final outputs = controller.outputs.value;
         final inputs = controller.inputs.value;
         final commandErr = controller.commandError.value;
@@ -53,25 +54,25 @@ class AudioPage extends StatelessWidget {
                 margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF87171).withValues(alpha: 0.14),
+                  color: status.error.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: const Color(0xFFF87171).withValues(alpha: 0.4),
+                    color: status.error.withValues(alpha: 0.4),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.error_outline,
-                      color: Color(0xFFF87171),
+                      color: status.error,
                       size: 18,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         commandErr,
-                        style: const TextStyle(
-                          color: Color(0xFFF87171),
+                        style: TextStyle(
+                          color: status.error,
                           fontSize: 12,
                         ),
                       ),
@@ -79,10 +80,10 @@ class AudioPage extends StatelessWidget {
                     AccessibleIconButton(
                       key: const Key('btn_dismiss_audio_command_error'),
                       tooltip: tr('Fechar'),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close,
                         size: 18,
-                        color: Color(0xFFF87171),
+                        color: status.error,
                       ),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),

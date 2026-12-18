@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
+import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/security/paired_devices_sheet.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
@@ -24,10 +25,15 @@ class SecurityCenterCard extends StatefulWidget {
 }
 
 class _SecurityCenterCardState extends State<SecurityCenterCard> {
-  static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color cardBg = Color(0xFF161424);
   static const Color buttonBg = Color(0xFF1E1B2E);
   static const Color borderColor = Color(0xFF2E2A4A);
+
+  Color _accentOn(BuildContext context, Color bg) => ensureMinContrast(
+        StatusTheme.of(context).accent,
+        bg,
+        minRatio: kWcagMinNormalTextContrast,
+      );
 
   BiometricGuardService get _guard =>
       widget.guardService ?? BiometricGuardService.instance;
@@ -68,6 +74,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
     } else {
       await _guard.promptDisableGuard(context);
     }
+    await RoutineShortcutStore.syncAndroidWidget(
+      pinGuardEnabled: _guard.isGuardEnabled,
+    );
   }
 
   Future<void> _handleChangePin() async {
@@ -84,6 +93,11 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
 
   Future<void> _handleResetPinGuard() async {
     final wasReset = await _guard.promptRecoverOrResetGuard(context);
+    if (wasReset) {
+      await RoutineShortcutStore.syncAndroidWidget(
+        pinGuardEnabled: _guard.isGuardEnabled,
+      );
+    }
     if (wasReset && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -194,12 +208,12 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: amethystAccent.withValues(alpha: 0.15),
+                  color: _accentOn(context, cardBg).withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.shield_outlined,
-                  color: amethystAccent,
+                  color: _accentOn(context, cardBg),
                   size: 26,
                 ),
               ),
@@ -220,8 +234,8 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                     Text(
                       versionLabel,
                       key: const Key('security_center_version_label'),
-                      style: const TextStyle(
-                        color: amethystAccent,
+                      style: TextStyle(
+                        color: _accentOn(context, cardBg),
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -237,6 +251,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
           AnimatedBuilder(
             animation: _guard,
             builder: (context, _) {
+              final accent = _accentOn(context, buttonBg);
               return Container(
                 decoration: BoxDecoration(
                   color: buttonBg,
@@ -253,9 +268,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                       ),
                       child: LabeledSwitchRow(
                         switchKey: const Key('switch_biometric_guard'),
-                        leading: const Icon(
+                        leading: Icon(
                           Icons.lock_outline,
-                          color: amethystAccent,
+                          color: accent,
                           size: 22,
                         ),
                         label: tr('Exigir PIN em Ações Críticas'),
@@ -272,9 +287,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                           ),
                         ),
                         value: _guard.isGuardEnabled,
-                        activeThumbColor: amethystAccent,
+                        activeThumbColor: accent,
                         activeTrackColor:
-                            amethystAccent.withValues(alpha: 0.35),
+                            accent.withValues(alpha: 0.35),
                         onChanged: _handleTogglePinGuard,
                       ),
                     ),
@@ -298,9 +313,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                             ),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.key_outlined,
-                                  color: amethystAccent,
+                                  color: accent,
                                   size: 20,
                                 ),
                                 const SizedBox(width: 12),
@@ -362,9 +377,13 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                             ),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.lock_reset_outlined,
-                                  color: Color(0xFFF87171),
+                                  color: ensureMinContrast(
+                                    StatusTheme.of(context).error,
+                                    buttonBg,
+                                    minRatio: kWcagMinNormalTextContrast,
+                                  ),
                                   size: 20,
                                 ),
                                 const SizedBox(width: 12),
@@ -429,9 +448,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 ),
               ),
               onPressed: _handleOpenPairedDevices,
-              icon: const Icon(
+              icon: Icon(
                 Icons.devices_outlined,
-                color: amethystAccent,
+                color: _accentOn(context, buttonBg),
                 size: 20,
               ),
               label: const Text(
@@ -461,7 +480,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 ),
               ),
               onPressed: _handleOpenBackup,
-              icon: const Icon(Icons.security, color: amethystAccent, size: 20),
+              icon: Icon(Icons.security, color: _accentOn(context, buttonBg), size: 20),
               label: Text(
                 tr('Backup Criptografado (AES-256)'),
                 style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
@@ -496,9 +515,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(
+                  : Icon(
                       Icons.system_update_alt,
-                      color: amethystAccent,
+                      color: _accentOn(context, buttonBg),
                       size: 20,
                     ),
               label: Text(
@@ -594,9 +613,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                   if (_updateStatus != null) ...[
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.verified_user_outlined,
-                          color: amethystAccent,
+                          color: _accentOn(context, buttonBg),
                           size: 16,
                         ),
                         const SizedBox(width: 8),
@@ -626,9 +645,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                   if (_stabilityStatus != null) ...[
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.shield_outlined,
-                          color: amethystAccent,
+                          color: _accentOn(context, buttonBg),
                           size: 16,
                         ),
                         const SizedBox(width: 8),

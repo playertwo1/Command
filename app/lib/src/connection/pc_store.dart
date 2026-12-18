@@ -253,6 +253,11 @@ class PcStore {
     }
     await prefs.remove(scoped('deck_cache', id));
     await prefs.remove(scoped('deck_last_profile', id));
+    await prefs.remove(scoped('android_shortcut_routine_id', id));
+    await prefs.remove(scoped('android_shortcut_routine_name', id));
+    await prefs.remove(
+      scoped('android_shortcut_routine_requires_confirmation', id),
+    );
     if (currentId == id) {
       if (list.isNotEmpty) {
         await select(list.first);

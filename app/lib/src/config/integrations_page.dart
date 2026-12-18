@@ -110,6 +110,7 @@ class _IntegrationListState extends State<_IntegrationList> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final status = StatusTheme.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(tr('Integrações'))),
       body: Center(
@@ -118,9 +119,9 @@ class _IntegrationListState extends State<_IntegrationList> {
           child: Column(
             children: [
               if (_isLoading)
-                const LinearProgressIndicator(
-                  key: Key('integrations_loading_indicator'),
-                  color: Color(0xFFA78BFA),
+                LinearProgressIndicator(
+                  key: const Key('integrations_loading_indicator'),
+                  color: status.accent,
                 ),
               if (_errorMessage != null)
                 Container(
@@ -129,10 +130,10 @@ class _IntegrationListState extends State<_IntegrationList> {
                   margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF87171).withValues(alpha: 0.14),
+                    color: status.error.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: const Color(0xFFF87171).withValues(alpha: 0.4),
+                      color: status.error.withValues(alpha: 0.4),
                     ),
                   ),
                   child: Column(
@@ -141,17 +142,17 @@ class _IntegrationListState extends State<_IntegrationList> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.wifi_off,
-                            color: Color(0xFFF87171),
+                            color: status.error,
                             size: 20,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               _errorMessage!,
-                              style: const TextStyle(
-                                color: Color(0xFFF87171),
+                              style: TextStyle(
+                                color: status.error,
                                 fontSize: 13,
                               ),
                             ),
@@ -164,7 +165,7 @@ class _IntegrationListState extends State<_IntegrationList> {
                         child: TextButton.icon(
                           key: const Key('btn_retry_integrations'),
                           style: TextButton.styleFrom(
-                            foregroundColor: const Color(0xFFF87171),
+                            foregroundColor: status.error,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 4,
