@@ -5,6 +5,7 @@ import '../connection/pc_store.dart';
 import '../services/signalr_service.dart';
 import 'export_health_report_sheet.dart';
 import 'pc_overview_controller.dart';
+import 'pc_overview_controller_owner_mixin.dart';
 import 'status_diagnostics_export_card.dart';
 import 'status_history_sparkline_card.dart';
 import 'status_temp_history_card.dart';
@@ -31,32 +32,26 @@ class PcDetailPage extends StatefulWidget {
   State<PcDetailPage> createState() => _PcDetailPageState();
 }
 
-class _PcDetailPageState extends State<PcDetailPage> {
-  PcOverviewController? _ownedController;
-
-  PcOverviewController get _controller =>
-      widget.controller ?? _ownedController!;
+class _PcDetailPageState extends State<PcDetailPage>
+    with PcOverviewControllerOwnerMixin<PcDetailPage> {
+  @override
+  PcOverviewController? get externalOverviewController => widget.controller;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.controller == null) {
-      _ownedController = PcOverviewController(
-        signalRServiceOverride: widget.signalRService,
-        clientOverride: widget.client,
-        clientForPc: widget.clientForPc,
-      );
-      _ownedController!.initialize();
-    } else if (widget.controller!.topProcesses == null &&
-        !widget.controller!.loadingProcesses) {
-      widget.controller!.fetchTopProcesses();
+  SignalRService? get overviewSignalRService => widget.signalRService;
+
+  @override
+  CommandClient? get overviewClient => widget.client;
+
+  @override
+  CommandClient Function(SavedPc pc)? get overviewClientForPc =>
+      widget.clientForPc;
+
+  @override
+  void onExternalOverviewControllerAttached(PcOverviewController controller) {
+    if (controller.topProcesses == null && !controller.loadingProcesses) {
+      controller.fetchTopProcesses();
     }
-  }
-
-  @override
-  void dispose() {
-    _ownedController?.dispose();
-    super.dispose();
   }
 
   Widget _buildDiskVolumesCard(SystemStats stats, ThemeData theme) {
@@ -161,12 +156,12 @@ class _PcDetailPageState extends State<PcDetailPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final signalR = _controller.signalR;
+    final signalR = overviewController.signalR;
 
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: overviewController,
       builder: (context, _) {
-        final targetPc = _controller.targetPc;
+        final targetPc = overviewController.targetPc;
         return Scaffold(
           appBar: AppBar(
             title: Column(
@@ -189,17 +184,17 @@ class _PcDetailPageState extends State<PcDetailPage> {
                 tooltip: tr('Exportar Diagnóstico'),
                 onPressed: () => showExportHealthReportSheet(
                   context: context,
-                  pc: _controller.targetPc ?? _controller.currentPc,
+                  pc: overviewController.targetPc ?? overviewController.currentPc,
                   stats: signalR?.systemStats.value ?? SystemStats(),
-                  topProcesses: _controller.topProcesses,
-                  latencyMs: _controller.latencyMs,
-                  jitterMs: _controller.jitterMs,
+                  topProcesses: overviewController.topProcesses,
+                  latencyMs: overviewController.latencyMs,
+                  jitterMs: overviewController.jitterMs,
                 ),
               ),
             ],
           ),
           body: RefreshIndicator(
-            onRefresh: _controller.refreshAll,
+            onRefresh: overviewController.refreshAll,
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -308,22 +303,22 @@ class _PcDetailPageState extends State<PcDetailPage> {
                   );
                 }),
                 StatusTopProcessesCard(
-                  topProcesses: _controller.topProcesses,
-                  loading: _controller.loadingProcesses,
-                  error: _controller.processesError,
-                  onRefresh: _controller.fetchTopProcesses,
-                  sortIndex: _controller.processSortIndex,
-                  onSortChanged: _controller.setProcessSortIndex,
+                  topProcesses: overviewController.topProcesses,
+                  loading: overviewController.loadingProcesses,
+                  error: overviewController.processesError,
+                  onRefresh: overviewController.fetchTopProcesses,
+                  sortIndex: overviewController.processSortIndex,
+                  onSortChanged: overviewController.setProcessSortIndex,
                 ),
                 const SizedBox(height: 12),
                 StatusDiagnosticsExportCard(
                   onExport: () => showExportHealthReportSheet(
                     context: context,
-                    pc: _controller.targetPc ?? _controller.currentPc,
+                    pc: overviewController.targetPc ?? overviewController.currentPc,
                     stats: signalR?.systemStats.value ?? SystemStats(),
-                    topProcesses: _controller.topProcesses,
-                    latencyMs: _controller.latencyMs,
-                    jitterMs: _controller.jitterMs,
+                    topProcesses: overviewController.topProcesses,
+                    latencyMs: overviewController.latencyMs,
+                    jitterMs: overviewController.jitterMs,
                   ),
                 ),
               ],
