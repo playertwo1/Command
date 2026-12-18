@@ -37,10 +37,10 @@ class PowerControlCard extends StatefulWidget {
   });
 
   @override
-  State<PowerControlCard> createState() => _PowerControlCardState();
+  State<PowerControlCard> createState() => PowerControlCardState();
 }
 
-class _PowerControlCardState extends State<PowerControlCard> {
+class PowerControlCardState extends State<PowerControlCard> {
   bool _isProcessing = false;
   int _wakeGeneration = 0;
 
@@ -525,6 +525,10 @@ class _PowerControlCardState extends State<PowerControlCard> {
     await _sendWolAndVerify(config);
   }
 
+  /// Abre o modal de configuração do Wake-on-LAN (usado por atalho `wol_setup` e botões do card).
+  Future<void> openWakeConfigDialog({bool sendAfterSave = false}) =>
+      _openWakeConfigDialog(sendAfterSave: sendAfterSave);
+
   Future<void> _openWakeConfigDialog({required bool sendAfterSave}) async {
     final pcName = _effectivePcName;
     final existing = _effectiveWolConfig;
@@ -742,46 +746,76 @@ class _PowerControlCardState extends State<PowerControlCard> {
       key: const ValueKey('wol-config-summary'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: colors.elevated,
+        color: configured
+            ? colors.elevated
+            : colors.danger.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: configured
               ? colors.success.withValues(alpha: 0.35)
-              : colors.border,
+              : colors.danger.withValues(alpha: 0.35),
         ),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(
-            configured ? Icons.verified_outlined : Icons.settings_ethernet,
-            size: 16,
-            color: configured ? colors.success : colors.muted,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              configured
-                  ? tr('WoL configurado: {macAddress}{ifaceSuffix}', {'macAddress': config.macAddress, 'ifaceSuffix': ifaceSuffix})
-                  : tr('WoL não configurado para {effectivePcName}', {'effectivePcName': _effectivePcName}),
-              style: TextStyle(
-                color: configured ? colors.foreground : colors.muted,
-                fontSize: 11,
-                fontWeight: configured ? FontWeight.w600 : FontWeight.normal,
+          Row(
+            children: [
+              Icon(
+                configured ? Icons.verified_outlined : Icons.warning_amber_rounded,
+                size: 16,
+                color: configured ? colors.success : colors.danger,
               ),
-              overflow: TextOverflow.ellipsis,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  configured
+                      ? tr('WoL configurado: {macAddress}{ifaceSuffix}', {'macAddress': config.macAddress, 'ifaceSuffix': ifaceSuffix})
+                      : tr('WoL não configurado para {effectivePcName}', {'effectivePcName': _effectivePcName}),
+                  style: TextStyle(
+                    color: configured ? colors.foreground : colors.danger,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('wol-configure-icon'),
+                tooltip: tr('Configurar Wake-on-LAN'),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                icon: Icon(Icons.tune, size: 16, color: scheme.primary),
+                onPressed: _isProcessing || _isWakeActive
+                    ? null
+                    : () => _openWakeConfigDialog(sendAfterSave: false),
+              ),
+            ],
+          ),
+          if (!configured) ...[
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              key: const ValueKey('wol-configure-cta'),
+              style: FilledButton.styleFrom(
+                backgroundColor: scheme.primary.withValues(alpha: 0.18),
+                foregroundColor: scheme.primary,
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.settings_ethernet, size: 16),
+              label: Text(
+                tr('Configurar Wake-on-LAN'),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              onPressed: _isProcessing || _isWakeActive
+                  ? null
+                  : () => _openWakeConfigDialog(sendAfterSave: false),
             ),
-          ),
-          IconButton(
-            key: const ValueKey('wol-configure-icon'),
-            tooltip: tr('Configurar Wake-on-LAN'),
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            icon: Icon(Icons.tune, size: 16, color: scheme.primary),
-            onPressed: _isProcessing || _isWakeActive
-                ? null
-                : () => _openWakeConfigDialog(sendAfterSave: false),
-          ),
+          ],
         ],
       ),
     );

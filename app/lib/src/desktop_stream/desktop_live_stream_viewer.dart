@@ -154,28 +154,32 @@ class DesktopLiveStreamViewer extends StatelessWidget {
 
                 // Caixa de erro, se houver
                 if (controller.errorMessage != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: colors.danger.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: colors.danger.withValues(alpha: 0.3)),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.error_outline, color: colors.danger, size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            controller.errorMessage!,
-                            style: TextStyle(
-                              color: colors.danger,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
+                  AccessibleStatusRegion(
+                    announcement: controller.errorMessage,
+                    assertiveness: Assertiveness.assertive,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: colors.danger.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: colors.danger.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.error_outline, color: colors.danger, size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              controller.errorMessage!,
+                              style: TextStyle(
+                                color: colors.danger,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -199,8 +203,10 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                         alignment: Alignment.center,
                         children: [
                           if (controller.latestFrame != null)
-                            Image.memory(
+                            AccessibleImage.memory(
                               controller.latestFrame!,
+                              semanticLabel:
+                                  tr('Transmissão ao vivo da tela do PC'),
                               fit: BoxFit.contain,
                               gaplessPlayback: true,
                               width: double.infinity,
@@ -459,8 +465,10 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                   child: Stack(
                                     fit: StackFit.expand,
                                     children: [
-                                      Image.memory(
+                                      AccessibleImage.memory(
                                         widget.controller.latestFrame!,
+                                        semanticLabel: tr(
+                                            'Transmissão ao vivo da tela do PC'),
                                         fit: BoxFit.contain,
                                         gaplessPlayback: true,
                                       ),
@@ -488,8 +496,10 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                           : InteractiveViewer(
                               minScale: 0.5,
                               maxScale: 6.0,
-                              child: Image.memory(
+                              child: AccessibleImage.memory(
                                 widget.controller.latestFrame!,
+                                semanticLabel:
+                                    tr('Transmissão ao vivo da tela do PC'),
                                 fit: BoxFit.contain,
                                 gaplessPlayback: true,
                               ),
@@ -640,28 +650,34 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                     top: 68,
                     left: 16,
                     right: 16,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: bannerColor.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: bannerColor.withValues(alpha: 0.5)),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.lock_outline, size: 18, color: bannerColor),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _statusBannerMessage!,
-                              style: TextStyle(
-                                color: bannerColor,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                    child: AccessibleStatusRegion(
+                      announcement: _statusBannerMessage,
+                      assertiveness: _statusBannerIsError
+                          ? Assertiveness.assertive
+                          : Assertiveness.polite,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: bannerColor.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: bannerColor.withValues(alpha: 0.5)),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.lock_outline, size: 18, color: bannerColor),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _statusBannerMessage!,
+                                style: TextStyle(
+                                  color: bannerColor,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

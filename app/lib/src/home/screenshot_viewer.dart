@@ -268,8 +268,9 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                           child: InteractiveViewer(
                             minScale: 0.5,
                             maxScale: 5.0,
-                            child: Image.memory(
+                            child: AccessibleImage.memory(
                               widget.imageBytes,
+                              semanticLabel: tr('Captura de tela do PC'),
                               fit: BoxFit.contain,
                             ),
                           ),
@@ -349,8 +350,10 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                                   items: _annotations,
                                   currentItem: liveItem,
                                 ),
-                                child: Image.memory(
+                                child: AccessibleImage.memory(
                                   widget.imageBytes,
+                                  semanticLabel:
+                                      tr('Captura de tela do PC para anotação'),
                                   fit: BoxFit.contain,
                                 ),
                               ),

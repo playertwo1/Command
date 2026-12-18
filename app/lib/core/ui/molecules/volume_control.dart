@@ -113,8 +113,9 @@ class _VolumeControlState extends State<VolumeControl> {
                       if (_cachedImageBytes != null)
                         Padding(
                           padding: const EdgeInsets.only(right: 12.0),
-                          child: Image.memory(
+                          child: AccessibleImage.memory(
                             _cachedImageBytes!,
+                            decorative: true,
                             width: 32,
                             height: 32,
                             errorBuilder: (context, error, stackTrace) {

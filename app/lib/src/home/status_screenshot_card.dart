@@ -14,6 +14,7 @@ class StatusScreenshotCard extends StatelessWidget {
   final bool capturing;
   final String? error;
   final VoidCallback onCapture;
+  final bool capturedViaShortcut;
 
   const StatusScreenshotCard({
     super.key,
@@ -22,6 +23,7 @@ class StatusScreenshotCard extends StatelessWidget {
     required this.capturing,
     required this.error,
     required this.onCapture,
+    this.capturedViaShortcut = false,
   });
 
   @override
@@ -79,6 +81,14 @@ class StatusScreenshotCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
+            if (capturing && lastScreenshot != null) ...[
+              LinearProgressIndicator(
+                color: theme.colorScheme.primary,
+                backgroundColor: colors.border.withValues(alpha: 0.4),
+              ),
+              const SizedBox(height: 10),
+            ],
+
             if (error != null) ...[
               Container(
                 padding: const EdgeInsets.all(12),
@@ -127,8 +137,9 @@ class StatusScreenshotCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  child: Image.memory(
+                  child: AccessibleImage.memory(
                     lastScreenshotBytes!,
+                    semanticLabel: tr('Captura de tela do PC'),
                     fit: BoxFit.contain,
                   ),
                 ),
@@ -158,6 +169,26 @@ class StatusScreenshotCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (capturedViaShortcut && !capturing) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.bolt,
+                      size: 14,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      tr('Capturada agora via atalho'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               Row(
                 children: [

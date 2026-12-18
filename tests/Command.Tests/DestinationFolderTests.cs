@@ -32,7 +32,7 @@ namespace Command.Tests
             _dest = _store.Add("Séries", "tv", _series);
         }
 
-        public void Dispose() { try { Directory.Delete(_base, true); } catch { } }
+        public void Dispose() { try { Directory.Delete(_base, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
         private static MemoryStream Bytes(string s) => new(Encoding.UTF8.GetBytes(s));
 
@@ -121,6 +121,17 @@ namespace Command.Tests
             var a = new DestinationFolderStore(file);
             var item = a.Add("PDFs", "doc", _series);
             Assert.Equal(item.Id, new DestinationFolderStore(file).List()[0].Id);
+        }
+
+        [Fact]
+        public void Store_CorruptedStorageFile_FallsBackToEmptyList()
+        {
+            var file = Path.Combine(_base, "corrupt.json");
+            File.WriteAllText(file, "{ not valid json");
+
+            var store = new DestinationFolderStore(file);
+
+            Assert.Empty(store.List());
         }
     }
 }

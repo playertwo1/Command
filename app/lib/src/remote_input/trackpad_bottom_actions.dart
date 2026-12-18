@@ -1,0 +1,90 @@
+import 'package:command/core/core.dart';
+import 'package:material_ui/material_ui.dart';
+
+class TrackpadBottomActions extends StatelessWidget {
+  final bool showKeyboardPanel;
+  final VoidCallback onLeftClick;
+  final VoidCallback onRightClick;
+  final VoidCallback onToggleKeyboard;
+
+  const TrackpadBottomActions({
+    super.key,
+    required this.showKeyboardPanel,
+    required this.onLeftClick,
+    required this.onRightClick,
+    required this.onToggleKeyboard,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = CommandColors.of(context);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      color: colors.canvas,
+      child: Row(
+        children: [
+          Expanded(
+            child: ElevatedButton(
+              key: const Key('left-click-button'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.elevated,
+                foregroundColor: colors.foreground,
+                side: BorderSide(color: colors.border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              onPressed: onLeftClick,
+              child: Text(
+                tr('Clique Esquerdo'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton.filled(
+            key: const Key('toggle-keyboard-button'),
+            style: IconButton.styleFrom(
+              backgroundColor: showKeyboardPanel
+                  ? scheme.primary
+                  : colors.elevated,
+              foregroundColor:
+                  showKeyboardPanel ? scheme.onPrimary : colors.foreground,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(color: colors.border),
+              ),
+              padding: const EdgeInsets.all(14),
+            ),
+            tooltip: tr('Alternar Teclado'),
+            icon: const Icon(Icons.keyboard, size: 20),
+            onPressed: onToggleKeyboard,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: ElevatedButton(
+              key: const Key('right-click-button'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.elevated,
+                foregroundColor: colors.foreground,
+                side: BorderSide(color: colors.border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              onPressed: onRightClick,
+              child: Text(
+                tr('Clique Direito'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

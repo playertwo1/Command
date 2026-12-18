@@ -32,7 +32,13 @@ namespace Command.Lib
             var content = File.ReadAllText(path);
             if (TryUnwrap(content, out var plain)) return plain;
 
-            try { WriteAllText(path, content); } catch { /* migra na proxima gravacao */ }
+            try { WriteAllText(path, content); }
+#pragma warning disable CA1031 // Best-effort migration of legacy plaintext secret file on read
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "SecretFile: falha ao migrar arquivo legado em {Path}", path);
+            }
+#pragma warning restore CA1031
             return content;
         }
 
@@ -50,7 +56,7 @@ namespace Command.Lib
             }
             catch
             {
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 throw;
             }
         }

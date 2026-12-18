@@ -178,8 +178,9 @@ class ButtonLook {
             height: side,
             child: bytes == null
                 ? Icon(fallback)
-                : Image.memory(
+                : AccessibleImage.memory(
                     bytes,
+                    decorative: true,
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     errorBuilder: (_, __, ___) => Icon(fallback),
@@ -201,8 +202,9 @@ class ButtonLook {
         fit: BoxFit.contain,
       );
     }
-    return Image.memory(
+    return AccessibleImage.memory(
       bytes,
+      decorative: true,
       width: size,
       height: size,
       gaplessPlayback: true,
