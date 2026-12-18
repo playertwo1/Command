@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Status claro da conexão no configurador, sem expor detalhes técnicos do SignalR.
 class ConnectionChip extends StatelessWidget {
@@ -26,13 +26,20 @@ class ConnectionChip extends StatelessWidget {
       'Suspended' => tr('Conexão suspensa'),
       _ => tr('Sem conexão com o PC'),
     };
+    final statusTheme = StatusTheme.of(context);
     final color = connected
-        ? const Color(0xFF34D5A0)
+        ? statusTheme.success
         : connecting
-        ? const Color(0xFFF0B65F)
+        ? statusTheme.warning
         : failed
-        ? Theme.of(context).colorScheme.error
-        : Theme.of(context).colorScheme.onSurfaceVariant;
+        ? statusTheme.error
+        : statusTheme.mutedText;
+    final fgColor = StatusTheme.onTintedSurface(
+      color,
+      Theme.of(context).colorScheme.surface,
+      tintAlpha: 0.1,
+      minRatio: kWcagMinNormalTextContrast,
+    );
     final icon = connected
         ? Icons.link
         : connecting
@@ -47,18 +54,24 @@ class ConnectionChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.1),
-            border: Border.all(color: color.withValues(alpha: 0.35)),
+            border: Border.all(
+              color: ensureMinContrast(
+                color.withValues(alpha: 0.35),
+                Theme.of(context).colorScheme.surface,
+                minRatio: kWcagMinNonTextContrast,
+              ),
+            ),
             borderRadius: BorderRadius.circular(999),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16, color: color),
+              Icon(icon, size: 16, color: fgColor),
               const SizedBox(width: 6),
               Text(
                 label,
                 style: TextStyle(
-                  color: color,
+                  color: fgColor,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),

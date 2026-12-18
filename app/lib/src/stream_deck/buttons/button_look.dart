@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../actions/action_catalog.dart';
@@ -34,11 +34,19 @@ class ButtonLook {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback? onDoubleTap;
+  final String? onLongPressHint;
+  final String? onDoubleTapHint;
+  final bool failed;
 
   ButtonLook({
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.onDoubleTap,
+    this.onLongPressHint,
+    this.onDoubleTapHint,
+    this.failed = false,
   });
 
   DeckAction? get action => button.action;
@@ -119,8 +127,12 @@ class ButtonLook {
       color: color,
       active: on,
       activeColor: activeColor ?? this.activeColor,
+      failed: failed,
       onTap: onTap,
       onLongPress: onLongPress,
+      onDoubleTap: onDoubleTap,
+      onLongPressHint: onLongPressHint,
+      onDoubleTapHint: onDoubleTapHint,
       radius: button.cornerRadius?.toDouble(),
       borderWidth: button.borderWidth?.toDouble(),
       borderColor: parseHexColor(button.borderColor),
@@ -164,6 +176,7 @@ class ButtonLook {
 
   /// Imagem quadrada que ocupa boa parte do botão (capa de jogo, de álbum).
   static Widget cover(String base64, {double fraction = 0.78, IconData fallback = Icons.image}) {
+    final bytes = Base64ImageCache.decode(base64);
     return Flexible(
       child: LayoutBuilder(builder: (context, c) {
         final side = c.maxWidth.isFinite ? c.maxWidth * fraction : 64.0;
@@ -172,12 +185,15 @@ class ButtonLook {
           child: SizedBox(
             width: side,
             height: side,
-            child: Image.memory(
-              base64Decode(stripDataUri(base64)),
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => Icon(fallback),
-            ),
+            child: bytes == null
+                ? Icon(fallback)
+                : AccessibleImage.memory(
+                    bytes,
+                    decorative: true,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => Icon(fallback),
+                  ),
           ),
         );
       }),
@@ -185,26 +201,24 @@ class ButtonLook {
   }
 
   static Widget base64Icon(String data, {double size = 32}) {
-    try {
-      final bytes = base64Decode(stripDataUri(data));
-      if (buttonImageKind(bytes) == ButtonImageKind.svg) {
-        return SvgPicture.memory(
-          bytes,
-          width: size,
-          height: size,
-          fit: BoxFit.contain,
-        );
-      }
-      return Image.memory(
+    final bytes = Base64ImageCache.decode(data);
+    if (bytes == null) return const Icon(Icons.broken_image);
+    if (buttonImageKind(bytes) == ButtonImageKind.svg) {
+      return SvgPicture.memory(
         bytes,
         width: size,
         height: size,
-        gaplessPlayback: true,
-        errorBuilder: (_, __, ___) => const Icon(Icons.error, color: Colors.red),
+        fit: BoxFit.contain,
       );
-    } catch (_) {
-      return const Icon(Icons.broken_image);
     }
+    return AccessibleImage.memory(
+      bytes,
+      decorative: true,
+      width: size,
+      height: size,
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) => const Icon(Icons.error, color: Colors.red),
+    );
   }
 
   /// Tira o "data:image/...;base64," da frente, quando vem.

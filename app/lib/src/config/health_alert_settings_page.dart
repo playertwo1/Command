@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
-import '../../core/i18n/i18n.dart';
+import 'package:command/core/core.dart';
+import 'package:material_ui/material_ui.dart';
 import '../services/health_alert_service.dart';
 
 /// Tela de Configuração dos Limiares de Alerta de Recursos (Command v0.2 - S6)
@@ -56,10 +56,14 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
     );
     await _service.saveThresholds(newThresholds);
     if (mounted) {
+      final status = StatusTheme.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('Limiares de alerta salvos com sucesso!')),
-          backgroundColor: const Color(0xFF34D5A0),
+          content: Text(
+            tr('Limiares de alerta salvos com sucesso!'),
+            style: TextStyle(color: bestForegroundColor(status.success)),
+          ),
+          backgroundColor: status.success,
         ),
       );
       Navigator.of(context).pop();
@@ -101,7 +105,8 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             max: 100,
             divisions: 50,
             icon: Icons.memory,
-            activeColor: const Color(0xFFA78BFA),
+            activeColor: StatusTheme.of(context).accent,
+            semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _cpu = v),
           ),
           const Divider(),
@@ -116,6 +121,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             divisions: 50,
             icon: Icons.storage,
             activeColor: const Color(0xFF38BDF8),
+            semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _ram = v),
           ),
           const Divider(),
@@ -129,7 +135,8 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             max: 105,
             divisions: 45,
             icon: Icons.thermostat,
-            activeColor: const Color(0xFFF59E0B),
+            activeColor: StatusTheme.of(context).warning,
+            semanticFormatterCallback: (v) => '${v.round()}°C',
             onChanged: (v) => setState(() => _temp = v),
           ),
           const Divider(),
@@ -143,7 +150,8 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             max: 99,
             divisions: 29,
             icon: Icons.disc_full_outlined,
-            activeColor: const Color(0xFFEF4444),
+            activeColor: StatusTheme.of(context).error,
+            semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _disk = v),
           ),
           const Divider(),
@@ -157,7 +165,8 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             max: 30,
             divisions: 25,
             icon: Icons.battery_alert,
-            activeColor: const Color(0xFFF87171),
+            activeColor: StatusTheme.of(context).error,
+            semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _battery = v.toInt()),
           ),
           const Divider(),
@@ -172,6 +181,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             divisions: 19,
             icon: Icons.timer_outlined,
             activeColor: theme.colorScheme.primary,
+            semanticFormatterCallback: (v) => '${v.round()} s',
             onChanged: (v) => setState(() => _cooldown = v.toInt()),
           ),
 
@@ -195,6 +205,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
     required int divisions,
     required IconData icon,
     required Color activeColor,
+    required SemanticFormatterCallback semanticFormatterCallback,
     required ValueChanged<double> onChanged,
   }) {
     return Column(
@@ -221,12 +232,14 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             ),
           ],
         ),
-        Slider(
+        LabeledSlider(
+          label: title,
           value: value,
           min: min,
           max: max,
           divisions: divisions,
           activeColor: activeColor,
+          semanticFormatterCallback: semanticFormatterCallback,
           onChanged: onChanged,
         ),
       ],

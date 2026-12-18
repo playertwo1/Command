@@ -1,16 +1,20 @@
+import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/pc_dashboard_card.dart';
 import 'package:command/src/home/thermal_color.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('faixa térmica: verde até 60, âmbar até 80, vermelho acima', () {
-    expect(thermalColor(60), const Color(0xFF34D5A0));
-    expect(thermalColor(75), const Color(0xFFF0B65F));
-    expect(thermalColor(81), const Color(0xFFF87171));
-    expect(thermalColor(null), const Color(0xFF9CA3AF));
+    final status = StatusTheme.fromScheme(
+      buildAppTheme(const ThemeSettings(), Brightness.dark).colorScheme,
+    );
+    expect(thermalColor(60, status), status.success);
+    expect(thermalColor(75, status), status.warning);
+    expect(thermalColor(81, status), status.error);
+    expect(thermalColor(null, status), status.neutral);
   });
 
   testWidgets('shows independent PC status and selects the requested target', (
@@ -25,13 +29,13 @@ void main() {
         gpuTempC: 88,
       );
     final secondary = SignalRService()..connectionStatus.value = 'Disconnected';
-    final one = SavedPc(
+    const one = SavedPc(
       id: 'one',
       name: 'PC Escritório',
       ip: '10.0.0.1',
       port: '4787',
     );
-    final two = SavedPc(
+    const two = SavedPc(
       id: 'two',
       name: 'PC Sala',
       ip: '10.0.0.2',

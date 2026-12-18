@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:command/core/core.dart';
-import 'package:command/src/home/status_page.dart';
+import 'package:command/src/home/actions_page.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -124,7 +124,7 @@ void main() {
       expect(dl.bytes.length, 3);
       expect(dl.checksumSha256, 'hash');
 
-      final up = UploadTransferResult(success: true, item: null);
+      const up = UploadTransferResult(success: true, item: null);
       expect(up.success, isTrue);
       expect(up.item, isNull);
     });
@@ -157,7 +157,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: StatusPage(
+            body: ActionsPage(
               isFullscreen: false,
               onToggleFullscreen: () {},
               client: client,
@@ -197,7 +197,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: StatusPage(
+            body: ActionsPage(
               isFullscreen: false,
               onToggleFullscreen: () {},
               client: client,
@@ -230,7 +230,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: StatusPage(
+            body: ActionsPage(
               isFullscreen: false,
               onToggleFullscreen: () {},
               client: client,

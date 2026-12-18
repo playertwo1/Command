@@ -5,7 +5,8 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/pc_dashboard_card.dart';
 import 'package:command/src/power/power_control_card.dart';
-import 'package:flutter/material.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -694,6 +695,91 @@ void main() {
       expect(notebookClient.setLidCalls, 2);
       expect(notebookClient.lastLidKeepAwake, isFalse);
       expect(find.textContaining('Na tomada: Suspender'), findsOneWidget);
+    });
+
+    testWidgets('exige PIN em energia, desligar tela e política da tampa quando guard está ativo',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final guard = BiometricGuardService();
+      await guard.setPin('4321');
+      await guard.setGuardEnabled(true);
+
+      final client = FakePowerClient();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PowerControlCard(
+                client: client,
+                targetPcName: 'Notebook Principal',
+                guardService: guard,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1) Desligar PC: cancelar PIN bloqueia execução; PIN correto executa
+      await tester.tap(find.text('Desligar PC'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Desligar agora'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Guardião de Segurança'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(client.executeCalls, 0);
+
+      await tester.tap(find.text('Desligar PC'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Desligar agora'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('field_pin_verify')), '4321');
+      await tester.tap(find.text('Autorizar'));
+      await tester.pumpAndSettle();
+      expect(client.executeCalls, 1);
+      expect(client.lastAction, 'shutdown');
+
+      // 2) Desligar tela: exige PIN
+      await tester.tap(find.byKey(const ValueKey('power-display-off-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Desligar tela'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Guardião de Segurança'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('field_pin_verify')), '4321');
+      await tester.tap(find.text('Autorizar'));
+      await tester.pumpAndSettle();
+      expect(client.executeCalls, 2);
+      expect(client.lastAction, 'display_off');
+
+      // 3) Política da tampa: exige PIN
+      final lidSwitch = find.byKey(const ValueKey('lid-policy-switch'));
+      await tester.ensureVisible(lidSwitch);
+      await tester.tap(lidSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ativar na tomada'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Guardião de Segurança'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(client.setLidCalls, 0);
+
+      await tester.tap(lidSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ativar na tomada'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('field_pin_verify')), '4321');
+      await tester.tap(find.text('Autorizar'));
+      await tester.pumpAndSettle();
+      expect(client.setLidCalls, 1);
     });
   });
 }

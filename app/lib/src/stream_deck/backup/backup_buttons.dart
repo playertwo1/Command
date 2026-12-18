@@ -1,6 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/backup/backup_file.dart';
-import 'package:flutter/material.dart';
+import 'package:command/src/stream_deck/backup/backup_import_flow.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Exporta arquivos .command e importa também backups de versões anteriores.
 class BackupButtons extends StatefulWidget {
@@ -10,20 +11,35 @@ class BackupButtons extends StatefulWidget {
   /// Aparência compacta (barra lateral do configurador) ou em lista (configurações).
   final bool dense;
 
-  const BackupButtons({super.key, this.onImported, this.dense = false});
+  /// Seletor de arquivo opcional (útil em testes de widget).
+  final Future<List<int>?> Function()? pickFile;
+
+  const BackupButtons({
+    super.key,
+    this.onImported,
+    this.dense = false,
+    this.pickFile,
+  });
 
   @override
   State<BackupButtons> createState() => _BackupButtonsState();
 }
 
+enum _BackupBusyAction { export, import }
+
 class _BackupButtonsState extends State<BackupButtons> {
-  bool _busy = false;
+  _BackupBusyAction? _busyAction;
+
+  bool get _busy => _busyAction != null;
 
   CommandClient get _client => Injector.get<CommandClient>();
 
-  Future<void> _run(Future<String> Function() job) async {
+  Future<void> _run(
+    _BackupBusyAction action,
+    Future<String> Function() job,
+  ) async {
     final messenger = ScaffoldMessenger.of(context);
-    setState(() => _busy = true);
+    setState(() => _busyAction = action);
     try {
       final message = await job();
       if (message.isNotEmpty) {
@@ -32,15 +48,16 @@ class _BackupButtonsState extends State<BackupButtons> {
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(_errorText(e))));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busyAction = null);
     }
   }
 
   static String _errorText(Object e) {
     if (e is DioException) {
       final data = e.response?.data;
-      if (data is Map && data['error'] is String)
+      if (data is Map && data['error'] is String) {
         return data['error'] as String;
+      }
       if (e.response == null) return tr('O PC não respondeu.');
     }
     return tr('Não deu certo: {error}', {'error': e});
@@ -58,61 +75,62 @@ class _BackupButtonsState extends State<BackupButtons> {
   }
 
   Future<String> _import() async {
-    final bytes = await pickBackupFile();
-    if (bytes == null || !mounted) return '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Importar backup?')),
-        content: Text(
-          tr(
-            'Os perfis do arquivo entram no deck. Um perfil que já existe aqui (o mesmo '
-            'perfil, de um backup anterior) é substituído pela versão do arquivo.',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('Cancelar')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Importar')),
-          ),
-        ],
-      ),
+    await runBackupImportFlow(
+      context,
+      pickFile: widget.pickFile,
+      onImported: widget.onImported,
     );
-    if (ok != true) return '';
-    final count = await _client.importBackup(bytes);
-    widget.onImported?.call();
-    return count == 1
-        ? tr('1 perfil importado.')
-        : tr('{n} perfis importados.', {'n': count});
+    return '';
   }
+
+  Widget _busySpinner({double size = 20}) => SizedBox(
+    width: size,
+    height: size,
+    child: const CircularProgressIndicator(strokeWidth: 2),
+  );
 
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     if (widget.dense) {
-      Widget button(IconData icon, String label, VoidCallback onTap) => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-        child: TextButton.icon(
-          onPressed: _busy ? null : onTap,
-          icon: Icon(icon, size: 18),
-          label: Text(label),
-          style: TextButton.styleFrom(
-            alignment: Alignment.centerLeft,
-            minimumSize: const Size(double.infinity, 38),
-            foregroundColor: muted,
+      Widget button(
+        IconData icon,
+        String label,
+        _BackupBusyAction action,
+        VoidCallback onTap,
+      ) {
+        final active = _busyAction == action;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+          child: TextButton.icon(
+            onPressed: _busy ? null : onTap,
+            icon: active ? _busySpinner(size: 16) : Icon(icon, size: 18),
+            label: Text(label),
+            style: TextButton.styleFrom(
+              alignment: Alignment.centerLeft,
+              minimumSize: const Size(double.infinity, 38),
+              foregroundColor: muted,
+            ),
           ),
-        ),
-      );
+        );
+      }
+
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          button(Icons.download, tr('Exportar backup'), () => _run(_export)),
+          button(
+            Icons.download,
+            tr('Exportar backup'),
+            _BackupBusyAction.export,
+            () => _run(_BackupBusyAction.export, _export),
+          ),
           if (canPickBackup)
-            button(Icons.upload, tr('Importar backup'), () => _run(_import)),
+            button(
+              Icons.upload,
+              tr('Importar backup'),
+              _BackupBusyAction.import,
+              () => _run(_BackupBusyAction.import, _import),
+            ),
         ],
       );
     }
@@ -129,21 +147,20 @@ class _BackupButtonsState extends State<BackupButtons> {
               'Salva todos os perfis num arquivo .command. Backups antigos também podem ser importados no configurador do PC.',
             ),
           ),
-          trailing: _busy
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+          trailing: _busyAction == _BackupBusyAction.export
+              ? _busySpinner()
               : null,
-          onTap: _busy ? null : () => _run(_export),
+          onTap: _busy ? null : () => _run(_BackupBusyAction.export, _export),
         ),
         if (canPickBackup)
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.upload_file),
             title: Text(tr('Importar backup')),
-            onTap: _busy ? null : () => _run(_import),
+            trailing: _busyAction == _BackupBusyAction.import
+                ? _busySpinner()
+                : null,
+            onTap: _busy ? null : () => _run(_BackupBusyAction.import, _import),
           ),
       ],
     );

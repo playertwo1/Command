@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' show VoidCallback;
-import 'package:flutter/material.dart';
+import 'package:command/core/core.dart';
+import 'package:material_ui/material_ui.dart';
 
 class VolumeControl extends StatefulWidget {
   final String label;
@@ -113,8 +113,9 @@ class _VolumeControlState extends State<VolumeControl> {
                       if (_cachedImageBytes != null)
                         Padding(
                           padding: const EdgeInsets.only(right: 12.0),
-                          child: Image.memory(
+                          child: AccessibleImage.memory(
                             _cachedImageBytes!,
+                            decorative: true,
                             width: 32,
                             height: 32,
                             errorBuilder: (context, error, stackTrace) {
@@ -132,11 +133,15 @@ class _VolumeControlState extends State<VolumeControl> {
                     ],
                   ),
                 ),
-                IconButton(
+                AccessibleIconButton(
                   icon: Icon(
                     _currentMute ? Icons.volume_off : Icons.volume_up,
                     color: _currentMute ? Colors.red : null,
                   ),
+                  tooltip: _currentMute
+                      ? tr('Desmutar {name}', {'name': widget.label})
+                      : tr('Mutar {name}', {'name': widget.label}),
+                  toggled: _currentMute,
                   onPressed: _handleMuteToggle,
                 ),
               ],
@@ -144,11 +149,13 @@ class _VolumeControlState extends State<VolumeControl> {
             Row(
               children: [
                 Expanded(
-                  child: Slider(
+                  child: LabeledSlider(
+                    label: tr('Volume de {name}', {'name': widget.label}),
                     value: _currentVolume.toDouble(),
                     min: 0,
                     max: 100,
-                    label: _currentVolume.toString(),
+                    valueLabel: '$_currentVolume%',
+                    semanticFormatterCallback: (val) => '${val.round()}%',
                     onChanged: (val) {
                       setState(() {
                         _isDragging = true;

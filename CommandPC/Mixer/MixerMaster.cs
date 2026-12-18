@@ -69,10 +69,13 @@ namespace Command
             {
                 device = devices.GetDevice(idString);
             }
-            catch
+#pragma warning disable CA1031 // COM device lookup by ID may fail if device is disconnected
+            catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "MixerMaster: falha ao obter dispositivo {Id}", idString);
                 device = null;
             }
+#pragma warning restore CA1031
 
             if (device == null) return;
 
@@ -148,16 +151,26 @@ namespace Command
             return ch;
         }
 
-        public MixerMaster? SetOptions(string id, MixerData data)
+        public MixerMaster? SetOptions(string id, MixerData data) => ApplyOptions(id, data);
+
+        public static MixerMaster? ApplyOptions(string id, MixerData data)
         {
             using var devices = new MMDeviceEnumerator();
             MMDevice? device;
             try { device = devices.GetDevice(id); }
-            catch { return null; }
+#pragma warning disable CA1031 // COM device lookup by ID may fail if device is disconnected
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "MixerMaster: falha ao obter dispositivo {Id} em SetOptions", id);
+                return null;
+            }
+#pragma warning restore CA1031
             if (device == null) return null;
 
             using (device)
             {
+                if (device.State != DeviceState.Active) return null;
+
                 float volume;
                 volume = (data.Volume ?? -1.0f) / 100.0f;
                 bool mute = data.Mute == true;

@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 /// Configuração do plugin de Discord: o usuário cria o PRÓPRIO app no Discord
@@ -123,8 +123,10 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
               floatingLabelBehavior:
                   _secretSaved ? FloatingLabelBehavior.always : null,
               border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
+              suffixIcon: AccessibleIconButton(
                 icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                tooltip: _obscure ? tr('Mostrar segredo') : tr('Ocultar segredo'),
+                toggled: !_obscure,
                 onPressed: () => setState(() => _obscure = !_obscure),
               ),
             ),
@@ -234,15 +236,15 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
                 color: Colors.black26,
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: Row(
+              child: const Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: SelectableText(
                       redirectUri,
                       style: TextStyle(fontFamily: 'monospace'),
                     ),
                   ),
-                  const Icon(Icons.copy, size: 18),
+                  Icon(Icons.copy, size: 18),
                 ],
               ),
             ),

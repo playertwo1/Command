@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 
+import '../connection/connection_event_log.dart';
+
 /// Dispositivo Command descoberto na rede local via mDNS / DNS-SD ou UDP broadcast.
 class DiscoveredCommandDevice {
   final String name;
@@ -77,7 +79,9 @@ class MdnsDiscoveryService {
       String? wifiIp;
       try {
         wifiIp = await networkInfo.getWifiIP();
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[mDNS] Falha ao obter IP Wi-Fi local: $e');
+      }
 
       final broadcastTargets = <String>{'255.255.255.255'};
       if (wifiIp != null && wifiIp.contains('.')) {
@@ -93,7 +97,9 @@ class MdnsDiscoveryService {
           socket.send(legacyPayload, InternetAddress(target), legacyDiscoveryPort);
           // Também envia query mDNS em broadcast caso o switch descarte multicast puro
           socket.send(queryPacket, InternetAddress(target), mdnsPort);
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('[mDNS] Falha ao enviar broadcast para $target: $e');
+        }
       }
 
       final completer = Completer<List<DiscoveredCommandDevice>>();
@@ -117,15 +123,31 @@ class MdnsDiscoveryService {
       });
 
       final result = await completer.future;
+      ConnectionEventLog.instance.record(
+        category: 'discovery',
+        level: result.isEmpty
+            ? ConnectionEventLevel.warning
+            : ConnectionEventLevel.info,
+        message: result.isEmpty
+            ? 'Varredura mDNS/UDP concluída: nenhum PC encontrado'
+            : 'Varredura mDNS/UDP encontrou ${result.length} PC(s): ${result.map((d) => d.name).join(", ")}',
+      );
       return result;
     } catch (e) {
       debugPrint('[Discovery] Erro na busca de dispositivos: $e');
+      ConnectionEventLog.instance.record(
+        category: 'discovery',
+        level: ConnectionEventLevel.error,
+        message: 'Erro na busca mDNS/UDP: $e',
+      );
       return devicesByEndpoint.values.toList();
     } finally {
       if (socketOverride == null) {
         try {
           socket?.close();
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('[mDNS] Falha ao fechar socket de descoberta: $e');
+        }
       }
     }
   }
@@ -175,12 +197,19 @@ class MdnsDiscoveryService {
           id: name,
         );
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint(
+        '[mDNS] Datagrama nao e JSON legado valido de ${datagram.address.address}: $e',
+      );
+    }
 
     // 2. Tenta decodificar como pacote de resposta DNS mDNS
     try {
       return parseMdnsResponse(data, datagram.address.address);
-    } catch (_) {
+    } catch (e) {
+      debugPrint(
+        '[mDNS] Falha ao decodificar resposta mDNS de ${datagram.address.address}: $e',
+      );
       return null;
     }
   }

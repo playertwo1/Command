@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:command/core/i18n/i18n.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Ícones por nome: os que o usuário escolhe para um botão (gravados em `iconName`) e os
 /// que o PC cita no catálogo de ações (`ActionSchema.icon`). Os nomes ficam gravados nos
@@ -86,3 +87,84 @@ const iconCategories = <String, List<String>>{
 
 IconData buttonIconData(String name) =>
     buttonIcons[name.toLowerCase()] ?? Icons.extension;
+
+const Map<String, String> _buttonIconNamesPt = {
+  'play': 'Reproduzir',
+  'pause': 'Pausar',
+  'volume_up': 'Aumentar volume',
+  'volume_off': 'Sem som',
+  'mic': 'Microfone',
+  'mic_off': 'Microfone mudo',
+  'keyboard': 'Teclado',
+  'launch': 'Abrir aplicativo',
+  'home': 'Início',
+  'settings': 'Configurações',
+  'code': 'Código',
+  'videocam': 'Câmera de vídeo',
+  'videocam_off': 'Câmera desligada',
+  'call_end': 'Encerrar chamada',
+  'folder': 'Pasta',
+  'save': 'Salvar',
+  'delete': 'Excluir',
+  'visibility': 'Visível',
+  'visibility_off': 'Oculto',
+  'lightbulb': 'Lâmpada acesa',
+  'lightbulb_outline': 'Lâmpada apagada',
+  'power': 'Ligar ou desligar',
+  'power_off': 'Desligar',
+  'notifications': 'Notificações',
+  'notifications_off': 'Notificações silenciadas',
+  'lock': 'Bloquear',
+  'lock_open': 'Desbloquear',
+  'headphones': 'Fones de ouvido',
+  'speaker': 'Alto-falante',
+  'music_note': 'Música',
+  'camera': 'Câmera',
+  'chat': 'Conversa',
+  'favorite': 'Favorito',
+  'favorite_border': 'Favorito contorno',
+  'star': 'Estrela',
+  'flag': 'Bandeira',
+  'bolt': 'Energia',
+  'timer': 'Temporizador',
+  'gamepad': 'Controle de jogo',
+  'wifi': 'Wi-Fi',
+  'wifi_off': 'Sem Wi-Fi',
+  'brightness': 'Brilho',
+  'public': 'Web',
+  'web_asset': 'Janela web',
+  'playlist_play': 'Lista de reprodução',
+  'headset_mic': 'Headset',
+  'campaign': 'Anúncio',
+  'arrow_back': 'Voltar',
+  'http': 'HTTP',
+  'computer': 'Computador',
+  'sports_esports': 'Jogos',
+  'extension': 'Extensão',
+  'sensors': 'Sensores',
+  'smart_display': 'Tela inteligente',
+  'thermostat': 'Temperatura',
+  'memory': 'Memória',
+  'schedule': 'Relógio',
+  'mouse': 'Mouse',
+  'screenshot': 'Captura de tela',
+  'movie': 'Filme',
+  'graphic_eq': 'Equalizador',
+  'coffee': 'Café',
+  'menu_book': 'Livro',
+  'calculate': 'Calculadora',
+  'mail': 'E-mail',
+  'cloud': 'Nuvem',
+  'download': 'Download',
+  'link': 'Link',
+  'restart': 'Reiniciar',
+  'bedtime': 'Suspender',
+};
+
+/// Nome localizado legível para leitores de tela e tooltips de um ícone do deck.
+String buttonIconLabel(String name) {
+  final key = name.toLowerCase();
+  final pt = _buttonIconNamesPt[key];
+  if (pt != null) return tr(pt);
+  return name.replaceAll('_', ' ');
+}

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 /// Um campo da tela de uma integração com conta.
@@ -141,13 +141,12 @@ class AccountIntegrationPage extends StatefulWidget {
 
 class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
   final Map<String, TextEditingController> _ctrls = {};
-  Map<String, dynamic> _status = {};
+  AccountIntegrationStatus _status = const AccountIntegrationStatus();
   bool _busy = false;
   Timer? _poll;
 
   AccountIntegrationSpec get spec => widget.spec;
   CommandClient get _client => Injector.get<CommandClient>();
-  String get _path => '/api/integrations/${spec.name}';
 
   @override
   void initState() {
@@ -170,13 +169,12 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
 
   Future<void> _load({bool fillFields = false}) async {
     try {
-      final s = Map<String, dynamic>.from(await _client.getJson(_path) as Map);
+      final s = await _client.integrations.getAccountIntegration(spec.name);
       if (!mounted) return;
       setState(() => _status = s);
       if (fillFields) {
-        final fields = Map<String, dynamic>.from(s['fields'] as Map? ?? {});
-        fields.forEach((k, v) {
-          if ('$v'.isNotEmpty) _ctrls[k]?.text = '$v';
+        s.fields.forEach((k, v) {
+          if (v.isNotEmpty) _ctrls[k]?.text = v;
         });
       }
       _watchLogin();
@@ -185,7 +183,7 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
 
   /// Enquanto o login está no navegador do PC, consulta até ele terminar.
   void _watchLogin() {
-    final pending = _status['loginPending'] == true;
+    final pending = _status.loginPending;
     if (pending && _poll == null) {
       _poll = Timer.periodic(const Duration(seconds: 2), (_) => _load());
     } else if (!pending) {
@@ -203,17 +201,17 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
   Future<void> _connect() async {
     setState(() => _busy = true);
     try {
-      final body = {
+      final body = <String, String>{
         for (final f in spec.fields)
           if (_ctrls[f.key]!.text.trim().isNotEmpty) f.key: _ctrls[f.key]!.text.trim(),
       };
-      final s = Map<String, dynamic>.from(await _client.postJson(_path, body) as Map);
+      final s = await _client.integrations.configureAccountIntegration(spec.name, body);
       if (!mounted) return;
       setState(() => _status = s);
       _watchLogin();
-      if (s['message'] != null) {
-        _snack('${s['message']}');
-      } else if (spec.browserLogin && s['loginPending'] == true) {
+      if (s.message != null) {
+        _snack(s.message!);
+      } else if (spec.browserLogin && s.loginPending) {
         _snack(tr('Continue o login no navegador do PC.'));
       }
     } catch (e) {
@@ -226,7 +224,7 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
   Future<void> _logout() async {
     setState(() => _busy = true);
     try {
-      final s = Map<String, dynamic>.from(await _client.deleteJson(_path) as Map);
+      final s = await _client.integrations.logoutAccountIntegration(spec.name);
       if (mounted) setState(() => _status = s);
     } catch (_) {
     } finally {
@@ -238,8 +236,8 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
   Widget build(BuildContext context) {
     final muted = TextStyle(
         fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
-    final connected = _status['connected'] == true;
-    final redirect = _status['redirectUri'] as String?;
+    final connected = _status.connected;
+    final redirect = _status.redirectUri;
     return Scaffold(
       appBar: AppBar(title: Text(tr(spec.title))),
       body: Center(
@@ -249,14 +247,14 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
             padding: const EdgeInsets.all(16),
             children: [
               _statusCard(),
-              if (_status['userCode'] != null) ...[
+              if (_status.userCode != null) ...[
                 const SizedBox(height: 12),
                 _deviceCodeCard(),
               ],
               const SizedBox(height: 16),
               Card(
                 child: ExpansionTile(
-                  initiallyExpanded: _status['configured'] != true,
+                  initiallyExpanded: !_status.configured,
                   leading: const Icon(Icons.help_outline),
                   title: Text(tr('Como configurar')),
                   childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -302,7 +300,7 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
                   obscureText: f.secret,
                   decoration: InputDecoration(
                     labelText: tr(f.label),
-                    hintText: f.secret && _status['configured'] == true
+                    hintText: f.secret && _status.configured
                         ? tr('Guardado no PC (deixe vazio para manter)')
                         : (f.hint == null ? null : tr(f.hint!)),
                     border: const OutlineInputBorder(),
@@ -311,7 +309,7 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
                 const SizedBox(height: 12),
               ],
               Row(children: [
-                if (connected || _status['configured'] == true)
+                if (connected || _status.configured)
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: _busy ? null : _logout,
@@ -319,7 +317,7 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
                       label: Text(connected ? tr('Desconectar') : tr('Esquecer')),
                     ),
                   ),
-                if (connected || _status['configured'] == true)
+                if (connected || _status.configured)
                   const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton.icon(
@@ -349,16 +347,16 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
   Widget _statusCard() {
     return Watch((context) {
       final live = Injector.get<SignalRService>().stateOf(spec.stateEvent);
-      final connected = live['connected'] == true || _status['connected'] == true;
-      final pending = _status['loginPending'] == true;
+      final connected = live['connected'] == true || _status.connected;
+      final pending = _status.loginPending;
       final color = connected ? Colors.green : (pending ? Colors.amber : Colors.blueGrey);
-      final account = (live['account'] ?? _status['account']) as String?;
+      final account = (live['account'] as String?) ?? _status.account;
       final extra = connected ? spec.summary?.call(live) : null;
       final text = connected
           ? '${tr('Conectado')}${account != null ? ' — $account' : ''}${extra != null ? ' · $extra' : ''}'
           : pending
               ? tr('Aguardando o login…')
-              : (_status['message'] as String? ?? tr('Desconectado.'));
+              : (_status.message ?? tr('Desconectado.'));
       return Card(
         color: color.withValues(alpha: 0.15),
         child: ListTile(
@@ -372,7 +370,7 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
   }
 
   Widget _deviceCodeCard() {
-    final code = '${_status['userCode']}';
+    final code = _status.userCode ?? '';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -383,7 +381,7 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
               style: const TextStyle(
                   fontSize: 32, fontWeight: FontWeight.bold, letterSpacing: 4)),
           const SizedBox(height: 4),
-          Text('${_status['verificationUri'] ?? ''}',
+          Text(_status.verificationUri ?? '',
               style: TextStyle(
                   fontSize: 12,
                   color: Theme.of(context).colorScheme.onSurfaceVariant)),

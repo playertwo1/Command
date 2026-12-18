@@ -1,0 +1,224 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+
+import '../command_http_transport.dart';
+import '../models/transfer_models.dart';
+import '../transfer_upload_coordinator.dart';
+
+class TransfersClient {
+  final CommandHttpTransport _transport;
+  final TransferUploadCoordinator uploads;
+
+  TransfersClient(this._transport) : uploads = TransferUploadCoordinator(_transport);
+
+  /// Lista os arquivos autorizados na pasta de saída do PC ('outbound').
+  Future<List<TransferItem>> listOutboundTransfers({String? deviceId}) async {
+    final response = await _transport.dio.get(
+      '/api/transfers/outbound',
+      options: _transport.deviceOptions(deviceId),
+    );
+    final list = response.data as List<dynamic>;
+    return list
+        .map((e) => TransferItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Navega de forma segura pelos subdiretórios de 'outbound' ou 'inbound'.
+  Future<DirectoryBrowseResult> browseDirectory(
+    String rootId, {
+    String? subPath,
+    String? deviceId,
+  }) async {
+    final response = await _transport.dio.get(
+      '/api/transfers/$rootId/browse',
+      queryParameters: {
+        if (subPath != null && subPath.isNotEmpty) 'subPath': subPath,
+      },
+      options: _transport.deviceOptions(deviceId),
+    );
+    return DirectoryBrowseResult.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  /// Baixa um arquivo localizado em subpastas de 'outbound'.
+  Future<FileDownloadData> downloadNestedFile(
+    String relativePath, {
+    String? deviceId,
+    int? offset,
+    int? length,
+  }) async {
+    final response = await _transport.dio.get<List<int>>(
+      '/api/transfers/outbound/download',
+      queryParameters: {
+        'path': relativePath,
+        if (offset != null) 'offset': offset,
+        if (length != null) 'length': length,
+      },
+      options: _transport.deviceOptions(
+        deviceId,
+        responseType: ResponseType.bytes,
+        extraHeaders: {
+          if (offset != null)
+            'Range':
+                'bytes=$offset-${length != null ? (offset + length - 1) : ""}',
+        },
+      ),
+    );
+    final sha256 = response.headers.value('X-Checksum-Sha256') ?? '';
+    final name = relativePath.split('/').last;
+    return FileDownloadData(
+      fileName: name,
+      bytes: Uint8List.fromList(response.data!),
+      checksumSha256: sha256,
+    );
+  }
+
+  /// Baixa um arquivo da pasta de saída do PC e retorna os bytes e hash SHA-256.
+  Future<FileDownloadData> downloadOutboundFile(
+    String fileName, {
+    String? deviceId,
+    int? offset,
+    int? length,
+  }) async {
+    final response = await _transport.dio.get<List<int>>(
+      '/api/transfers/outbound/$fileName',
+      queryParameters: {
+        if (offset != null) 'offset': offset,
+        if (length != null) 'length': length,
+      },
+      options: _transport.deviceOptions(
+        deviceId,
+        responseType: ResponseType.bytes,
+        extraHeaders: {
+          if (offset != null)
+            'Range':
+                'bytes=$offset-${length != null ? (offset + length - 1) : ""}',
+        },
+      ),
+    );
+    final sha256 = response.headers.value('X-Checksum-Sha256') ?? '';
+    return FileDownloadData(
+      fileName: fileName,
+      bytes: Uint8List.fromList(response.data!),
+      checksumSha256: sha256,
+    );
+  }
+
+  /// Pastas de destino nomeadas que o PC autorizou para receber arquivos.
+  Future<List<DestinationFolder>> listDestinations() async {
+    final response = await _transport.dio.get('/api/transfers/destinations');
+    return (response.data as List<dynamic>)
+        .map((e) => DestinationFolder.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<UploadTransferResult> uploadInboundFile({
+    required String fileName,
+    required Uint8List bytes,
+    String? expectedSha256,
+    String? requestId,
+    String? deviceId,
+    String rootId = 'inbound',
+    String? conflictPolicy,
+  }) =>
+      uploads.uploadInboundFile(
+        fileName: fileName,
+        bytes: bytes,
+        expectedSha256: expectedSha256,
+        requestId: requestId,
+        deviceId: deviceId,
+        rootId: rootId,
+        conflictPolicy: conflictPolicy,
+      );
+
+  Future<ResumableUploadStatus> getResumableUploadStatus({
+    required String uploadId,
+    required String fileName,
+    String? rootId,
+    String? deviceId,
+  }) =>
+      uploads.getResumableUploadStatus(
+        uploadId: uploadId,
+        fileName: fileName,
+        rootId: rootId,
+        deviceId: deviceId,
+      );
+
+  Future<ChunkUploadResponse> uploadChunk({
+    required String uploadId,
+    required String fileName,
+    required int offset,
+    required int totalSize,
+    required bool isLastChunk,
+    required Uint8List chunkBytes,
+    String? expectedSha256,
+    String? rootId,
+    String? requestId,
+    String? deviceId,
+  }) =>
+      uploads.uploadChunk(
+        uploadId: uploadId,
+        fileName: fileName,
+        offset: offset,
+        totalSize: totalSize,
+        isLastChunk: isLastChunk,
+        chunkBytes: chunkBytes,
+        expectedSha256: expectedSha256,
+        rootId: rootId,
+        requestId: requestId,
+        deviceId: deviceId,
+      );
+
+  Future<ChunkUploadResponse> uploadStream({
+    required String sessionId,
+    required String deviceId,
+    required String fileName,
+    required int length,
+    required Stream<List<int>> Function(int start, int end) openRead,
+    required String rootId,
+    required CancelToken cancelToken,
+    int confirmedOffset = 0,
+    String? conflictPolicy,
+    void Function(int confirmed)? onProgress,
+    void Function(UploadPhase phase)? onPhase,
+  }) =>
+      uploads.uploadStream(
+        sessionId: sessionId,
+        deviceId: deviceId,
+        fileName: fileName,
+        length: length,
+        openRead: openRead,
+        rootId: rootId,
+        cancelToken: cancelToken,
+        confirmedOffset: confirmedOffset,
+        conflictPolicy: conflictPolicy,
+        onProgress: onProgress,
+        onPhase: onPhase,
+      );
+
+  Future<void> cancelStreamUpload(String sessionId, String deviceId) =>
+      uploads.cancelStreamUpload(sessionId, deviceId);
+
+  Future<ChunkUploadResponse> uploadFileResumable({
+    required String fileName,
+    required Uint8List bytes,
+    String? uploadId,
+    int chunkSize = TransferUploadCoordinator.defaultBlockSize,
+    void Function(int sentBytes, int totalBytes)? onProgress,
+    String? expectedSha256,
+    String? rootId,
+    String? requestId,
+    String? deviceId,
+  }) =>
+      uploads.uploadFileResumable(
+        fileName: fileName,
+        bytes: bytes,
+        uploadId: uploadId,
+        chunkSize: chunkSize,
+        onProgress: onProgress,
+        expectedSha256: expectedSha256,
+        rootId: rootId,
+        requestId: requestId,
+        deviceId: deviceId,
+      );
+}

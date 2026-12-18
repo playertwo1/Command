@@ -8,7 +8,7 @@ namespace Command.Services
         private static RemoteControlSessionService? _shared;
         public static RemoteControlSessionService Shared => _shared ??= new RemoteControlSessionService(
             new WindowsDesktopCaptureProvider(),
-            new SecurityPolicyService());
+            new SecurityPolicyService(Command.Auth.PairedDeviceCredentialStore.Shared));
 
         private readonly IDesktopCaptureProvider _desktopCapture;
         private readonly ISecurityPolicyService _securityPolicy;
@@ -214,7 +214,12 @@ namespace Command.Services
             {
                 SessionChanged?.Invoke(session);
             }
-            catch { }
+#pragma warning disable CA1031 // Isolate event subscriber exceptions during session transition
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "RemoteControl: falha no subscriber de SessionChanged");
+            }
+#pragma warning restore CA1031
         }
     }
 }

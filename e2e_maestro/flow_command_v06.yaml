@@ -1,29 +1,41 @@
 appId: br.com.guimaraesdona.companion
 ---
-# Fluxo E2E Maestro — Validação Command v0.6.0
+# Fluxo E2E Maestro — Validação Command v0.6.0 (Navegação em 5 abas)
 - launchApp:
     clearState: false
 
-# Verifica visibilidade das três abas de navegação
-- assertVisible: ".*Status.*"
+# Verifica visibilidade das cinco abas de navegação
+- assertVisible: ".*(Início|Home).*"
+- assertVisible: ".*(Ações|Actions).*"
 - assertVisible: ".*Deck.*"
-- assertVisible: ".*Audio.*"
+- assertVisible: ".*(Áudio|Audio).*"
+- assertVisible: ".*(Atividade|Activity).*"
+
+# Navega para a aba Ações e inspeciona controles remotos e sessão
+- tapOn:
+    text: ".*(Ações|Actions).*"
+- assertVisible: ".*(Ações|Actions).*"
+- scroll
 
 # Navega para a aba Deck e valida
 - tapOn:
     text: ".*Deck.*"
 - assertVisible: ".*Deck.*"
 
-# Navega para a aba Audio e valida
+# Navega para a aba Áudio e valida
 - tapOn:
-    text: ".*Audio.*"
-- assertVisible: ".*Audio.*"
+    text: ".*(Áudio|Audio).*"
+- assertVisible: ".*(Áudio|Audio).*"
 
-# Retorna para a aba Status e inspeciona telemetria e cards
+# Navega para a aba Atividade e valida histórico
 - tapOn:
-    text: ".*Status.*"
-- assertVisible: ".*Status.*"
+    text: ".*(Atividade|Activity).*"
+- assertVisible: ".*(Atividade|Activity).*"
 
-# Rola para baixo para inspecionar cards de rotinas, controle de sessão e histórico
-- scroll
+# Retorna para a aba Início e abre Detalhes do PC
+- tapOn:
+    text: ".*(Início|Home).*"
+- assertVisible: ".*(Detalhes do PC|PC Details).*"
+- tapOn:
+    text: ".*(Detalhes do PC|PC Details).*"
 - scroll

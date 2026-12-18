@@ -7,7 +7,6 @@ namespace Command.Lib
     public class Log
     {
         #region Constants
-        private const bool GenerateStartingLogs = true;
         private const long MaxLogSize = 5 * 1024 * 1024;
         #endregion // Constants
 
@@ -44,28 +43,18 @@ namespace Command.Lib
                     NLog.LogManager.Configuration = config;
                 }
             }
+#pragma warning disable CA1031 // Bootstrap logging fallback: NLog is not ready yet and must never crash startup
             catch
             {
                 // Swallow - fallback to NLog default configuration
             }
+#pragma warning restore CA1031
 
             _logger = NLog.LogManager.GetCurrentClassLogger();
         }
         #endregion // Constructors
 
         #region Methods
-
-        #region Trace
-        public static void Trace(string message, params object[] parameters)
-        {
-            _logger.Trace(message, parameters);
-        }
-
-        public static void Trace(Exception exception, string message, params object[] parameters)
-        {
-            _logger.Trace(exception, message, parameters);
-        }
-        #endregion // Trace
 
         #region Debug
         public static void Debug(string message, params object[] parameters)
@@ -115,48 +104,7 @@ namespace Command.Lib
         }
         #endregion // Error
 
-        #region Critical
-        public static void Critical(string message, params object[] parameters)
-        {
-            _logger.Fatal(message, parameters);
-        }
-
-        public static void Critical(Exception exception, string message, params object[] parameters)
-        {
-            _logger.Fatal(exception, message, parameters);
-        }
-        #endregion // Critical
-
         #endregion // Methods
-
-        #region External Methods
-        public static void UpdateLog(string logpath, bool generateLog, bool generateDetailed)
-        {
-            var config = new NLog.Config.LoggingConfiguration();
-            NLog.Targets.Target target;
-            var minLevel = generateDetailed ? NLog.LogLevel.Info : NLog.LogLevel.Warn;
-            var maxLevel = NLog.LogLevel.Fatal;
-
-            if (generateLog)
-            {
-                target = new NLog.Targets.FileTarget("logfile")
-                {
-                    FileName = Path.Combine(logpath, "Command.log"),
-                    Layout = "${longdate}|${level}|${message}|${exception:format=tostring}"
-                };
-            }
-            else
-            {
-                target = new NLog.Targets.NullTarget();
-            }
-
-
-            config.AddRule(minLevel, maxLevel, target);
-            NLog.LogManager.Configuration = config;
-
-            _logger = NLog.LogManager.GetCurrentClassLogger();
-        }
-        #endregion // External Methods
 
         #region Helper Methods
         /// <summary>
@@ -173,11 +121,31 @@ namespace Command.Lib
                 var file = new FileInfo(path);
                 if (file.Exists && file.Length > 10 * MaxLogSize) file.Delete();
             }
+#pragma warning disable CA1031 // Bootstrap pre-NLog cleanup: best-effort legacy log removal before logger initialization
             catch
             {
                 // Em uso por outra instância ou sem permissão: fica para a próxima.
             }
+#pragma warning restore CA1031
         }
+
+        public static string GetLogFilePath()
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "Library",
+                    "Preferences",
+                    "Command.log");
+
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Command.log");
+        }
+
+        public static string GetLogDirectory() =>
+            Path.GetDirectoryName(GetLogFilePath())
+            ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
         private static string GetPlaformFolder()
         {

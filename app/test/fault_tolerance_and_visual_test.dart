@@ -1,10 +1,11 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/config/config_page.dart';
+import 'package:command/src/home/activity_page.dart';
 import 'package:command/src/home/status_page.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,7 +24,7 @@ void main() {
 
   group('F7 - Falhas, Tolerância a Quedas e Fidelidade Visual', () {
     test('F7-01: Tema padrão é Ametista Dark (#050408, #A78BFA) conforme DESIGN.md', () {
-      final defaultSettings = const ThemeSettings();
+      const defaultSettings = ThemeSettings();
       expect(defaultSettings.presetId, 'ametista');
       expect(defaultSettings.mode, ThemeMode.dark);
       expect(defaultSettings.preset.accent, const Color(0xFFA78BFA));
@@ -38,8 +39,8 @@ void main() {
       expect(themeData.colorScheme.primary, const Color(0xFFA78BFA));
     });
 
-    testWidgets('F7-01: ConfigPage não contém botões de backup não entregues', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1000));
+    testWidgets('ConfigPage exibe seção dedicada de Backup (criptografado e .command)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(600, 1200));
       await tester.pumpWidget(
         const MaterialApp(
           home: ConfigPage(),
@@ -47,9 +48,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Não deve encontrar os botões de backup antigos
-      expect(find.text('Exportar backup'), findsNothing);
-      expect(find.text('Importar backup'), findsNothing);
+      expect(find.byKey(const Key('config_encrypted_backup_tile')), findsOneWidget);
+      expect(find.text('Exportar backup do deck'), findsOneWidget);
+      expect(find.text('Importar backup'), findsOneWidget);
     });
 
     test('F7-01: ActionPicker exclui macros (multi) não entregues no MVP', () {
@@ -132,21 +133,13 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
-          home: StatusPage(
+          home: ActivityPage(
             isFullscreen: false,
             onToggleFullscreen: () {},
             signalRService: signalR,
             client: client,
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-
-      // Rola até o card de Atividade Recente
-      await tester.scrollUntilVisible(
-        find.text('Atividade Recente'),
-        200,
-        scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
 

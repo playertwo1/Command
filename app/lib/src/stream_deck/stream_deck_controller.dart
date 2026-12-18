@@ -1,13 +1,21 @@
-import 'package:command/src/connection/pc_store.dart';
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:command/src/connection/pc_store.dart';
 import 'package:command/core/core.dart'; // Contains CommandClient, DeckProfile, etc.
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class StreamDeckController {
-  final CommandClient _client = Injector.get<CommandClient>();
+  StreamDeckController({
+    CommandClient? client,
+    this.failureHighlightDuration = const Duration(milliseconds: 1400),
+  }) : _clientOverride = client;
+
+  final CommandClient? _clientOverride;
+  final Duration failureHighlightDuration;
+  CommandClient get _client => _clientOverride ?? Injector.get<CommandClient>();
 
   // Signals state
   final isLoading = signal(false);
@@ -19,12 +27,69 @@ class StreamDeckController {
   final offline = signal(false);
   final actionFailure = signal<String?>(null);
 
+  /// Botão que acabou de falhar na execução (para destaque breve de erro no bloco).
+  final failedButtonId = signal<String?>(null);
+  Timer? _failedButtonTimer;
+
+  void dispose() {
+    _failedButtonTimer?.cancel();
+    _failedButtonTimer = null;
+  }
+
+  void _markButtonFailed(String buttonId) {
+    _failedButtonTimer?.cancel();
+    failedButtonId.value = buttonId;
+    if (failureHighlightDuration > Duration.zero) {
+      _failedButtonTimer = Timer(failureHighlightDuration, () {
+        if (failedButtonId.value == buttonId) {
+          failedButtonId.value = null;
+        }
+      });
+    }
+  }
+
   static String? notFoundAppFeedback(Object error) {
     if (error is! DioException || error.response?.data is! Map) return null;
     final payload = error.response!.data as Map;
     return payload['errorCode'] == 'APP_NOT_FOUND'
         ? tr('App não encontrado. Edite o botão para escolher outro aplicativo.')
         : null;
+  }
+
+  /// Extrai `{ errorCode, error }` de uma resposta HTTP de falha do PC.
+  static ({String? errorCode, String? message})? parseActionError(Object error) {
+    if (error is! DioException || error.response == null) return null;
+    final raw = error.response!.data;
+    Map<dynamic, dynamic>? payload;
+    if (raw is Map) {
+      payload = raw;
+    } else if (raw is String && raw.trim().startsWith('{')) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) payload = decoded;
+      } catch (_) {}
+    }
+    if (payload == null) return null;
+    final errorCode =
+        payload['errorCode'] is String ? payload['errorCode'] as String : null;
+    final rawMessage =
+        payload['error'] is String ? (payload['error'] as String).trim() : null;
+    if (errorCode == 'APP_NOT_FOUND') {
+      return (
+        errorCode: errorCode,
+        message: tr('App não encontrado. Edite o botão para escolher outro aplicativo.'),
+      );
+    }
+    if (rawMessage != null && rawMessage.isNotEmpty) {
+      return (errorCode: errorCode, message: rawMessage);
+    }
+    if (errorCode != null && errorCode.isNotEmpty) {
+      return (
+        errorCode: errorCode,
+        message: tr('Não foi possível executar a ação.'),
+      );
+    }
+    return null;
   }
 
   // Cada PC pareado tem o seu deck guardado.
@@ -38,7 +103,7 @@ class StreamDeckController {
       final cached = await _loadCache();
       if (cached.isNotEmpty && profiles.value.isEmpty) {
         profiles.value = cached;
-        _selectInitial(cached);
+        unawaited(_selectInitial(cached));
       }
     }
     try {
@@ -49,9 +114,9 @@ class StreamDeckController {
       offline.value = false;
       // Se o app abriu sem o PC, o catálogo de ações (e os estados ao vivo que ele
       // assina, como os timers) ainda não carregou: tenta agora. Já carregado = nada.
-      ActionCatalog.instance.load();
-      _selectInitial(result);
-      _saveCache(result);
+      unawaited(ActionCatalog.instance.load());
+      unawaited(_selectInitial(result));
+      unawaited(_saveCache(result));
     } catch (e) {
       error.value = e.toString();
       // Sem PC: fica o último deck que o aparelho viu (carregado acima), avisando.
@@ -64,11 +129,13 @@ class StreamDeckController {
   /// Abre no perfil em que o usuário estava da última vez (ou mantém o atual).
   Future<void> _selectInitial(List<DeckProfile> list) async {
     if (list.isEmpty) return;
+    final topLevel = list.where((p) => !p.isFolder).toList();
+    final fallback = topLevel.isNotEmpty ? topLevel.first : list.first;
     final current = currentProfile.value;
     if (current != null) {
       // Recarga: pega a versão nova do mesmo perfil.
       currentProfile.value =
-          list.firstWhere((p) => p.id == current.id, orElse: () => list.first);
+          list.firstWhere((p) => p.id == current.id, orElse: () => fallback);
       return;
     }
     String? last;
@@ -76,7 +143,7 @@ class StreamDeckController {
       last = (await SharedPreferences.getInstance()).getString(_lastProfileKey);
     } catch (_) {}
     currentProfile.value =
-        list.firstWhere((p) => p.id == last, orElse: () => list.first);
+        topLevel.firstWhere((p) => p.id == last, orElse: () => fallback);
   }
 
   /// Lembra o perfil visível para abrir nele da próxima vez.
@@ -127,20 +194,27 @@ class StreamDeckController {
 
     try {
       actionFailure.value = null;
+      if (failedButtonId.value == button.id) {
+        _failedButtonTimer?.cancel();
+        failedButtonId.value = null;
+      }
       await _client.pressButton(owner.id, button.id, gesture: gesture, confirmed: confirmed);
       return true;
     } catch (e) {
       debugPrint('Error executing action: $e');
       if (e is DioException && e.response != null) {
-        final message = notFoundAppFeedback(e);
-        if (message != null) {
-          actionFailure.value = message;
-          return false;
-        }
         // O PC respondeu, mas o botão não existe mais lá: o deck daqui está velho.
-        if (e.response!.statusCode == 404) loadProfiles();
-        return true;
+        if (e.response!.statusCode == 404) {
+          unawaited(loadProfiles());
+          return true;
+        }
+        final parsed = parseActionError(e);
+        actionFailure.value =
+            parsed?.message ?? notFoundAppFeedback(e) ?? tr('Não foi possível executar a ação.');
+        _markButtonFailed(button.id);
+        return false;
       }
+      _markButtonFailed(button.id);
       return false;
     }
   }
@@ -215,16 +289,77 @@ class StreamDeckController {
       final saved = await _client.saveProfile(updatedProfile);
       currentProfile.value = saved;
 
-      // Update in list
+      // Update in list (or append if newly created)
       final index = profiles.value.indexWhere((p) => p.id == updatedProfile.id);
       if (index != -1) {
         profiles.value[index] = saved;
         profiles.value = List.from(profiles.value); // Trigger notify
+      } else {
+        profiles.value = [...profiles.value, saved];
       }
-
+      unawaited(_saveCache(profiles.value));
     } catch (e) {
       await loadProfiles();
       actionFailure.value = deckEditError(e);
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  /// Cria um perfil ou pasta no PC e atualiza a lista local.
+  Future<DeckProfile?> createProfile({
+    required String name,
+    bool isFolder = false,
+  }) async {
+    try {
+      isLoading.value = true;
+      actionFailure.value = null;
+      final profile = DeckProfile(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        name: name.trim(),
+        rows: 3,
+        columns: 5,
+        isFolder: isFolder,
+      );
+      final saved = await _client.saveProfile(profile);
+      final index = profiles.value.indexWhere((p) => p.id == saved.id);
+      if (index != -1) {
+        final next = List<DeckProfile>.from(profiles.value);
+        next[index] = saved;
+        profiles.value = next;
+      } else {
+        profiles.value = [...profiles.value, saved];
+      }
+      unawaited(_saveCache(profiles.value));
+      return saved;
+    } catch (e) {
+      await loadProfiles();
+      actionFailure.value = deckEditError(e);
+      return null;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  /// Persiste a nova ordem de perfis no PC e atualiza a lista local.
+  Future<String?> reorderProfiles(List<String> profileIds) async {
+    try {
+      isLoading.value = true;
+      actionFailure.value = null;
+      final reordered = await _client.reorderProfiles(profileIds);
+      profiles.value = reordered;
+      final current = currentProfile.value;
+      if (current != null) {
+        final updated = reordered.where((p) => p.id == current.id).firstOrNull;
+        if (updated != null) currentProfile.value = updated;
+      }
+      unawaited(_saveCache(reordered));
+      return null;
+    } catch (e) {
+      await loadProfiles();
+      final msg = deckEditError(e);
+      actionFailure.value = msg;
+      return msg;
     } finally {
       isLoading.value = false;
     }
@@ -264,25 +399,42 @@ class StreamDeckController {
     }
   }
 
-  Future<void> deleteProfile(String id) async {
+  bool canDeleteProfile(DeckProfile profile) {
+    if (profile.isFolder) return true;
+    final topLevelCount = profiles.value.where((p) => !p.isFolder).length;
+    return topLevelCount > 1;
+  }
+
+  Future<String?> deleteProfile(String id) async {
+    final target = profiles.value.where((p) => p.id == id).firstOrNull;
+    if (target != null && !canDeleteProfile(target)) {
+      return tr('Mantenha pelo menos um perfil principal.');
+    }
     try {
       isLoading.value = true;
+      actionFailure.value = null;
       await _client.deleteProfile(id);
 
       // Remove from list
-      profiles.value.removeWhere((p) => p.id == id);
-      profiles.value = List.from(profiles.value); // Notify
+      profiles.value = profiles.value.where((p) => p.id != id).toList();
+      unawaited(_saveCache(profiles.value));
 
-      // If current profile was deleted, switch
+      // If current profile was deleted, switch to a top-level profile when available
       if (currentProfile.value?.id == id) {
-        if (profiles.value.isNotEmpty) {
+        final topLevel = profiles.value.where((p) => !p.isFolder).toList();
+        if (topLevel.isNotEmpty) {
+          currentProfile.value = topLevel.first;
+        } else if (profiles.value.isNotEmpty) {
           currentProfile.value = profiles.value.first;
         } else {
           currentProfile.value = null;
         }
       }
+      return null;
     } catch (e) {
-      error.value = e.toString();
+      final msg = deckEditError(e);
+      actionFailure.value = msg;
+      return msg;
     } finally {
       isLoading.value = false;
     }

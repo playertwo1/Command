@@ -170,6 +170,7 @@ namespace Command.Services
                 NoteSuccess();
                 return result;
             }
+#pragma warning disable CA1031 // Fronteira WinRT/COM invalida proxy obsoleto e registra falha sem derrubar servico
             catch (Exception ex)
             {
                 // Proxy possivelmente obsoleto (serviço de mídia reiniciado, sessão sumiu):
@@ -179,6 +180,7 @@ namespace Command.Services
                 NoteFailure($"{ex.GetType().Name} 0x{ex.HResult:X8}");
                 return fallback;
             }
+#pragma warning restore CA1031
             finally
             {
                 _gate.Release();
@@ -291,6 +293,24 @@ namespace Command.Services
             public GlobalSystemMediaTransportControlsSession Raw => _s;
             public string Id => _s.SourceAppUserModelId;
             public bool IsPlaying => MediaControlService.IsPlaying(_s);
+            public double DurationSeconds
+            {
+                get
+                {
+                    try
+                    {
+                        var endTime = _s.GetTimelineProperties().EndTime.TotalSeconds;
+                        return double.IsFinite(endTime) && endTime > 0 ? endTime : 0.0;
+                    }
+                    catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+#pragma warning disable CA1031 // Timeline do SMTC indisponível devolve 0 em vez de derrubar a leitura
+                    catch
+                    {
+                        return 0.0;
+                    }
+#pragma warning restore CA1031
+                }
+            }
 
             public Task<bool> SendAsync(string command) => command switch
             {
@@ -302,13 +322,29 @@ namespace Command.Services
                 MediaCommands.Stop => _s.TryStopAsync().AsTask(),
                 _ => Task.FromResult(false)
             };
+
+            public Task<bool> SeekAsync(double positionSeconds)
+            {
+                var clamped = Math.Max(0.0, positionSeconds);
+                var duration = DurationSeconds;
+                if (duration > 0)
+                    clamped = Math.Min(clamped, duration);
+                return _s.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(clamped).Ticks).AsTask();
+            }
         }
 
         private const int RPC_E_WRONG_THREAD = unchecked((int)0x8001010E);
 
         private static string SafeId(GlobalSystemMediaTransportControlsSession s)
         {
-            try { return s.SourceAppUserModelId; } catch { return "?"; }
+            try { return s.SourceAppUserModelId; }
+#pragma warning disable CA1031 // WinRT media session may already be disposed
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Midia: falha ao ler SourceAppUserModelId da sessao");
+                return "?";
+            }
+#pragma warning restore CA1031
         }
 
         private static bool IsPlaying(GlobalSystemMediaTransportControlsSession s)
@@ -318,11 +354,14 @@ namespace Command.Services
                 return s.GetPlaybackInfo().PlaybackStatus ==
                        GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             }
-            catch
+#pragma warning disable CA1031 // WinRT media session may close between enumeration and inspection
+            catch (Exception ex)
             {
                 // A sessão pode morrer entre o GetSessions() e a leitura.
+                Lib.Log.Debug(ex, "Midia: falha ao verificar estado de reproducao da sessao");
                 return false;
             }
+#pragma warning restore CA1031
         }
 
         private async Task<MediaSessionInfo?> GetSessionInfoAsync(
@@ -367,8 +406,12 @@ namespace Command.Services
                     CanPlayPause = playbackInfo.Controls.IsPlayPauseToggleEnabled,
                     CanGoNext = playbackInfo.Controls.IsNextEnabled,
                     CanGoPrevious = playbackInfo.Controls.IsPreviousEnabled,
+                    CanSeek = playbackInfo.Controls.IsPlaybackPositionEnabled,
                     Position = timelineProperties.Position.TotalSeconds,
-                    Duration = timelineProperties.EndTime.TotalSeconds
+                    Duration = timelineProperties.EndTime.TotalSeconds,
+                    PositionUpdatedAtUtc = timelineProperties.LastUpdatedTime != default
+                        ? timelineProperties.LastUpdatedTime.UtcDateTime
+                        : null
                 };
             }
             catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD)
@@ -378,12 +421,14 @@ namespace Command.Services
                 // Subir faz o RunAsync descartar o manager e criar outro na próxima chamada.
                 throw;
             }
+#pragma warning disable CA1031 // WinRT session read fault isolation returns null for broken session
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Mídia: falha lendo a sessão '{Id}' (thread {Thread}, {Apt})",
                     SafeId(session), Environment.CurrentManagedThreadId, Thread.CurrentThread.GetApartmentState());
                 return null;
             }
+#pragma warning restore CA1031
         }
 
         /// <summary>
@@ -451,6 +496,22 @@ namespace Command.Services
                 nameof(SendCommandAsync),
                 Origin.Interactive);
         }
+
+        /// <summary>Move a posição de reprodução da sessão pedida, serializado pelo portão.</summary>
+        public Task<MediaCommandResult> SendSeekAsync(string? sessionId, double positionSeconds)
+        {
+            if (!double.IsFinite(positionSeconds) || positionSeconds < 0)
+            {
+                _logger.LogWarning("Invalid seek position: {positionSeconds}", positionSeconds);
+                return Task.FromResult(new MediaCommandResult { Success = false, Error = MediaErrors.InvalidPosition });
+            }
+
+            return RunAsync(
+                manager => MediaCommandRunner.SeekAsync(ResolveSession(manager, sessionId), positionSeconds, _logger),
+                new MediaCommandResult { Success = false, Error = MediaErrors.Unavailable },
+                nameof(SendSeekAsync),
+                Origin.Interactive);
+        }
     }
 
     /// <summary>Resultado de um comando de transporte: qual sessão recebeu e como ela ficou.</summary>
@@ -464,6 +525,9 @@ namespace Command.Services
 
         /// <summary>Estado de reprodução logo após o comando; null quando não deu pra ler.</summary>
         public bool? Playing { get; set; }
+
+        /// <summary>Posição aplicada em segundos após um comando de seek.</summary>
+        public double? Position { get; set; }
 
         /// <summary>Código de <see cref="MediaErrors"/> quando Success é false.</summary>
         public string? Error { get; set; }
@@ -483,8 +547,10 @@ namespace Command.Services
         public bool CanPlayPause { get; set; }
         public bool CanGoNext { get; set; }
         public bool CanGoPrevious { get; set; }
+        public bool CanSeek { get; set; }
         public double Position { get; set; }
         public double Duration { get; set; }
+        public DateTime? PositionUpdatedAtUtc { get; set; }
 
         /// <summary>True quando outra sessão tem o mesmo Id (ex.: duas abas do mesmo
         /// navegador): comandos para este id são recusados em vez de adivinhar a aba.</summary>

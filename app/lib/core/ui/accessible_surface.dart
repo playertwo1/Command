@@ -1,0 +1,314 @@
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../i18n/i18n.dart';
+
+class _SecondaryActivateIntent extends Intent {
+  const _SecondaryActivateIntent();
+}
+
+class _DoubleTapActivateIntent extends Intent {
+  const _DoubleTapActivateIntent();
+}
+
+/// Superfície interativa acessível que combina foco por teclado, anel de foco
+/// de alto contraste (WCAG 2.2 SC 2.4.7 / G195), semântica de botão e estado
+/// (SC 4.1.2 / G108), tamanho mínimo de alvo 24×24 (SC 2.5.8 / C42) e gestos
+/// táteis sem alterar a pintura personalizada do filho.
+class AccessibleSurface extends StatefulWidget {
+  const AccessibleSurface({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.onTapDown,
+    this.onTapUp,
+    this.onTapCancel,
+    this.onLongPress,
+    this.onDoubleTap,
+    this.semanticLabel,
+    this.semanticHint,
+    this.onLongPressHint,
+    this.onDoubleTapHint,
+    this.tooltip,
+    this.button = true,
+    this.selected,
+    this.toggled,
+    this.excludeSemantics = false,
+    this.enableInkSplash = false,
+    this.splashColor,
+    this.highlightColor,
+    this.minWidth = 24.0,
+    this.minHeight = 24.0,
+    this.alignment = Alignment.center,
+    this.borderRadius,
+    this.shape = BoxShape.rectangle,
+    this.focusColor,
+    this.focusBackgroundColor,
+    this.focusNode,
+    this.autofocus = false,
+    this.onFocusChange,
+  }) : assert(
+         !excludeSemantics || (semanticLabel != null && semanticLabel != ''),
+         'AccessibleSurface requires a non-empty semanticLabel when excludeSemantics is true.',
+       );
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final GestureTapDownCallback? onTapDown;
+  final GestureTapUpCallback? onTapUp;
+  final GestureTapCancelCallback? onTapCancel;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onDoubleTap;
+  final String? semanticLabel;
+  final String? semanticHint;
+  final String? onLongPressHint;
+  final String? onDoubleTapHint;
+  final String? tooltip;
+  final bool button;
+  final bool? selected;
+  final bool? toggled;
+  final bool excludeSemantics;
+  final bool enableInkSplash;
+  final Color? splashColor;
+  final Color? highlightColor;
+  final double minWidth;
+  final double minHeight;
+  final AlignmentGeometry alignment;
+  final BorderRadiusGeometry? borderRadius;
+  final BoxShape shape;
+  final Color? focusColor;
+  final Color? focusBackgroundColor;
+  final FocusNode? focusNode;
+  final bool autofocus;
+  final ValueChanged<bool>? onFocusChange;
+
+  /// Calcula a razão de contraste WCAG 2.2 entre duas cores opacas (1.0 a 21.0).
+  static double contrastRatio(Color a, Color b) {
+    final l1 = a.computeLuminance();
+    final l2 = b.computeLuminance();
+    final lighter = l1 > l2 ? l1 : l2;
+    final darker = l1 > l2 ? l2 : l1;
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  /// Escolhe uma cor de anel de foco com contraste mínimo de 3.0:1 em relação
+  /// ao fundo adjacente (WCAG 2.2 SC 2.4.7 / 1.4.11 / Técnica G195).
+  static Color resolveFocusColor(
+    BuildContext context, {
+    Color? focusColor,
+    Color? backgroundColor,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final bg = backgroundColor ?? theme.scaffoldBackgroundColor;
+
+    if (focusColor != null && contrastRatio(focusColor, bg) >= 3.0) {
+      return focusColor;
+    }
+    if (contrastRatio(scheme.primary, bg) >= 3.0) {
+      return scheme.primary;
+    }
+    if (contrastRatio(scheme.onSurface, bg) >= 3.0) {
+      return scheme.onSurface;
+    }
+    return bg.computeLuminance() > 0.5 ? Colors.black : Colors.white;
+  }
+
+  @override
+  State<AccessibleSurface> createState() => _AccessibleSurfaceState();
+}
+
+class _AccessibleSurfaceState extends State<AccessibleSurface> {
+  bool _focused = false;
+
+  static const Map<ShortcutActivator, Intent> _shortcuts = {
+    SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.enter, shift: true):
+        _DoubleTapActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.numpadEnter, shift: true):
+        _DoubleTapActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.f10, shift: true):
+        _SecondaryActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.contextMenu): _SecondaryActivateIntent(),
+  };
+
+  bool get _isInteractive =>
+      widget.onTap != null ||
+      widget.onLongPress != null ||
+      widget.onDoubleTap != null;
+
+  BoxDecoration _focusDecoration(BuildContext context) {
+    final ringColor = AccessibleSurface.resolveFocusColor(
+      context,
+      focusColor: widget.focusColor,
+      backgroundColor: widget.focusBackgroundColor,
+    );
+    return BoxDecoration(
+      shape: widget.shape,
+      borderRadius: widget.shape == BoxShape.rectangle
+          ? (widget.borderRadius ?? BorderRadius.circular(8))
+          : null,
+      border: Border.all(
+        color: ringColor,
+        width: 2.5,
+        strokeAlign: BorderSide.strokeAlignOutside,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    assert(
+      !widget.excludeSemantics ||
+          (widget.semanticLabel != null &&
+              widget.semanticLabel!.trim().isNotEmpty),
+      'AccessibleSurface requires a non-empty semanticLabel when excludeSemantics is true.',
+    );
+
+    if (!_isInteractive) {
+      return widget.child;
+    }
+
+    final actions = <Type, Action<Intent>>{
+      if (widget.onTap != null) ...{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap?.call();
+            return null;
+          },
+        ),
+        ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap?.call();
+            return null;
+          },
+        ),
+      },
+      if (widget.onLongPress != null)
+        _SecondaryActivateIntent: CallbackAction<_SecondaryActivateIntent>(
+          onInvoke: (_) {
+            widget.onLongPress?.call();
+            return null;
+          },
+        ),
+      if (widget.onDoubleTap != null)
+        _DoubleTapActivateIntent: CallbackAction<_DoubleTapActivateIntent>(
+          onInvoke: (_) {
+            widget.onDoubleTap?.call();
+            return null;
+          },
+        ),
+    };
+
+    final customActions = widget.onDoubleTap != null
+        ? <CustomSemanticsAction, VoidCallback>{
+            CustomSemanticsAction(
+              label: widget.onDoubleTapHint ?? tr('Ação de toque duplo'),
+            ): widget.onDoubleTap!,
+          }
+        : null;
+
+    final innerChild = Align(
+      alignment: widget.alignment,
+      widthFactor: 1.0,
+      heightFactor: 1.0,
+      child: ExcludeSemantics(
+        excluding: widget.excludeSemantics,
+        child: widget.child,
+      ),
+    );
+
+    final Widget interactiveChild;
+    if (widget.enableInkSplash) {
+      final resolvedRadius = widget.shape == BoxShape.rectangle
+          ? widget.borderRadius?.resolve(Directionality.of(context))
+          : null;
+      interactiveChild = Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          canRequestFocus: false,
+          excludeFromSemantics: true,
+          customBorder: widget.shape == BoxShape.circle
+              ? const CircleBorder()
+              : null,
+          borderRadius: resolvedRadius,
+          splashColor: widget.splashColor,
+          highlightColor: widget.highlightColor,
+          onTapDown: widget.onTapDown,
+          onTapUp: widget.onTapUp,
+          onTapCancel: widget.onTapCancel,
+          onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
+          onDoubleTap: widget.onDoubleTap,
+          child: innerChild,
+        ),
+      );
+    } else {
+      interactiveChild = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: widget.onTapDown,
+        onTapUp: widget.onTapUp,
+        onTapCancel: widget.onTapCancel,
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        onDoubleTap: widget.onDoubleTap,
+        child: innerChild,
+      );
+    }
+
+    Widget surface = FocusableActionDetector(
+      enabled: _isInteractive,
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
+      mouseCursor: SystemMouseCursors.click,
+      shortcuts: _shortcuts,
+      actions: actions,
+      onShowFocusHighlight: (focused) {
+        if (_focused != focused) {
+          setState(() => _focused = focused);
+        }
+      },
+      onFocusChange: widget.onFocusChange,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: widget.minWidth,
+          minHeight: widget.minHeight,
+        ),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration:
+              _focused ? _focusDecoration(context) : const BoxDecoration(),
+          child: interactiveChild,
+        ),
+      ),
+    );
+
+    final tooltipText = widget.tooltip?.trim();
+    if (tooltipText != null && tooltipText.isNotEmpty) {
+      surface = Tooltip(
+        message: tooltipText,
+        excludeFromSemantics: true,
+        child: surface,
+      );
+    }
+
+    return Semantics(
+      container: true,
+      button: widget.button,
+      enabled: _isInteractive,
+      label: widget.semanticLabel ??
+          (tooltipText != null && tooltipText.isNotEmpty ? tooltipText : null),
+      hint: widget.semanticHint,
+      onLongPressHint: widget.onLongPressHint,
+      selected: widget.selected,
+      toggled: widget.toggled,
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      customSemanticsActions: customActions,
+      child: surface,
+    );
+  }
+}

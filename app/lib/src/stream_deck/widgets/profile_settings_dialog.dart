@@ -1,26 +1,34 @@
-import 'dart:convert';
-
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:command/src/stream_deck/widgets/editor/look_pickers.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Nome do perfil e os apps que o trazem para a frente quando ganham o foco no PC.
 class ProfileSettingsDialog extends StatefulWidget {
   final DeckProfile profile;
   final ValueChanged<DeckProfile> onSave;
+  final bool canToggleFolder;
 
   const ProfileSettingsDialog({
     super.key,
     required this.profile,
     required this.onSave,
+    this.canToggleFolder = true,
   });
 
-  static Future<void> show(BuildContext context, DeckProfile profile,
-          ValueChanged<DeckProfile> onSave) =>
+  static Future<void> show(
+    BuildContext context,
+    DeckProfile profile,
+    ValueChanged<DeckProfile> onSave, {
+    bool canToggleFolder = true,
+  }) =>
       showDialog(
         context: context,
-        builder: (_) => ProfileSettingsDialog(profile: profile, onSave: onSave),
+        builder: (_) => ProfileSettingsDialog(
+          profile: profile,
+          onSave: onSave,
+          canToggleFolder: canToggleFolder,
+        ),
       );
 
   @override
@@ -31,6 +39,7 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
   late final _name = TextEditingController(text: widget.profile.name);
   final _app = TextEditingController();
   late final List<String> _apps = [...?widget.profile.autoSwitchApps];
+  late bool _isFolder = widget.profile.isFolder;
   late bool _customGrid = widget.profile.useCustomGrid;
   late double _columns = widget.profile.columns.clamp(2, 8).toDouble();
   late double _rows = widget.profile.rows.clamp(2, 6).toDouble();
@@ -92,6 +101,7 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
     if (name.isEmpty) return;
     widget.onSave(widget.profile.copyWith(
       name: name,
+      isFolder: _isFolder,
       autoSwitchApps: _apps,
       useCustomGrid: _customGrid,
       columns: _customGrid ? _columns.round() : null,
@@ -129,7 +139,22 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                   border: const OutlineInputBorder(),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr('Usar como pasta')),
+                subtitle: Text(
+                  !widget.canToggleFolder && !_isFolder
+                      ? tr('Mantenha pelo menos um perfil principal.')
+                      : tr('Oculta das páginas principais; abre por botões de pasta ou pelo gerenciador.'),
+                  style: TextStyle(fontSize: 12, color: muted),
+                ),
+                value: _isFolder,
+                onChanged: (!widget.canToggleFolder && !_isFolder)
+                    ? null
+                    : (value) => setState(() => _isFolder = value),
+              ),
+              const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(tr('Grade fixa')),
@@ -141,39 +166,47 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
                 onChanged: (value) => setState(() => _customGrid = value),
               ),
               if (_customGrid) ...[
-                Text(tr('Colunas: ${_columns.round()}')),
-                Slider(
+                Text(tr('Colunas: {n}', {'n': _columns.round()})),
+                LabeledSlider(
+                  label: tr('Colunas'),
                   min: 2,
                   max: 8,
                   divisions: 6,
                   value: _columns,
-                  label: '${_columns.round()}',
+                  valueLabel: '${_columns.round()}',
+                  semanticFormatterCallback: (val) => '${val.round()}',
                   onChanged: (value) => setState(() => _columns = value),
                 ),
-                Text(tr('Linhas: ${_rows.round()}')),
-                Slider(
+                Text(tr('Linhas: {n}', {'n': _rows.round()})),
+                LabeledSlider(
+                  label: tr('Linhas'),
                   min: 2,
                   max: 6,
                   divisions: 4,
                   value: _rows,
-                  label: '${_rows.round()}',
+                  valueLabel: '${_rows.round()}',
+                  semanticFormatterCallback: (val) => '${val.round()}',
                   onChanged: (value) => setState(() => _rows = value),
                 ),
               ],
-              Text(tr('Espaço entre botões: ${_gap.round()}')),
-              Slider(
+              Text(tr('Espaço entre botões: {n}', {'n': _gap.round()})),
+              LabeledSlider(
+                label: tr('Espaço entre botões'),
                 min: 4,
                 max: 24,
                 divisions: 20,
                 value: _gap,
+                semanticFormatterCallback: (val) => '${val.round()} px',
                 onChanged: (value) => setState(() => _gap = value),
               ),
-              Text(tr('Margem da tela: ${_margin.round()}')),
-              Slider(
+              Text(tr('Margem da tela: {n}', {'n': _margin.round()})),
+              LabeledSlider(
+                label: tr('Margem da tela'),
                 min: 0,
                 max: 32,
                 divisions: 16,
                 value: _margin,
+                semanticFormatterCallback: (val) => '${val.round()} px',
                 onChanged: (value) => setState(() => _margin = value),
               ),
               const SizedBox(height: 8),
@@ -214,11 +247,16 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
               if (_image != null)
                 SizedBox(
                   height: 48,
-                  child: Image.memory(
-                    base64Decode(_image!),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined),
-                  ),
+                  child: switch (Base64ImageCache.decode(_image)) {
+                    final bytes? => AccessibleImage.memory(
+                      bytes,
+                      decorative: true,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined),
+                    ),
+                    null => const Icon(Icons.image_outlined),
+                  },
                 ),
               const SizedBox(height: 12),
               Text(tr('Abrir com o app em foco'),
@@ -298,6 +336,87 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
           child: Text(tr('Cancelar')),
         ),
         FilledButton(onPressed: _save, child: Text(tr('Salvar'))),
+      ],
+    );
+  }
+}
+
+/// Diálogo compartilhado para criar um novo perfil ou pasta.
+Future<({String name, bool isFolder})?> showNewProfileDialog(
+  BuildContext context, {
+  bool initialIsFolder = false,
+}) {
+  return showDialog<({String name, bool isFolder})>(
+    context: context,
+    builder: (_) => _NewProfileDialog(initialIsFolder: initialIsFolder),
+  );
+}
+
+class _NewProfileDialog extends StatefulWidget {
+  final bool initialIsFolder;
+
+  const _NewProfileDialog({required this.initialIsFolder});
+
+  @override
+  State<_NewProfileDialog> createState() => _NewProfileDialogState();
+}
+
+class _NewProfileDialogState extends State<_NewProfileDialog> {
+  final _name = TextEditingController();
+  late bool _isFolder = widget.initialIsFolder;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final trimmed = _name.text.trim();
+    if (trimmed.isEmpty) return;
+    Navigator.pop(context, (name: trimmed, isFolder: _isFolder));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return AlertDialog(
+      title: Text(_isFolder ? tr('Nova pasta') : tr('Novo perfil')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _name,
+            decoration: InputDecoration(
+              labelText: _isFolder ? tr('Nome da pasta') : tr('Nome do perfil'),
+              border: const OutlineInputBorder(),
+            ),
+            autofocus: true,
+            onSubmitted: (_) => _submit(),
+          ),
+          const SizedBox(height: 12),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Criar como pasta')),
+            subtitle: Text(
+              tr('Oculta das páginas principais; abre por botões de pasta ou pelo gerenciador.'),
+              style: TextStyle(fontSize: 12, color: muted),
+            ),
+            value: _isFolder,
+            onChanged: (value) => setState(() => _isFolder = value),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(tr('Cancelar')),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(tr('Criar')),
+        ),
       ],
     );
   }

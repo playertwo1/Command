@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Soundboard: busca no MyInstants (toca no PC) ou som nativo do Discord.
 class SoundboardActionEditor extends StatefulWidget {
@@ -99,7 +99,7 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
   Widget build(BuildContext context) {
     final fields = <Widget>[
       DropdownButtonFormField<String>(
-        value: _operation,
+        initialValue: _operation,
         isExpanded: true,
         decoration:
             InputDecoration(labelText: tr('Ação'), border: const OutlineInputBorder()),
@@ -119,7 +119,7 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
       // operação "play": escolhe a fonte do som
       fields
         ..add(DropdownButtonFormField<String>(
-          value: _source,
+          initialValue: _source,
           isExpanded: true,
           decoration: InputDecoration(
               labelText: tr('Fonte'), border: const OutlineInputBorder()),
@@ -200,8 +200,9 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2)),
                 )
-              : IconButton.filled(
+              : AccessibleIconButton.filled(
                   icon: const Icon(Icons.search),
+                  tooltip: tr('Buscar sons'),
                   onPressed: _search,
                 ),
         ],

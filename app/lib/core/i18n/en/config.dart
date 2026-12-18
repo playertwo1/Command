@@ -110,6 +110,10 @@ const Map<String, String> enConfig = {
   'PCs pareados': 'Paired PCs',
   'Renomear': 'Rename',
   'Esquecer este PC': 'Forget this PC',
+  'Esquecer este PC?': 'Forget this PC?',
+  'Esquecer PC: {pcName}': 'Forget PC: {pcName}',
+  'Deseja esquecer "{pcName}"? As credenciais de pareamento deste PC serão apagadas e será necessário parear novamente para reconectar.':
+      'Forget "{pcName}"? Pairing credentials for this PC will be erased and you will need to pair again to reconnect.',
   'Para acrescentar outro PC, pareie com o QR dele (ou digite o IP abaixo).':
       'To add another PC, pair with its QR code (or type the IP below).',
   'Nome do PC': 'PC name',
@@ -117,6 +121,13 @@ const Map<String, String> enConfig = {
   'Salvar': 'Save',
   'Servidor encontrado: {server}': 'Server found: {server}',
   'Servidor não encontrado': 'Server not found',
+  'Configurar IP manualmente': 'Configure IP manually',
+  'Já pareado': 'Already paired',
+  'Escaneie o QR no PC para parear': 'Scan the QR on the PC to pair',
+  'Escaneie o QR de pareamento exibido em {pc}':
+      'Scan the pairing QR shown on {pc}',
+  'Encontrado: {server} ({ip}) — toque para parear via QR':
+      'Found: {server} ({ip}) — tap to pair via QR',
   'Erro: {error}': 'Error: {error}',
   'Por favor insira um IP válido': 'Please enter a valid IP',
   'QR de pareamento inválido': 'Invalid pairing QR code',
@@ -321,4 +332,15 @@ const Map<String, String> enConfig = {
   'Nenhum app reproduzindo áudio': 'No app playing audio',
   'Nenhum dispositivo de entrada encontrado.': 'No input devices found.',
   'Nenhum dispositivo de saída encontrado.': 'No output devices found.',
+  'Este PC usa uma conexão antiga sem HTTPS. Re-pareie pelo QR para continuar com segurança.':
+      'This PC uses an older connection without HTTPS. Pair again via QR to continue safely.',
+  'Requer re-pareamento (QR)': 'Requires re-pairing (QR)',
+  'Pareie pelo QR no PC para ativar HTTPS seguro e credencial do dispositivo.':
+      'Pair via QR on the PC to enable secure HTTPS and a device credential.',
+  'Re-pareamento seguro necessário': 'Secure re-pairing required',
+  'Este perfil salvo usa uma conexão HTTP antiga sem certificado fixado. Para proteger seus comandos e credenciais na rede local, abra "Parear dispositivo (QR)" no PC e escaneie o QR novamente.':
+      'This saved profile uses an older HTTP connection without a pinned certificate. To protect your commands and credentials on the local network, open "Pair device (QR)" on the PC and scan the QR code again.',
+  'Escaneie o novo QR no PC para ativar HTTPS':
+      'Scan the new QR on the PC to enable HTTPS',
+  'Re-parear com QR': 'Re-pair with QR',
 };

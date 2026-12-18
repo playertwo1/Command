@@ -3,7 +3,7 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/home/pc_dashboard_card.dart';
 import 'package:signals_flutter/signals_flutter.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,16 +11,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _FakeSignalR extends SignalRService {
   String? url;
   String? key;
+  String? bearer;
+  String? pin;
   bool disposed = false;
   bool failInit = false;
   int initCount = 0;
 
   @override
-  Future<void> init(String baseUrl, {String? apiKey}) async {
+  Future<void> init(
+    String baseUrl, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {
     initCount++;
     disposed = false;
     url = baseUrl;
     key = apiKey;
+    bearer = bearerToken;
+    pin = certificatePin;
     connectionStatus.value = failInit ? 'Disconnected' : 'Connected';
   }
 

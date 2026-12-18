@@ -35,7 +35,7 @@ jobs:
       # Os testes de teclado (SendInput + hook) precisam de desktop interativo, que o runner
       # pode não ter: rodam só localmente.
       - name: Testes
-        run: dotnet test Command.sln -c Release --filter "Category!=RequiresDesktop"
+        run: dotnet test Command.sln -c Release -warnaserror:IDE0051,IDE0052,CA1031 --filter "Category!=RequiresDesktop"
 
   app:
     name: App (flutter analyze + test)
@@ -59,9 +59,9 @@ jobs:
 
       - run: flutter pub get
 
-      # Erros e warnings derrubam o build; os "info" (estilo) não.
+      # Erros, warnings e infos derrubam o build.
       - name: Analyzer
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze
 
       - name: Testes
         run: flutter test

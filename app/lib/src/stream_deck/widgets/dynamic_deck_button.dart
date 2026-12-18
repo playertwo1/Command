@@ -5,7 +5,7 @@ import 'package:command/src/stream_deck/widgets/mixer_slider_deck_button.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../buttons/colors.dart';
 import 'info_deck_button.dart';
@@ -14,12 +14,20 @@ class DynamicDeckButton extends StatelessWidget {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback? onDoubleTap;
+  final String? onLongPressHint;
+  final String? onDoubleTapHint;
+  final bool failed;
 
   const DynamicDeckButton({
     super.key,
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.onDoubleTap,
+    this.onLongPressHint,
+    this.onDoubleTapHint,
+    this.failed = false,
   });
 
 
@@ -33,6 +41,10 @@ class DynamicDeckButton extends StatelessWidget {
         button: button,
         onTap: onTap,
         onLongPress: onLongPress,
+        onDoubleTap: onDoubleTap,
+        onLongPressHint: onLongPressHint,
+        onDoubleTapHint: onDoubleTapHint,
+        failed: failed,
       );
     }
 
@@ -43,6 +55,10 @@ class DynamicDeckButton extends StatelessWidget {
         button: button,
         onTap: onTap,
         onLongPress: onLongPress,
+        onDoubleTap: onDoubleTap,
+        onLongPressHint: onLongPressHint,
+        onDoubleTapHint: onDoubleTapHint,
+        failed: failed,
       );
     }
 
@@ -52,7 +68,11 @@ class DynamicDeckButton extends StatelessWidget {
         button: button,
         onTap: onTap,
         onLongPress: onLongPress,
+        onDoubleTap: onDoubleTap,
+        onLongPressHint: onLongPressHint,
+        onDoubleTapHint: onDoubleTapHint,
         color: parseHexColor(button.backgroundColor),
+        failed: failed,
       );
     }
 
@@ -62,8 +82,12 @@ class DynamicDeckButton extends StatelessWidget {
 
     return DeckTile(
       color: parseHexColor(button.backgroundColor),
+      failed: failed,
       onTap: onTap,
       onLongPress: onLongPress,
+      onDoubleTap: onDoubleTap,
+      onLongPressHint: onLongPressHint,
+      onDoubleTapHint: onDoubleTapHint,
       radius: button.cornerRadius?.toDouble(),
       borderWidth: button.borderWidth?.toDouble(),
       borderColor: parseHexColor(button.borderColor),
@@ -182,16 +206,16 @@ class DynamicDeckButton extends StatelessWidget {
     return '${kbps.toStringAsFixed(0)}K';
   }
 
-  Color _usageColor(double pct, {bool heat = false}) {
+  Color _usageColor(double pct, StatusTheme status, {bool heat = false}) {
     if (heat) {
-      if (pct > 80) return const Color(0xFFF87171);
-      if (pct > 75) return const Color(0xFFF0B65F);
-      if (pct <= 60) return const Color(0xFF34D5A0);
-      return const Color(0xFFF0B65F);
+      if (pct > 80) return status.error;
+      if (pct > 75) return status.warning;
+      if (pct <= 60) return status.success;
+      return status.warning;
     }
-    if (pct > 85) return Colors.redAccent;
-    if (pct > 60) return Colors.orangeAccent;
-    return Colors.greenAccent;
+    if (pct > 85) return status.error;
+    if (pct > 60) return status.warning;
+    return status.success;
   }
 
   /// Medidor circular: anel colorido pela faixa de uso + ícone/valor/label no centro.
@@ -203,9 +227,9 @@ class DynamicDeckButton extends StatelessWidget {
     bool heat = false,
   }) {
     final p = (percent / 100).clamp(0.0, 1.0);
-    final color = _usageColor(percent, heat: heat);
     return LayoutBuilder(
       builder: (context, c) {
+        final color = _usageColor(percent, StatusTheme.of(context), heat: heat);
         final fg = DeckTile.foregroundOf(context);
         final side = math.min(c.maxWidth, c.maxHeight);
         final small = side < 70;

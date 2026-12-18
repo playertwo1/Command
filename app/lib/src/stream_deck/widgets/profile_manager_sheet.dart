@@ -1,0 +1,275 @@
+import 'package:command/core/core.dart';
+import 'package:command/src/stream_deck/stream_deck_controller.dart';
+import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Bottom sheet mobile para trocar de perfil/pasta, criar, excluir e reordenar perfis principais.
+class ProfileManagerSheet extends StatefulWidget {
+  final StreamDeckController controller;
+  final ValueChanged<DeckProfile> onSelectProfile;
+  final ValueChanged<String>? onProfileDeleted;
+
+  const ProfileManagerSheet({
+    super.key,
+    required this.controller,
+    required this.onSelectProfile,
+    this.onProfileDeleted,
+  });
+
+  static Future<void> show(
+    BuildContext context, {
+    required StreamDeckController controller,
+    required ValueChanged<DeckProfile> onSelectProfile,
+    ValueChanged<String>? onProfileDeleted,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => ProfileManagerSheet(
+        controller: controller,
+        onSelectProfile: onSelectProfile,
+        onProfileDeleted: onProfileDeleted,
+      ),
+    );
+  }
+
+  @override
+  State<ProfileManagerSheet> createState() => _ProfileManagerSheetState();
+}
+
+class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
+  Future<void> _createProfile() async {
+    final result = await showNewProfileDialog(context);
+    if (result == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final created = await widget.controller.createProfile(
+      name: result.name,
+      isFolder: result.isFolder,
+    );
+    if (!mounted) return;
+    if (created == null) {
+      final err = widget.controller.actionFailure.value;
+      if (err != null) {
+        messenger.showSnackBar(SnackBar(content: Text(err)));
+      }
+      return;
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          created.isFolder ? tr('Pasta criada.') : tr('Perfil criado.'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(DeckProfile profile) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          profile.isFolder ? tr('Excluir pasta?') : tr('Excluir perfil?'),
+        ),
+        content: Text(
+          tr('Excluir "{name}"? Não dá para desfazer.', {'name': profile.name}),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('Cancelar')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: Text(tr('Excluir')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final err = await widget.controller.deleteProfile(profile.id);
+    if (!mounted) return;
+    if (err != null) {
+      messenger.showSnackBar(SnackBar(content: Text(err)));
+    } else {
+      widget.onProfileDeleted?.call(profile.id);
+    }
+  }
+
+  Future<void> _reorderTopLevel(
+    List<DeckProfile> topLevel,
+    List<DeckProfile> folders,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    if (oldIndex == newIndex) return;
+    final reordered = List<DeckProfile>.from(topLevel);
+    final moved = reordered.removeAt(oldIndex);
+    reordered.insert(newIndex, moved);
+    final orderedIds = [
+      ...reordered.map((p) => p.id),
+      ...folders.map((p) => p.id),
+    ];
+    final messenger = ScaffoldMessenger.of(context);
+    final err = await widget.controller.reorderProfiles(orderedIds);
+    if (!mounted || err == null) return;
+    messenger.showSnackBar(SnackBar(content: Text(err)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profiles = widget.controller.profiles.watch(context);
+    final current = widget.controller.currentProfile.watch(context);
+    final offline = widget.controller.offline.watch(context);
+    final topLevel = profiles.where((p) => !p.isFolder).toList();
+    final folders = profiles.where((p) => p.isFolder).toList();
+    final scheme = Theme.of(context).colorScheme;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.78,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr('Perfis e pastas'),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: offline ? null : _createProfile,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(tr('Novo perfil')),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Row(
+                      children: [
+                        Text(
+                          tr('Perfis principais'),
+                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                        if (topLevel.length > 1 && !offline) ...[
+                          const Spacer(),
+                          Text(
+                            tr('Arraste para reordenar'),
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  ReorderableListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    buildDefaultDragHandles: false,
+                    itemCount: topLevel.length,
+                    onReorderItem: (oldIndex, newIndex) =>
+                        _reorderTopLevel(topLevel, folders, oldIndex, newIndex),
+                    itemBuilder: (context, index) {
+                      final profile = topLevel[index];
+                      final isSelected = profile.id == current?.id;
+                      final canDelete = !offline && topLevel.length > 1;
+                      return ListTile(
+                        key: ValueKey('top_${profile.id}'),
+                        selected: isSelected,
+                        leading: !offline && topLevel.length > 1
+                            ? ReorderableDragStartListener(
+                                index: index,
+                                child: const Padding(
+                                  padding: EdgeInsets.all(4),
+                                  child: Icon(Icons.drag_handle),
+                                ),
+                              )
+                            : const Icon(Icons.grid_view_outlined),
+                        title: Text(profile.name),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          tooltip: canDelete
+                              ? tr('Excluir perfil')
+                              : tr('Mantenha pelo menos um perfil principal.'),
+                          onPressed:
+                              canDelete ? () => _confirmDelete(profile) : null,
+                        ),
+                        onTap: () {
+                          Navigator.pop(context);
+                          widget.onSelectProfile(profile);
+                        },
+                      );
+                    },
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Text(
+                      tr('Pastas'),
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ),
+                  if (folders.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: Text(
+                        tr('Nenhuma pasta criada.'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                      ),
+                    )
+                  else
+                    for (final folder in folders)
+                      ListTile(
+                        key: ValueKey('folder_${folder.id}'),
+                        selected: folder.id == current?.id,
+                        leading: const Icon(Icons.folder_outlined),
+                        title: Text(folder.name),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          tooltip: tr('Excluir pasta'),
+                          onPressed:
+                              offline ? null : () => _confirmDelete(folder),
+                        ),
+                        onTap: () {
+                          Navigator.pop(context);
+                          widget.onSelectProfile(folder);
+                        },
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

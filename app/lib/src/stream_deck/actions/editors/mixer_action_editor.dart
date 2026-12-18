@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Volume/mudo de um aplicativo (por processo) ou de um dispositivo do Windows.
 class MixerActionEditor extends StatefulWidget {
@@ -102,7 +102,7 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DropdownButtonFormField<String>(
-          value: _target,
+          initialValue: _target,
           decoration: InputDecoration(
             labelText: tr('Alvo'),
             border: const OutlineInputBorder(),
@@ -125,7 +125,7 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
         const SizedBox(height: 16),
         if (isDevice) ...[
           DropdownButtonFormField<String>(
-            value: _deviceKind,
+            initialValue: _deviceKind,
             decoration: InputDecoration(
               labelText: tr('Tipo'),
               border: const OutlineInputBorder(),
@@ -144,7 +144,8 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
-            value: knownIds.contains(_deviceId) ? _deviceId : null,
+            key: ValueKey('device_${_deviceKind}_${devices.length}_$_deviceId'),
+            initialValue: knownIds.contains(_deviceId) ? _deviceId : null,
             decoration: InputDecoration(
               labelText: tr('Dispositivo'),
               border: const OutlineInputBorder(),
@@ -177,7 +178,8 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
           const SizedBox(height: 16),
         ],
         DropdownButtonFormField<String>(
-          value: _operation,
+          key: ValueKey('op_${_target}_$_operation'),
+          initialValue: _operation,
           decoration: InputDecoration(
             labelText: tr('Operação'),
             border: const OutlineInputBorder(),
@@ -200,12 +202,14 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
         if (isDevice && _operation == 'setVolume') ...[
           const SizedBox(height: 16),
           Text(tr('Volume: {value}%', {'value': _volume})),
-          Slider(
+          LabeledSlider(
+            label: tr('Volume'),
             value: _volume.toDouble(),
             min: 0,
             max: 100,
             divisions: 100,
-            label: '$_volume%',
+            valueLabel: '$_volume%',
+            semanticFormatterCallback: (val) => '${val.round()}%',
             onChanged: (v) => _update(() => _volume = v.round()),
           ),
         ],
@@ -213,12 +217,15 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
             (_operation == 'volumeUp' || _operation == 'volumeDown')) ...[
           const SizedBox(height: 16),
           Text(tr('Passo: {n} pontos', {'n': _step})),
-          Slider(
+          LabeledSlider(
+            label: tr('Passo de volume'),
             value: _step.toDouble(),
             min: 1,
             max: 25,
             divisions: 24,
-            label: '$_step',
+            valueLabel: '$_step',
+            semanticFormatterCallback: (val) =>
+                tr('{n} pontos', {'n': val.round()}),
             onChanged: (v) => _update(() => _step = v.round()),
           ),
         ],

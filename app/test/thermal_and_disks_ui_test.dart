@@ -1,6 +1,6 @@
 import 'package:command/src/home/status_page.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -119,7 +119,11 @@ void main() {
       expect(find.text('92%'), findsOneWidget);
       expect(find.byIcon(Icons.bolt), findsOneWidget);
 
-      // Verifica card de volumes de disco
+      // Navega para Detalhes do PC para inspecionar volumes de disco
+      await tester.tap(find.byKey(const ValueKey('pc_details_entry_card')));
+      await tester.pumpAndSettle();
+
+      // Verifica card de volumes de disco na sub-página Detalhe do PC
       expect(find.text('Volumes de Disco'), findsOneWidget);
       expect(find.text('C:'), findsOneWidget);
       expect(find.text('Sistema'), findsOneWidget);

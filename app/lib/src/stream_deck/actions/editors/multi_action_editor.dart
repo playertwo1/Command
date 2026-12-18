@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:command/core/core.dart';
 
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Multi-ação: passos em sequência, cada um com uma espera antes.
 ///
@@ -109,7 +109,7 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
   Future<void> _record() async {
     final client = Injector.get<CommandClient>();
     try {
-      await client.postJson('/api/macro/start');
+      await client.streamDeck.startMacroRecording();
     } catch (_) {
       _snack(tr('Não foi possível gravar (só funciona no configurador do PC).'));
       return;
@@ -154,7 +154,8 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: step['type'] as String,
+                          key: ValueKey('t$k'),
+                          initialValue: step['type'] as String,
                           isDense: true,
                           decoration: InputDecoration(
                               labelText: tr('Tipo'), border: const OutlineInputBorder()),
@@ -172,9 +173,10 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
                               _update(() => step['type'] = v ?? 'hotkey'),
                         ),
                       ),
-                      IconButton(
+                      AccessibleIconButton(
                         icon: const Icon(Icons.delete_outline,
                             color: Colors.redAccent),
+                        tooltip: tr('Remover passo'),
                         onPressed: () => _update(() => _steps.remove(step)),
                       ),
                     ],
@@ -261,14 +263,14 @@ class _RecordingDialogState extends State<_RecordingDialog> {
     super.initState();
     _poll = Timer.periodic(const Duration(milliseconds: 500), (_) async {
       try {
-        final s = Map<String, dynamic>.from(await _client.getJson('/api/macro') as Map);
+        final s = await _client.streamDeck.getMacroStatus();
         if (!mounted) return;
         setState(() {
-          _keys = (s['keys'] as num?)?.toInt() ?? 0;
-          _seconds = (s['seconds'] as num?)?.toInt() ?? 0;
-          _max = (s['maxSeconds'] as num?)?.toInt() ?? 60;
+          _keys = s.keys;
+          _seconds = s.seconds;
+          _max = s.maxSeconds;
         });
-        if (s['recording'] != true) _stop();
+        if (!s.recording) unawaited(_stop());
       } catch (_) {}
     });
   }
@@ -285,8 +287,8 @@ class _RecordingDialogState extends State<_RecordingDialog> {
     _poll?.cancel();
     String? steps;
     try {
-      final r = Map<String, dynamic>.from(await _client.postJson('/api/macro/stop') as Map);
-      steps = r['steps'] as String?;
+      final r = await _client.streamDeck.stopMacroRecording();
+      steps = r.steps;
     } catch (_) {}
     if (mounted) Navigator.of(context).pop(steps);
   }

@@ -111,7 +111,7 @@ namespace Command
             {
                 cts.Cancel();
             }
-            catch { }
+            catch (ObjectDisposedException) { }
 
             // Garante que o servidor finalize junto
             webTask.Wait();
@@ -162,7 +162,9 @@ namespace Command
                     {
                         logging.AddNLog();
                     }
+#pragma warning disable CA1031 // Bootstrap logging fallback: host must still start if NLog provider fails to initialize
                     catch { }
+#pragma warning restore CA1031
                 })
                 .ConfigureWebHostDefaults(webBuilder =>
                 {
@@ -185,17 +187,19 @@ namespace Command
                                 .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Command.Auth.ApiKeyAuthenticationHandler>("ApiKey", null)
                                 .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Command.Auth.PairedDeviceAuthenticationHandler>("PairedDevice", null);
                         services.AddSingleton(Command.Auth.ControlPairingTicketStore.Shared);
-                        services.AddSingleton<Command.Auth.PairedDeviceCredentialStore>();
+                        services.AddSingleton(Command.Auth.PairedDeviceCredentialStore.Shared);
                         services.AddAuthorization(options =>
                         {
-                            // Exige a API key em TODOS os endpoints, exceto os marcados [AllowAnonymous].
-                            options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+                            // Exige dispositivo pareado (HTTPS) ou API key em TODOS os endpoints,
+                            // exceto os marcados [AllowAnonymous].
+                            options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder("PairedDevice", "ApiKey")
                                 .RequireAuthenticatedUser()
                                 .Build();
                         });
 
                         services.AddSingleton<Command.Audio.IAudioDeviceEnumerator, Command.Audio.NAudioDeviceEnumerator>();
                         services.AddSingleton<Command.Services.MixerService>();
+                        services.AddSingleton<Command.Services.INetworkDiagnosticsService, Command.Services.NetworkDiagnosticsService>();
                         // Cliente HTTP p/ integrações externas (ex.: busca de sons no MyInstants).
                         services.AddHttpClient();
 
@@ -228,10 +232,12 @@ namespace Command
                                 Console.WriteLine("[mDNS] Serviço desativado (config).");
                             }
                         }
+#pragma warning disable CA1031 // Best-effort config read during discovery bootstrap
                         catch (Exception ex)
                         {
                             Console.WriteLine($"[Discovery] Erro lendo config: {ex.Message}");
                         }
+#pragma warning restore CA1031
 
                         services.AddSwaggerGen(c =>
                         {
@@ -337,11 +343,44 @@ namespace Command
                                 return Microsoft.AspNetCore.Http.Results.Ok(new { key = Command.Auth.ApiKeyProvider.GetKey() });
                             }).AllowAnonymous();
 
+                            // Diagnóstico de rede somente leitura: acessível via loopback ou cliente LAN autenticado.
+                            endpoints.MapGet("/api/v1/diagnostics/network", async (
+                                Microsoft.AspNetCore.Http.HttpContext ctx,
+                                Command.Services.INetworkDiagnosticsService diagnostics,
+                                CancellationToken ct) =>
+                            {
+                                var isAuthenticated = ctx.User?.Identity?.IsAuthenticated == true;
+                                if (!isAuthenticated)
+                                {
+                                    var pairedAuth = await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions
+                                        .AuthenticateAsync(ctx, "PairedDevice");
+                                    isAuthenticated = pairedAuth.Succeeded;
+                                }
+
+                                if (!isAuthenticated)
+                                {
+                                    var ip = ctx.Connection.RemoteIpAddress;
+                                    if (ip == null || !System.Net.IPAddress.IsLoopback(ip))
+                                        return Microsoft.AspNetCore.Http.Results.StatusCode(401);
+
+                                    var secFetchSite = ctx.Request.Headers["Sec-Fetch-Site"].ToString();
+                                    if (!string.IsNullOrEmpty(secFetchSite) &&
+                                        secFetchSite != "same-origin" && secFetchSite != "none")
+                                        return Microsoft.AspNetCore.Http.Results.StatusCode(403);
+                                    var origin = ctx.Request.Headers["Origin"].ToString();
+                                    if (!string.IsNullOrEmpty(origin) && !IsLocalOrLanOrigin(origin))
+                                        return Microsoft.AspNetCore.Http.Results.StatusCode(403);
+                                }
+
+                                var report = await diagnostics.RunAsync(ct);
+                                return Microsoft.AspNetCore.Http.Results.Ok(report);
+                            }).AllowAnonymous();
+
                             // Telemetria de hardware (Command)
                             endpoints.MapGet("/api/metrics", (Command.Services.SystemMonitorService monitor) =>
-                                Microsoft.AspNetCore.Http.Results.Ok(monitor.LastStats.UptimeSeconds > 0 ? monitor.LastStats : monitor.SampleStats()));
+                                Microsoft.AspNetCore.Http.Results.Ok(monitor.GetMetricsSnapshot()));
                             endpoints.MapGet("/api/v1/metrics", (Command.Services.SystemMonitorService monitor) =>
-                                Microsoft.AspNetCore.Http.Results.Ok(monitor.LastStats.UptimeSeconds > 0 ? monitor.LastStats : monitor.SampleStats()));
+                                Microsoft.AspNetCore.Http.Results.Ok(monitor.GetMetricsSnapshot()));
 
                             // Serviços do Windows sob allowlist (Command v0.2 - S3)
                             endpoints.MapGet("/api/services", (Command.Services.IWindowsServiceMonitor svc, string? names) =>

@@ -8,12 +8,54 @@ using Command.Lib;
 namespace Command
 {
     /// <summary>
-    /// Pareamento legado e emissão local de um ticket de controle remoto de uso único.
+    /// Janela unificada de pareamento: exibe um único QR temporário (2 minutos) com contagem regressiva
+    /// e botão para atualizar o código sem fechar a janela.
     /// </summary>
     public class frmPairing : Form
     {
-        public frmPairing()
+        private readonly Func<PairingSessionData> _sessionFactory;
+        private readonly ControlPairingTicketStore _ticketStore;
+        private readonly TimeProvider _timeProvider;
+        private readonly PairingDialogState _state = new();
+        private readonly PictureBox _qrPicture;
+        private readonly Label _countdownLabel;
+        private readonly Button _refreshButton;
+        private readonly System.Windows.Forms.Timer _countdownTimer;
+
+        internal string CurrentUri { get; private set; } = string.Empty;
+        internal string? ActiveSessionId => _state.ActiveSessionId;
+        internal bool IsPaired => _state.IsPaired;
+
+        public frmPairing() : this(
+            () => PairingInfo.BuildControlSession(ControlPairingTicketStore.Shared),
+            ControlPairingTicketStore.Shared,
+            TimeProvider.System)
         {
+        }
+
+        internal frmPairing(Func<string> uriFactory, TimeProvider timeProvider)
+            : this(
+                () => new PairingSessionData(
+                    string.Empty,
+                    uriFactory(),
+                    timeProvider.GetUtcNow().Add(ControlPairingTicketStore.TicketLifetime),
+                    NetworkInfo.GetLanIp(),
+                    PairingInfo.Port,
+                    PairingInfo.ControlPort),
+                ControlPairingTicketStore.Shared,
+                timeProvider)
+        {
+        }
+
+        internal frmPairing(
+            Func<PairingSessionData> sessionFactory,
+            ControlPairingTicketStore ticketStore,
+            TimeProvider timeProvider)
+        {
+            _sessionFactory = sessionFactory;
+            _ticketStore = ticketStore;
+            _timeProvider = timeProvider;
+
             Text = L.Ui("Command — Parear dispositivo");
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -21,90 +63,232 @@ namespace Command
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(360, 500);
 
-            var key = ApiKeyProvider.GetKey();
-            var legacyPic = CreateQrPicture(PairingInfo.BuildUri());
-            var controlUri = PairingInfo.BuildControlUri();
-            var controlPic = CreateQrPicture(controlUri);
-            var tabs = new TabControl { Location = new Point(8, 8), Size = new Size(344, 430) };
-            var legacyPage = new TabPage(L.Ui("App atual"));
-            legacyPage.Controls.Add(new Label
+            var instructionLabel = new Label
             {
-                Text = L.Ui("Escaneie para conectar o app às funções atuais."),
-                Location = new Point(8, 8), Size = new Size(320, 38),
+                Text = L.Ui("Escaneie este QR no app Command para parear deck, telemetria e controle remoto."),
+                Location = new Point(16, 12),
+                Size = new Size(328, 44),
                 TextAlign = ContentAlignment.MiddleCenter,
-            });
-            legacyPic.Location = new Point(22, 48);
-            legacyPage.Controls.Add(legacyPic);
-            legacyPage.Controls.Add(new TextBox
-            {
-                Text = L.Ui("IP: {ip}    Chave: {key}", ("ip", $"{NetworkInfo.GetLanIp()}:{PairingInfo.Port}"), ("key", key)),
-                Location = new Point(8, 354), Size = new Size(320, 44), Multiline = true,
-                ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = SystemColors.Control,
-                TextAlign = HorizontalAlignment.Center,
-            });
+            };
 
-            var controlPage = new TabPage(L.Ui("Controle remoto"));
-            controlPage.Controls.Add(new Label
+            _qrPicture = new PictureBox
             {
-                Text = L.Ui("Ticket temporário de 2 minutos.\nEscaneie no app para autorizar este dispositivo."),
-                Location = new Point(8, 8), Size = new Size(320, 48),
-                TextAlign = ContentAlignment.MiddleCenter,
-            });
-            controlPic.Location = new Point(28, 58);
-            controlPic.Size = new Size(280, 280);
-            controlPage.Controls.Add(controlPic);
-            controlPage.Controls.Add(new Label
-            {
-                Text = L.Ui("HTTPS: {ip}:{port}\nSe expirar, feche e reabra esta janela.",
-                    ("ip", NetworkInfo.GetLanIp()), ("port", PairingInfo.ControlPort)),
-                Location = new Point(8, 350), Size = new Size(320, 44),
-                TextAlign = ContentAlignment.MiddleCenter,
-            });
-            tabs.TabPages.Add(legacyPage);
-            tabs.TabPages.Add(controlPage);
+                Location = new Point(40, 62),
+                Size = new Size(280, 280),
+                SizeMode = PictureBoxSizeMode.Zoom,
+            };
 
-            var close = new Button
+            _countdownLabel = new Label
+            {
+                Location = new Point(16, 350),
+                Size = new Size(328, 36),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font(Font, FontStyle.Bold),
+            };
+
+            var lanIp = NetworkInfo.GetLanIp();
+            var infoLabel = new Label
+            {
+                Text = L.Ui("HTTPS: {ip}:{httpsPort}  ·  HTTP: {httpPort}",
+                    ("ip", lanIp),
+                    ("httpsPort", PairingInfo.ControlPort),
+                    ("httpPort", PairingInfo.Port)),
+                Location = new Point(16, 392),
+                Size = new Size(328, 36),
+                TextAlign = ContentAlignment.MiddleCenter,
+            };
+
+            _refreshButton = new Button
+            {
+                Text = L.Ui("Atualizar QR"),
+                Location = new Point(56, 446),
+                Size = new Size(132, 34),
+            };
+            _refreshButton.Click += (_, _) => RefreshQr();
+
+            var closeButton = new Button
             {
                 Text = L.Ui("Fechar"),
-                Location = new Point(140, 450),
-                Size = new Size(80, 30),
+                Location = new Point(204, 446),
+                Size = new Size(100, 34),
             };
-            close.Click += (_, _) => Close();
-            AcceptButton = close;
+            closeButton.Click += (_, _) => Close();
+            AcceptButton = closeButton;
+
+            _countdownTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+            _countdownTimer.Tick += (_, _) => UpdateCountdownLabel();
+
+            _ticketStore.PairingCompleted += OnPairingCompleted;
 
             FormClosed += (_, _) =>
             {
-                foreach (var picture in new[] { legacyPic, controlPic })
-                {
-                    var image = picture.Image;
-                    picture.Image = null;
-                    try { image?.Dispose(); } catch { }
-                }
+                _ticketStore.PairingCompleted -= OnPairingCompleted;
+                _countdownTimer.Stop();
+                _countdownTimer.Dispose();
+                DisposeCurrentQrImage();
             };
-            Controls.Add(tabs);
-            Controls.Add(close);
+
+            Controls.Add(instructionLabel);
+            Controls.Add(_qrPicture);
+            Controls.Add(_countdownLabel);
+            Controls.Add(infoLabel);
+            Controls.Add(_refreshButton);
+            Controls.Add(closeButton);
+
+            RefreshQr();
         }
 
-        private static PictureBox CreateQrPicture(string uri)
+        internal void RefreshQr()
         {
-            var picture = new PictureBox
+            var session = _sessionFactory();
+            CurrentUri = session.Uri;
+            _state.StartSession(session.SessionId, session.ExpiresAtUtc);
+            SetQrImage(CurrentUri);
+            _refreshButton.Enabled = true;
+            UpdateCountdownLabel();
+            _countdownTimer.Start();
+        }
+
+        internal void UpdateCountdownLabel()
+        {
+            var status = _state.EvaluateCountdown(_timeProvider.GetUtcNow());
+            ApplyStatus(status);
+        }
+
+        private void OnPairingCompleted(PairingCompletedEvent evt)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try
             {
-                Location = Point.Empty,
-                Size = new Size(300, 300),
-                SizeMode = PictureBoxSizeMode.Zoom,
+                BeginInvoke(() => ApplyPairingCompleted(evt));
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+            {
+                // Ignore if the form is closing while the event is being marshaled.
+            }
+        }
+
+        internal void ApplyPairingCompleted(PairingCompletedEvent evt)
+        {
+            if (IsDisposed) return;
+            var status = _state.TryHandleCompleted(evt);
+            if (status is null) return;
+            ApplyStatus(status.Value);
+        }
+
+        private void ApplyStatus(PairingDialogStatus status)
+        {
+            _countdownLabel.Text = status.Text;
+            _countdownLabel.ForeColor = status.Kind switch
+            {
+                PairingSessionStatus.Paired => Color.ForestGreen,
+                PairingSessionStatus.Expired => Color.Firebrick,
+                _ => SystemColors.ControlText,
             };
+            if (status.StopTimer)
+            {
+                _countdownTimer.Stop();
+            }
+            _refreshButton.Enabled = true;
+        }
+
+        internal static string FormatPairedStatus() => PairingDialogState.FormatPairedStatus();
+
+        internal static (string Text, bool Expired) FormatCountdownStatus(TimeSpan remaining) =>
+            PairingDialogState.FormatCountdownStatus(remaining);
+
+        private void SetQrImage(string uri)
+        {
+            DisposeCurrentQrImage();
             try
             {
                 // Bitmap must outlive the stream passed to its constructor.
                 using var stream = new MemoryStream(PairingInfo.BuildQrPng(uri));
                 using var qr = new Bitmap(stream);
-                picture.Image = new Bitmap(qr);
+                _qrPicture.Image = new Bitmap(qr);
             }
+#pragma warning disable CA1031 // QR code rendering boundary logs error without crashing dialog
             catch (Exception ex)
             {
                 Log.Error($"Falha ao gerar QR de pareamento: {ex.Message}");
             }
-            return picture;
+#pragma warning restore CA1031
+        }
+
+        private void DisposeCurrentQrImage()
+        {
+            var image = _qrPicture.Image;
+            _qrPicture.Image = null;
+#pragma warning disable CA1031 // Best-effort GDI+ image disposal on dialog cleanup
+            try { image?.Dispose(); } catch { }
+#pragma warning restore CA1031
+        }
+    }
+
+    internal readonly record struct PairingDialogStatus(
+        string Text,
+        PairingSessionStatus Kind,
+        bool StopTimer);
+
+    internal sealed class PairingDialogState
+    {
+        public string? ActiveSessionId { get; private set; }
+        public DateTimeOffset ExpiresAtUtc { get; private set; }
+        public bool IsPaired { get; private set; }
+
+        public void StartSession(string? sessionId, DateTimeOffset expiresAtUtc)
+        {
+            ActiveSessionId = sessionId;
+            ExpiresAtUtc = expiresAtUtc;
+            IsPaired = false;
+        }
+
+        public static string FormatPairedStatus() => L.Ui("Dispositivo pareado com sucesso!");
+
+        public static (string Text, bool Expired) FormatCountdownStatus(TimeSpan remaining)
+        {
+            if (remaining <= TimeSpan.Zero)
+            {
+                return (L.Ui("QR expirado. Clique em Atualizar QR para gerar um novo código."), true);
+            }
+
+            var totalSeconds = (int)Math.Ceiling(remaining.TotalSeconds);
+            var minutes = totalSeconds / 60;
+            var seconds = totalSeconds % 60;
+            return (L.Ui("Expira em {remaining}", ("remaining", $"{minutes:00}:{seconds:00}")), false);
+        }
+
+        public PairingDialogStatus? TryHandleCompleted(PairingCompletedEvent evt)
+        {
+            if (IsPaired) return null;
+            if (string.IsNullOrEmpty(ActiveSessionId) ||
+                !string.Equals(ActiveSessionId, evt.SessionId, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            IsPaired = true;
+            return new PairingDialogStatus(
+                FormatPairedStatus(),
+                PairingSessionStatus.Paired,
+                StopTimer: true);
+        }
+
+        public PairingDialogStatus EvaluateCountdown(DateTimeOffset nowUtc)
+        {
+            if (IsPaired)
+            {
+                return new PairingDialogStatus(
+                    FormatPairedStatus(),
+                    PairingSessionStatus.Paired,
+                    StopTimer: true);
+            }
+
+            var (text, expired) = FormatCountdownStatus(ExpiresAtUtc - nowUtc);
+            return new PairingDialogStatus(
+                text,
+                expired ? PairingSessionStatus.Expired : PairingSessionStatus.Pending,
+                StopTimer: expired);
         }
     }
 }

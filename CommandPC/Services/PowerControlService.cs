@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -217,20 +218,25 @@ namespace Command.Services
                         subnetMask = unicast.IPv4Mask?.ToString();
                     }
                 }
-                catch
+#pragma warning disable CA1031 // Best-effort per-interface IP inspection
+                catch (Exception ex)
                 {
-                    // Ignora falha ao ler IP de uma interface específica
+                    Lib.Log.Debug(ex, "Power: falha ao ler IP da interface {Interface}", nic.Name);
                 }
+#pragma warning restore CA1031
 
                 byte[] macBytes;
                 try
                 {
                     macBytes = nic.GetPhysicalAddress().GetAddressBytes();
                 }
-                catch
+#pragma warning disable CA1031 // Best-effort per-interface MAC inspection
+                catch (Exception ex)
                 {
+                    Lib.Log.Debug(ex, "Power: falha ao ler MAC da interface {Interface}", nic.Name);
                     macBytes = Array.Empty<byte>();
                 }
+#pragma warning restore CA1031
 
                 result.Add(new WakeInterfaceSnapshot(
                     Name: nic.Name ?? string.Empty,
@@ -360,10 +366,12 @@ namespace Command.Services
                     });
                 }
             }
+#pragma warning disable CA1031 // Best-effort WoL network interface inspection
             catch (Exception ex)
             {
                 _logger?.LogWarning(ex, "Erro ao inspecionar interfaces de rede para Wake-on-LAN");
             }
+#pragma warning restore CA1031
 
             // Prioridade: Ethernet com IPv4 > Ethernet sem IP > Wi-Fi com IPv4 > Wi-Fi sem IP > Outra física
             var orderedCandidates = candidates
@@ -433,6 +441,20 @@ namespace Command.Services
             };
         }
 
+        private void TryUpdateJob(string jobId, string status, string? errorMessage = null)
+        {
+            try
+            {
+                _jobHistory?.UpdateJob(jobId, status, errorMessage);
+            }
+#pragma warning disable CA1031 // Job tracking failure must not change the result of an executed power action
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Falha ao atualizar job de histórico {JobId} para {Status}", jobId, status);
+            }
+#pragma warning restore CA1031
+        }
+
         public PowerActionResultDto ExecutePowerAction(PowerActionRequest request, string? deviceId = null)
         {
             var now = DateTime.UtcNow;
@@ -487,7 +509,12 @@ namespace Command.Services
                 {
                     job = _jobHistory.GetOrCreateJob(reqId, actionType, Environment.MachineName, deviceId, out _);
                 }
-                catch { }
+#pragma warning disable CA1031 // Job tracking failure must not block power action execution
+                catch (Exception ex)
+                {
+                    Lib.Log.Warning(ex, "Power: falha ao criar job de historico para {ActionType} ({RequestId})", actionType, reqId);
+                }
+#pragma warning restore CA1031
             }
 
             bool executionResult = false;
@@ -514,18 +541,20 @@ namespace Command.Services
                     executionResult = PerformExitWindows(action == "restart");
                 }
             }
+#pragma warning disable CA1031 // Power action fault boundary returns structured failure result
             catch (Exception ex)
             {
                 _logger?.LogError(ex, "Falha ao executar ação de energia '{Action}'", action);
                 executionResult = false;
                 errorMessage = ex.Message;
             }
+#pragma warning restore CA1031
 
             if (executionResult)
             {
                 if (job != null)
                 {
-                    _jobHistory?.UpdateJob(job.Id, "succeeded");
+                    TryUpdateJob(job.Id, "succeeded");
                 }
 
                 _logger?.LogInformation("Ação de energia '{Action}' executada com sucesso.", action);
@@ -544,7 +573,7 @@ namespace Command.Services
                 string err = errorMessage ?? $"Falha ao executar comando de '{action}'.";
                 if (job != null)
                 {
-                    _jobHistory?.UpdateJob(job.Id, "failed", err);
+                    TryUpdateJob(job.Id, "failed", err);
                 }
 
                 return new PowerActionResultDto
@@ -696,7 +725,12 @@ namespace Command.Services
                     {
                         job = _jobHistory.GetOrCreateJob(reqId, actionType, Environment.MachineName, deviceId, out _);
                     }
-                    catch { }
+#pragma warning disable CA1031 // Job tracking failure must not block lid policy update
+                    catch (Exception ex)
+                    {
+                        Lib.Log.Warning(ex, "Power: falha ao criar job de historico para politica da tampa {ActionType} ({RequestId})", actionType, reqId);
+                    }
+#pragma warning restore CA1031
                 }
 
                 var result = ExecuteLidPolicyUpdateLocked(request.KeepAwakeOnAc);
@@ -707,11 +741,11 @@ namespace Command.Services
                 {
                     if (string.IsNullOrEmpty(result.ErrorCode))
                     {
-                        _jobHistory?.UpdateJob(job.Id, "succeeded");
+                        TryUpdateJob(job.Id, "succeeded");
                     }
                     else
                     {
-                        _jobHistory?.UpdateJob(job.Id, "failed", result.ErrorMessage ?? result.ErrorCode);
+                        TryUpdateJob(job.Id, "failed", result.ErrorMessage ?? result.ErrorCode);
                     }
                 }
 
@@ -734,26 +768,36 @@ namespace Command.Services
             return null;
         }
 
-        private LidPowerPolicyStatusDto BuildCurrentLidPolicyStatus()
+        private bool TryPrepareLidPolicyContext(
+            DateTime now,
+            string? unsupportedNoLidErrorCode,
+            string noAdapterErrorMessage,
+            string permissionDeniedFallbackMessage,
+            string noLidFallbackMessage,
+            [NotNullWhen(true)] out ILidPowerAdapter? adapter,
+            [NotNullWhen(true)] out LidSchemeSnapshot? scheme,
+            [NotNullWhen(false)] out LidPowerPolicyStatusDto? failureStatus)
         {
-            var now = DateTime.UtcNow;
-            var adapter = ResolveLidAdapter();
+            scheme = null;
+            adapter = ResolveLidAdapter();
             if (adapter == null)
             {
-                return new LidPowerPolicyStatusDto
+                failureStatus = new LidPowerPolicyStatusDto
                 {
                     LidPresent = false,
                     CanModify = false,
                     State = "unsupported_no_lid",
-                    ErrorMessage = "Simulação segura ativa sem adaptador de tampa configurado.",
+                    ErrorCode = unsupportedNoLidErrorCode,
+                    ErrorMessage = noAdapterErrorMessage,
                     TimestampUtc = now
                 };
+                return false;
             }
 
             var caps = adapter.GetCapabilities();
             if (caps.IsBlockedByPolicy)
             {
-                return new LidPowerPolicyStatusDto
+                failureStatus = new LidPowerPolicyStatusDto
                 {
                     LidPresent = caps.LidPresent,
                     CanModify = false,
@@ -762,38 +806,41 @@ namespace Command.Services
                     ErrorMessage = caps.ErrorMessage ?? "Alteração bloqueada por política corporativa (GPO).",
                     TimestampUtc = now
                 };
+                return false;
             }
 
             if (caps.IsPermissionDenied)
             {
-                return new LidPowerPolicyStatusDto
+                failureStatus = new LidPowerPolicyStatusDto
                 {
                     LidPresent = caps.LidPresent,
                     CanModify = false,
                     State = "permission_denied",
                     ErrorCode = "PERMISSION_DENIED",
-                    ErrorMessage = caps.ErrorMessage ?? "Sem permissão nativa para consultar ou alterar a política da tampa.",
+                    ErrorMessage = caps.ErrorMessage ?? permissionDeniedFallbackMessage,
                     TimestampUtc = now
                 };
+                return false;
             }
 
             if (!caps.LidPresent)
             {
-                return new LidPowerPolicyStatusDto
+                failureStatus = new LidPowerPolicyStatusDto
                 {
                     LidPresent = false,
                     CanModify = false,
                     State = "unsupported_no_lid",
-                    ErrorMessage = caps.ErrorMessage ?? "Este computador não possui tampa (desktop ou hardware incompatível).",
+                    ErrorCode = unsupportedNoLidErrorCode,
+                    ErrorMessage = caps.ErrorMessage ?? noLidFallbackMessage,
                     TimestampUtc = now
                 };
+                return false;
             }
 
-            if (!adapter.TryReadActiveScheme(out var scheme, out bool readPermDenied, out bool readBlocked, out var readErr) || scheme == null)
+            if (!adapter.TryReadActiveScheme(out scheme, out bool readPermDenied, out bool readBlocked, out var readErr) || scheme == null)
             {
-                string state = readBlocked ? "blocked_by_policy" : readPermDenied ? "permission_denied" : "error";
-                string errCode = readBlocked ? "BLOCKED_BY_POLICY" : readPermDenied ? "PERMISSION_DENIED" : "EXECUTION_FAILED";
-                return new LidPowerPolicyStatusDto
+                (string state, string errCode) = MapLidPolicyError(readBlocked, readPermDenied);
+                failureStatus = new LidPowerPolicyStatusDto
                 {
                     LidPresent = true,
                     CanModify = false,
@@ -802,6 +849,100 @@ namespace Command.Services
                     ErrorMessage = readErr ?? "Falha ao ler a política de fechamento da tampa.",
                     TimestampUtc = now
                 };
+                return false;
+            }
+
+            failureStatus = null;
+            return true;
+        }
+
+        private static (string State, string ErrorCode) MapLidPolicyError(bool blockedByPolicy, bool permissionDenied)
+        {
+            if (blockedByPolicy)
+            {
+                return ("blocked_by_policy", "BLOCKED_BY_POLICY");
+            }
+
+            if (permissionDenied)
+            {
+                return ("permission_denied", "PERMISSION_DENIED");
+            }
+
+            return ("error", "EXECUTION_FAILED");
+        }
+
+        private static bool TryApplyAndVerifyLidAction(
+            ILidPowerAdapter adapter,
+            Guid schemeGuid,
+            uint expectedAcActionIndex,
+            [NotNullWhen(true)] out LidSchemeSnapshot? readback,
+            out bool permissionDenied,
+            out bool blockedByPolicy,
+            out string? applyError)
+        {
+            readback = null;
+            bool applied = adapter.TryApplyScheme(schemeGuid, out permissionDenied, out blockedByPolicy, out applyError);
+            return applied &&
+                adapter.TryReadActiveScheme(out readback, out _, out _, out _) &&
+                readback != null &&
+                readback.SchemeGuid == schemeGuid &&
+                readback.AcLidActionIndex == expectedAcActionIndex;
+        }
+
+        private static LidPowerPolicyStatusDto CreateLidPolicySchemeStatus(
+            LidSchemeSnapshot scheme,
+            string state,
+            DateTime now,
+            bool canModify = true,
+            bool keepAwakeOnAc = false,
+            bool managedByCommand = false,
+            bool canUndo = false,
+            uint? previousAcActionIndex = null,
+            string? warningMessage = null,
+            string? errorCode = null,
+            string? errorMessage = null)
+        {
+            int acIndex = (int)scheme.AcLidActionIndex;
+            int dcIndex = (int)scheme.DcLidActionIndex;
+            int? previousIndex = previousAcActionIndex.HasValue ? (int)previousAcActionIndex.Value : null;
+
+            return new LidPowerPolicyStatusDto
+            {
+                LidPresent = true,
+                CanModify = canModify,
+                State = state,
+                ActiveSchemeGuid = scheme.SchemeGuid.ToString("D"),
+                ActiveSchemeName = scheme.SchemeName,
+                AcActionIndex = acIndex,
+                DcActionIndex = dcIndex,
+                AcActionLabel = FormatLidActionLabel(acIndex),
+                DcActionLabel = FormatLidActionLabel(dcIndex),
+                KeepAwakeOnAc = keepAwakeOnAc,
+                ManagedByCommand = managedByCommand,
+                CanUndo = canUndo,
+                PreviousAcActionIndex = previousIndex,
+                PreviousAcActionLabel = previousIndex.HasValue ? FormatLidActionLabel(previousIndex.Value) : null,
+                WarningMessage = warningMessage,
+                ErrorCode = errorCode,
+                ErrorMessage = errorMessage,
+                TimestampUtc = now
+            };
+        }
+
+        private LidPowerPolicyStatusDto BuildCurrentLidPolicyStatus()
+        {
+            var now = DateTime.UtcNow;
+            if (!TryPrepareLidPolicyContext(
+                now,
+                unsupportedNoLidErrorCode: null,
+                noAdapterErrorMessage: "Simulação segura ativa sem adaptador de tampa configurado.",
+                permissionDeniedFallbackMessage: "Sem permissão nativa para consultar ou alterar a política da tampa.",
+                noLidFallbackMessage: "Este computador não possui tampa (desktop ou hardware incompatível).",
+                out _,
+                out var scheme,
+                out var failureStatus))
+            {
+                return failureStatus;
             }
 
             var saved = LoadLidPersistedState();
@@ -811,73 +952,17 @@ namespace Command.Services
         private LidPowerPolicyStatusDto ExecuteLidPolicyUpdateLocked(bool keepAwakeOnAc)
         {
             var now = DateTime.UtcNow;
-            var adapter = ResolveLidAdapter();
-            if (adapter == null)
+            if (!TryPrepareLidPolicyContext(
+                now,
+                unsupportedNoLidErrorCode: "UNSUPPORTED_NO_LID",
+                noAdapterErrorMessage: "Recurso indisponível sem adaptador de energia de tampa.",
+                permissionDeniedFallbackMessage: "Sem permissão nativa para alterar a política da tampa.",
+                noLidFallbackMessage: "Este computador não possui tampa.",
+                out var adapter,
+                out var scheme,
+                out var failureStatus))
             {
-                return new LidPowerPolicyStatusDto
-                {
-                    LidPresent = false,
-                    CanModify = false,
-                    State = "unsupported_no_lid",
-                    ErrorCode = "UNSUPPORTED_NO_LID",
-                    ErrorMessage = "Recurso indisponível sem adaptador de energia de tampa.",
-                    TimestampUtc = now
-                };
-            }
-
-            var caps = adapter.GetCapabilities();
-            if (caps.IsBlockedByPolicy)
-            {
-                return new LidPowerPolicyStatusDto
-                {
-                    LidPresent = caps.LidPresent,
-                    CanModify = false,
-                    State = "blocked_by_policy",
-                    ErrorCode = "BLOCKED_BY_POLICY",
-                    ErrorMessage = caps.ErrorMessage ?? "Alteração bloqueada por política corporativa (GPO).",
-                    TimestampUtc = now
-                };
-            }
-
-            if (caps.IsPermissionDenied)
-            {
-                return new LidPowerPolicyStatusDto
-                {
-                    LidPresent = caps.LidPresent,
-                    CanModify = false,
-                    State = "permission_denied",
-                    ErrorCode = "PERMISSION_DENIED",
-                    ErrorMessage = caps.ErrorMessage ?? "Sem permissão nativa para alterar a política da tampa.",
-                    TimestampUtc = now
-                };
-            }
-
-            if (!caps.LidPresent)
-            {
-                return new LidPowerPolicyStatusDto
-                {
-                    LidPresent = false,
-                    CanModify = false,
-                    State = "unsupported_no_lid",
-                    ErrorCode = "UNSUPPORTED_NO_LID",
-                    ErrorMessage = caps.ErrorMessage ?? "Este computador não possui tampa.",
-                    TimestampUtc = now
-                };
-            }
-
-            if (!adapter.TryReadActiveScheme(out var scheme, out bool readPermDenied, out bool readBlocked, out var readErr) || scheme == null)
-            {
-                string state = readBlocked ? "blocked_by_policy" : readPermDenied ? "permission_denied" : "error";
-                string errCode = readBlocked ? "BLOCKED_BY_POLICY" : readPermDenied ? "PERMISSION_DENIED" : "EXECUTION_FAILED";
-                return new LidPowerPolicyStatusDto
-                {
-                    LidPresent = true,
-                    CanModify = false,
-                    State = state,
-                    ErrorCode = errCode,
-                    ErrorMessage = readErr ?? "Falha ao ler a política de fechamento da tampa.",
-                    TimestampUtc = now
-                };
+                return failureStatus;
             }
 
             var saved = LoadLidPersistedState();
@@ -934,49 +1019,38 @@ namespace Command.Services
                         SaveLidPersistedState(saved);
                     }
 
-                    string state = wBlock ? "blocked_by_policy" : wPerm ? "permission_denied" : "error";
-                    string errCode = wBlock ? "BLOCKED_BY_POLICY" : wPerm ? "PERMISSION_DENIED" : "EXECUTION_FAILED";
-                    return new LidPowerPolicyStatusDto
-                    {
-                        LidPresent = true,
-                        CanModify = !wBlock && !wPerm,
-                        State = state,
-                        ActiveSchemeGuid = scheme.SchemeGuid.ToString("D"),
-                        ActiveSchemeName = scheme.SchemeName,
-                        AcActionIndex = (int)scheme.AcLidActionIndex,
-                        DcActionIndex = (int)scheme.DcLidActionIndex,
-                        AcActionLabel = FormatLidActionLabel((int)scheme.AcLidActionIndex),
-                        DcActionLabel = FormatLidActionLabel((int)scheme.DcLidActionIndex),
-                        ErrorCode = errCode,
-                        ErrorMessage = wErr ?? "Falha ao gravar política da tampa.",
-                        TimestampUtc = now
-                    };
+                    (string state, string errCode) = MapLidPolicyError(wBlock, wPerm);
+                    return CreateLidPolicySchemeStatus(
+                        scheme,
+                        state,
+                        now,
+                        canModify: !wBlock && !wPerm,
+                        errorCode: errCode,
+                        errorMessage: wErr ?? "Falha ao gravar política da tampa.");
                 }
 
-                LidSchemeSnapshot? readback = null;
-                bool applied = adapter.TryApplyScheme(scheme.SchemeGuid, out bool aPerm, out bool aBlock, out var aErr);
-                bool verified = applied &&
-                    adapter.TryReadActiveScheme(out readback, out _, out _, out _) &&
-                    readback != null &&
-                    readback.SchemeGuid == scheme.SchemeGuid &&
-                    readback.AcLidActionIndex == 0;
-
-                if (!verified)
+                if (!TryApplyAndVerifyLidAction(
+                    adapter,
+                    scheme.SchemeGuid,
+                    0,
+                    out var readback,
+                    out bool aPerm,
+                    out bool aBlock,
+                    out var aErr))
                 {
                     // Falha pós-gravação: tentar restaurar AC anterior e reler
-                    LidSchemeSnapshot? rollbackReadback = null;
                     bool rollbackWritten = adapter.TryWriteAcLidAction(scheme.SchemeGuid, previousAc, out _, out _, out _);
-                    bool rollbackApplied = rollbackWritten && adapter.TryApplyScheme(scheme.SchemeGuid, out _, out _, out _);
-                    bool rollbackVerified = rollbackApplied &&
-                        adapter.TryReadActiveScheme(out rollbackReadback, out _, out _, out _) &&
-                        rollbackReadback != null &&
-                        rollbackReadback.SchemeGuid == scheme.SchemeGuid &&
-                        rollbackReadback.AcLidActionIndex == previousAc;
-
-                    if (rollbackVerified)
+                    if (rollbackWritten && TryApplyAndVerifyLidAction(
+                        adapter,
+                        scheme.SchemeGuid,
+                        previousAc,
+                        out var rollbackReadback,
+                        out _,
+                        out _,
+                        out _))
                     {
                         DeleteLidPersistedState();
-                        var restoredDto = EvaluateLidState(rollbackReadback!, null, now);
+                        var restoredDto = EvaluateLidState(rollbackReadback, null, now);
                         restoredDto.ErrorCode = "EXECUTION_FAILED";
                         restoredDto.ErrorMessage = aErr ?? "Falha ao aplicar ou verificar a política da tampa; a política anterior foi restaurada.";
                         return restoredDto;
@@ -998,7 +1072,7 @@ namespace Command.Services
 
                 pendingState.PendingVerification = false;
                 SaveLidPersistedState(pendingState);
-                return EvaluateLidState(readback!, pendingState, now);
+                return EvaluateLidState(readback, pendingState, now);
             }
             else
             {
@@ -1039,39 +1113,28 @@ namespace Command.Services
                 uint targetAc = saved.PreviousAcIndex;
                 if (!adapter.TryWriteAcLidAction(saved.SchemeGuid, targetAc, out bool wPerm, out bool wBlock, out var wErr))
                 {
-                    string state = wBlock ? "blocked_by_policy" : wPerm ? "permission_denied" : "error";
-                    string errCode = wBlock ? "BLOCKED_BY_POLICY" : wPerm ? "PERMISSION_DENIED" : "EXECUTION_FAILED";
-                    return new LidPowerPolicyStatusDto
-                    {
-                        LidPresent = true,
-                        CanModify = !wBlock && !wPerm,
-                        State = state,
-                        ActiveSchemeGuid = scheme.SchemeGuid.ToString("D"),
-                        ActiveSchemeName = scheme.SchemeName,
-                        AcActionIndex = (int)scheme.AcLidActionIndex,
-                        DcActionIndex = (int)scheme.DcLidActionIndex,
-                        AcActionLabel = FormatLidActionLabel((int)scheme.AcLidActionIndex),
-                        DcActionLabel = FormatLidActionLabel((int)scheme.DcLidActionIndex),
-                        KeepAwakeOnAc = true,
-                        ManagedByCommand = true,
-                        CanUndo = true,
-                        PreviousAcActionIndex = (int)targetAc,
-                        PreviousAcActionLabel = FormatLidActionLabel((int)targetAc),
-                        ErrorCode = errCode,
-                        ErrorMessage = wErr ?? "Falha ao restaurar política anterior da tampa.",
-                        TimestampUtc = now
-                    };
+                    (string state, string errCode) = MapLidPolicyError(wBlock, wPerm);
+                    return CreateLidPolicySchemeStatus(
+                        scheme,
+                        state,
+                        now,
+                        canModify: !wBlock && !wPerm,
+                        keepAwakeOnAc: true,
+                        managedByCommand: true,
+                        canUndo: true,
+                        previousAcActionIndex: targetAc,
+                        errorCode: errCode,
+                        errorMessage: wErr ?? "Falha ao restaurar política anterior da tampa.");
                 }
 
-                LidSchemeSnapshot? readback = null;
-                bool applied = adapter.TryApplyScheme(saved.SchemeGuid, out _, out _, out _);
-                bool verified = applied &&
-                    adapter.TryReadActiveScheme(out readback, out _, out _, out _) &&
-                    readback != null &&
-                    readback.SchemeGuid == saved.SchemeGuid &&
-                    readback.AcLidActionIndex == targetAc;
-
-                if (!verified)
+                if (!TryApplyAndVerifyLidAction(
+                    adapter,
+                    saved.SchemeGuid,
+                    targetAc,
+                    out var readback,
+                    out _,
+                    out _,
+                    out _))
                 {
                     return new LidPowerPolicyStatusDto
                     {
@@ -1088,7 +1151,7 @@ namespace Command.Services
                 }
 
                 DeleteLidPersistedState();
-                return EvaluateLidState(readback!, null, now);
+                return EvaluateLidState(readback, null, now);
             }
         }
 
@@ -1097,135 +1160,54 @@ namespace Command.Services
             LidPolicyPersistedState? saved,
             DateTime now)
         {
-            int acIndex = (int)scheme.AcLidActionIndex;
-            int dcIndex = (int)scheme.DcLidActionIndex;
-            string acLabel = FormatLidActionLabel(acIndex);
-            string dcLabel = FormatLidActionLabel(dcIndex);
-
             if (saved != null && saved.AppliedByCommand)
             {
                 if (saved.SchemeGuid != scheme.SchemeGuid)
                 {
-                    return new LidPowerPolicyStatusDto
-                    {
-                        LidPresent = true,
-                        CanModify = true,
-                        State = "scheme_changed",
-                        ActiveSchemeGuid = scheme.SchemeGuid.ToString("D"),
-                        ActiveSchemeName = scheme.SchemeName,
-                        AcActionIndex = acIndex,
-                        DcActionIndex = dcIndex,
-                        AcActionLabel = acLabel,
-                        DcActionLabel = dcLabel,
-                        KeepAwakeOnAc = acIndex == 0,
-                        ManagedByCommand = false,
-                        CanUndo = false,
-                        PreviousAcActionIndex = (int)saved.PreviousAcIndex,
-                        PreviousAcActionLabel = FormatLidActionLabel((int)saved.PreviousAcIndex),
-                        WarningMessage = "O plano de energia ativo mudou desde a última alteração do Command. Nenhuma alteração foi aplicada automaticamente ao novo plano.",
-                        TimestampUtc = now
-                    };
+                    return CreateLidPolicySchemeStatus(
+                        scheme,
+                        "scheme_changed",
+                        now,
+                        keepAwakeOnAc: scheme.AcLidActionIndex == 0,
+                        previousAcActionIndex: saved.PreviousAcIndex,
+                        warningMessage: "O plano de energia ativo mudou desde a última alteração do Command. Nenhuma alteração foi aplicada automaticamente ao novo plano.");
                 }
 
                 if (scheme.AcLidActionIndex != 0)
                 {
                     if (saved.PendingVerification && scheme.AcLidActionIndex == saved.PreviousAcIndex)
                     {
-                        return new LidPowerPolicyStatusDto
-                        {
-                            LidPresent = true,
-                            CanModify = true,
-                            State = "inactive",
-                            ActiveSchemeGuid = scheme.SchemeGuid.ToString("D"),
-                            ActiveSchemeName = scheme.SchemeName,
-                            AcActionIndex = acIndex,
-                            DcActionIndex = dcIndex,
-                            AcActionLabel = acLabel,
-                            DcActionLabel = dcLabel,
-                            KeepAwakeOnAc = false,
-                            ManagedByCommand = false,
-                            CanUndo = false,
-                            TimestampUtc = now
-                        };
+                        return CreateLidPolicySchemeStatus(scheme, "inactive", now);
                     }
 
-                    return new LidPowerPolicyStatusDto
-                    {
-                        LidPresent = true,
-                        CanModify = true,
-                        State = "modified_externally",
-                        ActiveSchemeGuid = scheme.SchemeGuid.ToString("D"),
-                        ActiveSchemeName = scheme.SchemeName,
-                        AcActionIndex = acIndex,
-                        DcActionIndex = dcIndex,
-                        AcActionLabel = acLabel,
-                        DcActionLabel = dcLabel,
-                        KeepAwakeOnAc = false,
-                        ManagedByCommand = false,
-                        CanUndo = false,
-                        PreviousAcActionIndex = (int)saved.PreviousAcIndex,
-                        PreviousAcActionLabel = FormatLidActionLabel((int)saved.PreviousAcIndex),
-                        WarningMessage = "A política de fechamento da tampa na tomada foi alterada externamente no Windows. Confirme uma nova ação se desejar reativar.",
-                        TimestampUtc = now
-                    };
+                    return CreateLidPolicySchemeStatus(
+                        scheme,
+                        "modified_externally",
+                        now,
+                        previousAcActionIndex: saved.PreviousAcIndex,
+                        warningMessage: "A política de fechamento da tampa na tomada foi alterada externamente no Windows. Confirme uma nova ação se desejar reativar.");
                 }
 
-                return new LidPowerPolicyStatusDto
-                {
-                    LidPresent = true,
-                    CanModify = true,
-                    State = "active_by_command",
-                    ActiveSchemeGuid = scheme.SchemeGuid.ToString("D"),
-                    ActiveSchemeName = scheme.SchemeName,
-                    AcActionIndex = acIndex,
-                    DcActionIndex = dcIndex,
-                    AcActionLabel = acLabel,
-                    DcActionLabel = dcLabel,
-                    KeepAwakeOnAc = true,
-                    ManagedByCommand = true,
-                    CanUndo = true,
-                    PreviousAcActionIndex = (int)saved.PreviousAcIndex,
-                    PreviousAcActionLabel = FormatLidActionLabel((int)saved.PreviousAcIndex),
-                    TimestampUtc = now
-                };
+                return CreateLidPolicySchemeStatus(
+                    scheme,
+                    "active_by_command",
+                    now,
+                    keepAwakeOnAc: true,
+                    managedByCommand: true,
+                    canUndo: true,
+                    previousAcActionIndex: saved.PreviousAcIndex);
             }
 
             if (scheme.AcLidActionIndex == 0)
             {
-                return new LidPowerPolicyStatusDto
-                {
-                    LidPresent = true,
-                    CanModify = true,
-                    State = "configured_externally",
-                    ActiveSchemeGuid = scheme.SchemeGuid.ToString("D"),
-                    ActiveSchemeName = scheme.SchemeName,
-                    AcActionIndex = acIndex,
-                    DcActionIndex = dcIndex,
-                    AcActionLabel = acLabel,
-                    DcActionLabel = dcLabel,
-                    KeepAwakeOnAc = true,
-                    ManagedByCommand = false,
-                    CanUndo = false,
-                    TimestampUtc = now
-                };
+                return CreateLidPolicySchemeStatus(
+                    scheme,
+                    "configured_externally",
+                    now,
+                    keepAwakeOnAc: true);
             }
 
-            return new LidPowerPolicyStatusDto
-            {
-                LidPresent = true,
-                CanModify = true,
-                State = "inactive",
-                ActiveSchemeGuid = scheme.SchemeGuid.ToString("D"),
-                ActiveSchemeName = scheme.SchemeName,
-                AcActionIndex = acIndex,
-                DcActionIndex = dcIndex,
-                AcActionLabel = acLabel,
-                DcActionLabel = dcLabel,
-                KeepAwakeOnAc = false,
-                ManagedByCommand = false,
-                CanUndo = false,
-                TimestampUtc = now
-            };
+            return CreateLidPolicySchemeStatus(scheme, "inactive", now);
         }
 
         private static string FormatLidActionLabel(int index) => index switch
@@ -1254,11 +1236,13 @@ namespace Command.Services
 
                 return JsonSerializer.Deserialize<LidPolicyPersistedState>(json);
             }
+#pragma warning disable CA1031 // Best-effort lid policy state persistence read
             catch (Exception ex)
             {
                 _logger?.LogWarning(ex, "Falha ao ler estado persistido da política da tampa.");
                 return null;
             }
+#pragma warning restore CA1031
         }
 
         private void SaveLidPersistedState(LidPolicyPersistedState state)
@@ -1284,10 +1268,12 @@ namespace Command.Services
                     File.Delete(_lidStateFilePath);
                 }
             }
+#pragma warning disable CA1031 // Best-effort lid policy state persistence cleanup
             catch (Exception ex)
             {
                 _logger?.LogWarning(ex, "Falha ao remover estado persistido da política da tampa.");
             }
+#pragma warning restore CA1031
         }
 
         private sealed class LidPolicyPersistedState

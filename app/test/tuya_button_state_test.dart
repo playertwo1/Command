@@ -2,7 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
 import 'package:command/src/stream_deck/actions/editors/tuya_action_editor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
@@ -215,6 +215,74 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('switch_led  -  Boolean'), findsWidgets);
       expect(find.text('child_lock  -  Boolean'), findsNothing);
+    });
+
+    testWidgets('trocar cômodo ou dispositivo limpa os dropdowns filhos sem seleção obsoleta', (tester) async {
+      signalR.tuyaState.value = {
+        'paired': true,
+        'devices': [
+          {
+            'id': 'light_sala',
+            'name': 'Luz Sala',
+            'category': 'dj',
+            'roomName': 'Sala',
+            'online': true,
+            'status': {'switch_led': false},
+            'functions': {
+              'switch_led': {'type': 'Boolean', 'values': '{}'},
+            },
+          },
+          {
+            'id': 'plug_esc',
+            'name': 'Tomada PC',
+            'category': 'cz',
+            'roomName': 'Escritório',
+            'online': true,
+            'status': {'switch_1': true},
+            'functions': {
+              'switch_1': {'type': 'Boolean', 'values': '{}'},
+            },
+          },
+        ],
+      };
+
+      await pump(tester, {'operation': 'toggle', 'deviceId': 'light_sala', 'code': 'switch_led'});
+
+      // Estado inicial mostra Luz Sala e switch_led selecionados.
+      expect(find.text('Luz Sala'), findsOneWidget);
+      expect(find.byKey(const ValueKey('tuya-function-dropdown')), findsOneWidget);
+      expect(find.text('switch_led  -  Boolean'), findsOneWidget);
+
+      // Trocar de dispositivo limpa a função selecionada do dispositivo anterior.
+      await tester.tap(find.byKey(const ValueKey('tuya-device-dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tomada PC').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tomada PC'), findsOneWidget);
+      expect(find.text('switch_led  -  Boolean'), findsNothing);
+      final fnFieldState = tester.state<FormFieldState<String>>(
+        find.descendant(
+          of: find.byKey(const ValueKey('tuya-function-dropdown')),
+          matching: find.byType(DropdownButtonFormField<String>),
+        ),
+      );
+      expect(fnFieldState.value, isNull);
+
+      // Trocar o filtro de cômodo para "Sala" limpa "Tomada PC" (que é do Escritório).
+      await tester.tap(find.byKey(const ValueKey('tuya-room-filter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sala (1)').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('tuya-function-dropdown')), findsNothing);
+      final devFieldState = tester.state<FormFieldState<String>>(
+        find.descendant(
+          of: find.byKey(const ValueKey('tuya-device-dropdown')),
+          matching: find.byType(DropdownButtonFormField<String>),
+        ),
+      );
+      expect(devFieldState.value, isNull);
     });
   });
 }

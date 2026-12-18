@@ -1,5 +1,7 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'account_integration_page.dart';
 import 'discord_settings_page.dart';
@@ -58,10 +60,10 @@ class _IntegrationListState extends State<_IntegrationList> {
 
   Future<void> _load() async {
     try {
-      final list = await Injector.get<CommandClient>().getJson('/api/integrations') as List;
+      final list = await Injector.get<CommandClient>().integrations.getIntegrations();
       if (!mounted) return;
       setState(() => _connected = {
-            for (final i in list) '${(i as Map)['name']}': i['connected'] == true,
+            for (final i in list) i.name: i.connected,
           });
     } catch (_) {
       // PC antigo, sem a lista: fica sem os indicadores.
@@ -95,7 +97,7 @@ class _IntegrationListState extends State<_IntegrationList> {
                   onTap: () async {
                     await Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => IntegrationsPage.pageFor(key)!));
-                    _load();
+                    unawaited(_load());
                   },
                 ),
             ],

@@ -1,12 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'home_controller.dart';
-import 'media_session_match.dart';
 
-/// Um dispositivo de áudio (saída OU entrada): volume, mute, controle de mídia
-/// e volume por app. Reutilizável tanto na lista quanto no scroll único.
+/// Um dispositivo de áudio (saída OU entrada): volume, mute e volume por app.
+/// Reutilizável tanto na lista quanto no scroll único.
 class MixerDeviceCard extends StatelessWidget {
   final MixerEntity item;
   final HomeController controller;
@@ -24,26 +22,6 @@ class MixerDeviceCard extends StatelessWidget {
     final device = item.device;
     final channels = device.channels ?? [];
 
-    // Find media session
-    MediaSession? deviceMediaSession;
-    var mediaAmbiguous = false;
-    for (final channel in channels) {
-      String? appName = channel.description;
-      if (appName != null && appName.contains(':')) {
-        appName = appName.split(':')[0].trim();
-      }
-
-      final match =
-          matchMediaSession(appName, controller.mediaSessions.value);
-      if (match is MediaSessionFound) {
-        deviceMediaSession = match.session;
-        break;
-      }
-      if (match is MediaSessionAmbiguous) mediaAmbiguous = true;
-    }
-    // Só avisa se nenhuma outra fonte serviu: nunca escolhe uma "parecida".
-    if (deviceMediaSession != null) mediaAmbiguous = false;
-
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
       child: ExpansionTile(
@@ -53,52 +31,97 @@ class MixerDeviceCard extends StatelessWidget {
         title: Row(
           children: [
             Expanded(
-              child: Text(device.title ?? item.id ?? tr('Desconhecido')),
+              child: Text(
+                device.title ?? item.id ?? tr('Desconhecido'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            IconButton(
+            Watch((context) {
+              final defaultId = isInput
+                  ? controller.defaultInputId.value
+                  : controller.defaultOutputId.value;
+              final isDefault =
+                  item.id != null && defaultId != null && item.id == defaultId;
+              final colorScheme = Theme.of(context).colorScheme;
+              if (isDefault) {
+                return Container(
+                  margin: const EdgeInsets.only(right: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.check_circle,
+                        size: 14,
+                        color: colorScheme.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        tr('Padrão'),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              if (item.id == null) return const SizedBox.shrink();
+              return TextButton(
+                onPressed: () => controller.setDefaultDevice(item.id!),
+                style: TextButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: const Size(44, 44),
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                ),
+                child: Text(
+                  tr('Definir padrão'),
+                  style: const TextStyle(fontSize: 12),
+                ),
+              );
+            }),
+            AccessibleIconButton(
               icon: Icon(
                 device.mute
                     ? (isInput ? Icons.mic_off : Icons.volume_off)
                     : (isInput ? Icons.mic : Icons.volume_up),
                 color: device.mute ? Colors.red : null,
               ),
-              onPressed: () => controller.toggleMute(item.id!, device.mute),
+              tooltip: device.mute
+                  ? tr('Desmutar {name}', {'name': device.title ?? item.id ?? tr('Desconhecido')})
+                  : tr('Mutar {name}', {'name': device.title ?? item.id ?? tr('Desconhecido')}),
+              toggled: device.mute,
+              onPressed: () => controller.toggleMute(
+                item.id!,
+                device.mute,
+                isInput: isInput,
+              ),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
             ),
           ],
         ),
         subtitle: _ResponsiveSlider(
+          label: device.title ?? item.id ?? tr('Desconhecido'),
           initialVolume: device.volume,
           isMuted: device.mute,
-          onVolumeChange: (val) => controller.setVolume(item.id!, val),
+          onVolumeChange: (val) => controller.setVolume(
+            item.id!,
+            val,
+            isInput: isInput,
+          ),
           showLabel: false,
         ),
         children: [
-          if (deviceMediaSession != null && deviceMediaSession.id != null)
-            Builder(
-              builder: (context) {
-                final session = deviceMediaSession!;
-                return MediaControlWidget(
-                  session: session,
-                  onCommand: (command) async {
-                    final error =
-                        await controller.sendMediaCommand(session.id!, command);
-                    if (error != null && context.mounted) {
-                      ScaffoldMessenger.of(context)
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(SnackBar(content: Text(error)));
-                    }
-                  },
-                );
-              },
-            )
-          else if (mediaAmbiguous)
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Text(tr(
-                  'Mais de uma fonte de mídia combina com este app. Controle pelo player para não mexer na errada.')),
-            ),
           if (channels.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16.0),
@@ -117,11 +140,13 @@ class MixerDeviceCard extends StatelessWidget {
                     item.id!,
                     channel.id,
                     val,
+                    isInput: isInput,
                   ),
                   onMuteToggle: () => controller.toggleChannelMute(
                     item.id!,
                     channel.id,
                     channel.mute,
+                    isInput: isInput,
                   ),
                 ),
               );
@@ -132,24 +157,20 @@ class MixerDeviceCard extends StatelessWidget {
   }
 
   Widget _buildDeviceIcon(String iconBase64) {
-    try {
-      String base64String = iconBase64;
-      if (base64String.startsWith('data:image')) {
-        base64String = base64String.split(',')[1];
-      }
-
-      final bytes = base64Decode(base64String);
-      return Image.memory(
-        bytes,
-        width: 32,
-        height: 32,
-        errorBuilder: (context, error, stackTrace) {
-          return Icon(isInput ? Icons.mic : Icons.speaker, size: 32);
-        },
-      );
-    } catch (e) {
+    final bytes = Base64ImageCache.decode(iconBase64);
+    if (bytes == null) {
       return Icon(isInput ? Icons.mic : Icons.speaker, size: 32);
     }
+    return AccessibleImage.memory(
+      bytes,
+      decorative: true,
+      width: 32,
+      height: 32,
+      gaplessPlayback: true,
+      errorBuilder: (context, error, stackTrace) {
+        return Icon(isInput ? Icons.mic : Icons.speaker, size: 32);
+      },
+    );
   }
 }
 
@@ -199,12 +220,14 @@ class MixerList extends StatelessWidget {
 }
 
 class _ResponsiveSlider extends StatefulWidget {
+  final String label;
   final int initialVolume;
   final bool isMuted;
   final ValueChanged<int> onVolumeChange;
   final bool showLabel;
 
   const _ResponsiveSlider({
+    required this.label,
     required this.initialVolume,
     required this.isMuted,
     required this.onVolumeChange,
@@ -267,11 +290,13 @@ class _ResponsiveSliderState extends State<_ResponsiveSlider> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Expanded(
-          child: Slider(
+          child: LabeledSlider(
+            label: tr('Volume de {name}', {'name': widget.label}),
             value: _currentVolume.toDouble(),
             min: 0,
             max: 100,
-            label: _currentVolume.toString(),
+            valueLabel: '$_currentVolume%',
+            semanticFormatterCallback: (val) => '${val.round()}%',
             onChanged: _onVolumeChanged,
             onChangeEnd: _onVolumeChangeEnd,
           ),

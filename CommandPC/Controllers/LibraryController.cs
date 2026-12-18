@@ -3,7 +3,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using Command.Hubs;
 using Command.Lib;
+using Command.Models;
 using Command.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
@@ -11,25 +13,37 @@ using Microsoft.Extensions.Logging;
 
 namespace Command.Controllers
 {
-    /// <summary>Jogos da Steam, apps abertos (troca de perfil) e backup dos perfis.</summary>
+    /// <summary>Jogos da Steam, apps abertos (troca de perfil), modelos prontos e backup dos perfis.</summary>
     [ApiController]
+    [Authorize(AuthenticationSchemes = "PairedDevice,ApiKey")]
     public class LibraryController : ControllerBase
     {
         private readonly SteamLibrary _steam;
         private readonly BackupService _backup;
+        private readonly StarterTemplateService _templates;
         private readonly StreamDeckConfigService _config;
         private readonly IHubContext<DeckHub> _hub;
         private readonly ILogger<LibraryController> _logger;
 
-        public LibraryController(SteamLibrary steam, BackupService backup, StreamDeckConfigService config,
-            IHubContext<DeckHub> hub, ILogger<LibraryController> logger)
+        public LibraryController(SteamLibrary steam, BackupService backup, StarterTemplateService templates,
+            StreamDeckConfigService config, IHubContext<DeckHub> hub, ILogger<LibraryController> logger)
         {
             _steam = steam;
             _backup = backup;
+            _templates = templates;
             _config = config;
             _hub = hub;
             _logger = logger;
         }
+
+        private bool CanEdit =>
+            User.FindFirst("device_id") == null ||
+            string.Equals(User.FindFirst("device_role")?.Value, "FullControl",
+                System.StringComparison.OrdinalIgnoreCase);
+
+        private ObjectResult ViewerForbidden() =>
+            StatusCode(StatusCodes.Status403Forbidden,
+                new { error = L.T("Dispositivos de visualização não podem editar o Deck.") });
 
         // ---- Steam ----
 
@@ -54,7 +68,26 @@ namespace Command.Controllers
             version = typeof(LibraryController).Assembly.GetName().Version?.ToString(3),
         });
 
-        // ---- Backup ----
+        // ---- Modelos prontos (Starter Templates) ----
+
+        [HttpGet("api/templates")]
+        public IActionResult ListTemplates() => Ok(_templates.ListTemplates());
+
+        [HttpPost("api/templates/{id}/apply")]
+        public async Task<IActionResult> ApplyTemplate(string id)
+        {
+            if (!CanEdit) return ViewerForbidden();
+
+            var created = _templates.ApplyTemplate(id);
+            if (created == null)
+                return NotFound(new { error = L.T("Modelo não encontrado.") });
+
+            _logger.LogInformation("Modelo inicial aplicado: {TemplateId} -> perfil {ProfileId}", id, created.Id);
+            await _hub.Clients.All.SendAsync("ReceiveDeckUpdate", new { profileId = created.Id });
+            return Ok(created);
+        }
+
+        // ---- Backup e Importacao ----
 
         [HttpGet("api/backup")]
         public IActionResult Export()
@@ -64,39 +97,85 @@ namespace Command.Controllers
         }
 
         /// <summary>
-        /// Restaura um .command ou backup legado .droiddeck (corpo da requisicao = o arquivo). De fora do PC, recusa se o
-        /// backup criaria ou mudaria botoes que executam codigo (mesma regra do POST profiles).
+        /// Restaura um .command, backup legado .droiddeck ou perfil Elgato .streamDeckProfile
+        /// (corpo da requisicao = o arquivo). De fora do PC, recusa se o arquivo criaria ou
+        /// mudaria botoes que executam codigo, a menos que stripPrivileged=true remova os
+        /// botoes privilegiados de forma segura sem contornar a ActionPolicy.
         /// </summary>
         [HttpPost("api/backup")]
         [RequestSizeLimit(BackupService.MaxSize)]
-        public async Task<IActionResult> Import()
+        public async Task<IActionResult> Import([FromQuery] bool stripPrivileged = false)
         {
+            if (!CanEdit) return ViewerForbidden();
+
             using var ms = new MemoryStream();
             await Request.Body.CopyToAsync(ms);
             ms.Position = 0;
 
-            System.Collections.Generic.List<Models.DeckProfile> profiles;
-            try { profiles = BackupService.Read(ms); }
+            BackupReadResult parsed;
+            try { parsed = BackupService.ReadWithReport(ms); }
             catch (InvalidDataException ex) { return BadRequest(new { error = L.T(ex.Message) }); }
 
-            if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress))
+            var strippedPrivileged = 0;
+            var isLocal = ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress);
+            if (!isLocal)
             {
-                foreach (var p in profiles)
+                DeckProfile? FindExistingProfile(string id) =>
+                    _config.TryGetProfile(id, out var existing) ? existing : null;
+
+                var hasViolation = parsed.Profiles.Any(p =>
+                    ActionPolicy.FindRemoteViolation(p, FindExistingProfile(p.Id)) != null);
+
+                if (hasViolation && !stripPrivileged)
                 {
-                    var violation = ActionPolicy.FindRemoteViolation(p, _config.GetProfile(p.Id));
-                    if (violation != null)
-                        return StatusCode(StatusCodes.Status403Forbidden, new
+                    var (privilegedCount, safeButtonCount, privilegedLabels) =
+                        BackupService.InspectRemoteViolations(parsed.Profiles, FindExistingProfile);
+
+                    return StatusCode(StatusCodes.Status403Forbidden, new
+                    {
+                        error = L.T("O backup tem botões que abrem programas, enviam atalhos ou fazem requisições. " +
+                                    "Importe pelo configurador no PC (http://localhost:4787)."),
+                        errorCode = "PRIVILEGED_ACTIONS_BLOCKED",
+                        canStripPrivileged = true,
+                        privilegedCount,
+                        safeButtonCount,
+                        privilegedButtons = privilegedLabels.Take(20).ToList(),
+                    });
+                }
+
+                if (hasViolation && stripPrivileged)
+                {
+                    strippedPrivileged = BackupService.StripPrivilegedForRemote(
+                        parsed.Profiles, FindExistingProfile, parsed.SkippedActions);
+
+                    // Garantia defensiva: nenhuma acao privilegiada pode passar apos o filtro.
+                    foreach (var p in parsed.Profiles)
+                    {
+                        if (ActionPolicy.FindRemoteViolation(p, FindExistingProfile(p.Id)) != null)
                         {
-                            error = L.T("O backup tem botões que abrem programas, enviam atalhos ou fazem requisições. " +
-                                        "Importe pelo configurador no PC (http://localhost:4787).")
-                        });
+                            return StatusCode(StatusCodes.Status403Forbidden, new
+                            {
+                                error = L.T("O backup tem botões que abrem programas, enviam atalhos ou fazem requisições. " +
+                                            "Importe pelo configurador no PC (http://localhost:4787)."),
+                            });
+                        }
+                    }
                 }
             }
 
-            var count = _backup.Import(profiles);
-            _logger.LogInformation("Backup importado: {Count} perfis", count);
+            var convertedButtons = parsed.Profiles.Sum(p => p.Buttons?.Count ?? 0);
+            var count = _backup.Import(parsed.Profiles);
+            _logger.LogInformation("Backup importado ({Format}): {Count} perfis, {Buttons} botões, {Stripped} privilegiados removidos, {Skipped} ignorados",
+                parsed.Format, count, convertedButtons, strippedPrivileged, parsed.SkippedActions.Count);
             await _hub.Clients.All.SendAsync("ReceiveDeckUpdate", new { profileId = (string?)null });
-            return Ok(new { imported = count });
+            return Ok(new
+            {
+                imported = count,
+                format = parsed.Format,
+                convertedButtons,
+                strippedPrivileged,
+                skippedActions = parsed.SkippedActions,
+            });
         }
     }
 }

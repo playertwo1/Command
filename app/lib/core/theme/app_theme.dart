@@ -1,7 +1,9 @@
 import 'package:command/core/i18n/i18n.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
+import 'color_contrast.dart';
 import 'deck_theme.dart';
+import 'status_theme.dart';
 
 /// Tema nomeado: define o visual escuro inteiro (fundo, superfícies, destaque e
 /// estilo dos botões). O claro deriva da cor de destaque.
@@ -108,6 +110,24 @@ const kAccentChoices = <Color>[
   Color(0xFF7E57C2), // violeta
 ];
 
+/// Nome localizado de cada cor de destaque de [kAccentChoices].
+String accentColorName(Color color) {
+  return switch (color.toARGB32()) {
+    0xFFA78BFA => tr('Ametista'),
+    0xFF42A5F5 => tr('Azul'),
+    0xFF4FC3F7 => tr('Ciano'),
+    0xFF26A69A => tr('Verde-água'),
+    0xFF66BB6A => tr('Verde'),
+    0xFFFFB300 => tr('Âmbar'),
+    0xFFFF7043 => tr('Laranja'),
+    0xFFEF5350 => tr('Vermelho'),
+    0xFFEC407A => tr('Rosa'),
+    0xFFAB47BC => tr('Roxo'),
+    0xFF7E57C2 => tr('Violeta'),
+    _ => tr('Cor personalizada'),
+  };
+}
+
 ThemePreset presetById(String? id) => kThemePresets.firstWhere(
   (p) => p.id == id,
   orElse: () => kThemePresets.firstWhere(
@@ -150,8 +170,7 @@ class ThemeSettings {
   }
 }
 
-Color _onColor(Color c) =>
-    c.computeLuminance() > 0.45 ? Colors.black : Colors.white;
+Color _onColor(Color c) => bestForegroundColor(c);
 
 ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
   final preset = s.preset;
@@ -162,13 +181,29 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
   var scheme = ColorScheme.fromSeed(
     seedColor: accent,
     brightness: brightness,
-  ).copyWith(primary: accent, onPrimary: _onColor(accent));
+  );
+  if (dark) {
+    scheme = scheme.copyWith(primary: accent, onPrimary: _onColor(accent));
+  }
 
   DeckTheme deck;
+  StatusTheme status;
   Color scaffold;
+  Color cardBorderColor;
   if (dark) {
     // Superfícies do tema, em degraus a partir do fundo.
     Color step(double t) => Color.lerp(preset.background, preset.outline, t)!;
+    final darkReferenceSurface = [
+      preset.background,
+      preset.surface,
+      preset.tile,
+      step(0.14),
+    ].reduce((a, b) => a.computeLuminance() >= b.computeLuminance() ? a : b);
+    final outlineStroke = ensureMinContrast(
+      preset.outline.withValues(alpha: 0.45),
+      darkReferenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
     scheme = scheme.copyWith(
       surface: preset.surface,
       surfaceContainerLowest: preset.background,
@@ -176,8 +211,9 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       surfaceContainer: step(0.07),
       surfaceContainerHigh: step(0.10),
       surfaceContainerHighest: step(0.14),
-      outlineVariant: preset.outline.withValues(alpha: 0.16),
+      outlineVariant: outlineStroke,
     );
+    cardBorderColor = outlineStroke;
     scaffold = preset.background;
     deck = DeckTheme(
       tileStyle: style,
@@ -189,9 +225,29 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       accent: accent,
       activeColor: const Color(0xFFB71C1C),
     );
+    status = StatusTheme.fromScheme(
+      scheme,
+      referenceSurface: darkReferenceSurface,
+    );
   } else {
+    final lightReferenceSurface = [
+      scheme.surface,
+      scheme.surfaceContainerLow,
+      scheme.surfaceContainerHighest,
+    ].reduce((a, b) => a.computeLuminance() <= b.computeLuminance() ? a : b);
+    final lightOutlineStroke = ensureMinContrast(
+      scheme.outlineVariant,
+      lightReferenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
+    scheme = scheme.copyWith(outlineVariant: lightOutlineStroke);
+    cardBorderColor = lightOutlineStroke;
     scaffold = scheme.surface;
     deck = DeckTheme.fromScheme(scheme, style: style);
+    status = StatusTheme.fromScheme(
+      scheme,
+      referenceSurface: lightReferenceSurface,
+    );
   }
 
   return ThemeData(
@@ -202,7 +258,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: dark ? preset.outline.withValues(alpha: 0.45) : Colors.transparent,
+          color: cardBorderColor,
           width: 1.0,
         ),
       ),
@@ -211,6 +267,6 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       backgroundColor: scaffold,
       surfaceTintColor: Colors.transparent,
     ),
-    extensions: [deck],
+    extensions: [deck, status],
   );
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../buttons/button_icons.dart';
 
@@ -159,6 +159,7 @@ const fallbackActionCatalog = <ActionSchema>[
     title: 'Atalho de teclado',
     icon: 'keyboard',
     category: 'Sistema',
+    editor: 'hotkey',
     privileged: true,
     fields: [
       ActionField(

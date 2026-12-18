@@ -34,6 +34,7 @@ const Map<String, String> enDeck = {
           'Make sure Command is open on it and on the same network.',
   'Modo de edição: toque num botão para editar': 'Edit mode: tap a button to edit it',
   'O PC recusou a alteração.': 'The PC refused the change.',
+  'Não foi possível executar a ação.': 'Could not execute the action.',
 
   // Configurador (PC)
   'PERFIS': 'PROFILES',
@@ -43,6 +44,21 @@ const Map<String, String> enDeck = {
   'Perfil (nome e troca automática)': 'Profile (name and auto switch)',
   'Sair da tela cheia': 'Exit full screen',
   'Tela cheia': 'Full screen',
+  'Parear dispositivo (QR)': 'Pair device (QR)',
+  'Código QR de pareamento': 'Pairing QR code',
+  'Escaneie este QR no app Command para parear deck, telemetria e controle remoto.':
+      'Scan this QR code in the Command app to pair deck, telemetry, and remote control.',
+  'Expira em {remaining}': 'Expires in {remaining}',
+  'QR expirado. Clique em Atualizar QR para gerar um novo código.':
+      'QR expired. Click Refresh QR to generate a new code.',
+  'Dispositivo pareado com sucesso!': 'Device paired successfully!',
+  'Atualizar QR': 'Refresh QR',
+  'HTTPS: {ip}:{httpsPort}  ·  HTTP: {httpPort}':
+      'HTTPS: {ip}:{httpsPort}  ·  HTTP: {httpPort}',
+  'O pareamento por QR só está disponível no navegador aberto no próprio PC.':
+      'QR pairing is only available in a browser opened on the PC itself.',
+  'Não foi possível gerar o QR de pareamento.':
+      'Could not generate the pairing QR code.',
   'Selecione um botão para editar': 'Select a button to edit',
   'Grade do celular: {cols} × {rows} (definida pelo aparelho)  ·  arraste para mover/trocar':
       'Phone grid: {cols} × {rows} (set by the device)  ·  drag to move/swap',
@@ -54,6 +70,24 @@ const Map<String, String> enDeck = {
 
   // Perfil
   'Nome': 'Name',
+  'Usar como pasta': 'Use as folder',
+  'Criar como pasta': 'Create as folder',
+  'Mantenha pelo menos um perfil principal.': 'Keep at least one main profile.',
+  'Oculta das páginas principais; abre por botões de pasta ou pelo gerenciador.':
+      'Hidden from main pages; opens via folder buttons or the profile manager.',
+  'Nova pasta': 'New folder',
+  'Nome da pasta': 'Folder name',
+  'Gerenciar perfis': 'Manage profiles',
+  'Perfis e pastas': 'Profiles and folders',
+  'Perfis principais': 'Main profiles',
+  'Arraste para reordenar': 'Drag to reorder',
+  'Pastas': 'Folders',
+  'Nenhuma pasta criada.': 'No folders created.',
+  'Excluir pasta': 'Delete folder',
+  'Excluir pasta?': 'Delete folder?',
+  'Pasta criada.': 'Folder created.',
+  'Perfil criado.': 'Profile created.',
+  'Botões trocados.': 'Buttons swapped.',
   'Abrir com o app em foco': 'Open with the app in focus',
   'Quando um destes programas estiver em primeiro plano no PC, o deck '
           'vai para este perfil sozinho. Ao sair dele, volta para onde estava.':
@@ -149,6 +183,14 @@ const Map<String, String> enDeck = {
   'Não foi possível listar os dispositivos de áudio.': 'Could not list audio devices.',
   'Atualizar lista': 'Refresh list',
   'Tamanho na grade': 'Grid size',
+  'Posição na grade': 'Grid position',
+  'Coluna': 'Column',
+  'Mover para cima': 'Move up',
+  'Mover para baixo': 'Move down',
+  'Mover para a esquerda': 'Move left',
+  'Mover para a direita': 'Move right',
+  'Botão movido para linha {row}, coluna {column}.':
+      'Button moved to row {row}, column {column}.',
   'Volume do dispositivo': 'Device volume',
   'Volume indisponível': 'Volume unavailable',
   'Carregando volume…': 'Loading volume…',
@@ -258,4 +300,53 @@ const Map<String, String> enDeck = {
       'This button has unsaved changes.',
   'Continuar editando': 'Keep editing',
   'Descartar': 'Discard',
+  'Arquivo grande demais (máximo 50 MB).': 'File is too large (50 MB maximum).',
+  'Importar perfil ou backup?': 'Import profile or backup?',
+  'Aceita backups do Command (.command), DroidDeck (.droiddeck) e perfis Elgato (.streamDeckProfile). '
+          'Um perfil que já existe aqui com o mesmo ID é substituído pela versão do arquivo.':
+      'Accepts Command (.command), DroidDeck (.droiddeck), and Elgato (.streamDeckProfile) files. '
+          'An existing profile with the same ID is replaced by the version in the file.',
+  'Botões que exigem o PC': 'Buttons that require the PC',
+  'Este arquivo tem {priv} botão(ões) que abrem programas, atalhos avançados ou requisições HTTP. '
+          'Por segurança, esses botões só podem ser importados pelo configurador no PC (http://localhost:4787).':
+      'This file has {priv} button(s) that open programs, send advanced shortcuts, or make HTTP requests. '
+          'For security, those buttons can only be imported from the PC configurator (http://localhost:4787).',
+  'Você pode importar apenas os {safe} botão(ões) seguros agora e completar o restante no PC.':
+      'You can import only the {safe} safe button(s) now and finish the rest on the PC.',
+  'Botões bloqueados:': 'Blocked buttons:',
+  'Importar só os seguros': 'Import safe buttons only',
+  'Resumo da importação': 'Import summary',
+  'Perfis importados: {n}': 'Profiles imported: {n}',
+  'Botões convertidos: {n}': 'Buttons converted: {n}',
+  'Botões privilegiados ignorados (use o PC para importar): {n}':
+      'Privileged buttons skipped (use the PC to import): {n}',
+  'Ações ignoradas ou não suportadas ({n}):':
+      'Skipped or unsupported actions ({n}):',
+  '… e mais {n}.': '… and {n} more.',
+  'Modelos prontos': 'Starter templates',
+  'Não foi possível carregar os modelos do PC.':
+      'Could not load templates from the PC.',
+  'Tentar novamente': 'Try again',
+  'Escolha um modelo para criar um perfil pronto com botões já configurados.':
+      'Pick a template to create a ready-to-use profile with preconfigured buttons.',
+  'Prévia dos botões ({n})': 'Button preview ({n})',
+  'Aplicar modelo': 'Apply template',
+  '{n} botões': '{n} buttons',
+  'Configurar perfil': 'Profile settings',
+  'Importar perfil': 'Import profile',
+  'Escolher modelo': 'Choose template',
+  'Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.':
+      'Start quickly with a starter template, import a profile (.command, .droiddeck, or .streamDeckProfile), or tap + to create a button.',
+  'Adicionar botão': 'Add button',
+  'Executar ação de toque duplo': 'Run double-tap action',
+  'Executar ação de toque longo': 'Run long-press action',
+  'Opções do botão': 'Button options',
+  'Importando backup para o PC...': 'Importing backup to the PC...',
+  'Importando botões seguros para o PC...':
+      'Importing safe buttons to the PC...',
+  'Carregando modelos...': 'Loading templates...',
+  'Não foi possível carregar os modelos': 'Could not load templates',
+  'Nenhum modelo disponível': 'No templates available',
+  'O PC não retornou modelos prontos no momento.':
+      'The PC did not return any starter templates right now.',
 };

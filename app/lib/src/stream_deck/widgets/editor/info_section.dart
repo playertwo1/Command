@@ -1,6 +1,5 @@
 import 'package:command/core/core.dart';
-import 'package:command/core/command_client/models/mixer_entity.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// "Mostrar no botão": monitor do PC ou informação (relógio, clima, comando, URL...),
 /// com os campos de cada tipo. Quem chama guarda o tipo e os parâmetros.

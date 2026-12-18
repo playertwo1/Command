@@ -94,7 +94,7 @@ namespace Command.Services
             {
                 try
                 {
-                    var buttons = _config.GetProfiles()
+                    var buttons = _config.GetProfilesSnapshot()
                         .SelectMany(p => p.Buttons ?? new List<DeckButton>())
                         .Where(b => !string.IsNullOrEmpty(b.DynamicType))
                         .ToList();
@@ -121,10 +121,12 @@ namespace Command.Services
                     if (tick % 3 == 0 && DeckHub.ConnectedCount > 0 && buttons.Any(b => b.DynamicType == TypeNowPlaying))
                         await RefreshNowPlayingAsync();
                 }
+#pragma warning disable CA1031 // Background polling loop must stay alive on transient errors
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Info: falha no ciclo");
                 }
+#pragma warning restore CA1031
 
                 tick++;
                 try { await Task.Delay(1000, stoppingToken); }
@@ -161,6 +163,7 @@ namespace Command.Services
                 _values[b.Id] = value;
                 await BroadcastAsync();
             }
+#pragma warning disable CA1031 // Per-button dynamic info fault isolation
             catch (Exception ex)
             {
                 _logger.LogDebug(ex, "Info: botao {Id} ({Type}) falhou", b.Id, b.DynamicType);
@@ -171,6 +174,7 @@ namespace Command.Services
                     await BroadcastAsync();
                 }
             }
+#pragma warning restore CA1031
             finally
             {
                 _running.TryRemove(b.Id, out _);
@@ -211,7 +215,7 @@ namespace Command.Services
             }
             catch (OperationCanceledException)
             {
-                try { proc.Kill(entireProcessTree: true); } catch { }
+                try { proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
                 throw new TimeoutException("O comando passou de 10 s");
             }
             var output = (await stdout).Trim();
@@ -340,7 +344,12 @@ namespace Command.Services
                 ThumbnailBase64 = thumbnail,
             };
             try { await _hub.Clients.All.SendAsync(NowPlayingEvent, NowPlaying); }
-            catch { }
+#pragma warning disable CA1031 // Best-effort SignalR broadcast
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Info: falha ao transmitir NowPlaying ({Event})", NowPlayingEvent);
+            }
+#pragma warning restore CA1031
         }
 
         /// <summary>Reduz a capa para ~200 px em JPEG: a original passa de 250 KB e vai para todos os celulares.</summary>
@@ -366,16 +375,24 @@ namespace Command.Services
                 dst.Save(output, System.Drawing.Imaging.ImageFormat.Jpeg);
                 return Convert.ToBase64String(output.ToArray());
             }
-            catch
+#pragma warning disable CA1031 // Best-effort thumbnail resize falls back to original image
+            catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "Info: falha ao redimensionar miniatura");
                 return base64;
             }
+#pragma warning restore CA1031
         }
 
         private async Task BroadcastAsync()
         {
             try { await _hub.Clients.All.SendAsync(Event, GetState()); }
-            catch { }
+#pragma warning disable CA1031 // Best-effort SignalR broadcast
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Info: falha ao transmitir estado ({Event})", Event);
+            }
+#pragma warning restore CA1031
         }
     }
 }

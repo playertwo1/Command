@@ -79,7 +79,12 @@ namespace Command
                         }
                     });
                 }
-                catch { }
+#pragma warning disable CA1031 // Best-effort WinForms tray marshal; form may be disposing
+                catch (Exception ex)
+                {
+                    Lib.Log.Debug(ex, "Tray: falha ao atualizar menu de controle remoto na UI");
+                }
+#pragma warning restore CA1031
             };
         }
 
@@ -87,7 +92,8 @@ namespace Command
 
         /// <summary>
         /// Logo depois de instalar: liga o "Iniciar com o Windows" (o deck precisa do PC
-        /// ligado e o usuario quase sempre quer isso) e oferece liberar o firewall.
+        /// ligado e o usuario quase sempre quer isso), oferece liberar o firewall e abre
+        /// o pareamento QR automaticamente se ainda não houver dispositivo pareado.
         /// </summary>
         private void FirstRunSetup()
         {
@@ -96,12 +102,28 @@ namespace Command
 
             PromptLegacyMigrationIfAvailable(showWhenNoData: false);
 
-            if (Lib.FirewallSetup.RulesExist()) return;
-            var answer = MessageBox.Show(
-                L.Ui("Para o celular encontrar e conectar no Command, o Firewall do Windows precisa liberar as portas {tcp} (TCP) e {udp} (UDP), só para a sua rede local.\n\nLiberar agora? O Windows vai pedir permissão de administrador.",
-                    ("tcp", Lib.PairingInfo.Port), ("udp", Lib.FirewallSetup.DiscoveryPort)),
-                "Command", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (answer == DialogResult.Yes) AllowFirewall();
+            if (!Lib.FirewallSetup.RulesExist())
+            {
+                var answer = MessageBox.Show(
+                    L.Ui("Para o celular encontrar e conectar no Command, o Firewall do Windows precisa liberar as portas {tcp} (TCP) e {udp} (UDP), só para a sua rede local.\n\nLiberar agora? O Windows vai pedir permissão de administrador.",
+                        ("tcp", Lib.PairingInfo.Port), ("udp", Lib.FirewallSetup.DiscoveryPort)),
+                    "Command", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (answer == DialogResult.Yes) AllowFirewall();
+            }
+
+            if (ShouldAutoOpenPairing(Program.FirstRunAfterInstall, Auth.PairedDeviceCredentialStore.Shared))
+                ShowPairingDialog();
+        }
+
+        internal static bool ShouldAutoOpenPairing(
+            bool firstRunAfterInstall,
+            Auth.PairedDeviceCredentialStore credentialStore) =>
+            firstRunAfterInstall && !credentialStore.HasPairedDevices();
+
+        private void ShowPairingDialog()
+        {
+            using var f = new frmPairing();
+            f.ShowDialog();
         }
 
         private void PromptLegacyMigrationIfAvailable(bool showWhenNoData)
@@ -143,10 +165,12 @@ namespace Command
                     }
                 }
             }
+#pragma warning disable CA1031 // Best-effort legacy migration check on startup
             catch (Exception ex)
             {
                 Lib.Log.Warning($"Erro ao verificar dados legados para migração: {ex.Message}");
             }
+#pragma warning restore CA1031
         }
 
         private void AllowFirewall()
@@ -207,9 +231,14 @@ namespace Command
             openItem.Click += (_, _) => OpenWebUi();
 
             var pairItem = new ToolStripMenuItem(L.Ui("Parear dispositivo (QR)…"));
-            pairItem.Click += (_, _) =>
+            pairItem.Click += (_, _) => ShowPairingDialog();
+
+            var pairedDevicesItem = new ToolStripMenuItem(L.Ui("Dispositivos pareados…"));
+            pairedDevicesItem.Click += (_, _) =>
             {
-                using var f = new frmPairing();
+                using var f = new frmPairedDevices(
+                    Auth.PairedDeviceCredentialStore.Shared,
+                    Services.RemoteControlSessionService.Shared);
                 f.ShowDialog();
             };
 
@@ -242,6 +271,12 @@ namespace Command
             };
             _firewallItem.Click += (_, _) => AllowFirewall();
 
+            var diagnosticsItem = new ToolStripMenuItem(L.Ui("Diagnóstico de rede…"));
+            diagnosticsItem.Click += (_, _) => ShowNetworkDiagnosticsDialog();
+
+            var logsItem = new ToolStripMenuItem(L.Ui("Abrir logs da Bridge"));
+            logsItem.Click += (_, _) => OpenBridgeLogs();
+
             var migrateItem = new ToolStripMenuItem(L.Ui("Migrar dados da versão anterior…"));
             migrateItem.Click += (_, _) => PromptLegacyMigrationIfAvailable(showWhenNoData: true);
 
@@ -268,10 +303,13 @@ namespace Command
 
             menu.Items.Add(openItem);
             menu.Items.Add(pairItem);
+            menu.Items.Add(pairedDevicesItem);
             menu.Items.Add(foldersItem);
             menu.Items.Add(_endRemoteControlItem);
             menu.Items.Add(_autoStartItem);
             menu.Items.Add(_firewallItem);
+            menu.Items.Add(diagnosticsItem);
+            menu.Items.Add(logsItem);
             menu.Items.Add(migrateItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(versionItem);
@@ -283,6 +321,48 @@ namespace Command
             ntiTray.DoubleClick += (_, _) => OpenWebUi();
         }
 
+        private void ShowNetworkDiagnosticsDialog()
+        {
+            using var dialog = new frmNetworkDiagnostics(
+                new Services.NetworkDiagnosticsService(),
+                onFirewallUpdated: () =>
+                {
+                    if (!IsDisposed && _firewallItem != null)
+                        _firewallItem.Checked = Lib.FirewallSetup.RulesExist();
+                });
+            dialog.ShowDialog();
+        }
+
+        private static void OpenBridgeLogs()
+        {
+            var logPath = Lib.Log.GetLogFilePath();
+            if (!File.Exists(logPath))
+            {
+                MessageBox.Show(
+                    L.Ui("Nenhum arquivo de log (Command.log) foi encontrado ainda em {path}.", ("path", logPath)),
+                    "Command",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{logPath}\"")
+                {
+                    UseShellExecute = true,
+                });
+            }
+#pragma warning disable CA1031 // Shell open UI boundary
+            catch (Exception ex)
+            {
+                Lib.Log.Error($"Falha ao abrir pasta de logs: {ex.Message}");
+                var folder = Lib.Log.GetLogDirectory();
+                OpenUrl(folder);
+            }
+#pragma warning restore CA1031
+        }
+
         private static void OpenWebUi() => OpenUrl(WebUrl);
 
         private static void OpenUrl(string url)
@@ -291,10 +371,12 @@ namespace Command
             {
                 Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
             }
+#pragma warning disable CA1031 // Shell open UI boundary
             catch (Exception ex)
             {
                 Lib.Log.Error($"Falha ao abrir a Web UI: {ex.Message}");
             }
+#pragma warning restore CA1031
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -324,10 +406,12 @@ namespace Command
                 else
                     key.DeleteValue(AppRunName, throwOnMissingValue: false);
             }
+#pragma warning disable CA1031 // Registry autostart configuration boundary
             catch (Exception ex)
             {
                 Lib.Log.Error($"Falha ao configurar autostart: {ex.Message}");
             }
+#pragma warning restore CA1031
         }
 
         internal static void MigrateAutoStartToCommandExe()
@@ -340,10 +424,12 @@ namespace Command
                 if (key != null && current?.Trim('"').Equals(legacyExecutable, StringComparison.OrdinalIgnoreCase) == true)
                     key.SetValue(AppRunName, $"\"{Application.ExecutablePath}\"");
             }
+#pragma warning disable CA1031 // Registry autostart migration boundary
             catch (Exception ex)
             {
                 Lib.Log.Error($"Falha ao migrar autostart: {ex.Message}");
             }
+#pragma warning restore CA1031
         }
 
         /// <summary>
@@ -364,10 +450,12 @@ namespace Command
                      currentPath.Equals(legacyExecutablePath, StringComparison.OrdinalIgnoreCase)))
                     key!.DeleteValue(AppRunName, throwOnMissingValue: false);
             }
+#pragma warning disable CA1031 // Registry autostart removal boundary
             catch (Exception ex)
             {
                 Lib.Log.Error($"Falha ao remover autostart: {ex.Message}");
             }
+#pragma warning restore CA1031
         }
     }
 }

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../buttons/button_look.dart';
 import '../buttons/colors.dart';
 
@@ -12,16 +12,24 @@ class TimerDeckButton extends StatefulWidget {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback? onDoubleTap;
+  final String? onLongPressHint;
+  final String? onDoubleTapHint;
   final Color? color;
   final Color? activeColor;
+  final bool failed;
 
   const TimerDeckButton({
     super.key,
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.onDoubleTap,
+    this.onLongPressHint,
+    this.onDoubleTapHint,
     this.color,
     this.activeColor,
+    this.failed = false,
   });
 
   static const stateEvent = 'ReceiveTimerState';
@@ -166,8 +174,12 @@ class _TimerDeckButtonState extends State<TimerDeckButton> {
       color: widget.color,
       active: finished,
       activeColor: widget.activeColor,
+      failed: widget.failed,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
+      onDoubleTap: widget.onDoubleTap,
+      onLongPressHint: widget.onLongPressHint,
+      onDoubleTapHint: widget.onDoubleTapHint,
       radius: widget.button.cornerRadius?.toDouble(),
       borderWidth: widget.button.borderWidth?.toDouble(),
       borderColor: parseHexColor(widget.button.borderColor),

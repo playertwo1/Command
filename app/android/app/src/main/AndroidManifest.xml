@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="@string/app_name"
         android:name="${applicationName}"
@@ -27,9 +28,20 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <meta-data
+              android:name="android.app.shortcuts"
+              android:resource="@xml/shortcuts"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Deep-links de atalhos do launcher e notificações (command://shortcut/...) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="command"/>
             </intent-filter>
             <!-- Compartilhamento direto Android -> PC (Command v0.3 - Fase T5) -->
             <intent-filter>
@@ -41,6 +53,47 @@
                 <action android:name="android.intent.action.SEND_MULTIPLE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="*/*"/>
+            </intent-filter>
+        </activity>
+
+        <!-- Widget de tela inicial para ações rápidas no PC (WoL, Captura, Rotina) -->
+        <receiver
+            android:name=".CommandWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="br.com.guimaraesdona.companion.ACTION_WIDGET_WAKE_ON_LAN"/>
+                <action android:name="br.com.guimaraesdona.companion.ACTION_WIDGET_CAPTURE_SCREEN"/>
+                <action android:name="br.com.guimaraesdona.companion.ACTION_WIDGET_WORK_MODE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/command_widget_info"/>
+        </receiver>
+
+        <!-- Quick Settings Tile para executar ação rápida sem abrir a UI completa -->
+        <service
+            android:name=".CommandQuickTileService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/qs_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
+
+        <!-- Preferências do Quick Settings Tile (toque longo no tile) -->
+        <activity
+            android:name=".QuickTilePreferencesActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/qs_tile_prefs_title"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES"/>
+                <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

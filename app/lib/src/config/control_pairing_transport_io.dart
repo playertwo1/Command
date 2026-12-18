@@ -1,11 +1,59 @@
 import 'dart:io';
 
+import 'package:command/core/command_client/pinned_tls_client.dart';
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
 
 import 'control_pairing_credential.dart';
-import 'control_certificate_pin.dart';
 import 'control_pairing_qr.dart';
+
+String resolveControlPairingPlatform([String? operatingSystem]) {
+  final raw = (operatingSystem ?? Platform.operatingSystem).trim().toLowerCase();
+  switch (raw) {
+    case 'android':
+      return 'Android';
+    case 'ios':
+      return 'iOS';
+    case 'windows':
+      return 'Windows';
+    case 'macos':
+      return 'macOS';
+    case 'linux':
+      return 'Linux';
+    default:
+      return raw.isEmpty ? 'Unknown' : raw;
+  }
+}
+
+String resolveControlPairingDeviceName({
+  String? hostname,
+  String? operatingSystem,
+}) {
+  final platform = resolveControlPairingPlatform(operatingSystem);
+  final rawHost = (hostname ?? Platform.localHostname).trim();
+  final normalizedHost = rawHost.toLowerCase();
+  if (rawHost.isNotEmpty &&
+      normalizedHost != 'localhost' &&
+      normalizedHost != '127.0.0.1' &&
+      normalizedHost != '::1') {
+    return rawHost.length <= 64 ? rawHost : rawHost.substring(0, 64);
+  }
+  return 'Command $platform';
+}
+
+Map<String, dynamic> buildControlPairingExchangePayload(
+  String ticket, {
+  String? hostname,
+  String? operatingSystem,
+}) {
+  return {
+    'ticket': ticket,
+    'deviceName': resolveControlPairingDeviceName(
+      hostname: hostname,
+      operatingSystem: operatingSystem,
+    ),
+    'platform': resolveControlPairingPlatform(operatingSystem),
+  };
+}
 
 Future<ControlPairingCredential> exchangeControlPairingTicket(
   ControlPairingQr qr,
@@ -16,42 +64,43 @@ Future<ControlPairingCredential> exchangeControlPairingTicket(
     port: qr.port,
     path: '/api/v1/pairing/exchange',
   );
-  final dio = Dio(
-    BaseOptions(
+  final dio = createPinnedDio(
+    PinnedTlsConfig(
+      host: qr.ip,
+      port: qr.port,
+      certificatePin: qr.pin,
+    ),
+    options: BaseOptions(
       connectTimeout: const Duration(seconds: 5),
       receiveTimeout: const Duration(seconds: 5),
       sendTimeout: const Duration(seconds: 5),
       followRedirects: false,
     ),
   );
-  dio.httpClientAdapter = IOHttpClientAdapter(
-    createHttpClient: () =>
-        HttpClient()
-          ..badCertificateCallback = (certificate, host, port) =>
-              host.toLowerCase() == qr.ip.toLowerCase() && port == qr.port,
-    validateCertificate: (certificate, host, port) =>
-        certificate != null &&
-        host.toLowerCase() == qr.ip.toLowerCase() &&
-        port == qr.port &&
-        matchesControlCertificatePin(certificate.der, qr.pin),
-  );
 
   try {
     final response = await dio.postUri<Map<String, dynamic>>(
       uri,
-      data: {'ticket': qr.ticket},
+      data: buildControlPairingExchangePayload(qr.ticket),
       options: Options(contentType: Headers.jsonContentType),
     );
     final data = response.data;
     final deviceId = data?['deviceId'];
     final credential = data?['credential'];
+    final apiKey = data?['apiKey'];
     if (deviceId is! String ||
         !RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(deviceId) ||
         credential is! String ||
-        !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(credential)) {
+        !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(credential) ||
+        (apiKey != null &&
+            (apiKey is! String || apiKey.isEmpty || apiKey.length > 256))) {
       throw const FormatException('Invalid pairing response.');
     }
-    return ControlPairingCredential(deviceId: deviceId, credential: credential);
+    return ControlPairingCredential(
+      deviceId: deviceId,
+      credential: credential,
+      apiKey: apiKey as String?,
+    );
   } finally {
     dio.close(force: true);
   }

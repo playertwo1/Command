@@ -41,11 +41,13 @@ namespace Command.Actions.Providers
             {
                 steps = JsonSerializer.Deserialize<List<MultiStep>>(stepsJson, JsonOpts);
             }
+#pragma warning disable CA1031 // Deserializacao de passos de multi-acao registra erro e aborta execucao sem derrubar pipeline
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Multi-ação: JSON de passos inválido");
                 return;
             }
+#pragma warning restore CA1031
             if (steps == null) return;
 
             foreach (var step in steps)
@@ -55,11 +57,13 @@ namespace Command.Actions.Providers
                     continue; // não aninha multi
                 if (step.DelayMs > 0)
                     await Task.Delay(step.DelayMs);
-                await c.ExecuteAsync(new DeckAction
+                var result = await c.ExecuteAsync(new DeckAction
                 {
                     Type = step.Type!,
                     Parameters = step.Parameters ?? new Dictionary<string, string>()
                 });
+                if (!result.Success)
+                    break;
             }
         }
     }

@@ -3,13 +3,18 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/status_page.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/services/health_report_generator.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeSignalRService extends SignalRService {
   @override
-  Future<void> updateUrl(String baseUrl, {String? apiKey}) async {
+  Future<void> updateUrl(
+    String baseUrl, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {
     currentUrl.value = baseUrl;
   }
 }
@@ -282,7 +287,11 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Botão de exportação no AppBar
+      // Navega para Detalhes do PC onde fica a exportação de diagnóstico
+      await tester.tap(find.byKey(const ValueKey('pc_details_entry_card')));
+      await tester.pumpAndSettle();
+
+      // Botão de exportação no AppBar de Detalhe do PC
       expect(find.byKey(const ValueKey('export_health_report_button')), findsOneWidget);
 
       // Clicar no botão da AppBar para abrir o modal

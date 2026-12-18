@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'package:uuid/uuid.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:command/core/core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../connection/pc_store.dart';
+import '../services/mobile_notification_service.dart';
 
 class ShareReceiverSheet extends StatefulWidget {
   final String fileName;
@@ -12,6 +13,7 @@ class ShareReceiverSheet extends StatefulWidget {
   final CommandClient client;
   final SavedPc? targetPc;
   final VoidCallback? onCompleted;
+  final MobileNotificationService? notificationService;
 
   const ShareReceiverSheet({
     super.key,
@@ -21,6 +23,7 @@ class ShareReceiverSheet extends StatefulWidget {
     required this.client,
     this.targetPc,
     this.onCompleted,
+    this.notificationService,
   });
 
   @override
@@ -100,20 +103,20 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
   Future<String?> _askConflictPolicy() => showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Arquivo já existe'),
-      content: Text('"${widget.fileName}" já está nessa pasta do PC.'),
+      title: Text(tr('Arquivo já existe')),
+      content: Text(tr('"{name}" já está nessa pasta do PC.', {'name': widget.fileName})),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancelar'),
+          child: Text(tr('Cancelar')),
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, 'keepBoth'),
-          child: const Text('Manter os dois'),
+          child: Text(tr('Manter os dois')),
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, 'replace'),
-          child: const Text('Substituir'),
+          child: Text(tr('Substituir')),
         ),
       ],
     ),
@@ -188,6 +191,18 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
       );
       if (mounted && !token.isCancelled) {
         setState(() => _isSuccess = true);
+        final notifications =
+            widget.notificationService ?? MobileNotificationService.instance;
+        final pcName = widget.targetPc?.name ?? tr('PC Pareado (Command)');
+        final destination = _selected?.name ?? 'inbound';
+        notifications.notifyJobCompleted(
+          title: tr('Transferência concluída'),
+          message: tr('"{fileName}" enviado para {pcName} ({destination}).', {
+            'fileName': widget.fileName,
+            'pcName': pcName,
+            'destination': destination,
+          }),
+        );
         widget.onCompleted?.call();
       }
     } on DioException catch (error) {
@@ -213,20 +228,20 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
       }
       setState(() {
         _errorMessage = switch (error.response?.statusCode) {
-          401 || 403 => 'Permissão expirada. Confira o pareamento e o destino.',
+          401 || 403 => tr('Permissão expirada. Confira o pareamento e o destino.'),
           404 || 405 =>
-            'Este PC precisa de uma versão do Command que aceite envio por blocos.',
+            tr('Este PC precisa de uma versão do Command que aceite envio por blocos.'),
           _ =>
             data is Map && data['message'] is String
                 ? data['message'] as String
-                : 'Envio interrompido. Tente novamente para retomar.',
+                : tr('Envio interrompido. Tente novamente para retomar.'),
         };
       });
     } catch (_) {
       if (mounted && !token.isCancelled) {
         setState(
           () => _errorMessage =
-              'Não foi possível ler ou confirmar o arquivo. Se ele mudou, escolha-o novamente.',
+              tr('Não foi possível ler ou confirmar o arquivo. Se ele mudou, escolha-o novamente.'),
         );
       }
     } finally {
@@ -238,32 +253,53 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
 
   /// Texto da etapa real do envio; o progresso só conta bytes confirmados pelo PC.
   String _phaseText() => switch (_phase) {
-    UploadPhase.connecting => 'Conectando ao PC…',
+    UploadPhase.connecting => tr('Conectando ao PC…'),
     UploadPhase.resuming =>
-      'Preparando a retomada (${_formatSize(_confirmed)} já confirmados)…',
+      tr('Preparando a retomada ({confirmed} já confirmados)…', {'confirmed': _formatSize(_confirmed)}),
     UploadPhase.legacyPreparing =>
-      'PC com versão anterior do Command: lendo o arquivo inteiro antes de '
-          'enviar. Isso pode demorar; atualize o Command no PC para começar na hora.',
+      tr('PC com versão anterior do Command: lendo o arquivo inteiro antes de enviar. Isso pode demorar; atualize o Command no PC para começar na hora.'),
     UploadPhase.sending =>
-      'Enviando ${_formatSize(_confirmed)} de ${_formatSize(widget.fileSize)} '
-          '(confirmados pelo PC)',
+      tr('Enviando {confirmed} de {fileSize} (confirmados pelo PC)', {'confirmed': _formatSize(_confirmed), 'fileSize': _formatSize(widget.fileSize)}),
     UploadPhase.validating =>
-      'Validando no PC: ${_formatSize(widget.fileSize)} enviados, conferindo a integridade…',
-    UploadPhase.done => 'Concluído',
+      tr('Validando no PC: {fileSize} enviados, conferindo a integridade…', {'fileSize': _formatSize(widget.fileSize)}),
+    UploadPhase.done => tr('Concluído'),
   };
 
   String _buttonText() => switch (_phase) {
-    UploadPhase.connecting => 'Conectando…',
-    UploadPhase.resuming || UploadPhase.legacyPreparing => 'Preparando…',
-    UploadPhase.sending => 'Enviando…',
-    UploadPhase.validating => 'Validando no PC…',
-    UploadPhase.done => 'Concluído',
+    UploadPhase.connecting => tr('Conectando…'),
+    UploadPhase.resuming || UploadPhase.legacyPreparing => tr('Preparando…'),
+    UploadPhase.sending => tr('Enviando…'),
+    UploadPhase.validating => tr('Validando no PC…'),
+    UploadPhase.done => tr('Concluído'),
   };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final pcName = widget.targetPc?.name ?? 'PC Pareado (Command)';
+    final status = StatusTheme.of(context);
+    final surface = theme.colorScheme.surface;
+    final accentOnTint = StatusTheme.onTintedSurface(
+      status.accent,
+      surface,
+      tintAlpha: 0.15,
+    );
+    final errorOnTint = StatusTheme.onTintedSurface(
+      status.error,
+      surface,
+      tintAlpha: 0.15,
+    );
+    final successOnTint = StatusTheme.onTintedSurface(
+      status.success,
+      surface,
+      tintAlpha: 0.15,
+    );
+    final ctaBg = _isSuccess ? status.success : status.accent;
+    final ctaFg =
+        contrastRatio(Colors.white, ctaBg) >=
+            contrastRatio(Colors.black, ctaBg)
+        ? Colors.white
+        : Colors.black;
+    final pcName = widget.targetPc?.name ?? tr('PC Pareado (Command)');
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -280,12 +316,12 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+                  color: status.accent.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.send_to_mobile,
-                  color: Color(0xFFA78BFA),
+                  color: accentOnTint,
                   size: 24,
                 ),
               ),
@@ -294,9 +330,9 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Enviar Arquivo para o PC',
-                      style: TextStyle(
+                    Text(
+                      tr('Enviar Arquivo para o PC'),
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
@@ -311,8 +347,9 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                   ],
                 ),
               ),
-              IconButton(
+              AccessibleIconButton(
                 icon: const Icon(Icons.close),
+                tooltip: tr('Fechar'),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],
@@ -336,9 +373,9 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.insert_drive_file,
-                      color: Color(0xFFA78BFA),
+                      color: status.accent,
                       size: 20,
                     ),
                     const SizedBox(width: 8),
@@ -368,7 +405,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
 
           if (_destinations.isNotEmpty) ...[
             Text(
-              'Enviar para',
+              tr('Enviar para'),
               style: TextStyle(
                 fontSize: 12,
                 color: theme.colorScheme.onSurfaceVariant,
@@ -381,7 +418,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
               children: [
                 ChoiceChip(
                   avatar: const Icon(Icons.inbox, size: 16),
-                  label: const Text('Padrão'),
+                  label: Text(tr('Padrão')),
                   selected: _selectedId == 'inbound',
                   onSelected: _isUploading
                       ? null
@@ -407,38 +444,38 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                       _confirmed == 0
                   ? (_phase == UploadPhase.validating ? 1 : null)
                   : _confirmed / widget.fileSize,
-              semanticsLabel: 'Progresso confirmado pelo Windows',
+              semanticsLabel: tr('Progresso confirmado pelo Windows'),
             ),
             Text(_phaseText()),
             TextButton(
               onPressed: () => setState(() {
                 _cancel();
                 _isUploading = false;
-                _errorMessage = 'Envio cancelado.';
+                _errorMessage = tr('Envio cancelado.');
               }),
-              child: const Text('Cancelar envio'),
+              child: Text(tr('Cancelar envio')),
             ),
           ],
           if (_errorMessage != null) ...[
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFFF87171).withValues(alpha: 0.15),
+                color: status.error.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.error_outline,
-                    color: Color(0xFFF87171),
+                    color: errorOnTint,
                     size: 20,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       _errorMessage!,
-                      style: const TextStyle(
-                        color: Color(0xFFF87171),
+                      style: TextStyle(
+                        color: errorOnTint,
                         fontSize: 12,
                       ),
                     ),
@@ -453,24 +490,24 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFF34D5A0).withValues(alpha: 0.15),
+                color: status.success.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.check_circle,
-                    color: Color(0xFF34D5A0),
+                    color: successOnTint,
                     size: 20,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       _selected == null
-                          ? 'Arquivo enviado com sucesso para a pasta inbound do PC!'
-                          : 'Arquivo enviado com sucesso para "${_selected!.name}" no PC!',
-                      style: const TextStyle(
-                        color: Color(0xFF34D5A0),
+                          ? tr('Arquivo enviado com sucesso para a pasta inbound do PC!')
+                          : tr('Arquivo enviado com sucesso para "{name}" no PC!', {'name': _selected!.name}),
+                      style: TextStyle(
+                        color: successOnTint,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
@@ -486,22 +523,20 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
             width: double.infinity,
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: _isSuccess
-                    ? const Color(0xFF34D5A0)
-                    : const Color(0xFFA78BFA),
-                foregroundColor: Colors.black,
+                backgroundColor: ctaBg,
+                foregroundColor: ctaFg,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
               icon: _isUploading
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.black,
+                        color: ctaFg,
                       ),
                     )
                   : Icon(_isSuccess ? Icons.check : Icons.upload_rounded),
@@ -509,10 +544,10 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                 _isUploading
                     ? _buttonText()
                     : _isSuccess
-                    ? 'Concluído'
+                    ? tr('Concluído')
                     : _errorMessage != null
-                    ? 'Tentar novamente'
-                    : 'Confirmar e Enviar para o PC',
+                    ? tr('Tentar novamente')
+                    : tr('Confirmar e Enviar para o PC'),
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               onPressed: _isUploading

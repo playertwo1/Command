@@ -35,6 +35,9 @@ namespace Command.Services
         private int _gpuTick = 0;
         private const int GpuRescanEveryTicks = 30;
 
+        public const string StatsEvent = "ReceiveSystemStats";
+        public const string HistoryEvent = "ReceiveSystemStatsHistory";
+
         // Buffer circular para os últimos 60 segundos de telemetria
         private readonly object _historyLock = new();
         private readonly Queue<MetricSampleDto> _history = new(60);
@@ -88,30 +91,37 @@ namespace Command.Services
                 {
                     _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
                 }
-                catch
+#pragma warning disable CA1031 // Inicializacao de PerformanceCounter pode falhar por idioma/registro; tenta fallback PT-BR
+                catch (Exception ex)
                 {
+                    _logger.LogDebug(ex, "Contador de CPU em ingles indisponivel; tentando fallback PT-BR");
                     // Fallback for PT-BR
                     try { _cpuCounter = new PerformanceCounter("Processador", "% tempo de processador", "_Total"); }
-                    catch (Exception ex) { _logger.LogError(ex, "Failed to init CPU Counter"); }
+                    catch (Exception ptEx) { _logger.LogError(ptEx, "Failed to init CPU Counter"); }
                 }
+#pragma warning restore CA1031
 
                 if (_cpuCounter != null) _cpuCounter.NextValue();
             }
+#pragma warning disable CA1031 // Falha na inicializacao dos monitores e registrada sem derrubar o host
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Fatal Error initializing Monitors");
                 return;
             }
+#pragma warning restore CA1031
 
             // Amostragem inicial para que endpoints REST tenham dados imediatos
             try
             {
                 SampleStats();
             }
+#pragma warning disable CA1031 // Amostragem inicial e best-effort para aquecer cache de telemetria
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Erro na amostragem inicial de telemetria");
             }
+#pragma warning restore CA1031
 
             int tick = 0;
             while (!stoppingToken.IsCancellationRequested)
@@ -126,10 +136,8 @@ namespace Command.Services
                         continue;
                     }
 
-                    var stats = SampleStats();
-
-                    // Broadcast to clients listening on "ReceiveSystemStats"
-                    await _hubContext.Clients.All.SendAsync("ReceiveSystemStats", stats, cancellationToken: stoppingToken);
+                    // Broadcast to clients listening on "ReceiveSystemStats" (single-sample delta)
+                    await SampleAndBroadcastAsync(stoppingToken);
 
                     // Estado de reprodução de mídia (pra botões play/pause refletirem).
                     // A cada 3s: o acesso WinRT (RequestAsync) é caro; 1s era exagero.
@@ -141,25 +149,92 @@ namespace Command.Services
                             await _hubContext.Clients.All.SendAsync("ReceiveMediaStatus",
                                 new { playing }, cancellationToken: stoppingToken);
                         }
-                        catch { }
+                        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                        {
+                            // Encerramento normal do servico durante poll de midia.
+                        }
+#pragma warning disable CA1031 // Poll de midia e broadcast periodico de telemetria sao best-effort no loop do servico
+                        catch (Exception ex)
+                        {
+                            _logger.LogDebug(ex, "Falha ao consultar ou transmitir status de midia (ReceiveMediaStatus)");
+                        }
                     }
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Error broadcasting system stats");
                 }
+#pragma warning restore CA1031
 
                 tick++;
                 await Task.Delay(1000, stoppingToken);
             }
 
             // Libera os PerformanceCounter ao encerrar o serviço.
-            try { _cpuCounter?.Dispose(); } catch { }
-            foreach (var c in _gpuCounters.Values) { try { c.Dispose(); } catch { } }
+#pragma warning disable CA1031 // Descarte de PerformanceCounters ao encerrar servico e limpeza best-effort
+            try { _cpuCounter?.Dispose(); }
+            catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar contador de CPU ao encerrar servico"); }
+            foreach (var c in _gpuCounters.Values)
+            {
+                try { c.Dispose(); }
+                catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar contador de GPU ao encerrar servico"); }
+            }
+#pragma warning restore CA1031
             _gpuCounters.Clear();
         }
 
-        public SystemStats SampleStats()
+        public SystemStats SampleStats() => SampleStatsCore(includeFullHistory: true);
+
+        internal SystemStats SampleBroadcastStats() => SampleStatsCore(includeFullHistory: false);
+
+        internal async Task<SystemStats> SampleAndBroadcastAsync(CancellationToken cancellationToken = default)
+        {
+            var stats = SampleBroadcastStats();
+            await _hubContext.Clients.All.SendAsync(StatsEvent, stats, cancellationToken: cancellationToken);
+            return stats;
+        }
+
+        /// <summary>
+        /// Retorna o snapshot completo de telemetria (incluindo até 60 amostras em <see cref="SystemStats.History"/>)
+        /// para endpoints REST (/api/metrics e /api/v1/metrics), sem alocar cópia do histórico a cada tick SignalR.
+        /// </summary>
+        public SystemStats GetMetricsSnapshot()
+        {
+            var current = LastStats;
+            if (current.UptimeSeconds <= 0)
+            {
+                return SampleStats();
+            }
+
+            return CloneWithHistory(current, GetHistorySnapshot());
+        }
+
+        private static SystemStats CloneWithHistory(SystemStats source, List<MetricSampleDto> history)
+        {
+            return new SystemStats
+            {
+                CpuUsage = source.CpuUsage,
+                RamTotal = source.RamTotal,
+                RamAvailable = source.RamAvailable,
+                RamUsage = source.RamUsage,
+                NetUpKBps = source.NetUpKBps,
+                NetDownKBps = source.NetDownKBps,
+                GpuUsage = source.GpuUsage,
+                DiskUsage = source.DiskUsage,
+                DiskTotalGB = source.DiskTotalGB,
+                DiskAvailableGB = source.DiskAvailableGB,
+                UptimeSeconds = source.UptimeSeconds,
+                CpuTempC = source.CpuTempC,
+                GpuTempC = source.GpuTempC,
+                BatteryPercent = source.BatteryPercent,
+                IsCharging = source.IsCharging,
+                HasBattery = source.HasBattery,
+                History = history,
+                Disks = source.Disks
+            };
+        }
+
+        private SystemStats SampleStatsCore(bool includeFullHistory)
         {
             var cpu = _cpuCounter?.NextValue() ?? 0;
 
@@ -174,8 +249,8 @@ namespace Command.Services
             }
 
             var (netUp, netDown) = SampleNetwork();
-            var disks = SampleDisks();
-            var (diskUsage, diskTotal, diskFree) = SampleDisk(disks);
+            var disks = SampleDisks(_logger);
+            var (diskUsage, diskTotal, diskFree) = SampleDisk(disks, _logger);
             long uptime = Environment.TickCount64 / 1000;
 
             // Telemetria estendida de sensores e energia (v0.2)
@@ -216,7 +291,7 @@ namespace Command.Services
                 BatteryPercent = batteryPercent,
                 IsCharging = isCharging,
                 HasBattery = hasBattery,
-                History = GetHistorySnapshot(),
+                History = includeFullHistory ? GetHistorySnapshot() : new List<MetricSampleDto>(1) { sample },
                 Disks = disks
             };
             LastStats = stats;
@@ -237,7 +312,16 @@ namespace Command.Services
                     recv += s.BytesReceived;
                 }
             }
-            catch { }
+            catch (NetworkInformationException ex)
+            {
+                _logger.LogDebug(ex, "Falha ao consultar interfaces de rede em SampleNetwork");
+            }
+#pragma warning disable CA1031 // Coleta de rede e sonda best-effort de telemetria
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Erro inesperado ao coletar metricas de rede em SampleNetwork");
+            }
+#pragma warning restore CA1031
 
             var now = DateTime.UtcNow;
             var elapsed = (now - _lastNetTime).TotalSeconds;
@@ -253,7 +337,7 @@ namespace Command.Services
             return (up, down);
         }
 
-        public static List<DiskVolumeDto> SampleDisks()
+        public static List<DiskVolumeDto> SampleDisks(ILogger? logger = null)
         {
             var disks = new List<DiskVolumeDto>();
             try
@@ -267,7 +351,21 @@ namespace Command.Services
                         float used = total - free;
                         float usage = total > 0 ? (used / total) * 100f : 0f;
                         string label = string.Empty;
-                        try { label = drive.VolumeLabel; } catch { }
+                        try { label = drive.VolumeLabel; }
+                        catch (IOException ex)
+                        {
+                            logger?.LogDebug(ex, "Falha de I/O ao ler rotulo do volume {Drive}", drive.Name);
+                        }
+                        catch (UnauthorizedAccessException ex)
+                        {
+                            logger?.LogDebug(ex, "Sem permissao para ler rotulo do volume {Drive}", drive.Name);
+                        }
+#pragma warning disable CA1031 // Leitura de rotulo de volume e sonda best-effort
+                        catch (Exception ex)
+                        {
+                            logger?.LogDebug(ex, "Erro inesperado ao ler rotulo do volume {Drive}", drive.Name);
+                        }
+#pragma warning restore CA1031
                         if (string.IsNullOrWhiteSpace(label))
                         {
                             label = drive.Name.TrimEnd('\\');
@@ -284,11 +382,16 @@ namespace Command.Services
                     }
                 }
             }
-            catch { }
+#pragma warning disable CA1031 // Enumeracao de discos e sonda best-effort de telemetria
+            catch (Exception ex)
+            {
+                logger?.LogDebug(ex, "Falha ao enumerar discos fixos em SampleDisks");
+            }
+#pragma warning restore CA1031
             return disks;
         }
 
-        private static (float usage, float totalGb, float freeGb) SampleDisk(List<DiskVolumeDto> disks)
+        private static (float usage, float totalGb, float freeGb) SampleDisk(List<DiskVolumeDto> disks, ILogger? logger = null)
         {
             try
             {
@@ -300,7 +403,12 @@ namespace Command.Services
                     return (primary.UsagePercent, primary.TotalGB, primary.AvailableGB);
                 }
             }
-            catch { }
+#pragma warning disable CA1031 // Selecao de disco principal e sonda best-effort de telemetria
+            catch (Exception ex)
+            {
+                logger?.LogDebug(ex, "Falha ao selecionar disco principal em SampleDisk");
+            }
+#pragma warning restore CA1031
             return (0, 0, 0);
         }
 
@@ -321,13 +429,23 @@ namespace Command.Services
                         if (!_gpuCounters.ContainsKey(n))
                         {
                             var c = new PerformanceCounter("GPU Engine", "Utilization Percentage", n, true);
-                            try { c.NextValue(); } catch { } // prime: 1ª leitura é 0
+                            try { c.NextValue(); } // prime: 1ª leitura é 0
+                            catch (InvalidOperationException ex)
+                            {
+                                _logger.LogDebug(ex, "Instancia de GPU {Instance} encerrada durante inicializacao do contador", n);
+                            }
+#pragma warning disable CA1031 // Contadores GPU Engine sao sondas best-effort e podem desaparecer dinamicamente
+                            catch (Exception ex)
+                            {
+                                _logger.LogDebug(ex, "Falha ao inicializar contador de GPU {Instance}", n);
+                            }
                             _gpuCounters[n] = c;
                         }
                     }
                     foreach (var key in _gpuCounters.Keys.Where(k => !names.Contains(k)).ToList())
                     {
-                        try { _gpuCounters[key].Dispose(); } catch { }
+                        try { _gpuCounters[key].Dispose(); }
+                        catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar contador de GPU obsoleto {Instance}", key); }
                         _gpuCounters.Remove(key);
                     }
                 }
@@ -335,14 +453,24 @@ namespace Command.Services
                 float sum = 0;
                 foreach (var c in _gpuCounters.Values)
                 {
-                    try { sum += c.NextValue(); } catch { }
+                    try { sum += c.NextValue(); }
+                    catch (InvalidOperationException ex)
+                    {
+                        _logger.LogDebug(ex, "Instancia de GPU encerrada durante leitura do contador");
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "Falha ao ler contador de GPU");
+                    }
                 }
                 return Math.Min(sum, 100f);
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogDebug(ex, "GPU Engine indisponivel neste sistema");
                 return 0; // GPU Engine indisponível neste sistema
             }
+#pragma warning restore CA1031
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -360,7 +488,7 @@ namespace Command.Services
 
             public MEMORYSTATUSEX()
             {
-                dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+                dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>();
             }
         }
 

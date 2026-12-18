@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using Command.Controllers;
 using Command.Services;
 using Microsoft.AspNetCore.Http;
@@ -50,7 +51,8 @@ namespace Command.Tests
                     Directory.Delete(_testBaseDir, true);
                 }
             }
-            catch { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         [Fact]
@@ -124,21 +126,21 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void GetFileForDownload_DownloadsNestedFile_Successfully()
+        public async Task GetFileForDownload_DownloadsNestedFile_Successfully()
         {
             string nestedFolder = Path.Combine(_outboundDir, "relatorios");
             Directory.CreateDirectory(nestedFolder);
             string nestedFile = Path.Combine(nestedFolder, "relatorio.csv");
             File.WriteAllText(nestedFile, "id,nome\n1,command");
 
-            var result = _service.GetFileForDownload("outbound", "relatorios/relatorio.csv", "test-device");
+            var result = await _service.GetFileForDownloadAsync("outbound", "relatorios/relatorio.csv", "test-device");
             Assert.True(result.Success);
             Assert.Equal("relatorio.csv", result.FileName);
             Assert.NotNull(result.Stream);
             Assert.NotEmpty(result.Sha256);
 
             using var reader = new StreamReader(result.Stream!);
-            string content = reader.ReadToEnd();
+            string content = await reader.ReadToEndAsync();
             Assert.Contains("id,nome", content);
         }
 

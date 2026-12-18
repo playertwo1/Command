@@ -1,0 +1,44 @@
+import '../command_http_transport.dart';
+import '../models/media_command_result.dart';
+import '../models/media_session.dart';
+
+class MediaClient {
+  final CommandHttpTransport _transport;
+
+  MediaClient(this._transport);
+
+  Future<List<MediaSession>> getMediaSessions() async {
+    final response = await _transport.dio.get('/api/v1/Media/sessions');
+    return (response.data as List)
+        .map((e) => MediaSession.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<MediaSession> getMediaSession(String id) async {
+    final response = await _transport.dio.get('/api/v1/Media/sessions/$id');
+    return MediaSession.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  /// Envia um comando de transporte e devolve o que o backend aplicou:
+  /// `sessionId` (pode diferir do pedido, quando o id salvo nao existe mais) e
+  /// `playing` (estado logo apos o comando).
+  Future<MediaCommandResult> sendMediaCommand(String id, String command) async {
+    final response = await _transport.dio.post(
+      '/api/v1/Media/sessions/$id/command',
+      data: {'command': command},
+    );
+    return MediaCommandResult.fromJson(response.data);
+  }
+
+  /// Move a posição de reprodução da sessão em segundos e devolve a posição aplicada.
+  Future<MediaCommandResult> seekMediaSession(
+    String id,
+    double positionSeconds,
+  ) async {
+    final response = await _transport.dio.post(
+      '/api/v1/Media/sessions/$id/seek',
+      data: {'positionSeconds': positionSeconds},
+    );
+    return MediaCommandResult.fromJson(response.data);
+  }
+}

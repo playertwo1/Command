@@ -5,7 +5,7 @@ import 'package:command/src/stream_deck/actions/installed_app_picker_dialog.dart
 import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Formulário montado a partir do [ActionSchema]. Avisa o painel a cada mudança com
 /// os parâmetros dos campos visíveis (os escondidos não vão para o botão).
@@ -263,7 +263,9 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
         hostKey: kIsWeb ? '' : _client.currentBaseUrl,
         onRefresh: () async {
           await _fetch(url, force: true);
-          if (_errors[url] != null) throw _errors[url]!;
+          if (_errors[url] != null) {
+            throw _RefreshMessageException(_errors[url]!);
+          }
           return List<FieldOption>.from(_options[url] ?? const []);
         },
       ),
@@ -306,12 +308,14 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('${f.label}: ${_fmt(v)}$unit'),
-          Slider(
+          LabeledSlider(
+            label: f.label,
             value: v,
             min: min,
             max: max,
             divisions: (max - min).round().clamp(1, 200),
-            label: '${_fmt(v)}$unit',
+            valueLabel: '${_fmt(v)}$unit',
+            semanticFormatterCallback: (val) => '${_fmt(val)}$unit',
             onChanged: (n) => _set(f.key, _fmt(n)),
           ),
           if (f.help != null)
@@ -462,4 +466,13 @@ class IntegrationWarning extends StatelessWidget {
       );
     });
   }
+}
+
+class _RefreshMessageException implements Exception {
+  final String message;
+
+  const _RefreshMessageException(this.message);
+
+  @override
+  String toString() => message;
 }

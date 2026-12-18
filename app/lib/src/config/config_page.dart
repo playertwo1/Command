@@ -1,26 +1,47 @@
+import 'dart:async';
+
+import 'package:command/src/connection/connection_troubleshooter_service.dart';
+import 'package:command/src/connection/connection_troubleshooter_sheet.dart';
 import 'package:command/src/connection/constants.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:command/src/config/pc_switcher.dart';
+import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
-import 'package:flutter/material.dart';
+import 'package:command/src/security/encrypted_backup_sheet.dart';
+import 'package:command/src/stream_deck/backup/backup_buttons.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_update_checker.dart';
-import 'control_pairing_qr.dart';
-import 'control_pairing_transport.dart';
+import 'pairing_flow.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
 import '../welcome/welcome_page.dart';
 
 class ConfigPage extends StatefulWidget {
-  const ConfigPage({super.key});
+  final Future<List<DiscoveredCommandDevice>> Function()? discoverDevices;
+  final Future<String?> Function(BuildContext context, {String? hintOverride})?
+      scanQr;
+  final PairingFlow pairingFlow;
+  final ConnectionTroubleshooterService? troubleshooterService;
+  final BiometricGuardService? guardService;
+
+  const ConfigPage({
+    super.key,
+    this.discoverDevices,
+    this.scanQr,
+    this.pairingFlow = const PairingFlow(),
+    this.troubleshooterService,
+    this.guardService,
+  });
 
   @override
   ConfigPageState createState() => ConfigPageState();
@@ -32,6 +53,10 @@ class ConfigPageState extends State<ConfigPage> {
   bool _isCheckingAppUpdate = false;
   String? _appUpdateStatus;
   List<DiscoveredCommandDevice> _discoveredDevices = [];
+  bool _scanReturnedEmpty = false;
+
+  BiometricGuardService get _guard =>
+      widget.guardService ?? BiometricGuardService.instance;
 
   @override
   void initState() {
@@ -76,6 +101,8 @@ class ConfigPageState extends State<ConfigPage> {
             final revoked = service?.isRevoked.watch(context) == true;
             final online = status == 'Connected';
             final parallel = !isCurrent && service != null;
+            final isLegacy = !kIsWeb && !pc.hasPinnedControl;
+            final displayPort = pc.hasPinnedControl ? pc.controlPort : pc.port;
             final seenText = lastSeen == null
                 ? tr('Nunca nesta sessão')
                 : '${tr('Visto')} ${TimeOfDay.fromDateTime(lastSeen).format(context)}';
@@ -88,15 +115,17 @@ class ConfigPageState extends State<ConfigPage> {
               ),
               title: Text(pc.name),
               subtitle: Text(
-                '${pc.ip}:${pc.port} · ${online
-                    ? tr('Online')
-                    : revoked
-                    ? tr('Revogado')
-                    : parallel
-                    ? tr('Offline')
-                    : tr('Desconectado')}'
-                '${online && stats != null ? ' · CPU ${stats.cpuUsage.toStringAsFixed(0)}% · RAM ${stats.ramUsage.toStringAsFixed(0)}%' : ''}'
-                ' · $seenText',
+                isLegacy
+                    ? '${pc.ip}:${pc.port} · ${tr('Requer re-pareamento (QR)')}'
+                    : '${pc.ip}:$displayPort · ${online
+                        ? tr('Online')
+                        : revoked
+                        ? tr('Revogado')
+                        : parallel
+                        ? tr('Offline')
+                        : tr('Desconectado')}'
+                      '${online && stats != null ? ' · CPU ${stats.cpuUsage.toStringAsFixed(0)}% · RAM ${stats.ramUsage.toStringAsFixed(0)}%' : ''}'
+                      ' · $seenText',
               ),
               onTap: isCurrent ? null : () => switchToPc(context, pc),
               trailing: PopupMenuButton<String>(
@@ -145,7 +174,12 @@ class ConfigPageState extends State<ConfigPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Nome do PC')),
-        content: TextField(controller: ctrl, autofocus: true),
+        content: LabeledTextField(
+          controller: ctrl,
+          autofocus: true,
+          labelText: tr('Nome do PC'),
+          hintText: tr('Ex.: Notebook Sala'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -160,10 +194,42 @@ class ConfigPageState extends State<ConfigPage> {
     );
     if (name == null || name.isEmpty) return;
     await PcStore.rename(pc.id, name);
-    _loadIP();
+    unawaited(_loadIP());
   }
 
   Future<void> _removePc(SavedPc pc) async {
+    final authorized = await _guard.confirmAndAuthorizeCriticalAction(
+      context,
+      actionTitle: tr('Esquecer PC: {pcName}', {'pcName': pc.name}),
+      confirmDialog: (ctx) async {
+        final confirmed = await showDialog<bool>(
+          context: ctx,
+          builder: (dialogCtx) => AlertDialog(
+            title: Text(tr('Esquecer este PC?')),
+            content: Text(
+              tr(
+                'Deseja esquecer "{pcName}"? As credenciais de pareamento deste PC serão apagadas e será necessário parear novamente para reconectar.',
+                {'pcName': pc.name},
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx, false),
+                child: Text(tr('Cancelar')),
+              ),
+              FilledButton(
+                key: const Key('btn_confirm_forget_pc'),
+                onPressed: () => Navigator.pop(dialogCtx, true),
+                child: Text(tr('Esquecer este PC')),
+              ),
+            ],
+          ),
+        );
+        return confirmed == true;
+      },
+    );
+    if (!authorized || !mounted) return;
+
     final wasCurrent = pc.id == PcStore.currentId;
     await PcStore.remove(pc.id);
     await Injector.get<PcConnections>().onPcRemoved(pc.id);
@@ -172,34 +238,51 @@ class ConfigPageState extends State<ConfigPage> {
     if (wasCurrent && next != null) {
       await switchToPc(context, next);
     } else {
-      _loadIP();
+      unawaited(_loadIP());
     }
   }
 
   Future<void> _findServer() async {
     setState(() => _isLoading = true);
     try {
-      final discovery = MdnsDiscoveryService();
-      final devices = await discovery.discoverDevices(timeout: const Duration(seconds: 3));
+      final devices = widget.discoverDevices != null
+          ? await widget.discoverDevices!()
+          : await MdnsDiscoveryService()
+              .discoverDevices(timeout: const Duration(seconds: 3));
       if (!mounted) return;
       setState(() {
         _discoveredDevices = devices;
+        _scanReturnedEmpty = devices.isEmpty;
       });
 
       if (devices.isNotEmpty) {
         final first = devices.first;
-        _ipController.text = first.ip;
+        final isPaired = _findPairedPcForDevice(first) != null;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              tr('Encontrado: {server} ({ip})', {'server': first.name, 'ip': first.ip}),
+              isPaired
+                  ? tr('Encontrado: {server} ({ip})', {
+                      'server': first.name,
+                      'ip': first.ip,
+                    })
+                  : tr('Encontrado: {server} ({ip}) — toque para parear via QR', {
+                      'server': first.name,
+                      'ip': first.ip,
+                    }),
             ),
           ),
         );
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(tr('Nenhum PC Command encontrado na rede'))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(tr('Nenhum PC Command encontrado na rede')),
+            action: SnackBarAction(
+              label: tr('Diagnosticar'),
+              onPressed: _openTroubleshooter,
+            ),
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -212,6 +295,26 @@ class ConfigPageState extends State<ConfigPage> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  SavedPc? _findPairedPcForDevice(DiscoveredCommandDevice dev) {
+    for (final pc in _pcs) {
+      if (pc.ip == dev.ip && pc.apiKey != null && pc.apiKey!.isNotEmpty) {
+        return pc;
+      }
+    }
+    return null;
+  }
+
+  void _openTroubleshooter() {
+    final activePc = _pcs.where((p) => p.id == PcStore.currentId).firstOrNull;
+    final typedIp = _ipController.text.trim();
+    showConnectionTroubleshooterSheet(
+      context: context,
+      pc: activePc,
+      targetIp: typedIp.isNotEmpty ? typedIp : activePc?.ip,
+      service: widget.troubleshooterService,
+    );
   }
 
   Future<void> _checkAppUpdate() async {
@@ -321,16 +424,15 @@ class ConfigPageState extends State<ConfigPage> {
     if (ip.endsWith('/')) ip = ip.substring(0, ip.length - 1);
 
     // Check for port
-    String baseUrl;
     String port;
+    String host;
     if (ip.contains(':')) {
-      // User provided port
-      baseUrl = 'http://$ip';
-      port = ip.substring(ip.indexOf(':') + 1);
+      final sep = ip.indexOf(':');
+      host = ip.substring(0, sep);
+      port = ip.substring(sep + 1);
     } else {
-      // Default port
+      host = ip;
       port = Constants.defaultPort;
-      baseUrl = 'http://$ip:$port';
     }
 
     final prefs = await SharedPreferences.getInstance();
@@ -342,98 +444,16 @@ class ConfigPageState extends State<ConfigPage> {
     final apiKey = prefs.getString(
       Constants.apiKeyKey,
     ); // mantém a chave do pareamento
-    final host = ip.contains(':') ? ip.substring(0, ip.indexOf(':')) : ip;
     final pc = await PcStore.upsert(ip: host, port: port, apiKey: apiKey);
-    fetchPcName(pc);
 
-    // Update Singletons immediately
-    final client = Injector.get<CommandClient>();
-    client.setBaseUrl(baseUrl);
-    client.setApiKey(apiKey);
-
-    final signalR = Injector.get<SignalRService>();
-    await signalR.updateUrl(
-      baseUrl,
-      apiKey: apiKey,
-    ); // Use local baseUrl, not client.baseUrl
-
-    if (mounted) {
-      Navigator.of(context).pushReplacementNamed('/home');
-    }
-  }
-
-  Future<void> _pairWithQr() async {
-    final result = await Navigator.of(
-      context,
-    ).push<String>(MaterialPageRoute(builder: (_) => const QrScanPage()));
-    if (result == null || !mounted) return;
-
-    final controlQr = ControlPairingQr.tryParse(result);
-    if (controlQr != null) {
-      await _pairRemoteControl(controlQr);
-      return;
-    }
-
-    final uri = Uri.tryParse(result);
-    final ip = uri?.queryParameters['ip'];
-    final port = uri?.queryParameters['port'] ?? Constants.defaultPort;
-    final key = uri?.queryParameters['key'];
-
-    if (uri == null ||
-        (uri.scheme != 'command' && uri.scheme != 'droiddeck') ||
-        ip == null ||
-        ip.isEmpty ||
-        key == null ||
-        key.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              'Esse QR não é de pareamento do Command. Use o da janela "Parear dispositivo (QR)" do PC.',
-            ),
-          ),
-        ),
-      );
-      return;
-    }
-
-    final baseUrl = 'http://$ip:$port';
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(Constants.ipAddrKey, ip);
-    await prefs.setString(
-      Constants.portKey,
-      port,
-    ); // persiste a porta p/ o splash
-    await prefs.setString(Constants.apiKeyKey, key);
-    // Parear com outro PC acrescenta à lista; o mesmo IP atualiza a chave.
-    final pc = await PcStore.upsert(ip: ip, port: port, apiKey: key);
-    await fetchPcName(pc);
-
-    final client = Injector.get<CommandClient>();
-    client.setBaseUrl(baseUrl);
-    client.setApiKey(key);
-    final signalR = Injector.get<SignalRService>();
-    await signalR.updateUrl(baseUrl, apiKey: key);
-
-    if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(tr('Pareado com sucesso!'))));
-      Navigator.of(context).pushReplacementNamed('/home');
-    }
-  }
-
-  Future<void> _pairRemoteControl(ControlPairingQr qr) async {
-    final matches = (await PcStore.load())
-        .where((pc) => pc.ip == qr.ip)
-        .toList();
-    if (matches.length != 1) {
+    if (!kIsWeb && !pc.hasPinnedControl) {
+      await _loadIP();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               tr(
-                'Pareie primeiro este PC pelo QR normal e tente o QR de controle novamente.',
+                'Pareie pelo QR no PC para ativar HTTPS seguro e credencial do dispositivo.',
               ),
             ),
           ),
@@ -442,37 +462,103 @@ class ConfigPageState extends State<ConfigPage> {
       return;
     }
 
-    try {
-      final credential = await exchangeControlPairingTicket(qr);
-      final stored = await PcStore.setControlCredential(
-        pcId: matches.single.id,
-        deviceId: credential.deviceId,
-        certificatePin: qr.pin,
-        credential: credential.credential,
+    unawaited(fetchPcName(pc));
+
+    // Update Singletons immediately
+    final client = Injector.get<CommandClient>();
+    configureCommandClientForPc(client, pc);
+
+    final signalR = Injector.get<SignalRService>();
+    if (pc.hasPinnedControl) {
+      await signalR.updateUrl(
+        pc.baseUrl,
+        bearerToken: pc.controlCredential,
+        certificatePin: pc.controlCertificatePin,
       );
-      if (!stored) throw StateError('Saved PC disappeared during pairing.');
-      if (!mounted) return;
-      await _loadIP();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('Controle remoto autorizado para este PC.'))),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              'Não foi possível autorizar o controle remoto. O QR pode ter expirado ou o certificado não corresponde.',
-            ),
-          ),
-        ),
+    } else {
+      await signalR.updateUrl(
+        pc.baseUrl,
+        apiKey: pc.apiKey,
       );
     }
+
+    if (mounted) {
+      Navigator.of(context).pushReplacementNamed('/home');
+    }
+  }
+
+  Future<void> _pairWithQr({String? hintOverride}) async {
+    final result = widget.scanQr != null
+        ? await widget.scanQr!(context, hintOverride: hintOverride)
+        : await Navigator.of(context).push<String>(
+            MaterialPageRoute(
+              builder: (_) => QrScanPage(hintOverride: hintOverride),
+            ),
+          );
+    if (result == null || !mounted) return;
+
+    await widget.pairingFlow.handleScannedQr(
+      context,
+      result,
+      onUpdated: _loadIP,
+    );
+  }
+
+  Widget _buildLegacyRePairingBanner() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Card(
+      key: const Key('legacy_repair_banner'),
+      color: colors.errorContainer,
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.security_update_warning, color: colors.onErrorContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    tr('Re-pareamento seguro necessário'),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              tr(
+                'Este perfil salvo usa uma conexão HTTP antiga sem certificado fixado. '
+                'Para proteger seus comandos e credenciais na rede local, abra "Parear dispositivo (QR)" no PC e escaneie o QR novamente.',
+              ),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onErrorContainer,
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => _pairWithQr(
+                hintOverride: tr('Escaneie o novo QR no PC para ativar HTTPS'),
+              ),
+              icon: const Icon(Icons.qr_code_scanner),
+              label: Text(tr('Re-parear com QR')),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final hasLegacyProfile =
+        !kIsWeb && _pcs.any((pc) => !pc.hasPinnedControl);
     return Scaffold(
       appBar: AppBar(title: Text(tr('Configuração'))),
       body: Padding(
@@ -481,6 +567,7 @@ class ConfigPageState extends State<ConfigPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (hasLegacyProfile) _buildLegacyRePairingBanner(),
               if (_pcs.isNotEmpty) ...[
                 _buildPcList(),
                 const Divider(height: 24),
@@ -513,24 +600,126 @@ class ConfigPageState extends State<ConfigPage> {
                 ),
                 const SizedBox(height: 8),
                 for (final dev in _discoveredDevices)
-                  Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.computer, color: Color(0xFFA78BFA)),
-                      title: Text(dev.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text('${dev.ip}:${dev.port}'),
-                      trailing: TextButton(
-                        onPressed: () {
-                          _ipController.text = dev.ip;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(tr('IP preenchido: {ip}', {'ip': dev.ip}))),
-                          );
-                        },
-                        child: Text(tr('Usar')),
-                      ),
+                  Builder(
+                    builder: (context) {
+                      final pairedPc = _findPairedPcForDevice(dev);
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          dense: true,
+                          leading: Icon(
+                            Icons.computer,
+                            color: StatusTheme.of(context).accent,
+                          ),
+                          title: Text(
+                            dev.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            pairedPc != null
+                                ? '${dev.ip}:${dev.port} · ${tr('Já pareado')}'
+                                : '${dev.ip}:${dev.port} · ${tr('Escaneie o QR no PC para parear')}',
+                          ),
+                          onTap: () {
+                            if (pairedPc != null) {
+                              switchToPc(context, pairedPc);
+                            } else {
+                              _pairWithQr(
+                                hintOverride: tr(
+                                  'Escaneie o QR de pareamento exibido em {pc}',
+                                  {'pc': dev.name},
+                                ),
+                              );
+                            }
+                          },
+                          trailing: TextButton(
+                            onPressed: () {
+                              if (pairedPc != null) {
+                                switchToPc(context, pairedPc);
+                              } else {
+                                _pairWithQr(
+                                  hintOverride: tr(
+                                    'Escaneie o QR de pareamento exibido em {pc}',
+                                    {'pc': dev.name},
+                                  ),
+                                );
+                              }
+                            },
+                            child: Text(
+                              pairedPc != null
+                                  ? tr('Usar')
+                                  : tr('Parear (QR)'),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+              if (_scanReturnedEmpty && _discoveredDevices.isEmpty) ...[
+                const SizedBox(height: 12),
+                Card(
+                  key: const ValueKey('empty_lan_scan_card'),
+                  color: StatusTheme.of(context).warning.withValues(alpha: 0.1),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: StatusTheme.of(context)
+                          .warning
+                          .withValues(alpha: 0.4),
                     ),
                   ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.wifi_find,
+                              color: StatusTheme.onTintedSurface(
+                                StatusTheme.of(context).warning,
+                                Theme.of(context).colorScheme.surface,
+                                tintAlpha: 0.1,
+                              ),
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                tr('Nenhum PC encontrado na rede local'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          tr(
+                            'Execute o diagnóstico guiado para verificar Wi-Fi, sub-rede, mDNS (UDP 5353) e portas da Bridge.',
+                          ),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton.tonalIcon(
+                            key: const ValueKey(
+                              'run_diagnostics_empty_scan_button',
+                            ),
+                            onPressed: _openTroubleshooter,
+                            icon: const Icon(Icons.troubleshoot, size: 16),
+                            label: Text(tr('Executar Diagnóstico')),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
               const SizedBox(height: 16),
               _isLoading
@@ -566,7 +755,28 @@ class ConfigPageState extends State<ConfigPage> {
                   ),
                 ),
               ),
-              // F7-01: Controles de backup/macros não entregues removidos da interface de configurações
+              const Divider(height: 32),
+              Text(
+                tr('Backup'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 4),
+              ListTile(
+                key: const Key('config_encrypted_backup_tile'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.lock_outline),
+                title: Text(tr('Backup Criptografado (AES-256)')),
+                subtitle: Text(
+                  tr('Perfis, ícones, rotinas e permissões em um arquivo protegido por senha'),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => EncryptedBackupSheet.show(
+                  context,
+                  Injector.get<CommandClient>(),
+                ),
+              ),
+              const BackupButtons(dense: false),
+              const Divider(height: 32),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.extension_outlined),

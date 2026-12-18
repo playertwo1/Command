@@ -1,9 +1,11 @@
 using Command.Lib;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Command.Models;
 using Microsoft.Extensions.Logging;
@@ -18,6 +20,7 @@ namespace Command.Services
         private readonly string _snapshotPath;
         private readonly object _lock = new object();
         private List<DeckProfile> _cache = new List<DeckProfile>();
+        private volatile ProfileSnapshot _snapshot = ProfileSnapshot.Empty;
         private DeviceLayout _layout = new DeviceLayout();
 
         private readonly JsonSerializerOptions _jsonOptions;
@@ -62,7 +65,9 @@ namespace Command.Services
                     Columns = System.Math.Clamp(layout.Columns, 1, 20)
                 };
                 try { File.WriteAllText(_layoutPath, JsonSerializer.Serialize(_layout, _jsonOptions)); }
+#pragma warning disable CA1031 // Persistencia de layout e best-effort com log de erro
                 catch (Exception ex) { _logger.LogError(ex, "Error saving layout"); }
+#pragma warning restore CA1031
             }
         }
 
@@ -76,7 +81,9 @@ namespace Command.Services
                         _layout = JsonSerializer.Deserialize<DeviceLayout>(File.ReadAllText(_layoutPath), _jsonOptions)
                                   ?? new DeviceLayout();
                 }
+#pragma warning disable CA1031 // Leitura de layout usa defaults em caso de arquivo corrompido ou erro de IO
                 catch (Exception ex) { _logger.LogError(ex, "Error loading layout"); }
+#pragma warning restore CA1031
             }
         }
 
@@ -88,22 +95,66 @@ namespace Command.Services
             }
         }
 
+        public IReadOnlyList<DeckProfile> GetProfilesSnapshot() => GetCurrentSnapshot().Profiles;
+
+        public bool TryGetProfile(string id, [NotNullWhen(true)] out DeckProfile? profile)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                profile = null;
+                return false;
+            }
+            return GetCurrentSnapshot().ProfilesById.TryGetValue(id, out profile);
+        }
+
+        public bool TryGetButton(string profileId, string buttonId, [NotNullWhen(true)] out DeckButton? button)
+        {
+            if (string.IsNullOrEmpty(profileId) || string.IsNullOrEmpty(buttonId))
+            {
+                button = null;
+                return false;
+            }
+            return GetCurrentSnapshot().ButtonsByKey.TryGetValue((profileId, buttonId), out button);
+        }
+
         public List<DeckProfile> GetProfiles()
         {
+            var profiles = GetCurrentSnapshot().Profiles;
+            return JsonSerializer.Deserialize<List<DeckProfile>>(
+                JsonSerializer.SerializeToUtf8Bytes(profiles, _jsonOptions), _jsonOptions)!;
+        }
+
+        public DeckProfile? GetProfile(string id)
+        {
+            return TryGetProfile(id, out var profile) ? Clone(profile) : null;
+        }
+
+        private ProfileSnapshot GetCurrentSnapshot()
+        {
+            var snapshot = _snapshot;
+            var cache = Volatile.Read(ref _cache);
+            if (ReferenceEquals(snapshot.Source, cache) && snapshot.Profiles.Count > 0)
+                return snapshot;
+
             lock (_lock)
             {
                 if (_cache.Count == 0)
                 {
                     var defaultProfile = new DeckProfile { Name = "Default", IsDefault = true };
                     SaveProfile(defaultProfile);
+                    return _snapshot;
                 }
-                return Clone(_cache);
+                if (!ReferenceEquals(_snapshot.Source, _cache))
+                    PublishSnapshot(_cache);
+                return _snapshot;
             }
         }
 
-        public DeckProfile? GetProfile(string id)
+        private void PublishSnapshot(List<DeckProfile> next)
         {
-            return GetProfiles().FirstOrDefault(p => p.Id == id);
+            var nextSnapshot = ProfileSnapshot.Build(next);
+            Volatile.Write(ref _cache, next);
+            _snapshot = nextSnapshot;
         }
 
         // SEGURANÇA: o Id vem do corpo JSON do cliente e é usado para compor um caminho de
@@ -157,6 +208,30 @@ namespace Command.Services
             lock (_lock)
             {
                 Commit(_cache.Where(p => p.Id != id).ToList());
+            }
+        }
+
+        public List<DeckProfile> ReorderProfiles(IReadOnlyList<string> profileIds)
+        {
+            if (profileIds == null)
+                throw new DeckEditException(400, "Lista de perfis inválida.");
+
+            lock (_lock)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var id in profileIds)
+                {
+                    if (!IsValidProfileId(id) || !seen.Add(id))
+                        throw new DeckEditException(400, "Lista de perfis inválida ou com IDs duplicados.");
+                }
+
+                var byId = _cache.ToDictionary(p => p.Id, StringComparer.Ordinal);
+                if (profileIds.Count != byId.Count || profileIds.Any(id => !byId.ContainsKey(id)))
+                    throw new DeckEditException(400, "A lista de perfis não corresponde aos perfis salvos.");
+
+                var next = profileIds.Select(id => Clone(byId[id])).ToList();
+                Commit(next);
+                return Clone(_cache);
             }
         }
 
@@ -245,7 +320,7 @@ namespace Command.Services
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _snapshotPath, overwrite: true);
-                _cache = next;
+                PublishSnapshot(next);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -279,6 +354,59 @@ namespace Command.Services
             }
             // Revisões emitidas por este processo não se confundem com backups ou outro PC.
             foreach (var profile in _cache) profile.Revision = NewRevision();
+            PublishSnapshot(_cache);
+        }
+
+        private sealed class ProfileSnapshot
+        {
+            public static readonly ProfileSnapshot Empty = new(
+                null,
+                Array.Empty<DeckProfile>(),
+                new Dictionary<string, DeckProfile>(StringComparer.Ordinal),
+                new Dictionary<(string ProfileId, string ButtonId), DeckButton>());
+
+            public List<DeckProfile>? Source { get; }
+            public IReadOnlyList<DeckProfile> Profiles { get; }
+            public Dictionary<string, DeckProfile> ProfilesById { get; }
+            public Dictionary<(string ProfileId, string ButtonId), DeckButton> ButtonsByKey { get; }
+
+            private ProfileSnapshot(
+                List<DeckProfile>? source,
+                IReadOnlyList<DeckProfile> profiles,
+                Dictionary<string, DeckProfile> profilesById,
+                Dictionary<(string ProfileId, string ButtonId), DeckButton> buttonsByKey)
+            {
+                Source = source;
+                Profiles = profiles;
+                ProfilesById = profilesById;
+                ButtonsByKey = buttonsByKey;
+            }
+
+            public static ProfileSnapshot Build(List<DeckProfile> source)
+            {
+                var profiles = Array.AsReadOnly(source.ToArray());
+                var profilesById = new Dictionary<string, DeckProfile>(source.Count, StringComparer.Ordinal);
+                var buttonCount = 0;
+                foreach (var profile in source)
+                {
+                    if (profile.Buttons != null) buttonCount += profile.Buttons.Count;
+                }
+                var buttonsByKey = new Dictionary<(string ProfileId, string ButtonId), DeckButton>(buttonCount);
+
+                foreach (var profile in source)
+                {
+                    if (profile == null || string.IsNullOrEmpty(profile.Id)) continue;
+                    profilesById.TryAdd(profile.Id, profile);
+                    if (profile.Buttons == null) continue;
+                    foreach (var button in profile.Buttons)
+                    {
+                        if (button == null || string.IsNullOrEmpty(button.Id)) continue;
+                        buttonsByKey.TryAdd((profile.Id, button.Id), button);
+                    }
+                }
+
+                return new ProfileSnapshot(source, profiles, profilesById, buttonsByKey);
+            }
         }
     }
 

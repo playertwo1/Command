@@ -1,17 +1,23 @@
-import 'package:flutter/material.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
+import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
+import 'package:command/src/security/paired_devices_sheet.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 /// Card Amethyst para o Centro de Segurança, RBAC, Backups e Integridade do Sistema (Ondas P0, P1 e P2).
 class SecurityCenterCard extends StatefulWidget {
   final CommandClient? client;
   final BiometricGuardService? guardService;
+  final String? currentDeviceId;
 
   const SecurityCenterCard({
     super.key,
     this.client,
     this.guardService,
+    this.currentDeviceId,
   });
 
   @override
@@ -19,13 +25,20 @@ class SecurityCenterCard extends StatefulWidget {
 }
 
 class _SecurityCenterCardState extends State<SecurityCenterCard> {
-  static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color cardBg = Color(0xFF161424);
   static const Color buttonBg = Color(0xFF1E1B2E);
   static const Color borderColor = Color(0xFF2E2A4A);
 
-  BiometricGuardService get _guard => widget.guardService ?? BiometricGuardService.instance;
+  Color _accentOn(BuildContext context, Color bg) => ensureMinContrast(
+        StatusTheme.of(context).accent,
+        bg,
+        minRatio: kWcagMinNormalTextContrast,
+      );
 
+  BiometricGuardService get _guard =>
+      widget.guardService ?? BiometricGuardService.instance;
+
+  String? _appVersion;
   bool _isCheckingSystem = false;
   UpdateStatusModel? _updateStatus;
   SystemStabilityModel? _stabilityStatus;
@@ -35,12 +48,72 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   void initState() {
     super.initState();
     // NUNCA faça requisições de rede no initState de SecurityCenterCard!
+    _loadAppVersion();
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted && info.version.isNotEmpty) {
+        setState(() {
+          _appVersion = info.version;
+        });
+      }
+    } catch (_) {
+      // Ambiente de teste sem mock de PackageInfo não deve falhar.
+    }
+  }
+
+  Future<void> _handleTogglePinGuard(bool enable) async {
+    if (enable) {
+      if (!_guard.hasPin) {
+        await _guard.promptSetupPinAndEnable(context);
+      } else {
+        await _guard.setGuardEnabled(true);
+      }
+    } else {
+      await _guard.promptDisableGuard(context);
+    }
+    await RoutineShortcutStore.syncAndroidWidget(
+      pinGuardEnabled: _guard.isGuardEnabled,
+    );
+  }
+
+  Future<void> _handleChangePin() async {
+    final changed = await _guard.promptChangePin(context);
+    if (changed && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('PIN atualizado com sucesso.')),
+          backgroundColor: const Color(0xFF2E7D32),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleResetPinGuard() async {
+    final wasReset = await _guard.promptRecoverOrResetGuard(context);
+    if (wasReset) {
+      await RoutineShortcutStore.syncAndroidWidget(
+        pinGuardEnabled: _guard.isGuardEnabled,
+      );
+    }
+    if (wasReset && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Guardião de PIN redefinido. A proteção foi desativada.'),
+          ),
+          backgroundColor: const Color(0xFF2E7D32),
+        ),
+      );
+    }
   }
 
   Future<void> _handleCheckUpdatesAndStability() async {
     if (widget.client == null) {
       setState(() {
-        _checkError = 'Bridge não conectada.';
+        _checkError = tr('Bridge não conectada.');
       });
       return;
     }
@@ -64,7 +137,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _checkError = 'Erro ao verificar sistema: $e';
+          _checkError = friendlyPcError(e);
           _isCheckingSystem = false;
         });
       }
@@ -76,7 +149,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
 
     final authorized = await _guard.confirmCriticalAction(
       context,
-      actionTitle: 'Acessar Backup Criptografado',
+      actionTitle: tr('Acessar Backup Criptografado'),
     );
 
     if (authorized && mounted) {
@@ -84,10 +157,35 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
     }
   }
 
+  Future<void> _handleOpenPairedDevices() async {
+    if (widget.client == null) {
+      setState(() {
+        _checkError = 'Bridge não conectada.';
+      });
+      return;
+    }
+
+    final authorized = await _guard.confirmCriticalAction(
+      context,
+      actionTitle: 'Gerenciar Dispositivos Pareados',
+    );
+
+    if (authorized && mounted) {
+      await PairedDevicesSheet.show(
+        context,
+        widget.client!,
+        currentDeviceId: widget.currentDeviceId,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final versionLabel =
+        _appVersion != null ? 'Command v$_appVersion' : 'Command';
+
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      margin: EdgeInsets.zero,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: cardBg,
@@ -110,12 +208,12 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: amethystAccent.withValues(alpha: 0.15),
+                  color: _accentOn(context, cardBg).withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.shield_outlined,
-                  color: amethystAccent,
+                  color: _accentOn(context, cardBg),
                   size: 26,
                 ),
               ),
@@ -123,20 +221,21 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
+                  children: [
                     Text(
-                      'Centro de Segurança e Integridade',
-                      style: TextStyle(
+                      tr('Centro de Segurança e Integridade'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),
                     ),
-                    SizedBox(height: 3),
+                    const SizedBox(height: 3),
                     Text(
-                      'Command v1.0.0 (Stable)',
+                      versionLabel,
+                      key: const Key('security_center_version_label'),
                       style: TextStyle(
-                        color: amethystAccent,
+                        color: _accentOn(context, cardBg),
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -148,62 +247,219 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
           ),
           const SizedBox(height: 18),
 
-          // Switch Guardião de PIN
+          // Switch Guardião de PIN + linha inline Alterar PIN / Redefinir Guardião
           AnimatedBuilder(
             animation: _guard,
             builder: (context, _) {
+              final accent = _accentOn(context, buttonBg);
               return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   color: buttonBg,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: borderColor),
                 ),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
-                      Icons.lock_outline,
-                      color: amethystAccent,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Text(
-                            'Exigir PIN em Ações Críticas',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                            ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: LabeledSwitchRow(
+                        switchKey: const Key('switch_biometric_guard'),
+                        leading: Icon(
+                          Icons.lock_outline,
+                          color: accent,
+                          size: 22,
+                        ),
+                        label: tr('Exigir PIN em Ações Críticas'),
+                        labelStyle: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                        subtitle: Text(
+                          tr('Protege comandos de sessão, backups e rotinas'),
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 11,
                           ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Protege comandos de sessão, backups e rotinas',
-                            style: TextStyle(color: Colors.white60, fontSize: 11),
-                          ),
-                        ],
+                        ),
+                        value: _guard.isGuardEnabled,
+                        activeThumbColor: accent,
+                        activeTrackColor:
+                            accent.withValues(alpha: 0.35),
+                        onChanged: _handleTogglePinGuard,
                       ),
                     ),
-                    Switch(
-                      key: const Key('switch_biometric_guard'),
-                      value: _guard.isGuardEnabled,
-                      activeColor: amethystAccent,
-                      activeTrackColor: amethystAccent.withValues(alpha: 0.35),
-                      onChanged: (val) {
-                        setState(() {
-                          _guard.isGuardEnabled = val;
-                        });
-                      },
-                    ),
+                    if (_guard.isGuardEnabled) ...[
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: borderColor,
+                        indent: 14,
+                        endIndent: 14,
+                      ),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          key: const Key('btn_change_pin'),
+                          onTap: _handleChangePin,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.key_outlined,
+                                  color: accent,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tr('Alterar PIN'),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        tr('PIN personalizado salvo com segurança'),
+                                        style: const TextStyle(
+                                          color: Colors.white60,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.chevron_right,
+                                  color: Colors.white60,
+                                  size: 20,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (_guard.isGuardEnabled || _guard.hasPin) ...[
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: borderColor,
+                        indent: 14,
+                        endIndent: 14,
+                      ),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          key: const Key('btn_reset_pin_guard'),
+                          borderRadius: const BorderRadius.vertical(
+                            bottom: Radius.circular(12),
+                          ),
+                          onTap: _handleResetPinGuard,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.lock_reset_outlined,
+                                  color: ensureMinContrast(
+                                    StatusTheme.of(context).error,
+                                    buttonBg,
+                                    minRatio: kWcagMinNormalTextContrast,
+                                  ),
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tr('Redefinir Guardião de PIN'),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        tr('Recuperar com código ou redefinir sem PIN'),
+                                        style: const TextStyle(
+                                          color: Colors.white60,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.chevron_right,
+                                  color: Colors.white60,
+                                  size: 20,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               );
             },
           ),
           const SizedBox(height: 12),
+
+          // Botão Dispositivos Pareados
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              key: const Key('btn_open_paired_devices'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: buttonBg,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  vertical: 13,
+                  horizontal: 16,
+                ),
+                alignment: Alignment.centerLeft,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: const BorderSide(color: borderColor),
+                ),
+              ),
+              onPressed: _handleOpenPairedDevices,
+              icon: Icon(
+                Icons.devices_outlined,
+                color: _accentOn(context, buttonBg),
+                size: 20,
+              ),
+              label: const Text(
+                'Dispositivos Pareados',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
 
           // Botão Backup Criptografado
           SizedBox(
@@ -213,7 +469,10 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: buttonBg,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 13,
+                  horizontal: 16,
+                ),
                 alignment: Alignment.centerLeft,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -221,10 +480,10 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 ),
               ),
               onPressed: _handleOpenBackup,
-              icon: const Icon(Icons.security, color: amethystAccent, size: 20),
-              label: const Text(
-                'Backup Criptografado (AES-256)',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              icon: Icon(Icons.security, color: _accentOn(context, buttonBg), size: 20),
+              label: Text(
+                tr('Backup Criptografado (AES-256)'),
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
               ),
             ),
           ),
@@ -238,30 +497,37 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: buttonBg,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 13,
+                  horizontal: 16,
+                ),
                 alignment: Alignment.centerLeft,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                   side: const BorderSide(color: borderColor),
                 ),
               ),
-              onPressed: _isCheckingSystem ? null : _handleCheckUpdatesAndStability,
+              onPressed:
+                  _isCheckingSystem ? null : _handleCheckUpdatesAndStability,
               icon: _isCheckingSystem
                   ? const SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(
+                  : Icon(
                       Icons.system_update_alt,
-                      color: amethystAccent,
+                      color: _accentOn(context, buttonBg),
                       size: 20,
                     ),
               label: Text(
                 _isCheckingSystem
-                    ? 'Consultando Bridge...'
-                    : 'Verificar Atualizações e Estabilidade',
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ? tr('Consultando Bridge...')
+                    : tr('Verificar Atualizações e Estabilidade'),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
               ),
             ),
           ),
@@ -269,15 +535,38 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
           if (_checkError != null) ...[
             const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.all(10),
+              key: const Key('security_center_error_banner'),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Colors.red.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Colors.redAccent.withValues(alpha: 0.35),
+                ),
               ),
-              child: Text(
-                _checkError!,
-                style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: Icon(
+                      Icons.info_outline,
+                      color: Color(0xFFFFB4AB),
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _checkError!,
+                      style: const TextStyle(
+                        color: Color(0xFFFFB4AB),
+                        fontSize: 12,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -297,22 +586,29 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                   if (_updateStatus != null) ...[
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.verified_user_outlined,
-                          color: amethystAccent,
+                          color: _accentOn(context, buttonBg),
                           size: 16,
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          _updateStatus!.updateAvailable
-                              ? 'Atualização disponível: ${_updateStatus!.latestVersion}'
-                              : 'Bridge atualizada: ${_updateStatus!.currentVersion} (${_updateStatus!.channel})',
-                          style: TextStyle(
-                            color: _updateStatus!.updateAvailable
-                                ? Colors.amberAccent
-                                : Colors.greenAccent,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
+                        Expanded(
+                          child: Text(
+                            _updateStatus!.updateAvailable
+                                ? tr('Atualização disponível: {version}', {
+                                    'version': _updateStatus!.latestVersion,
+                                  })
+                                : tr('Bridge atualizada: {version} ({channel})', {
+                                    'version': _updateStatus!.currentVersion,
+                                    'channel': _updateStatus!.channel,
+                                  }),
+                            style: TextStyle(
+                              color: _updateStatus!.updateAvailable
+                                  ? Colors.amberAccent
+                                  : Colors.greenAccent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
@@ -322,9 +618,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                   if (_stabilityStatus != null) ...[
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.shield_outlined,
-                          color: amethystAccent,
+                          color: _accentOn(context, buttonBg),
                           size: 16,
                         ),
                         const SizedBox(width: 8),

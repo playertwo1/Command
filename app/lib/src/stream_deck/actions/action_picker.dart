@@ -5,7 +5,7 @@ import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
 import 'package:command/src/stream_deck/actions/schema_action_form.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Escolha de uma ação: o tipo (agrupado por categoria) e os campos dele. Um botão tem
 /// uma destas para o toque e, opcionalmente, para o toque longo e o toque duplo.
@@ -22,6 +22,7 @@ class ActionPicker extends StatefulWidget {
   /// Editando de fora do PC (celular): sem tipos que executam código.
   final bool remote;
   final List<DeckProfile> profiles;
+  final String? activeProfileId;
   final ValueChanged<String> suggestLabel;
   final ValueChanged<String> suggestIcon;
   /// Rótulo do seletor; null = "Ação".
@@ -35,6 +36,7 @@ class ActionPicker extends StatefulWidget {
     required this.suggestLabel,
     required this.suggestIcon,
     this.profiles = const [],
+    this.activeProfileId,
     this.label,
   });
 
@@ -182,7 +184,7 @@ class _ActionPickerState extends State<ActionPicker> {
     ];
 
     return DropdownButtonFormField<String>(
-      value: _type,
+      initialValue: _type,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: widget.label ?? tr('Ação'),
@@ -211,20 +213,13 @@ class _ActionPickerState extends State<ActionPicker> {
       suggestIcon: widget.suggestIcon,
       remote: widget.remote,
       profiles: widget.profiles,
+      activeProfileId: widget.activeProfileId,
     );
 
     final custom = schema.editor != null
         ? buildCustomActionEditor(schema.editor!, args)
         : null;
     if (custom != null) return KeyedSubtree(key: key, child: custom);
-
-    if (widget.remote && schema.type == 'hotkey') {
-      return AllowlistedHotkeyField(
-        key: key,
-        value: _params['keys'] ?? '',
-        onChanged: (keys) => _setParams(keys.isEmpty ? {} : {'keys': keys}),
-      );
-    }
 
     if (schema.fields.isEmpty) {
       return schema.description != null
@@ -287,68 +282,6 @@ class _ActionPickerState extends State<ActionPicker> {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Atalhos que o celular pode gravar. O PC recusa o que sair desta forma.
-const allowlistedHotkeyPresets = <(String, String)>[
-  ('Win+D', 'Área de trabalho'),
-  ('Alt+Tab', 'Alternar janela'),
-  ('Ctrl+C', 'Copiar'),
-  ('Ctrl+V', 'Colar'),
-  ('Ctrl+Z', 'Desfazer'),
-  ('Ctrl+S', 'Salvar'),
-  ('Win', 'Menu Iniciar'),
-  ('Esc', 'Esc'),
-  ('Enter', 'Enter'),
-  ('Space', 'Espaço'),
-  ('F5', 'Atualizar'),
-  ('F11', 'Tela cheia'),
-  ('PRTSC', 'Print'),
-];
-
-class AllowlistedHotkeyField extends StatelessWidget {
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  const AllowlistedHotkeyField({super.key, required this.value, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    final known = allowlistedHotkeyPresets.any((p) => p.$1.toLowerCase() == value.toLowerCase());
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DropdownButtonFormField<String>(
-          initialValue: known ? allowlistedHotkeyPresets
-              .firstWhere((p) => p.$1.toLowerCase() == value.toLowerCase())
-              .$1 : null,
-          decoration: InputDecoration(
-            labelText: tr('Atalho permitido'),
-            border: const OutlineInputBorder(),
-          ),
-          items: [
-            for (final preset in allowlistedHotkeyPresets)
-              DropdownMenuItem(value: preset.$1, child: Text('${preset.$2} (${preset.$1})')),
-          ],
-          onChanged: (next) {
-            if (next != null) onChanged(next);
-          },
-        ),
-        const SizedBox(height: 8),
-        TextFormField(
-          initialValue: value,
-          decoration: InputDecoration(
-            labelText: tr('Ou combinação'),
-            hintText: 'Ctrl+Shift+Esc',
-            helperText: tr('Só teclas da lista fechada. Caminho de programa continua no PC.'),
-            border: const OutlineInputBorder(),
-            isDense: true,
-          ),
-          onChanged: onChanged,
-        ),
-      ],
     );
   }
 }

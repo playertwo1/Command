@@ -20,14 +20,27 @@ namespace Command.Lib
             return $"command://pair?ip={ip}&port={Port}&key={key}";
         }
 
-        /// <summary>Credencial temporária de controle, emitida apenas pela janela local de pareamento.</summary>
-        public static string BuildControlUri()
+        /// <summary>URI unificada de pareamento (HTTP 4787 + HTTPS 4788 com ticket único e pin SHA-256).</summary>
+        public static string BuildControlUri() => BuildControlSession().Uri;
+
+        /// <summary>Cria uma sessão rastreável de pareamento e retorna URI + metadados.</summary>
+        public static PairingSessionData BuildControlSession(ControlPairingTicketStore? ticketStore = null)
         {
             var ip = NetworkInfo.GetLanIp();
-            var ticket = Auth.ControlPairingTicketStore.Shared.Issue();
+            var issued = (ticketStore ?? ControlPairingTicketStore.Shared).IssueSession();
             var pin = BridgeCertificateProvider.GetSha256Pin();
-            return $"command://control-pair?ip={Uri.EscapeDataString(ip)}&port={ControlPort}&ticket={ticket}&pin={pin}";
+            var uri = BuildControlUri(ip, issued.Ticket, pin, Port, ControlPort);
+            return new PairingSessionData(
+                issued.SessionId,
+                uri,
+                issued.ExpiresAtUtc,
+                ip,
+                Port,
+                ControlPort);
         }
+
+        internal static string BuildControlUri(string ip, string ticket, string pin, int httpPort = Port, int controlPort = ControlPort) =>
+            $"command://control-pair?ip={Uri.EscapeDataString(ip)}&httpPort={httpPort}&port={controlPort}&ticket={Uri.EscapeDataString(ticket)}&pin={Uri.EscapeDataString(pin)}";
 
         public static byte[] BuildQrPng(string uri, int pixelsPerModule = 10)
         {
@@ -36,4 +49,12 @@ namespace Command.Lib
             return new PngByteQRCode(data).GetGraphic(pixelsPerModule);
         }
     }
+
+    public sealed record PairingSessionData(
+        string SessionId,
+        string Uri,
+        DateTimeOffset ExpiresAtUtc,
+        string LanIp,
+        int HttpPort,
+        int HttpsPort);
 }

@@ -11,6 +11,7 @@ class SavedPc {
   final String name;
   final String ip;
   final String port;
+  final String controlPort;
   final String? apiKey;
   final String? controlDeviceId;
   final String? controlCertificatePin;
@@ -23,6 +24,7 @@ class SavedPc {
     required this.name,
     required this.ip,
     required this.port,
+    this.controlPort = Constants.defaultControlPort,
     this.apiKey,
     this.controlDeviceId,
     this.controlCertificatePin,
@@ -32,13 +34,19 @@ class SavedPc {
   });
 
   String get host => ip;
-  String get baseUrl => 'http://$ip:$port';
+  bool get hasPinnedControl =>
+      (controlCertificatePin?.isNotEmpty ?? false) &&
+      (controlCredential?.isNotEmpty ?? false);
+  String get controlBaseUrl => 'https://$ip:$controlPort';
+  String get baseUrl =>
+      hasPinnedControl ? controlBaseUrl : 'http://$ip:$port';
   bool get hasWakeOnLan => wolConfig != null && wolConfig!.isConfigured;
 
   SavedPc copyWith({
     String? name,
     String? ip,
     String? port,
+    String? controlPort,
     String? apiKey,
     String? controlDeviceId,
     String? controlCertificatePin,
@@ -51,6 +59,7 @@ class SavedPc {
     name: name ?? this.name,
     ip: ip ?? this.ip,
     port: port ?? this.port,
+    controlPort: controlPort ?? this.controlPort,
     apiKey: apiKey ?? this.apiKey,
     controlDeviceId: controlDeviceId ?? this.controlDeviceId,
     controlCertificatePin: controlCertificatePin ?? this.controlCertificatePin,
@@ -64,6 +73,7 @@ class SavedPc {
     'name': name,
     'ip': ip,
     'port': port,
+    'controlPort': controlPort,
     'apiKey': apiKey,
     if (controlDeviceId != null) 'controlDeviceId': controlDeviceId,
     if (controlCertificatePin != null)
@@ -78,6 +88,7 @@ class SavedPc {
     name: '${j['name'] ?? 'PC'}',
     ip: '${j['ip']}',
     port: '${j['port'] ?? Constants.defaultPort}',
+    controlPort: '${j['controlPort'] ?? Constants.defaultControlPort}',
     apiKey: j['apiKey'] as String?,
     controlDeviceId: j['controlDeviceId'] as String?,
     controlCertificatePin: j['controlCertificatePin'] as String?,
@@ -164,6 +175,7 @@ class PcStore {
   static Future<SavedPc> upsert({
     required String ip,
     required String port,
+    String? controlPort,
     String? apiKey,
     String? name,
   }) async {
@@ -176,6 +188,7 @@ class PcStore {
         name: name ?? list[index].name,
         ip: ip,
         port: port,
+        controlPort: controlPort ?? list[index].controlPort,
         apiKey: apiKey ?? list[index].apiKey,
         controlDeviceId: list[index].controlDeviceId,
         controlCertificatePin: list[index].controlCertificatePin,
@@ -190,6 +203,7 @@ class PcStore {
         name: name ?? ip,
         ip: ip,
         port: port,
+        controlPort: controlPort ?? Constants.defaultControlPort,
         apiKey: apiKey,
         lastConnectedAt: DateTime.now(),
       );
@@ -239,6 +253,11 @@ class PcStore {
     }
     await prefs.remove(scoped('deck_cache', id));
     await prefs.remove(scoped('deck_last_profile', id));
+    await prefs.remove(scoped('android_shortcut_routine_id', id));
+    await prefs.remove(scoped('android_shortcut_routine_name', id));
+    await prefs.remove(
+      scoped('android_shortcut_routine_requires_confirmation', id),
+    );
     if (currentId == id) {
       if (list.isNotEmpty) {
         await select(list.first);
@@ -257,6 +276,7 @@ class PcStore {
     required String deviceId,
     required String certificatePin,
     required String credential,
+    String? controlPort,
   }) async {
     final list = await load();
     final index = list.indexWhere((pc) => pc.id == pcId);
@@ -266,6 +286,7 @@ class PcStore {
     final previous = await _secureStorage.read(key: key);
     await _secureStorage.write(key: key, value: credential);
     list[index] = list[index].copyWith(
+      controlPort: controlPort ?? list[index].controlPort,
       controlDeviceId: deviceId,
       controlCertificatePin: certificatePin,
       controlCredential: credential,
@@ -326,6 +347,7 @@ class PcStore {
     await prefs.setString(_currentKey, pc.id);
     await prefs.setString(Constants.ipAddrKey, pc.ip);
     await prefs.setString(Constants.portKey, pc.port);
+    await prefs.setString(Constants.controlPortKey, pc.controlPort);
     if (pc.apiKey != null) {
       await prefs.setString(Constants.apiKeyKey, pc.apiKey!);
     } else {

@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../tuya_display.dart';
 import 'button_look.dart';
@@ -62,8 +62,12 @@ class TuyaButtonRenderer extends ButtonRenderer {
       color: look.color,
       active: on,
       activeColor: rgb ?? look.activeColor,
+      failed: look.failed,
       onTap: look.onTap,
       onLongPress: look.onLongPress,
+      onDoubleTap: look.onDoubleTap,
+      onLongPressHint: look.onLongPressHint,
+      onDoubleTapHint: look.onDoubleTapHint,
       radius: look.button.cornerRadius?.toDouble(),
       borderWidth: look.button.borderWidth?.toDouble(),
       borderColor: parseHexColor(look.button.borderColor),

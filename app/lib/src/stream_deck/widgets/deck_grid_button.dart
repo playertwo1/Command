@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../buttons/button_look.dart';
 import '../buttons/renderers.dart';
@@ -12,12 +12,20 @@ class DeckGridButton extends StatefulWidget {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback? onDoubleTap;
+  final String? onLongPressHint;
+  final String? onDoubleTapHint;
+  final bool failed;
 
   const DeckGridButton({
     super.key,
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.onDoubleTap,
+    this.onLongPressHint,
+    this.onDoubleTapHint,
+    this.failed = false,
   });
 
   @override
@@ -31,6 +39,10 @@ class _DeckGridButtonState extends State<DeckGridButton> {
         button: widget.button,
         onTap: _handleTap,
         onLongPress: widget.onLongPress,
+        onDoubleTap: widget.onDoubleTap,
+        onLongPressHint: widget.onLongPressHint,
+        onDoubleTapHint: widget.onDoubleTapHint,
+        failed: widget.failed,
       );
 
   @override
@@ -54,8 +66,12 @@ class _DeckGridButtonState extends State<DeckGridButton> {
         button: widget.button,
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,
+        onDoubleTap: widget.onDoubleTap,
+        onLongPressHint: widget.onLongPressHint,
+        onDoubleTapHint: widget.onDoubleTapHint,
         color: _look.color,
         activeColor: _look.activeColor,
+        failed: widget.failed,
       );
     }
     final renderer = rendererFor(widget.button.action?.type);

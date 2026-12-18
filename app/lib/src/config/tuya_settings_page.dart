@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
-import 'package:signals_flutter/signals_flutter.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Configuração do plugin Tuya / Smart Life — cobre também as marcas que são rebrand
 /// da Tuya (Nova Digital, Positivo, RSmart, Elgin, Geonav...).
@@ -257,6 +255,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
   }
 
   Widget _qrCard() {
+    final qrBytes = Base64ImageCache.decode(_qrBase64);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -272,7 +271,20 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
             ),
             const SizedBox(height: 12),
             // O PNG vem pronto do backend (QRCoder): o app não tem lib de gerar QR.
-            Image.memory(base64Decode(_qrBase64!), width: 240, height: 240),
+            if (qrBytes != null)
+              AccessibleImage.memory(
+                qrBytes,
+                semanticLabel: tr('QR code de pareamento da conta Tuya'),
+                width: 240,
+                height: 240,
+                gaplessPlayback: true,
+              )
+            else
+              const SizedBox(
+                width: 240,
+                height: 240,
+                child: Icon(Icons.broken_image),
+              ),
             const SizedBox(height: 8),
             Text(
               _secondsLeft > 0
@@ -303,7 +315,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
           ),
           if (devices.isEmpty)
             Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Text(
                 tr('Nenhum dispositivo. Se acabou de adicionar um no app, toque em atualizar.'),
                 style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -330,7 +342,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
           }),
           const SizedBox(height: 8),
           Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Text(
               tr('Atualizar consome cota da API da Tuya — use só ao adicionar aparelhos.'),
               style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),

@@ -1,10 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Tipos de botão de informação (dynamicType) desenhados por [InfoDeckButton].
 const infoTypes = {'clock', 'weather', 'now_playing', 'command', 'url'};
@@ -16,14 +15,22 @@ class InfoDeckButton extends StatefulWidget {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback? onDoubleTap;
+  final String? onLongPressHint;
+  final String? onDoubleTapHint;
   final Color? color;
+  final bool failed;
 
   const InfoDeckButton({
     super.key,
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.onDoubleTap,
+    this.onLongPressHint,
+    this.onDoubleTapHint,
     this.color,
+    this.failed = false,
   });
 
   @override
@@ -56,8 +63,12 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
   Widget build(BuildContext context) {
     return DeckTile(
       color: widget.color,
+      failed: widget.failed,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
+      onDoubleTap: widget.onDoubleTap,
+      onLongPressHint: widget.onLongPressHint,
+      onDoubleTapHint: widget.onDoubleTapHint,
       radius: widget.button.cornerRadius?.toDouble(),
       borderWidth: widget.button.borderWidth?.toDouble(),
       borderColor: parseHexColor(widget.button.borderColor),
@@ -124,10 +135,9 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
           _big(time),
           if (date)
             // Dia/mês em português, mês/dia em inglês.
-            _small('${tr(_weekdays[now.weekday - 1])}, ' +
-                (AppLanguage.current.value == 'en'
+            _small('${tr(_weekdays[now.weekday - 1])}, ${AppLanguage.current.value == 'en'
                     ? '${two(now.month)}/${two(now.day)}'
-                    : '${two(now.day)}/${two(now.month)}')),
+                    : '${two(now.day)}/${two(now.month)}'}'),
         ],
       ),
     );
@@ -190,10 +200,7 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
   Widget _buildNowPlaying(Map<String, dynamic> np) {
     final title = np['title'] as String?;
     final artist = np['artist'] as String?;
-    var thumb = np['thumbnailBase64'] as String?;
-    if (thumb != null && thumb.startsWith('data:')) {
-      thumb = thumb.substring(thumb.indexOf(',') + 1);
-    }
+    final thumb = np['thumbnailBase64'] as String?;
     if (title == null || title.isEmpty) {
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -204,15 +211,16 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
         ],
       );
     }
-    Widget? cover;
-    if (thumb != null && thumb.isNotEmpty) {
-      try {
-        cover = Image.memory(base64Decode(thumb),
+    final bytes = Base64ImageCache.decode(thumb);
+    final Widget? cover = bytes == null
+        ? null
+        : AccessibleImage.memory(
+            bytes,
+            decorative: true,
             fit: BoxFit.cover,
             gaplessPlayback: true,
-            errorBuilder: (_, __, ___) => const Icon(Icons.music_note));
-      } catch (_) {}
-    }
+            errorBuilder: (_, __, ___) => const Icon(Icons.music_note),
+          );
     return Padding(
       padding: const EdgeInsets.all(4),
       child: Column(
@@ -249,12 +257,23 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _mediaButton(Icons.skip_previous, 'previous'),
+              _mediaButton(
+                Icons.skip_previous,
+                'previous',
+                tooltip: tr('Faixa anterior'),
+              ),
               _mediaButton(
                 np['playing'] == true ? Icons.pause : Icons.play_arrow,
                 'playpause',
+                tooltip:
+                    np['playing'] == true ? tr('Pausar') : tr('Reproduzir'),
+                toggled: np['playing'] == true,
               ),
-              _mediaButton(Icons.skip_next, 'next'),
+              _mediaButton(
+                Icons.skip_next,
+                'next',
+                tooltip: tr('Próxima faixa'),
+              ),
             ],
           ),
         ],
@@ -262,13 +281,20 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
     );
   }
 
-  Widget _mediaButton(IconData icon, String command) {
+  Widget _mediaButton(
+    IconData icon,
+    String command, {
+    required String tooltip,
+    bool? toggled,
+  }) {
     return SizedBox(
       width: 28,
       height: 22,
-      child: IconButton(
+      child: AccessibleIconButton(
         padding: EdgeInsets.zero,
         iconSize: 16,
+        tooltip: tooltip,
+        toggled: toggled,
         onPressed: () async {
           try {
             await Injector.get<CommandClient>().executeDeckAction(

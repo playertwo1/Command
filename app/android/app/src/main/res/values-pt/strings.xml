@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Command</string>
+    <string name="shortcut_status_pc">Status do PC</string>
+    <string name="shortcut_status_pc_long">Ver telemetria e status do PC</string>
+    <string name="shortcut_capture_screen">Capturar Tela</string>
+    <string name="shortcut_capture_screen_long">Capturar tela do monitor principal</string>
+    <string name="shortcut_work_mode">Modo Trabalho</string>
+    <string name="shortcut_work_mode_long">Ativar rotina Modo Trabalho</string>
+    <string name="shortcut_wake_on_lan">Wake-on-LAN</string>
+    <string name="shortcut_wake_on_lan_long">Ligar PC via pacote mágico UDP</string>
+    <string name="widget_label">Command — Ações Rápidas</string>
+    <string name="widget_description">Acorde seu PC, capture a tela ou execute uma rotina em 1 toque.</string>
+    <string name="widget_status_ready">Toque em uma ação para executar no PC</string>
+    <string name="widget_status_bound_routine">Rotina: %1$s</string>
+    <string name="widget_btn_wol">Ligar PC</string>
+    <string name="widget_btn_capture">Tela</string>
+    <string name="widget_btn_routine">Rotina</string>
+    <string name="qs_tile_label">Command PC</string>
+    <string name="qs_tile_subtitle_idle">Wake-on-LAN</string>
+    <string name="qs_tile_subtitle_running">Executando…</string>
+    <string name="qs_tile_prefs_title">Ação do Tile Command</string>
+    <string name="qs_tile_prefs_cancel">Cancelar</string>
+    <string name="qs_tile_action_wol">Wake-on-LAN</string>
+    <string name="qs_tile_action_capture">Capturar Tela</string>
+    <string name="qs_tile_action_work_mode">Modo Trabalho</string>
+    <string name="bg_engine_unavailable">Motor em segundo plano indisponível.</string>
+    <string name="bg_action_timeout">Tempo limite excedido ao executar ação.</string>
+    <string name="bg_action_completed">Ação concluída.</string>
+    <string name="bg_action_failed">Não foi possível concluir a ação.</string>
+    <string name="bg_action_error">Erro ao executar ação (%1$s).</string>
+    <string name="bg_action_unsupported">Ação não suportada.</string>
+</resources>

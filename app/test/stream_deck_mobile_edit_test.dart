@@ -2,7 +2,9 @@ import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/stream_deck_page.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,9 +27,20 @@ class _DeckClient extends CommandClient {
 
   List<Map<String, dynamic>> schema = [];
   DeckProfile? saved;
+  final List<({String profileId, String buttonId, String gesture})> presses = [];
 
   @override
   Future<List<Map<String, dynamic>>> getActionSchema() async => schema;
+
+  @override
+  Future<void> pressButton(
+    String profileId,
+    String buttonId, {
+    String gesture = 'tap',
+    bool confirmed = false,
+  }) async {
+    presses.add((profileId: profileId, buttonId: buttonId, gesture: gesture));
+  }
 
   @override
   Future<dynamic> getJson(String path) async => path == '/api/installed-apps'
@@ -188,4 +201,137 @@ void main() {
     expect(find.text('Editor Fictício — Win32'), findsOneWidget);
     expect(find.byIcon(Icons.lock_outline), findsNothing);
   });
+
+  testWidgets(
+    'botão com doubleTapAction aciona via Shift+Enter, CustomSemanticsAction e menu de toque único sem atrasar botões simples',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final semantics = tester.ensureSemantics();
+      final client = _DeckClient()
+        ..profile = DeckProfile(
+          id: 'deck',
+          revision: 'initial',
+          rows: 2,
+          columns: 2,
+          useCustomGrid: true,
+          buttons: [
+            DeckButton(
+              id: 'b-double',
+              row: 0,
+              column: 0,
+              label: 'Mídia',
+              action: DeckAction(
+                type: 'media',
+                parameters: {'command': 'playpause'},
+              ),
+              doubleTapAction: DeckAction(
+                type: 'media',
+                parameters: {'command': 'next'},
+              ),
+            ),
+            DeckButton(
+              id: 'b-single',
+              row: 0,
+              column: 1,
+              label: 'Simples',
+              action: DeckAction(
+                type: 'media',
+                parameters: {'command': 'previous'},
+              ),
+            ),
+          ],
+        );
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(SignalRService());
+      addTearDown(GetIt.I.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+          home: StreamDeckPage(isFullscreen: false, onToggleFullscreen: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final doubleSurface = find.ancestor(
+        of: find.text('Mídia'),
+        matching: find.byType(AccessibleSurface),
+      );
+      final singleSurface = find.ancestor(
+        of: find.text('Simples'),
+        matching: find.byType(AccessibleSurface),
+      );
+      expect(doubleSurface, findsOneWidget);
+      expect(singleSurface, findsOneWidget);
+
+      // Button without doubleTapAction must NOT register GestureDetector.onDoubleTap.
+      final singleDetector = tester.widget<GestureDetector>(
+        find.descendant(
+          of: singleSurface,
+          matching: find.byType(GestureDetector),
+        ),
+      );
+      expect(singleDetector.onDoubleTap, isNull);
+
+      // Button with doubleTapAction registers onDoubleTap inside AccessibleSurface (no outer wrapper).
+      final doubleDetector = tester.widget<GestureDetector>(
+        find.descendant(
+          of: doubleSurface,
+          matching: find.byType(GestureDetector),
+        ),
+      );
+      expect(doubleDetector.onDoubleTap, isNotNull);
+
+      // 1) Shift+Enter on focused tile runs doubleTapAction.
+      final doubleFocus = Focus.of(
+        tester.element(
+          find.descendant(
+            of: doubleSurface,
+            matching: find.byType(GestureDetector),
+          ).first,
+        ),
+      );
+      doubleFocus.requestFocus();
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+
+      expect(client.presses, hasLength(1));
+      expect(client.presses.last.buttonId, 'b-double');
+      expect(client.presses.last.gesture, 'doubleTap');
+
+      // 2) Semantic CustomSemanticsAction runs doubleTapAction.
+      final semNode = tester.getSemantics(doubleSurface);
+      final customIds = semNode.getSemanticsData().customSemanticsActionIds;
+      expect(customIds, isNotNull);
+      final doubleTapActionId = customIds!.firstWhere(
+        (id) =>
+            CustomSemanticsAction.getAction(id)?.label ==
+            'Executar ação de toque duplo',
+      );
+      semNode.owner!.performAction(
+        semNode.id,
+        SemanticsAction.customAction,
+        doubleTapActionId,
+      );
+      await tester.pumpAndSettle();
+      expect(client.presses, hasLength(2));
+      expect(client.presses.last.gesture, 'doubleTap');
+
+      // 3) Single-pointer context menu via long press exposes doubleTapAction item.
+      await tester.longPress(find.text('Mídia'));
+      await tester.pumpAndSettle();
+      final menuItem = find.byKey(const ValueKey('button_menu_double_tap_action'));
+      expect(menuItem, findsOneWidget);
+      await tester.tap(menuItem);
+      await tester.pumpAndSettle();
+      expect(client.presses, hasLength(3));
+      expect(client.presses.last.gesture, 'doubleTap');
+
+      semantics.dispose();
+    },
+  );
 }

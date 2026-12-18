@@ -1,4 +1,8 @@
 /// Modelos de dados para Segurança, Controle de Acesso RBAC, Backup Criptografado e Atualizações (Ondas P0, P1 e P2).
+library;
+
+import 'json_parse_helpers.dart';
+import 'starter_template_models.dart';
 
 class DevicePermissionModel {
   final String deviceId;
@@ -104,15 +108,11 @@ class EncryptedBackupEnvelopeModel {
   });
 
   factory EncryptedBackupEnvelopeModel.fromJson(Map<String, dynamic> json) {
-    int parseInt(dynamic val) {
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 1;
-      return 1;
-    }
-
     return EncryptedBackupEnvelopeModel(
-      formatVersion: parseInt(json['formatVersion'] ?? json['FormatVersion']),
+      formatVersion: parseJsonInt(
+        json['formatVersion'] ?? json['FormatVersion'],
+        fallback: 1,
+      ),
       app: (json['app'] ?? json['App'] ?? 'Command').toString(),
       version: (json['version'] ?? json['Version'] ?? '1.0.0').toString(),
       createdAtUtc: (json['createdAtUtc'] ?? json['CreatedAtUtc'] ?? '').toString(),
@@ -141,41 +141,88 @@ class EncryptedBackupEnvelopeModel {
 
 class EncryptedBackupRestoreResultModel {
   final bool success;
+  final int restoredProfilesCount;
   final int restoredRoutinesCount;
   final int restoredPermissionsCount;
+  final int strippedPrivilegedCount;
+  final bool canStripPrivileged;
+  final int privilegedCount;
+  final int safeButtonCount;
+  final List<String> privilegedButtons;
+  final List<SkippedImportItem> skippedActions;
   final String? errorCode;
   final String? errorMessage;
 
   const EncryptedBackupRestoreResultModel({
     required this.success,
+    this.restoredProfilesCount = 0,
     this.restoredRoutinesCount = 0,
     this.restoredPermissionsCount = 0,
+    this.strippedPrivilegedCount = 0,
+    this.canStripPrivileged = false,
+    this.privilegedCount = 0,
+    this.safeButtonCount = 0,
+    this.privilegedButtons = const [],
+    this.skippedActions = const [],
     this.errorCode,
     this.errorMessage,
   });
 
   factory EncryptedBackupRestoreResultModel.fromJson(Map<String, dynamic> json) {
-    int parseInt(dynamic val) {
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 0;
-      return 0;
-    }
-
+    final rawPrivilegedButtons =
+        (json['privilegedButtons'] ?? json['PrivilegedButtons']) as List? ??
+            const [];
+    final rawSkipped =
+        (json['skippedActions'] ?? json['SkippedActions']) as List? ?? const [];
     return EncryptedBackupRestoreResultModel(
       success: json['success'] == true || json['Success'] == true,
-      restoredRoutinesCount: parseInt(json['restoredRoutinesCount'] ?? json['RestoredRoutinesCount']),
-      restoredPermissionsCount: parseInt(json['restoredPermissionsCount'] ?? json['RestoredPermissionsCount']),
+      restoredProfilesCount: parseJsonInt(
+        json['restoredProfilesCount'] ?? json['RestoredProfilesCount'],
+      ),
+      restoredRoutinesCount: parseJsonInt(
+        json['restoredRoutinesCount'] ?? json['RestoredRoutinesCount'],
+      ),
+      restoredPermissionsCount: parseJsonInt(
+        json['restoredPermissionsCount'] ?? json['RestoredPermissionsCount'],
+      ),
+      strippedPrivilegedCount: parseJsonInt(
+        json['strippedPrivilegedCount'] ?? json['StrippedPrivilegedCount'],
+      ),
+      canStripPrivileged: json['canStripPrivileged'] == true ||
+          json['CanStripPrivileged'] == true,
+      privilegedCount: parseJsonInt(
+        json['privilegedCount'] ?? json['PrivilegedCount'],
+      ),
+      safeButtonCount: parseJsonInt(
+        json['safeButtonCount'] ?? json['SafeButtonCount'],
+      ),
+      privilegedButtons: rawPrivilegedButtons
+          .where((e) => e != null)
+          .map((e) => e.toString())
+          .toList(),
+      skippedActions: rawSkipped
+          .whereType<Map>()
+          .map((m) => SkippedImportItem.fromJson(Map<String, dynamic>.from(m)))
+          .toList(),
       errorCode: json['errorCode']?.toString() ?? json['ErrorCode']?.toString(),
-      errorMessage: json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
+      errorMessage:
+          json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       'success': success,
+      'restoredProfilesCount': restoredProfilesCount,
       'restoredRoutinesCount': restoredRoutinesCount,
       'restoredPermissionsCount': restoredPermissionsCount,
+      'strippedPrivilegedCount': strippedPrivilegedCount,
+      'canStripPrivileged': canStripPrivileged,
+      'privilegedCount': privilegedCount,
+      'safeButtonCount': safeButtonCount,
+      if (privilegedButtons.isNotEmpty) 'privilegedButtons': privilegedButtons,
+      if (skippedActions.isNotEmpty)
+        'skippedActions': skippedActions.map((e) => e.toJson()).toList(),
       if (errorCode != null) 'errorCode': errorCode,
       if (errorMessage != null) 'errorMessage': errorMessage,
     };
@@ -244,24 +291,15 @@ class SystemStabilityModel {
   });
 
   factory SystemStabilityModel.fromJson(Map<String, dynamic> json) {
-    double parseDouble(dynamic val) {
-      if (val is num) return val.toDouble();
-      if (val is String) return double.tryParse(val) ?? 0.0;
-      return 0.0;
-    }
-
-    int parseInt(dynamic val) {
-      if (val is int) return val;
-      if (val is num) return val.toInt();
-      if (val is String) return int.tryParse(val) ?? 0;
-      return 0;
-    }
-
     return SystemStabilityModel(
-      workingSetMb: parseDouble(json['workingSetMb'] ?? json['WorkingSetMb']),
-      handleCount: parseInt(json['handleCount'] ?? json['HandleCount']),
-      threadCount: parseInt(json['threadCount'] ?? json['ThreadCount']),
-      bridgeUptimeSeconds: parseDouble(json['bridgeUptimeSeconds'] ?? json['BridgeUptimeSeconds']),
+      workingSetMb: parseJsonDouble(
+        json['workingSetMb'] ?? json['WorkingSetMb'],
+      ),
+      handleCount: parseJsonInt(json['handleCount'] ?? json['HandleCount']),
+      threadCount: parseJsonInt(json['threadCount'] ?? json['ThreadCount']),
+      bridgeUptimeSeconds: parseJsonDouble(
+        json['bridgeUptimeSeconds'] ?? json['BridgeUptimeSeconds'],
+      ),
       healthStatus: (json['healthStatus'] ?? json['HealthStatus'] ?? 'Healthy').toString(),
       timestampUtc: (json['timestampUtc'] ?? json['TimestampUtc'] ?? '').toString(),
     );
@@ -276,5 +314,96 @@ class SystemStabilityModel {
       'healthStatus': healthStatus,
       'timestampUtc': timestampUtc,
     };
+  }
+}
+
+class PairedDeviceModel {
+  final String deviceId;
+  final String? deviceName;
+  final String? platform;
+  final String role;
+  final String createdAtUtc;
+  final String? lastSeenAtUtc;
+  final bool isSessionActive;
+
+  const PairedDeviceModel({
+    required this.deviceId,
+    this.deviceName,
+    this.platform,
+    required this.role,
+    required this.createdAtUtc,
+    this.lastSeenAtUtc,
+    this.isSessionActive = false,
+  });
+
+  factory PairedDeviceModel.fromJson(Map<String, dynamic> json) {
+    final rawName = json['deviceName'] ?? json['DeviceName'];
+    final rawPlatform = json['platform'] ?? json['Platform'];
+    final rawLastSeen = json['lastSeenAtUtc'] ?? json['LastSeenAtUtc'];
+    return PairedDeviceModel(
+      deviceId: (json['deviceId'] ?? json['DeviceId'] ?? '').toString(),
+      deviceName: rawName != null && rawName.toString().trim().isNotEmpty
+          ? rawName.toString().trim()
+          : null,
+      platform: rawPlatform != null && rawPlatform.toString().trim().isNotEmpty
+          ? rawPlatform.toString().trim()
+          : null,
+      role: (json['role'] ?? json['Role'] ?? 'FullControl').toString(),
+      createdAtUtc:
+          (json['createdAtUtc'] ?? json['CreatedAtUtc'] ?? '').toString(),
+      lastSeenAtUtc:
+          rawLastSeen != null && rawLastSeen.toString().trim().isNotEmpty
+              ? rawLastSeen.toString().trim()
+              : null,
+      isSessionActive:
+          json['isSessionActive'] == true || json['IsSessionActive'] == true,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'deviceId': deviceId,
+      if (deviceName != null) 'deviceName': deviceName,
+      if (platform != null) 'platform': platform,
+      'role': role,
+      'createdAtUtc': createdAtUtc,
+      if (lastSeenAtUtc != null) 'lastSeenAtUtc': lastSeenAtUtc,
+      'isSessionActive': isSessionActive,
+    };
+  }
+
+  PairedDeviceModel copyWith({
+    String? deviceId,
+    String? deviceName,
+    String? platform,
+    String? role,
+    String? createdAtUtc,
+    String? lastSeenAtUtc,
+    bool? isSessionActive,
+  }) {
+    return PairedDeviceModel(
+      deviceId: deviceId ?? this.deviceId,
+      deviceName: deviceName ?? this.deviceName,
+      platform: platform ?? this.platform,
+      role: role ?? this.role,
+      createdAtUtc: createdAtUtc ?? this.createdAtUtc,
+      lastSeenAtUtc: lastSeenAtUtc ?? this.lastSeenAtUtc,
+      isSessionActive: isSessionActive ?? this.isSessionActive,
+    );
+  }
+
+  String get displayName {
+    if (deviceName != null && deviceName!.trim().isNotEmpty) {
+      return deviceName!.trim();
+    }
+    final shortId = deviceId.length > 8 ? deviceId.substring(0, 8) : deviceId;
+    final parsed = DateTime.tryParse(createdAtUtc)?.toLocal();
+    if (parsed != null) {
+      final yyyy = parsed.year.toString().padLeft(4, '0');
+      final mm = parsed.month.toString().padLeft(2, '0');
+      final dd = parsed.day.toString().padLeft(2, '0');
+      return 'Dispositivo $shortId ($yyyy-$mm-$dd)';
+    }
+    return 'Dispositivo $shortId';
   }
 }

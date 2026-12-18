@@ -52,10 +52,9 @@ namespace Command.Services
 
                 while (!cancellationToken.IsCancellationRequested)
                 {
-                    sw.Restart();
                     byte[]? frameBytes = null;
 
-                    var sessionState = _captureProvider.CheckSessionState();
+                    var sessionState = await _captureProvider.CheckSessionStateAsync(cancellationToken);
 
                     if (sessionState != DesktopSessionState.Ready)
                     {
@@ -65,9 +64,10 @@ namespace Command.Services
                         continue;
                     }
 
+                    sw.Restart();
                     try
                     {
-                        frameBytes = _captureProvider.CapturePreview(scale, quality, maxShortSide);
+                        frameBytes = await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, cancellationToken);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
@@ -103,11 +103,11 @@ namespace Command.Services
 
         private static async Task WriteFrameAsync(Stream outputStream, byte[] frameBytes, CancellationToken cancellationToken)
         {
-            await outputStream.WriteAsync(BoundaryBytes, 0, BoundaryBytes.Length, cancellationToken);
+            await outputStream.WriteAsync(BoundaryBytes, cancellationToken);
             byte[] lengthHeader = Encoding.ASCII.GetBytes(frameBytes.Length.ToString());
-            await outputStream.WriteAsync(lengthHeader, 0, lengthHeader.Length, cancellationToken);
-            await outputStream.WriteAsync(HeaderEndBytes, 0, HeaderEndBytes.Length, cancellationToken);
-            await outputStream.WriteAsync(frameBytes, 0, frameBytes.Length, cancellationToken);
+            await outputStream.WriteAsync(lengthHeader, cancellationToken);
+            await outputStream.WriteAsync(HeaderEndBytes, cancellationToken);
+            await outputStream.WriteAsync(frameBytes, cancellationToken);
             await outputStream.FlushAsync(cancellationToken);
         }
 

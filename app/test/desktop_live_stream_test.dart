@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:command/core/core.dart';
@@ -341,6 +341,154 @@ void main() {
       expect(controller.errorMessage, contains('Ocupado'));
       controller.dispose();
     });
+
+    test('extracts frames when SOI and EOI markers are split across chunk boundaries', () async {
+      final source = StreamController<List<int>>();
+      final controller = DesktopStreamController();
+      await controller.start(
+        baseUrl: 'http://127.0.0.1:5000',
+        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: source.stream),
+      );
+
+      // Split SOI: trailing 0xFF followed by 0xD8, and split EOI: trailing 0xFF followed by 0xD9
+      source.add([0x10, 0x20, 0xFF]);
+      source.add([0xD8, 0xAA, 0xBB, 0xFF]);
+      source.add([0xD9]);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.latestFrame, equals([0xFF, 0xD8, 0xAA, 0xBB, 0xFF, 0xD9]));
+      expect(controller.fps, equals(1));
+
+      // Minimal 4-byte frame split right between SOI and EOI, then split inside EOI
+      source.add([0xFF, 0xD8]);
+      source.add([0xFF]);
+      source.add([0xD9]);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.latestFrame, equals([0xFF, 0xD8, 0xFF, 0xD9]));
+      expect(controller.fps, equals(2));
+
+      await controller.stop();
+      await source.close();
+      controller.dispose();
+    });
+
+    test('discards orphan bytes before, between, and after valid frames', () async {
+      final source = StreamController<List<int>>();
+      final controller = DesktopStreamController();
+      await controller.start(
+        baseUrl: 'http://127.0.0.1:5000',
+        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: source.stream),
+      );
+
+      // Pure orphan chunks without SOI
+      source.add([0x01, 0x02, 0x03, 0x04]);
+      source.add([0xFF, 0x00, 0x05]);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.latestFrame, isNull);
+      expect(controller.fps, equals(0));
+
+      // Valid frame surrounded by orphan bytes, ending with trailing 0xFF that starts next frame
+      source.add([0x09, 0x08, 0xFF, 0xD8, 0x11, 0xFF, 0xD9, 0x00, 0x07, 0xFF]);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x11, 0xFF, 0xD9]));
+      expect(controller.fps, equals(1));
+
+      source.add([0xD8, 0x22, 0xFF, 0xD9, 0x99, 0x88]);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x22, 0xFF, 0xD9]));
+      expect(controller.fps, equals(2));
+
+      await controller.stop();
+      await source.close();
+      controller.dispose();
+    });
+
+    test('discards oversized incomplete and complete frames above 16 MiB and recovers', () async {
+      final source = StreamController<List<int>>();
+      final controller = DesktopStreamController();
+      await controller.start(
+        baseUrl: 'http://127.0.0.1:5000',
+        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: source.stream),
+      );
+
+      // 1) Incomplete frame exceeding 16 MiB without EOI is discarded
+      final fillChunk = Uint8List(1024 * 1024)..fillRange(0, 1024 * 1024, 0x42);
+      source.add([0xFF, 0xD8]);
+      for (var i = 0; i < 16; i++) {
+        source.add(fillChunk);
+      }
+      source.add([0x42]); // pushes incomplete frame to 16 MiB + 3 bytes
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.latestFrame, isNull);
+      expect(controller.fps, equals(0));
+
+      // Stream recovers cleanly on the next valid frame
+      source.add([0xFF, 0xD8, 0x33, 0xFF, 0xD9]);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x33, 0xFF, 0xD9]));
+      expect(controller.fps, equals(1));
+
+      // 2) Complete frame exceeding 16 MiB with EOI + trailing valid frame in same chunk
+      source.add([0xFF, 0xD8]);
+      for (var i = 0; i < 16; i++) {
+        source.add(fillChunk);
+      }
+      source.add([0x42, 0xFF, 0xD9, 0xFF, 0xD8, 0x44, 0xFF, 0xD9]);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x44, 0xFF, 0xD9]));
+      expect(controller.fps, equals(2));
+
+      await controller.stop();
+      await source.close();
+      controller.dispose();
+    });
+
+    test('multi-frame burst notifies once per chunk and parser resets across start calls', () async {
+      final firstSource = StreamController<List<int>>();
+      final secondSource = StreamController<List<int>>();
+      final controller = DesktopStreamController();
+      var notifications = 0;
+
+      await controller.start(
+        baseUrl: 'http://127.0.0.1:5000',
+        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: firstSource.stream),
+      );
+      controller.addListener(() => notifications++);
+
+      // 3 complete frames in a single chunk + start of an incomplete 4th frame
+      firstSource.add([
+        0xFF, 0xD8, 0x01, 0xFF, 0xD9,
+        0xFF, 0xD8, 0x02, 0xFF, 0xD9,
+        0xFF, 0xD8, 0x03, 0xFF, 0xD9,
+        0xFF, 0xD8, 0x04,
+      ]);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x03, 0xFF, 0xD9]));
+      expect(controller.fps, equals(3));
+      expect(notifications, equals(1));
+
+      // Restart stream: incomplete 4th frame from previous stream must not complete with new stream's EOI
+      await controller.start(
+        baseUrl: 'http://127.0.0.1:5000',
+        clientOverride: MockStreamHttpClient(statusCode: 200, responseStream: secondSource.stream),
+      );
+      secondSource.add([0x05, 0xFF, 0xD9]);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.latestFrame, isNull);
+      expect(controller.fps, equals(0));
+
+      secondSource.add([0xFF, 0xD8, 0x06, 0xFF, 0xD9]);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.latestFrame, equals([0xFF, 0xD8, 0x06, 0xFF, 0xD9]));
+      expect(controller.fps, equals(1));
+
+      await controller.stop();
+      await firstSource.close();
+      await secondSource.close();
+      controller.dispose();
+    });
   });
 
   group('DesktopLiveStreamViewer Widget Tests', () {
@@ -429,6 +577,158 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
     });
+
+    testWidgets(
+      'Preview surface is non-focusable when paused, and when playing shows >= 3.0:1 focus ring and opens fullscreen on Enter and Space',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        final theme = buildAppTheme(const ThemeSettings(), Brightness.dark);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: DesktopLiveStreamViewer(
+                controller: controller,
+                baseUrl: 'http://192.168.1.100:5000',
+                client: mockClient,
+              ),
+            ),
+          ),
+        );
+
+        final surfaceFinder = find.byKey(
+          const ValueKey('desktop_live_stream_preview_surface'),
+        );
+        expect(surfaceFinder, findsOneWidget);
+
+        // When paused, AccessibleSurface is non-interactive (no FocusableActionDetector).
+        expect(
+          find.descendant(
+            of: surfaceFinder,
+            matching: find.byType(FocusableActionDetector),
+          ),
+          findsNothing,
+        );
+
+        // Start playing -> AccessibleSurface becomes focusable with localized semantic label.
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+        );
+        await tester.pump();
+
+        expect(
+          find.descendant(
+            of: surfaceFinder,
+            matching: find.byType(FocusableActionDetector),
+          ),
+          findsOneWidget,
+        );
+        final sem = tester.getSemantics(surfaceFinder);
+        expect(sem.flagsCollection.isButton, isTrue);
+        expect(sem.label, contains('Abrir tela ao vivo em tela cheia'));
+
+        // Focus via Tab traversal until the preview surface has focus.
+        final previewFocus = Focus.of(
+          tester.element(
+            find.descendant(
+              of: surfaceFinder,
+              matching: find.byType(GestureDetector),
+            ).first,
+          ),
+        );
+        for (var i = 0; i < 10 && !previewFocus.hasFocus; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(previewFocus.hasFocus, isTrue);
+
+        // Verify visible focus ring with >= 3.0:1 contrast ratio.
+        final decoratedBox = tester.widget<DecoratedBox>(
+          find.descendant(
+            of: surfaceFinder,
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is DecoratedBox &&
+                  w.position == DecorationPosition.foreground,
+            ),
+          ),
+        );
+        final decoration = decoratedBox.decoration as BoxDecoration;
+        expect(decoration.border, isNotNull);
+        final ringColor = (decoration.border! as Border).top.color;
+        expect(
+          AccessibleSurface.contrastRatio(
+            ringColor,
+            theme.scaffoldBackgroundColor,
+          ),
+          greaterThanOrEqualTo(3.0),
+        );
+
+        // Enter opens DesktopFullScreenViewerPage.
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.byType(DesktopFullScreenViewerPage), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'Preview surface opens fullscreen on Space when focused',
+      (tester) async {
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: Scaffold(
+              body: DesktopLiveStreamViewer(
+                controller: controller,
+                baseUrl: 'http://192.168.1.100:5000',
+                client: mockClient,
+              ),
+            ),
+          ),
+        );
+
+        final surfaceFinder = find.byKey(
+          const ValueKey('desktop_live_stream_preview_surface'),
+        );
+        final previewFocus = Focus.of(
+          tester.element(
+            find.descendant(
+              of: surfaceFinder,
+              matching: find.byType(GestureDetector),
+            ).first,
+          ),
+        );
+        for (var i = 0; i < 10 && !previewFocus.hasFocus; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(previewFocus.hasFocus, isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pumpAndSettle();
+        expect(find.byType(DesktopFullScreenViewerPage), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
   });
 
   group('DesktopFullScreenViewerPage Tap-to-Click Tests', () {

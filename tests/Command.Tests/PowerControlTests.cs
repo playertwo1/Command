@@ -233,6 +233,60 @@ namespace Command.Tests
         }
 
         [Fact]
+        public void ExecutePowerAction_WhenJobHistoryThrows_StillExecutesActionAndReturnsSuccess()
+        {
+            bool lockCalled = false;
+            var failingCreateHistory = new Mock<IJobHistoryService>();
+            bool isNew = true;
+            failingCreateHistory
+                .Setup(j => j.GetOrCreateJob(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), out isNew))
+                .Throws(new InvalidOperationException("Simulated job storage failure"));
+
+            var serviceOnCreateFailure = new PowerControlService(
+                jobHistory: failingCreateHistory.Object,
+                lockWorkstationInvoker: () => { lockCalled = true; return true; });
+
+            var createFailureResult = serviceOnCreateFailure.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "lock",
+                Confirmed = true,
+                RequestId = "req_job_create_fail"
+            }, deviceId: "device_x");
+
+            Assert.True(lockCalled);
+            Assert.True(createFailureResult.Success);
+            Assert.Equal("succeeded", createFailureResult.Status);
+            Assert.Equal("lock", createFailureResult.Action);
+            Assert.Null(createFailureResult.JobId);
+
+            bool sleepCalled = false;
+            var failingUpdateHistory = new Mock<IJobHistoryService>();
+            failingUpdateHistory
+                .Setup(j => j.GetOrCreateJob(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), out isNew))
+                .Returns(new CommandJob { Id = "job-1", Status = "running" });
+            failingUpdateHistory
+                .Setup(j => j.UpdateJob(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>()))
+                .Throws(new IOException("Simulated job update failure"));
+
+            var serviceOnUpdateFailure = new PowerControlService(
+                jobHistory: failingUpdateHistory.Object,
+                suspendStateInvoker: () => { sleepCalled = true; return true; });
+
+            var updateFailureResult = serviceOnUpdateFailure.ExecutePowerAction(new PowerActionRequest
+            {
+                Action = "sleep",
+                Confirmed = true,
+                RequestId = "req_job_update_fail"
+            }, deviceId: "device_y");
+
+            Assert.True(sleepCalled);
+            Assert.True(updateFailureResult.Success);
+            Assert.Equal("succeeded", updateFailureResult.Status);
+            Assert.Equal("sleep", updateFailureResult.Action);
+            Assert.Equal("job-1", updateFailureResult.JobId);
+        }
+
+        [Fact]
         public void PowerController_EndpointsWorkProperly()
         {
             var service = new PowerControlService(
@@ -715,6 +769,87 @@ namespace Command.Tests
             }
             await Task.WhenAll(tasks);
             Assert.Equal(1u, concurrentAdapter.DcIndex);
+        }
+
+        [Fact]
+        public void LidPolicy_ReadAndUpdatePreflightAndWriteFailures_PreserveExactContracts()
+        {
+            // No adapter configured: read leaves ErrorCode null, update sets UNSUPPORTED_NO_LID
+            var svcNoAdapter = new PowerControlService(lidPowerAdapter: null, lidStateFilePath: CreateTempLidPath())
+            {
+                AllowNativeExecution = false
+            };
+            var noAdapterRead = svcNoAdapter.GetLidPolicyStatus();
+            Assert.Equal("unsupported_no_lid", noAdapterRead.State);
+            Assert.Null(noAdapterRead.ErrorCode);
+            Assert.Equal("Simulação segura ativa sem adaptador de tampa configurado.", noAdapterRead.ErrorMessage);
+
+            var noAdapterUpdate = svcNoAdapter.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = true, Confirmed = true });
+            Assert.Equal("unsupported_no_lid", noAdapterUpdate.State);
+            Assert.Equal("UNSUPPORTED_NO_LID", noAdapterUpdate.ErrorCode);
+            Assert.Equal("Recurso indisponível sem adaptador de energia de tampa.", noAdapterUpdate.ErrorMessage);
+
+            // Desktop (no lid): read leaves ErrorCode null, update sets UNSUPPORTED_NO_LID
+            var desktop = new FakeLidPowerAdapter { LidPresent = false };
+            var svcDesktop = new PowerControlService(lidPowerAdapter: desktop, lidStateFilePath: CreateTempLidPath());
+            var desktopRead = svcDesktop.GetLidPolicyStatus();
+            Assert.Equal("unsupported_no_lid", desktopRead.State);
+            Assert.Null(desktopRead.ErrorCode);
+            Assert.Equal("Este computador não possui tampa (desktop ou hardware incompatível).", desktopRead.ErrorMessage);
+
+            var desktopUpdate = svcDesktop.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = true, Confirmed = true });
+            Assert.Equal("unsupported_no_lid", desktopUpdate.State);
+            Assert.Equal("UNSUPPORTED_NO_LID", desktopUpdate.ErrorCode);
+            Assert.Equal("Este computador não possui tampa.", desktopUpdate.ErrorMessage);
+
+            // Write failure on enable and on undo preserve scheme-populated DTO properties
+            string statePath = CreateTempLidPath();
+            var schemeGuid = Guid.NewGuid();
+            var adapter = new FakeLidPowerAdapter
+            {
+                LidPresent = true,
+                ActiveSchemeGuid = schemeGuid,
+                ActiveSchemeName = "Alto desempenho",
+                AcIndex = 2,
+                DcIndex = 1,
+                FailWriteOnValue = 0
+            };
+            var svc = new PowerControlService(lidPowerAdapter: adapter, lidStateFilePath: statePath);
+            var enableWriteFail = svc.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = true, Confirmed = true });
+            Assert.Equal("error", enableWriteFail.State);
+            Assert.Equal("EXECUTION_FAILED", enableWriteFail.ErrorCode);
+            Assert.True(enableWriteFail.CanModify);
+            Assert.Equal(schemeGuid.ToString("D"), enableWriteFail.ActiveSchemeGuid);
+            Assert.Equal("Alto desempenho", enableWriteFail.ActiveSchemeName);
+            Assert.Equal(2, enableWriteFail.AcActionIndex);
+            Assert.Equal(1, enableWriteFail.DcActionIndex);
+            Assert.Equal("Hibernar", enableWriteFail.AcActionLabel);
+            Assert.Equal("Suspender", enableWriteFail.DcActionLabel);
+            Assert.False(enableWriteFail.KeepAwakeOnAc);
+            Assert.False(enableWriteFail.ManagedByCommand);
+            Assert.False(enableWriteFail.CanUndo);
+            Assert.Null(enableWriteFail.PreviousAcActionIndex);
+
+            // Enable succeeds, then write fails on undo
+            adapter.FailWriteOnValue = null;
+            var enabled = svc.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = true, Confirmed = true });
+            Assert.Equal("active_by_command", enabled.State);
+
+            adapter.FailWriteOnValue = 2;
+            var undoWriteFail = svc.SetLidPolicy(new LidPowerPolicyUpdateRequest { KeepAwakeOnAc = false, Confirmed = true });
+            Assert.Equal("error", undoWriteFail.State);
+            Assert.Equal("EXECUTION_FAILED", undoWriteFail.ErrorCode);
+            Assert.True(undoWriteFail.CanModify);
+            Assert.Equal(schemeGuid.ToString("D"), undoWriteFail.ActiveSchemeGuid);
+            Assert.Equal(0, undoWriteFail.AcActionIndex);
+            Assert.Equal(1, undoWriteFail.DcActionIndex);
+            Assert.Equal("Não fazer nada", undoWriteFail.AcActionLabel);
+            Assert.Equal("Suspender", undoWriteFail.DcActionLabel);
+            Assert.True(undoWriteFail.KeepAwakeOnAc);
+            Assert.True(undoWriteFail.ManagedByCommand);
+            Assert.True(undoWriteFail.CanUndo);
+            Assert.Equal(2, undoWriteFail.PreviousAcActionIndex);
+            Assert.Equal("Hibernar", undoWriteFail.PreviousAcActionLabel);
         }
 
         private static string CreateTempLidPath() =>

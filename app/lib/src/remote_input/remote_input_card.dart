@@ -1,7 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Card elegante no tema Ametista para acesso rápido ao Trackpad e Teclado Remoto (Fase R1).
 class RemoteInputCard extends StatelessWidget {
@@ -16,7 +16,6 @@ class RemoteInputCard extends StatelessWidget {
     this.onOpenTrackpad,
   });
 
-  static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color cardBg = Color(0xFF161424);
   static const Color buttonBg = Color(0xFF1E1B2E);
   static const Color borderColor = Color(0xFF2E2A4A);
@@ -24,6 +23,11 @@ class RemoteInputCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pcName = targetPc?.name ?? 'PC selecionado';
+    final accent = ensureMinContrast(
+      StatusTheme.of(context).accent,
+      cardBg,
+      minRatio: kWcagMinNormalTextContrast,
+    );
 
     return Card(
       elevation: 0,
@@ -42,12 +46,12 @@ class RemoteInputCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: amethystAccent.withValues(alpha: 0.15),
+                    color: accent.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.mouse,
-                    color: amethystAccent,
+                    color: accent,
                     size: 22,
                   ),
                 ),
@@ -67,8 +71,8 @@ class RemoteInputCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         'Alvo: $pcName',
-                        style: const TextStyle(
-                          color: amethystAccent,
+                        style: TextStyle(
+                          color: accent,
                           fontSize: 13,
                         ),
                       ),
@@ -100,7 +104,7 @@ class RemoteInputCard extends StatelessWidget {
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-                icon: const Icon(Icons.touch_app, color: amethystAccent, size: 20),
+                icon: Icon(Icons.touch_app, color: accent, size: 20),
                 label: const Text(
                   'Abrir Trackpad',
                   style: TextStyle(

@@ -8,7 +8,54 @@
 
 GitHub confirmou notebook-bot arquivado em 18/12/2026 após reserva local verificada. PR #11 preservada sem merge. Instalações existentes e Telegram não foram alterados.
 
-**Registro anterior:** 2026-12-09 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
+[Prompt de início no Claude](docs/PROMPT-CLAUDE-U1.md) · Revalidar os estudos contra a main integrada até 6d1c79c antes de implementar.
+
+**Registro anterior:** 2026-12-12 · **Marco ativo:** Onda v1.6 (release 1.16.0) · **Estado:** IN_PROGRESS
+
+## Textos em inglês e erros legíveis no app (2026-12-12)
+
+- 127 textos fixos em português (Energia, Rotinas, Status, Transferências, Capturas, Trackpad, Dock, Backup) passam por `tr()`, e 270 chaves de `tr()` que não tinham tradução ganharam inglês em `app/lib/core/i18n/en/screens.dart`. Cinco chaves com interpolação (`Colunas: ${...}` e similares) nunca casavam com a tradução e agora usam `{n}`. Os presets de qualidade do vídeo também são traduzidos.
+- Oito avisos que mostravam a exceção crua (`$e`) usam `friendlyPcError`, movido para `app/lib/src/home/friendly_pc_error.dart` (reexportado por `status_page.dart`).
+- Novo `test/i18n_coverage_test.dart`: falha se alguma chave literal de `tr()` em `lib/` ficar sem inglês ou tiver interpolação.
+- Revisão: traduzidos também os textos que ainda ficavam em português nessas telas (mensagens de estado, confirmações, SnackBars, rótulos montados por variável) e `friendlyPcError` deixou de devolver a exceção crua para erros que não são do Dio.
+- Evidência: `flutter test --no-pub` 363/363 PASS; `flutter analyze --no-pub --no-fatal-infos` 0 erros, 0 avisos, 81 infos. Revisão visual em inglês no aparelho: NOT_RUN.
+
+## Feed de atualização do Windows nas releases locais (2026-12-12)
+
+- Causa: `scripts/build-command-installer.ps1` copiava só o `Command-Setup.exe` para a saída e apagava a pasta temporária com `releases.win.json`, `assets.win.json`, `RELEASES` e o `.nupkg`. As releases `command-v1.12.1` a `command-v1.15.0` saíram sem esses arquivos, e o `AppUpdater` (Velopack `GithubSource`) não encontra versão nova nelas; os PCs instalados provavelmente ficam na 1.12.0 (hipótese, não conferida em PC real).
+- Agora o script copia o feed para `update-feed/` ao lado do Setup, falha se faltar `releases.win.json`, `RELEASES` ou o `-full.nupkg`, grava o SHA-256 de cada arquivo no manifesto e lista o que anexar à release.
+- Evidência: build real com `vpk` 1.2.161 no Windows (`-Version 1.16.0`) gerou `Command-Setup.exe` e os quatro arquivos em `update-feed/`; um cliente Velopack de teste lendo essa pasta achou 1.16.0 a partir de 1.12.0 (com download verificado) e de 1.15.0, e nada a partir de 1.16.0. Atualização de um PC real pela release do GitHub: NOT_RUN.
+- Pendente com aprovação do proprietário: anexar o feed à release atual (ou publicar a próxima com ele) para os PCs voltarem a atualizar.
+
+## Verificação de atualização do Android (2026-12-12)
+
+- Causa: `app/lib/src/config/app_update_checker.dart` só aceitava um anexo chamado `Command.apk`; as releases desde a 1.12.1 publicam `Command-vX.Y.Z.apk`, então "Procurar atualização" em Configurações falhava com "Command APK is missing from the release." (achado da spec da PR #29).
+- Agora procura `Command-v<versão da tag>.apk` e, se não houver, `Command.apk`; a URL precisa ser exatamente `github.com/playertwo1/Command/releases/download/<tag>/<nome>`. A leitura da resposta virou `parseAppUpdate`, coberta por `test/app_update_checker_test.dart` (7 testes).
+- Atenção na próxima release: o app 1.15.0 já instalado só procura `Command.apk`; anexar o APK com os dois nomes (`Command.apk` e `Command-vX.Y.Z.apk`) para o botão de atualização dele funcionar.
+- Evidência: `flutter test --no-pub test/app_update_checker_test.dart` 6/6 PASS; `flutter analyze --no-pub --no-fatal-infos` 0 erros, 0 avisos, 79 infos. Teste no aparelho contra a release real: NOT_RUN.
+
+## versionCode Android no workflow de release (2026-12-12)
+
+- Causa: `release.yml` gerava `1000 + GITHUB_RUN_NUMBER`, abaixo do 1017 publicado na 1.15.0; o Android recusa atualizar para um versionCode menor, por isso a 1.14.0 e a 1.15.0 saíram por publicação local.
+- Agora o versionCode vem da versão: `MAJOR*1000000 + MINOR*1000 + PATCH` (1.16.0 → 1016000), calculado por `scripts/android_version_code.py`, que recusa versão inválida, MINOR/PATCH ≥ 1000 e código ≤ 1017. Sem versão nova, o APK de ensaio usa `0.0.0+1` e nada é publicado.
+- Build local de release deve usar o mesmo código: `flutter build apk --release --build-name=X.Y.Z --build-number=$(python scripts/android_version_code.py X.Y.Z)`. O `+1017` do `pubspec.yaml` não serve mais para releases depois da próxima publicada pelo CI.
+- Evidência: `python scripts/test_android_version_code.py` 5/5 PASS; `actionlint` 1.7.7 sem achados em `release.yml`; `python scripts/check.py . --strict` PASS. Execução real do `Command Release` e atualização do APK 1.15.0 no S25: NOT_RUN.
+- Achado fora do escopo: as releases desde a `command-v1.12.1` não têm `releases.win.json`, `assets.win.json`, `RELEASES` nem o `.nupkg`; o `AppUpdater` (Velopack `GithubSource`) não encontra feed nessas releases. Os nomes `Command.apk` e `Command-win-x64.zip` do workflow também diferem dos assets publicados localmente (ver PR #29).
+
+## Release 1.16.0 (2026-12-18)
+
+- Versão decidida pelo semantic-release a partir dos commits desde `command-v1.15.1`: 28 `feat`, sem `BREAKING`, logo minor 1.15.1 -> 1.16.0. Inclui as PRs já em `main` (rotinas na aba Ações com atalho Android e PIN de 4 dígitos, PIN guard, conexão pareada por HTTPS fixado, troubleshooter, backup v2 cifrado, Now Playing, unificação i18n Flutter/Android, migração para `material_ui`).
+- Android `1.16.0+1016000` (fórmula de `scripts/android_version_code.py`, 1.16.0 -> 1016000); `CommandPC.csproj` segue com `<Version>` próprio e é sobrescrito pelo `-p:Version` do workflow.
+- Commit de bump em branch local `release/1.16.0`, sem push e sem tag. Publicação pelo `Command Release` (workflow_dispatch) quando aprovado.
+- Evidência: `python scripts/test_android_version_code.py` 5/5 PASS; `flutter analyze --no-fatal-infos` 0 erros, 0 avisos ("No issues found").
+- NOT_RUN: execução real do `Command Release` e atualização do APK 1.15.1 no aparelho.
+
+## Release 1.15.1 (2026-12-14)
+
+- Patch com correções já em `main` desde a 1.15.0: versionCode derivado da versão (#30), feed Velopack na saída do build local (#31), textos em inglês faltantes e erros sem exceção crua (#32), verificação de atualização acha `Command-vX.Y.Z.apk` (#33), nomes reais dos arquivos nos guias (#34, #29).
+- Android `1.15.1+1015001` (fórmula de `scripts/android_version_code.py`), mesma chave das versões anteriores; Windows `Command-Setup.exe` 1.15.1 com feed de atualização. Publicação local.
+- Gate em `main` limpa: `dotnet test` 702/702 PASS; `flutter test` 370/370 PASS; `flutter analyze` 0 erros e 0 warnings (81 infos); `python scripts/check.py . --strict` PASS.
+- NOT_RUN: teste em hardware real.
 
 ## Release 1.15.0 (2026-12-09)
 
@@ -29,7 +76,7 @@ GitHub confirmou notebook-bot arquivado em 18/12/2026 após reserva local verifi
 - `website/landing/index.html` e `logo.svg` passam a usar os tokens e fontes do DESIGN.md (Roboto Flex, JetBrains Mono). O hero foi reformulado para "Seu PC no bolso" e os 9 cards viraram 3 faixas: controle do PC (com trackpad, energia e Wake-on-LAN), calls e lives, e casa/arquivos/dois PCs. Saíram os rótulos acima dos títulos, o brilho e as revelações ao rolar. O demo do celular usa botões acessíveis (`aria-pressed`) e uma entrada de conexão escalonada com caminho de movimento reduzido.
 - Corrigido: os links de download apontavam para `Command-win-x64.zip` e `Command.apk`, ausentes na release `command-v1.13.1` (404). Agora o Windows usa `releases/latest/download/Command-Setup.exe` e o APK, o tamanho, a versão e o SHA256SUMS vêm da API do GitHub, com fallback para a página da release. O passo 1 e as notas de instalação seguem o guia (SmartScreen, fontes desconhecidas).
 - Evidência: detector sem achados renderizados em 1440 e 390 px, EN e PT; detector de arquivo só com 12 diferenças esperadas de escala (fonte/raio) em relação aos tokens do app; Chrome headless confirma o demo conectado e os dados da v1.13.1. NOT_RUN: o flash dos botões de toque único (a ferramenta não captura animações iniciadas por timer), a escala `:active` e o aceite visual do proprietário. Sem publicação no GitHub Pages.
-- Pendente fora do escopo: `website/docs/*/getting-started/installation.md` ainda cita `Command.apk` e o zip opcional, que não estão na release atual.
+- Corrigido em 2026-12-12 (spec da PR #29): o guia de instalação e a página de build, em PT e EN, citam `Command-vX.Y.Z.apk`, `SHA256SUMS-vX.Y.Z.txt` e `Command-Setup.exe`, e dizem que o zip não é publicado. `mkdocs build --strict` PASS. `README.pt-BR.md` ainda cita os nomes antigos (fora do escopo da spec).
 
 ## Testes sem pedido de firewall (2026-12-09)
 
