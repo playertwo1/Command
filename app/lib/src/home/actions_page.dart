@@ -275,11 +275,7 @@ class _ActionsPageState extends State<ActionsPage>
   Future<void> _handleDownloadFile(TransferItem file) async {
     final result = await overviewController.downloadFile(file);
     if (!mounted || result == null) return;
-    final status = StatusTheme.of(context);
-    Color onBg(Color bg) =>
-        contrastRatio(Colors.white, bg) >= contrastRatio(Colors.black, bg)
-        ? Colors.white
-        : Colors.black;
+    final colors = CommandColors.of(context);
     if (result.errorMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -287,9 +283,9 @@ class _ActionsPageState extends State<ActionsPage>
             tr('Falha ao baixar o arquivo: {error}', {
               'error': result.errorMessage,
             }),
-            style: TextStyle(color: onBg(status.error)),
+            style: TextStyle(color: colors.onDanger),
           ),
-          backgroundColor: status.error,
+          backgroundColor: colors.danger,
         ),
       );
       return;
@@ -302,9 +298,9 @@ class _ActionsPageState extends State<ActionsPage>
               '{fileName}: Download concluído! SHA-256 verificado ({v}...)',
               {'fileName': result.fileName, 'v': result.shaPrefix ?? ''},
             ),
-            style: TextStyle(color: onBg(status.success)),
+            style: TextStyle(color: colors.onSuccess),
           ),
-          backgroundColor: status.success,
+          backgroundColor: colors.success,
         ),
       );
     } else {
@@ -315,9 +311,9 @@ class _ActionsPageState extends State<ActionsPage>
               'AVISO DE SEGURANÇA: Divergência de checksum SHA-256 no arquivo {fileName}!',
               {'fileName': result.fileName},
             ),
-            style: TextStyle(color: onBg(status.error)),
+            style: TextStyle(color: colors.onDanger),
           ),
-          backgroundColor: status.error,
+          backgroundColor: colors.danger,
         ),
       );
     }
@@ -358,7 +354,6 @@ class _ActionsPageState extends State<ActionsPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
     final signalR = overviewController.signalR;
 
     return ListenableBuilder(
@@ -383,7 +378,7 @@ class _ActionsPageState extends State<ActionsPage>
                         Text(
                           targetPc.name,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: status.accent,
+                            color: theme.colorScheme.primary,
                           ),
                         ),
                     ],

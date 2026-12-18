@@ -2,6 +2,7 @@ import 'package:command/core/i18n/i18n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'color_contrast.dart';
+import 'command_colors.dart';
 import 'deck_theme.dart';
 import 'status_theme.dart';
 
@@ -187,6 +188,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
   }
 
   DeckTheme deck;
+  CommandColors commandColors;
   StatusTheme status;
   Color scaffold;
   Color cardBorderColor;
@@ -215,6 +217,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     );
     cardBorderColor = outlineStroke;
     scaffold = preset.background;
+    commandColors = CommandColors.fromPreset(preset, scheme);
     deck = DeckTheme(
       tileStyle: style,
       background: preset.background,
@@ -243,6 +246,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     scheme = scheme.copyWith(outlineVariant: lightOutlineStroke);
     cardBorderColor = lightOutlineStroke;
     scaffold = scheme.surface;
+    commandColors = CommandColors.fromScheme(scheme);
     deck = DeckTheme.fromScheme(scheme, style: style);
     status = StatusTheme.fromScheme(
       scheme,
@@ -267,6 +271,6 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       backgroundColor: scaffold,
       surfaceTintColor: Colors.transparent,
     ),
-    extensions: [deck, status],
+    extensions: [deck, commandColors, status],
   );
 }

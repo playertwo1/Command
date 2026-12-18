@@ -321,9 +321,12 @@ void main() {
       testWidgets(
         'LocalQuickCommandBar hint text meets >= 4.5:1 (${brightness.name})',
         (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
+          final colors = theme.extension<CommandColors>()!;
+
           await tester.pumpWidget(
             MaterialApp(
-              theme: buildAppTheme(const ThemeSettings(), brightness),
+              theme: theme,
               home: const Scaffold(
                 body: LocalQuickCommandBar(targetPcName: 'Test PC'),
               ),
@@ -334,7 +337,7 @@ void main() {
           final hintColor = textField.decoration?.hintStyle?.color;
           expect(hintColor, isNotNull);
           expect(
-            contrastRatio(hintColor!, const Color(0xFF161424)),
+            contrastRatio(hintColor!, colors.surface),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
         },
@@ -343,11 +346,13 @@ void main() {
       testWidgets(
         'TrackpadPage gesture helper text meets >= 4.5:1 (${brightness.name})',
         (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
+          final colors = theme.extension<CommandColors>()!;
           final client = _FakeRemoteInputClient();
 
           await tester.pumpWidget(
             MaterialApp(
-              theme: buildAppTheme(const ThemeSettings(), brightness),
+              theme: theme,
               home: TrackpadPage(client: client),
             ),
           );
@@ -359,7 +364,7 @@ void main() {
           final helperColor = helperText.style?.color;
           expect(helperColor, isNotNull);
           expect(
-            contrastRatio(helperColor!, const Color(0xFF13101C)),
+            contrastRatio(helperColor!, colors.shell),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
 
@@ -367,7 +372,7 @@ void main() {
           final touchIcon = tester.widget<Icon>(find.byIcon(Icons.touch_app));
           expect(touchIcon.color, isNotNull);
           expect(
-            contrastRatio(touchIcon.color!, const Color(0xFF13101C)),
+            contrastRatio(touchIcon.color!, colors.surface),
             greaterThanOrEqualTo(kWcagMinNonTextContrast),
           );
 
@@ -383,7 +388,7 @@ void main() {
                 expect(
                   contrastRatio(
                     hint,
-                    tf.decoration?.fillColor ?? const Color(0xFF13101C),
+                    tf.decoration?.fillColor ?? colors.surface,
                   ),
                   greaterThanOrEqualTo(kWcagMinNormalTextContrast),
                 );
@@ -391,7 +396,7 @@ void main() {
               final counter = tf.decoration?.counterStyle?.color;
               if (counter != null) {
                 expect(
-                  contrastRatio(counter, const Color(0xFF161424)),
+                  contrastRatio(counter, colors.surface),
                   greaterThanOrEqualTo(kWcagMinNormalTextContrast),
                 );
               }

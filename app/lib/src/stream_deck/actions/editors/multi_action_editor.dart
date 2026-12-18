@@ -174,8 +174,8 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
                         ),
                       ),
                       AccessibleIconButton(
-                        icon: const Icon(Icons.delete_outline,
-                            color: Colors.redAccent),
+                        icon: Icon(Icons.delete_outline,
+                            color: CommandColors.of(context).danger),
                         tooltip: tr('Remover passo'),
                         onPressed: () => _update(() => _steps.remove(step)),
                       ),
@@ -232,7 +232,7 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
             if (!remote)
               TextButton.icon(
                 onPressed: _record,
-                icon: const Icon(Icons.fiber_manual_record, color: Colors.redAccent),
+                icon: Icon(Icons.fiber_manual_record, color: CommandColors.of(context).danger),
                 label: Text(tr('Gravar do teclado')),
               ),
           ],
@@ -297,7 +297,7 @@ class _RecordingDialogState extends State<_RecordingDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Row(children: [
-        const Icon(Icons.fiber_manual_record, color: Colors.redAccent),
+        Icon(Icons.fiber_manual_record, color: CommandColors.of(context).danger),
         const SizedBox(width: 8),
         Text(tr('Gravando')),
       ]),

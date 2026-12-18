@@ -99,17 +99,17 @@ class _ConnectionTroubleshooterSheetState
   Color _statusColor(
     TroubleshootStatus status,
     ThemeData theme,
-    StatusTheme statusTheme,
+    CommandColors colors,
   ) {
     switch (status) {
       case TroubleshootStatus.pass:
-        return statusTheme.success;
+        return colors.success;
       case TroubleshootStatus.warning:
-        return statusTheme.warning;
+        return colors.warning;
       case TroubleshootStatus.fail:
-        return statusTheme.error;
+        return colors.danger;
       case TroubleshootStatus.running:
-        return statusTheme.accent;
+        return theme.colorScheme.primary;
       case TroubleshootStatus.pending:
         return theme.colorScheme.onSurfaceVariant;
     }
@@ -118,9 +118,9 @@ class _ConnectionTroubleshooterSheetState
   Widget _statusIcon(
     TroubleshootStatus status,
     ThemeData theme,
-    StatusTheme statusTheme,
+    CommandColors colors,
   ) {
-    final color = _statusColor(status, theme, statusTheme);
+    final color = _statusColor(status, theme, colors);
     switch (status) {
       case TroubleshootStatus.pass:
         return Icon(Icons.check_circle, color: color, size: 22);
@@ -142,7 +142,7 @@ class _ConnectionTroubleshooterSheetState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final statusTheme = StatusTheme.of(context);
+    final colors = CommandColors.of(context);
     final hasFailures = _checks.any((c) => c.status == TroubleshootStatus.fail);
     final hasWarnings =
         _checks.any((c) => c.status == TroubleshootStatus.warning);
@@ -157,7 +157,7 @@ class _ConnectionTroubleshooterSheetState
         decoration: BoxDecoration(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           border: Border.all(
-            color: statusTheme.accent.withValues(alpha: 0.3),
+            color: theme.colorScheme.primary.withValues(alpha: 0.3),
             width: 1,
           ),
         ),
@@ -172,7 +172,7 @@ class _ConnectionTroubleshooterSheetState
                     children: [
                       Icon(
                         Icons.troubleshoot,
-                        color: statusTheme.accent,
+                        color: theme.colorScheme.primary,
                         size: 24,
                       ),
                       const SizedBox(width: 8),
@@ -219,7 +219,7 @@ class _ConnectionTroubleshooterSheetState
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final check = _checks[index];
-                  final color = _statusColor(check.status, theme, statusTheme);
+                  final color = _statusColor(check.status, theme, colors);
                   return Container(
                     key: ValueKey('troubleshoot_check_${check.id}'),
                     padding: const EdgeInsets.all(12),
@@ -237,7 +237,7 @@ class _ConnectionTroubleshooterSheetState
                       children: [
                         Row(
                           children: [
-                            _statusIcon(check.status, theme, statusTheme),
+                            _statusIcon(check.status, theme, colors),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -328,8 +328,8 @@ class _ConnectionTroubleshooterSheetState
                 FilledButton.icon(
                   key: const ValueKey('troubleshooter_export_button'),
                   style: FilledButton.styleFrom(
-                    backgroundColor: statusTheme.accent,
-                    foregroundColor: bestForegroundColor(statusTheme.accent),
+                    backgroundColor: theme.colorScheme.primary,
+                    foregroundColor: theme.colorScheme.onPrimary,
                   ),
                   onPressed: _running
                       ? null

@@ -229,9 +229,10 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
 
   Widget _statusCard() {
     return Watch((context) {
+      final colors = CommandColors.of(context);
       final s = Injector.get<SignalRService>().obsState.value;
       final connected = s['connected'] == true;
-      final color = connected ? Colors.green : Colors.blueGrey;
+      final color = connected ? colors.success : colors.neutral;
       final scene = s['currentScene'];
       final rec = s['recording'] == true;
       final live = s['streaming'] == true;

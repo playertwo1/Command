@@ -293,7 +293,7 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: CommandColors.of(context).onScrim,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: colors.outlineVariant),
               ),
@@ -319,7 +319,7 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
 
     switch (_uiState) {
       case _PairingUiState.paired:
-        const green = Color(0xFF2E9E6B);
+        final green = CommandColors.of(context).success;
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
@@ -330,7 +330,7 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.check_circle_outline, color: green, size: 20),
+              Icon(Icons.check_circle_outline, color: green, size: 20),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(

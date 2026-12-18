@@ -216,11 +216,12 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
   }
 
   Widget _statusCard(bool paired, bool pushOn, int deviceCount) {
+    final colors = CommandColors.of(context);
     return Card(
       child: ListTile(
         leading: Icon(
           paired ? Icons.cloud_done : Icons.cloud_off,
-          color: paired ? Colors.green : Colors.grey,
+          color: paired ? colors.success : colors.neutral,
         ),
         title: Text(paired ? tr('Conta vinculada') : tr('Não vinculado')),
         subtitle: Text(paired
@@ -255,6 +256,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
   }
 
   Widget _qrCard() {
+    final colors = CommandColors.of(context);
     final qrBytes = Base64ImageCache.decode(_qrBase64);
     return Card(
       child: Padding(
@@ -292,7 +294,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
                   : tr('Expirado — gere outro'),
               style: TextStyle(
                 fontSize: 12,
-                color: _secondsLeft > 20 ? Colors.grey : Colors.orange,
+                color: _secondsLeft > 20 ? colors.muted : colors.warning,
               ),
             ),
           ],
@@ -322,6 +324,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
               ),
             ),
           ...devices.map((d) {
+            final colors = CommandColors.of(context);
             final device = d as Map;
             final online = device['online'] == true;
             final room = (device['roomName'] as String?)?.trim();
@@ -330,7 +333,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
               dense: true,
               leading: Icon(
                 online ? Icons.lightbulb : Icons.lightbulb_outline,
-                color: online ? Colors.amber : Colors.grey,
+                color: online ? colors.warning : colors.neutral,
               ),
               title: Text('${device['name']}'),
               subtitle: Text(
@@ -355,7 +358,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
 
   Widget _oemWarningCard() {
     return Card(
-      color: Colors.orange.withValues(alpha: 0.08),
+      color: CommandColors.of(context).warningContainer,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

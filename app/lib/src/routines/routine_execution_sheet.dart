@@ -106,16 +106,13 @@ class RoutineConfirmationSheet extends StatelessWidget {
   final bool pinGuardEnabled;
   final String? targetPcName;
 
-  static const Color _surfaceBg = Color(0xFF161424);
-  static const Color _stepBg = Color(0xFF1E1B2E);
-  static const Color _borderColor = Color(0xFF2E2A4A);
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = CommandColors.of(context);
     final accent = ensureMinContrast(
       StatusTheme.of(context).accent,
-      _surfaceBg,
+      colors.surface,
       minRatio: kWcagMinNormalTextContrast,
     );
     final onAccent = bestForegroundColor(accent);
@@ -125,13 +122,13 @@ class RoutineConfirmationSheet extends StatelessWidget {
 
     return SafeArea(
       child: Container(
-        decoration: const BoxDecoration(
-          color: _surfaceBg,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           border: Border(
-            top: BorderSide(color: _borderColor, width: 1.5),
-            left: BorderSide(color: _borderColor, width: 1.5),
-            right: BorderSide(color: _borderColor, width: 1.5),
+            top: BorderSide(color: colors.border, width: 1.5),
+            left: BorderSide(color: colors.border, width: 1.5),
+            right: BorderSide(color: colors.border, width: 1.5),
           ),
         ),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -145,7 +142,7 @@ class RoutineConfirmationSheet extends StatelessWidget {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white24,
+                    color: colors.border,
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -181,7 +178,7 @@ class RoutineConfirmationSheet extends StatelessWidget {
                         Text(
                           routine.name,
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: Colors.white,
+                            color: colors.foreground,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -195,7 +192,7 @@ class RoutineConfirmationSheet extends StatelessWidget {
                 Text(
                   routine.description,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: Colors.white70,
+                    color: colors.muted,
                   ),
                 ),
               ],
@@ -224,9 +221,9 @@ class RoutineConfirmationSheet extends StatelessWidget {
                 const SizedBox(height: 14),
                 Container(
                   decoration: BoxDecoration(
-                    color: _stepBg,
+                    color: colors.elevated,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _borderColor),
+                    border: Border.all(color: colors.border),
                   ),
                   padding: const EdgeInsets.all(12),
                   child: Column(
@@ -234,9 +231,9 @@ class RoutineConfirmationSheet extends StatelessWidget {
                     children: [
                       for (var i = 0; i < routine.steps.length; i++) ...[
                         if (i > 0)
-                          const Divider(
+                          Divider(
                             height: 16,
-                            color: _borderColor,
+                            color: colors.border,
                           ),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,8 +250,8 @@ class RoutineConfirmationSheet extends StatelessWidget {
                                 children: [
                                   Text(
                                     '${i + 1}. ${formatRoutineActionLabel(routine.steps[i])}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
+                                    style: TextStyle(
+                                      color: colors.foreground,
                                       fontSize: 13,
                                       fontWeight: FontWeight.w500,
                                     ),
@@ -265,8 +262,8 @@ class RoutineConfirmationSheet extends StatelessWidget {
                                       tr('Espera após passo: {ms} ms', {
                                         'ms': routine.steps[i].delayMs,
                                       }),
-                                      style: const TextStyle(
-                                        color: Colors.white54,
+                                      style: TextStyle(
+                                        color: colors.muted,
                                         fontSize: 11,
                                       ),
                                     ),
@@ -289,8 +286,8 @@ class RoutineConfirmationSheet extends StatelessWidget {
                     Expanded(
                       child: Text(
                         tr('O PIN de 4 dígitos será solicitado a seguir.'),
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: TextStyle(
+                          color: colors.muted,
                           fontSize: 12,
                         ),
                       ),
@@ -305,8 +302,8 @@ class RoutineConfirmationSheet extends StatelessWidget {
                     child: OutlinedButton(
                       key: const Key('btn_routine_confirm_cancel'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white70,
-                        side: const BorderSide(color: _borderColor),
+                        foregroundColor: colors.muted,
+                        side: BorderSide(color: colors.border),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(999),
@@ -359,17 +356,18 @@ class _MetaChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
     final accent = ensureMinContrast(
       StatusTheme.of(context).accent,
-      const Color(0xFF1E1B2E),
+      colors.elevated,
       minRatio: kWcagMinNonTextContrast,
     );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1B2E),
+        color: colors.elevated,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: const Color(0xFF2E2A4A)),
+        border: Border.all(color: colors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -378,8 +376,8 @@ class _MetaChip extends StatelessWidget {
           const SizedBox(width: 5),
           Text(
             label,
-            style: const TextStyle(
-              color: Colors.white70,
+            style: TextStyle(
+              color: colors.muted,
               fontSize: 11.5,
               fontWeight: FontWeight.w500,
             ),

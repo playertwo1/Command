@@ -1,4 +1,3 @@
-import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Componente visual leve de sparkline (60s) para métricas de hardware (Command v0.2 - S5).
@@ -26,14 +25,14 @@ class MetricSparkline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveLineColor = lineColor ?? StatusTheme.of(context).accent;
+    final resolvedColor = lineColor ?? Theme.of(context).colorScheme.primary;
     return SizedBox(
       height: height,
       width: width ?? double.infinity,
       child: CustomPaint(
         painter: _SparklinePainter(
           values: values,
-          lineColor: effectiveLineColor,
+          lineColor: resolvedColor,
           strokeWidth: strokeWidth,
           minY: minY,
           maxY: maxY,
