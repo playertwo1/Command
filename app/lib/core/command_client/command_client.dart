@@ -159,8 +159,6 @@ class CommandClient {
 
   // ---- Routines ----
   Future<List<RoutineDefinitionData>> getRoutines() => routinesClient.getRoutines();
-  Future<RoutineDefinitionData> saveRoutine(RoutineDefinitionData routine) => routinesClient.saveRoutine(routine);
-  Future<void> deleteRoutine(String id) => routinesClient.deleteRoutine(id);
   Future<RoutineExecutionResult> executeRoutine(String id, {bool confirmed = true, String? deviceId}) =>
       routinesClient.executeRoutine(id, confirmed: confirmed, deviceId: deviceId);
 
