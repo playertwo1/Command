@@ -14,7 +14,6 @@ import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
 import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
 import 'package:command/src/stream_deck/backup/backup_file.dart';
 import 'package:command/src/stream_deck/backup/backup_import_flow.dart';
-import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/buttons/button_look.dart';
@@ -1183,20 +1182,17 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
   }
 
   Widget _backdropImage(String image) {
-    try {
-      final bytes = base64Decode(ButtonLook.stripDataUri(image));
-      if (buttonImageKind(bytes) == ButtonImageKind.svg) {
-        return SvgPicture.memory(bytes, fit: BoxFit.cover);
-      }
-      return Image.memory(
-        bytes,
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-      );
-    } catch (_) {
-      return const SizedBox.shrink();
+    final bytes = Base64ImageCache.decode(image);
+    if (bytes == null) return const SizedBox.shrink();
+    if (buttonImageKind(bytes) == ButtonImageKind.svg) {
+      return SvgPicture.memory(bytes, fit: BoxFit.cover);
     }
+    return Image.memory(
+      bytes,
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+    );
   }
 
   Widget _profileBackdrop(DeckProfile? profile) {

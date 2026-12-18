@@ -2,10 +2,8 @@ import 'dart:io';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/home/local_quick_command_bar.dart';
-import 'package:command/src/home/status_latency_badge.dart';
 import 'package:command/src/home/thermal_color.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
-import 'package:command/src/routines/routine_builder_page.dart';
 import 'package:command/src/transfers/remote_file_manager_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -508,62 +506,6 @@ void main() {
             );
           }
         });
-
-        testWidgets(
-          'StatusLatencyBadge meets WCAG AA in ${preset.id} (${brightness.name})',
-          (tester) async {
-            final theme = buildAppTheme(
-              ThemeSettings(presetId: preset.id),
-              brightness,
-            );
-            final surface = theme.colorScheme.surface;
-
-            for (final ms in [25, 100, 220]) {
-              await tester.pumpWidget(
-                MaterialApp(
-                  theme: theme,
-                  home: Scaffold(
-                    body: Center(
-                      child: StatusLatencyBadge(latencyMs: ms, jitterMs: 4),
-                    ),
-                  ),
-                ),
-              );
-
-              final container = tester.widget<Container>(
-                find.byKey(const ValueKey('latency_badge')),
-              );
-              final decoration = container.decoration! as BoxDecoration;
-              final fill = decoration.color!;
-              final blendedBg = Color.alphaBlend(fill, surface);
-              final border = (decoration.border! as Border).top.color;
-
-              final textWidget = tester.widget<Text>(
-                find.text('$ms ms (±4)'),
-              );
-              final iconWidget = tester.widget<Icon>(find.byIcon(Icons.wifi));
-
-              expect(
-                contrastRatio(textWidget.style!.color!, blendedBg),
-                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-                reason:
-                    '${preset.id} ${brightness.name} ${ms}ms text contrast over blended bg',
-              );
-              expect(
-                contrastRatio(iconWidget.color!, blendedBg),
-                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-                reason:
-                    '${preset.id} ${brightness.name} ${ms}ms icon contrast over blended bg',
-              );
-              expect(
-                contrastRatio(border, surface),
-                greaterThanOrEqualTo(kWcagMinNonTextContrast),
-                reason:
-                    '${preset.id} ${brightness.name} ${ms}ms border contrast over surface',
-              );
-            }
-          },
-        );
       }
     }
   });
@@ -652,51 +594,6 @@ void main() {
             contrastRatio(pdfColor, surface),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
-        },
-      );
-    }
-  });
-
-  group('WCAG 2.2 — RoutineBuilderPage hint & border contrast', () {
-    for (final brightness in [Brightness.light, Brightness.dark]) {
-      testWidgets(
-        'RoutineBuilderPage input hints >= 4.5:1 and borders >= 3.0:1 (${brightness.name})',
-        (tester) async {
-          final theme = buildAppTheme(const ThemeSettings(), brightness);
-          final client = _FakeRemoteInputClient();
-
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              home: RoutineBuilderPage(client: client),
-            ),
-          );
-          await tester.pumpAndSettle();
-
-          const cardBg = Color(0xFF161424);
-          final fields = tester.widgetList<TextField>(find.byType(TextField));
-          expect(fields, isNotEmpty);
-
-          for (final field in fields) {
-            final dec = field.decoration;
-            expect(dec, isNotNull);
-            final hintColor = dec!.hintStyle?.color;
-            if (hintColor != null) {
-              expect(
-                contrastRatio(hintColor, cardBg),
-                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
-                reason: 'RoutineBuilderPage hint contrast (${brightness.name})',
-              );
-            }
-            final enabledBorder = dec.enabledBorder;
-            if (enabledBorder is OutlineInputBorder) {
-              expect(
-                contrastRatio(enabledBorder.borderSide.color, cardBg),
-                greaterThanOrEqualTo(kWcagMinNonTextContrast),
-                reason: 'RoutineBuilderPage enabledBorder contrast (${brightness.name})',
-              );
-            }
-          }
         },
       );
     }

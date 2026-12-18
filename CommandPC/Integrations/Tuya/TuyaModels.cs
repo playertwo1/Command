@@ -48,12 +48,6 @@ namespace Command.Services.Tuya
         public string Name { get; set; } = "";
     }
 
-    public class TuyaRoom
-    {
-        public string Id { get; set; } = "";
-        public string Name { get; set; } = "";
-    }
-
     public class TuyaDevice
     {
         public string Id { get; set; } = "";

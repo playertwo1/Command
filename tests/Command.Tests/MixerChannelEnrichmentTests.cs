@@ -111,5 +111,92 @@ namespace Command.Tests
 
             Assert.Null(master.Channels);
         }
+
+        [Fact]
+        public void IconCache_ReusesExtractedIcon_ForRepeatedCallsAndCaseInsensitivePaths()
+        {
+            MixerChannel.ClearIconCache();
+            int extractCount = 0;
+
+            string? FakeExtractor(string path)
+            {
+                extractCount++;
+                return "data:image/png;base64,QUJD";
+            }
+
+            var first = MixerChannel.GetOrExtractIconDataUri(@"C:\Apps\Spotify\Spotify.exe", FakeExtractor);
+            var second = MixerChannel.GetOrExtractIconDataUri(@"C:\Apps\Spotify\Spotify.exe", FakeExtractor);
+            var third = MixerChannel.GetOrExtractIconDataUri(@"c:\apps\spotify\spotify.exe", FakeExtractor);
+
+            Assert.Equal("data:image/png;base64,QUJD", first);
+            Assert.Equal(first, second);
+            Assert.Equal(first, third);
+            Assert.Equal(1, extractCount);
+            Assert.Equal(1, MixerChannel.IconCacheCount);
+        }
+
+        [Fact]
+        public void IconCache_DoesNotCacheNullOrFailedExtraction_SoRetrySucceeds()
+        {
+            MixerChannel.ClearIconCache();
+            int attempts = 0;
+
+            string? FlakyExtractor(string path)
+            {
+                attempts++;
+                return attempts == 1 ? null : "data:image/png;base64,UkVUUlk=";
+            }
+
+            var first = MixerChannel.GetOrExtractIconDataUri(@"C:\Apps\Locked\app.exe", FlakyExtractor);
+            var second = MixerChannel.GetOrExtractIconDataUri(@"C:\Apps\Locked\app.exe", FlakyExtractor);
+            var third = MixerChannel.GetOrExtractIconDataUri(@"C:\Apps\Locked\app.exe", FlakyExtractor);
+
+            Assert.Null(first);
+            Assert.Equal("data:image/png;base64,UkVUUlk=", second);
+            Assert.Equal(second, third);
+            Assert.Equal(2, attempts);
+        }
+
+        [Fact]
+        public void IconCache_EnforcesBoundedCap()
+        {
+            MixerChannel.ClearIconCache();
+
+            for (int i = 0; i < MixerChannel.MaxIconCacheEntries + 10; i++)
+            {
+                var uri = MixerChannel.GetOrExtractIconDataUri($@"C:\Apps\App{i}\app.exe", _ => $"data:image/png;base64,icon{i}");
+                Assert.NotNull(uri);
+            }
+
+            Assert.True(MixerChannel.IconCacheCount <= MixerChannel.MaxIconCacheEntries);
+        }
+
+        [Fact]
+        public void DescribeFromProcess_CachesIconAcrossRepeatedCalls_WhileRefreshingDescription()
+        {
+            MixerChannel.ClearIconCache();
+            int extractCount = 0;
+            var pid = System.Environment.ProcessId;
+
+            string? FakeExtractor(string path)
+            {
+                extractCount++;
+                return "data:image/png;base64,TElWRQ==";
+            }
+
+            var first = new MixerChannel();
+            first.DescribeFromProcess(pid, FakeExtractor);
+
+            var second = new MixerChannel { Description = "stale-title" };
+            second.DescribeFromProcess(pid, FakeExtractor);
+
+            Assert.Equal(pid, first.Id);
+            Assert.Equal(pid, second.Id);
+            Assert.False(string.IsNullOrWhiteSpace(second.Description));
+            Assert.NotEqual("stale-title", second.Description);
+            Assert.Equal("data:image/png;base64,TElWRQ==", first.Icon);
+            Assert.Equal(first.Icon, second.Icon);
+            Assert.Equal(1, extractCount);
+        }
     }
 }

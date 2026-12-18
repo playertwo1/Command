@@ -80,15 +80,22 @@ namespace Command.Audio
 
         public IAudioDevice? GetDevice(string id)
         {
+            MMDevice? dev = null;
             try
             {
                 using var devices = new MMDeviceEnumerator();
-                var dev = devices.GetDevice(id);
+                dev = devices.GetDevice(id);
                 if (dev == null) return null;
+                if (dev.State != DeviceState.Active)
+                {
+                    dev.Dispose();
+                    return null;
+                }
                 return new NAudioDeviceAdapter(dev);
             }
             catch
             {
+                dev?.Dispose();
                 return null;
             }
         }
