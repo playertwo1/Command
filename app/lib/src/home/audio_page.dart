@@ -1,5 +1,5 @@
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'home_controller.dart';
 import 'mixer_page.dart';
 
@@ -40,53 +40,79 @@ class AudioPage extends StatelessWidget {
       body: Watch((context) {
         final outputs = controller.outputs.value;
         final inputs = controller.inputs.value;
+        final mediaSessions = controller.mediaSessions.value;
+        final activeSession = controller.selectedMediaSession;
 
         return LayoutBuilder(
           builder: (context, c) {
             final wide = c.maxWidth > 600; // deitado/tablet
+            final nowPlaying = activeSession != null
+                ? _nowPlayingSection(
+                    context,
+                    mediaSessions.values.toList(),
+                    activeSession,
+                  )
+                : null;
+
             if (wide) {
               // Lado a lado, cada coluna com seu próprio scroll/refresh.
-              return Row(
+              return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (nowPlaying != null) nowPlaying,
                   Expanded(
-                    child: _labeled(
-                      'Saídas',
-                      Icons.volume_up,
-                      MixerList(
-                        devices: outputs,
-                        controller: controller,
-                        isInput: false,
-                        onRefresh: controller.fetchOutputs,
-                      ),
-                    ),
-                  ),
-                  const VerticalDivider(width: 1),
-                  Expanded(
-                    child: _labeled(
-                      'Entradas',
-                      Icons.mic,
-                      MixerList(
-                        devices: inputs,
-                        controller: controller,
-                        isInput: true,
-                        onRefresh: controller.fetchInputs,
-                      ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _labeled(
+                            'Saídas',
+                            Icons.volume_up,
+                            MixerList(
+                              devices: outputs,
+                              controller: controller,
+                              isInput: false,
+                              onRefresh: () async {
+                                await controller.fetchOutputs();
+                                await controller.fetchMediaSessions();
+                              },
+                            ),
+                          ),
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(
+                          child: _labeled(
+                            'Entradas',
+                            Icons.mic,
+                            MixerList(
+                              devices: inputs,
+                              controller: controller,
+                              isInput: true,
+                              onRefresh: () async {
+                                await controller.fetchInputs();
+                                await controller.fetchMediaSessions();
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               );
             }
 
-            // Em pé: scroll contínuo (Saídas, depois Entradas).
+            // Em pé: scroll contínuo (Tocando agora, Saídas, depois Entradas).
             return RefreshIndicator(
               onRefresh: () async {
+                await controller.fetchMediaSessions();
                 await controller.fetchOutputs();
                 await controller.fetchInputs();
               },
               child: ListView(
                 padding: const EdgeInsets.only(bottom: 80),
                 children: [
+                  if (nowPlaying != null) nowPlaying,
                   _header('Saídas', Icons.volume_up),
                   if (outputs.isEmpty)
                     _empty('Nenhuma saída encontrada.')
@@ -113,6 +139,111 @@ class AudioPage extends StatelessWidget {
         );
       }),
     );
+  }
+
+  Widget _nowPlayingSection(
+    BuildContext context,
+    List<MediaSession> sessions,
+    MediaSession activeSession,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _header('Tocando agora', Icons.music_note),
+        Semantics(
+          label: tr('Selecionar player de mídia'),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final session in sessions)
+                  ChoiceChip(
+                    key: Key('media-switcher-${session.id ?? ''}'),
+                    selected: session.id == activeSession.id,
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    avatar: Icon(
+                      session.isPlaying ? Icons.play_arrow : Icons.music_note,
+                      size: 16,
+                    ),
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 180),
+                      child: Text(
+                        _sessionSwitcherLabel(session),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    onSelected: session.id == null
+                        ? null
+                        : (_) => controller.selectMediaSession(session.id),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        MediaControlWidget(
+          session: activeSession,
+          onCommand: (command) async {
+            final id = activeSession.id;
+            if (id == null) return;
+            final error = await controller.sendMediaCommand(id, command);
+            if (error != null && context.mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(error)));
+            }
+          },
+          onSeek: (position) async {
+            final id = activeSession.id;
+            if (id == null) return;
+            final error = await controller.seekMediaSession(id, position);
+            if (error != null && context.mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(error)));
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  String _sessionSwitcherLabel(MediaSession session) {
+    final app = _formatSourceApp(session.id);
+    final title = session.title?.trim();
+    if (title != null && title.isNotEmpty) {
+      return app.isNotEmpty ? '$app · $title' : title;
+    }
+    return app.isNotEmpty ? app : tr('Faixa desconhecida');
+  }
+
+  String _formatSourceApp(String? rawId) {
+    if (rawId == null || rawId.trim().isEmpty) return '';
+    var cleaned = rawId.trim();
+    if (cleaned.contains('!')) {
+      cleaned = cleaned.split('!').first;
+    }
+    if (cleaned.contains('_')) {
+      cleaned = cleaned.split('_').first;
+    }
+    if (cleaned.contains('\\')) {
+      cleaned = cleaned.split('\\').last;
+    }
+    if (cleaned.contains('/')) {
+      cleaned = cleaned.split('/').last;
+    }
+    if (cleaned.toLowerCase().endsWith('.exe')) {
+      cleaned = cleaned.substring(0, cleaned.length - 4);
+    }
+    if (cleaned.contains('.')) {
+      final parts = cleaned.split('.');
+      cleaned = parts.last.isNotEmpty ? parts.last : cleaned;
+    }
+    return cleaned;
   }
 
   // Coluna com cabeçalho + lista que preenche (modo deitado).

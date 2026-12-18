@@ -11,7 +11,7 @@ import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
 import 'package:command/src/stream_deck/widgets/connection_chip.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SteamDeckDesktopLayout extends StatefulWidget {
   final StreamDeckController controller;

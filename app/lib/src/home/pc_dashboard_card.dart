@@ -1,8 +1,9 @@
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../connection/pc_store.dart';
 import '../services/signalr_service.dart';
+import 'status_latency_badge.dart';
 import 'thermal_color.dart';
 
 /// Unified PC status and target switcher card.
@@ -276,55 +277,6 @@ class PcDashboardCard extends StatelessWidget {
     );
   }
 
-  Widget _buildLatencyBadge(int latency, int? jitter, CommandColors colors) {
-    final Color badgeColor;
-    if (latency <= 50) {
-      badgeColor = colors.success;
-    } else if (latency <= 150) {
-      badgeColor = colors.warning;
-    } else {
-      badgeColor = colors.danger;
-    }
-
-    final jitterText = jitter != null ? ' (±$jitter)' : '';
-
-    return Tooltip(
-      message: 'RTT: ${latency}ms | Jitter: ${jitter ?? 0}ms',
-      child: InkWell(
-        onTap: onMeasureLatency,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          key: const ValueKey('latency_badge'),
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: BoxDecoration(
-            color: badgeColor.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: badgeColor.withValues(alpha: 0.4),
-              width: 0.8,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.wifi, size: 11, color: badgeColor),
-              const SizedBox(width: 3),
-              Text(
-                '$latency ms$jitterText',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: badgeColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _fallbackPcCard(BuildContext context, SignalRService? connection) {
     return Watch((context) {
       final status = connection?.connectionStatus.value;
@@ -403,7 +355,11 @@ class PcDashboardCard extends StatelessWidget {
                 ),
                 if (online && latencyMs != null) ...[
                   const SizedBox(width: 8),
-                  _buildLatencyBadge(latencyMs!, jitterMs, colors),
+                  StatusLatencyBadge(
+                    latencyMs: latencyMs!,
+                    jitterMs: jitterMs,
+                    onTap: onMeasureLatency,
+                  ),
                 ],
               ],
             ),
@@ -571,7 +527,11 @@ class PcDashboardCard extends StatelessWidget {
                           ),
                           if (isPrimarySlot && latencyMs != null) ...[
                             const SizedBox(width: 4),
-                            _buildLatencyBadge(latencyMs!, jitterMs, colors),
+                            StatusLatencyBadge(
+                              latencyMs: latencyMs!,
+                              jitterMs: jitterMs,
+                              onTap: onMeasureLatency,
+                            ),
                           ],
                         ],
                       )

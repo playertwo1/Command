@@ -1,7 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:command/src/stream_deck/widgets/editor/look_pickers.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Nome do perfil e os apps que o trazem para a frente quando ganham o foco no PC.
 class ProfileSettingsDialog extends StatefulWidget {

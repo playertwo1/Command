@@ -86,7 +86,7 @@ header.scrolled{border-color:var(--border)}
   .nav{gap:var(--s2) var(--s3);padding-block:var(--s2)}
   .nav-toggle{display:inline-flex}
   .nav-actions{gap:var(--s2);flex-wrap:wrap}
-  .nav-links{order:10;flex-basis:100%;flex-direction:column;align-items:stretch;gap:0;padding-top:var(--s2);border-top:1px solid var(--border)}
+  .nav-links{flex-basis:100%;flex-direction:column;align-items:stretch;gap:0;padding-block:var(--s2);border-top:1px solid var(--border)}
   .nav-links:not(.open){display:none}
   .nav-links a{padding:0 var(--s1)}
 }
@@ -118,7 +118,7 @@ header.scrolled{border-color:var(--border)}
 .status{display:inline-flex;align-items:center;gap:6px;color:var(--fg);font-weight:500}
 .status i{width:8px;height:8px;border-radius:50%;background:var(--success);transition:background-color .3s}
 .chip{font:500 .75rem var(--mono);padding:2px 8px;border-radius:var(--r-pill);border:1px solid var(--border);color:var(--muted)}
-.demo-pause{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:24px;min-height:24px;padding:2px 8px;border-radius:var(--r-pill);border:1px solid var(--border);background:var(--surface);color:var(--fg);font:500 .75rem/1 var(--mono);cursor:pointer;transition:border-color .15s,background-color .15s,color .15s}
+.demo-pause{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:24px;min-height:24px;padding:2px 8px;border-radius:var(--r-pill);border:1px solid var(--border-control);background:var(--surface);color:var(--fg);font:500 .75rem/1 var(--mono);cursor:pointer;transition:border-color .15s,background-color .15s,color .15s}
 .demo-pause svg{width:12px;height:12px;color:var(--accent)}
 .demo-pause:hover{border-color:var(--primary);background:var(--elevated)}
 .demo-pause[aria-pressed=true]{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 20%,var(--surface))}
@@ -201,8 +201,8 @@ h2{font-size:clamp(2rem,1.4rem + 2.4vw,3rem);font-weight:620;font-variation-sett
 .dl b{font-size:1.125rem;font-weight:620}
 .dl .file{font:400 .8125rem var(--mono);color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .dl .note{font-size:.875rem;color:var(--muted);line-height:1.55}
-.release{margin-top:var(--s4);font:400 .8125rem var(--mono);color:var(--muted)}
-.release a{text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--border-control)}
+.release{margin-top:var(--s4);display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s2);font:400 .8125rem var(--mono);color:var(--muted)}
+.release a{display:inline-flex;align-items:center;min-height:24px;min-width:24px;padding-block:4px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--border-control)}
 .release a:hover{text-decoration-color:var(--primary)}
 .final .cta{margin-top:var(--s6)}
 @media (max-width:640px){.dl{grid-template-columns:1fr}}
@@ -210,7 +210,7 @@ h2{font-size:clamp(2rem,1.4rem + 2.4vw,3rem);font-weight:620;font-variation-sett
 footer{border-top:1px solid var(--border);padding:var(--s6) 0;color:var(--muted);font-size:.875rem}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:var(--s4);flex-wrap:wrap}
 .foot nav{display:flex;gap:var(--s5);flex-wrap:wrap}
-.foot a{text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px;transition:color .15s,text-decoration-color .15s}
+.foot a{text-decoration:underline;text-decoration-color:var(--border-control);text-underline-offset:4px;transition:color .15s,text-decoration-color .15s}
 .foot a:hover{color:var(--fg);text-decoration-color:var(--primary)}
 
 @media (prefers-reduced-motion:reduce){
@@ -264,7 +264,7 @@ footer{border-top:1px solid var(--border);padding:var(--s6) 0;color:var(--muted)
         <path class="i-close" d="M6 6l12 12M18 6L6 18"/>
       </svg>
     </button>
-    <nav id="nav-menu" class="nav-links" aria-label="Main">
+    <nav id="nav-menu" class="nav-links" aria-label="Main" data-i18n-aria="nav.main">
       <a href="#features" data-i18n="nav.features">Features</a>
       <a href="#how" data-i18n="nav.how">How it works</a>
       <a href="docs/" data-docs data-i18n="nav.docs">Docs</a>
@@ -272,7 +272,7 @@ footer{border-top:1px solid var(--border);padding:var(--s6) 0;color:var(--muted)
     </nav>
     <div class="nav-actions">
       <a class="nav-dl" href="#download" data-i18n="nav.download">Download</a>
-      <div class="lang" role="group" aria-label="Language">
+      <div class="lang" role="group" aria-label="Language" data-i18n-aria="nav.lang">
         <button type="button" data-lang="en" lang="en" aria-pressed="true">EN</button>
         <button type="button" data-lang="pt" lang="pt-BR" aria-pressed="false">PT</button>
       </div>
@@ -431,7 +431,7 @@ curl -X POST http://pc:4787/api/StreamDeck/execute \
 <footer>
   <div class="wrap foot">
     <span>© Command · <a href="https://github.com/playertwo1/Command/blob/main/LICENSE">Apache 2.0</a> · <span data-i18n="foot.made">Made in Brazil</span></span>
-    <nav aria-label="Footer">
+    <nav aria-label="Footer" data-i18n-aria="foot.nav">
       <a href="docs/" data-docs data-i18n="nav.docs">Docs</a>
       <a href="https://github.com/playertwo1/Command/releases" data-i18n="foot.releases">Releases</a>
       <a href="https://github.com/playertwo1/Command/issues" data-i18n="foot.issues">Report an issue</a>
@@ -441,7 +441,7 @@ curl -X POST http://pc:4787/api/StreamDeck/execute \
 
 <script>
 const PT = {
-  "nav.skip":"Pular para o conteúdo principal","nav.menu":"Menu",
+  "nav.skip":"Pular para o conteúdo principal","nav.menu":"Menu","nav.main":"Principal","nav.lang":"Idioma",
   "nav.features":"Recursos","nav.how":"Como funciona","nav.docs":"Documentação","nav.download":"Baixar",
   "hero.title":"Seu PC <em>no bolso</em>.",
   "hero.lead":"O Command transforma aquele Android parado na gaveta num painel de controle para o seu PC com Windows: botões com estado ao vivo, trackpad e teclado, energia e Wake‑on‑LAN, Discord, OBS e lâmpadas inteligentes. Como um Stream Deck, no aparelho que você já tem.",
@@ -487,7 +487,7 @@ const PT = {
   "dl.android":"App para Android","dl.android.note":"Abra no celular. O Android vai pedir para permitir instalações desta fonte.",
   "dl.release":"Última versão no GitHub","dl.apk.file":"APK da última versão","dl.sums":"somas SHA-256",
   "dl.guide":"Guia de instalação","dl.gh":"Estrela no GitHub",
-  "foot.made":"Feito no Brasil","foot.releases":"Versões","foot.issues":"Reportar um problema"
+  "foot.nav":"Rodapé","foot.made":"Feito no Brasil","foot.releases":"Versões","foot.issues":"Reportar um problema"
 };
 const EN = {
   "nav.skip":"Skip to main content","nav.menu":"Menu",
@@ -521,9 +521,8 @@ let statusTimer = null;
 
 function renderPauseBtn(){
   demoPause.setAttribute("aria-pressed", String(paused));
-  demoPause.setAttribute("aria-label", t(paused ? "mock.resumeAria" : "mock.pauseAria"));
-  demoPause.querySelector("use").setAttribute("href", paused ? "#i-play" : "#i-pause");
-  demoPause.querySelector("span").textContent = t(paused ? "mock.resume" : "mock.pause");
+  demoPause.setAttribute("aria-label", t("mock.pauseAria"));
+  demoPause.querySelector("span").textContent = t("mock.pause");
 }
 
 function renderMeter(id, v){

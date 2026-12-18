@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:command/core/core.dart';
 
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Multi-ação: passos em sequência, cada um com uma espera antes.
 ///

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Componente visual leve de sparkline (60s) para métricas de hardware (Command v0.2 - S5).
 class MetricSparkline extends StatelessWidget {

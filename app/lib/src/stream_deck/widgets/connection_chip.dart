@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Status claro da conexão no configurador, sem expor detalhes técnicos do SignalR.
 class ConnectionChip extends StatelessWidget {

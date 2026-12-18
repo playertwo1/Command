@@ -2,18 +2,13 @@ import 'package:command/core/core.dart';
 import 'package:command/src/home/local_quick_command_bar.dart';
 import 'package:command/src/home/thermal_color.dart';
 import 'package:command/src/power/power_control_card.dart';
-import 'package:command/src/routines/routine_builder_page.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/transfers/remote_file_manager_page.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockCommandClient extends Mock implements CommandClient {}
-
-class _FakeRoutineClient extends CommandClient {
-  _FakeRoutineClient() : super(baseUrl: 'http://localhost:4787');
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -247,21 +242,6 @@ void main() {
         final barDecoration = barContainer.decoration as BoxDecoration;
         expect(barDecoration.color, expectedColors.surface);
         expect(barDecoration.boxShadow, isNull);
-      });
-
-      testWidgets('RoutineBuilderPage uses themed canvas in $modeName', (tester) async {
-        final fakeClient = _FakeRoutineClient();
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: RoutineBuilderPage(client: fakeClient),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-        expect(scaffold.backgroundColor, expectedColors.canvas);
       });
     }
   });

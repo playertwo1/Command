@@ -1,5 +1,5 @@
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 /// Tela genérica de leitura de QR. Retorna (via Navigator.pop) a string crua do

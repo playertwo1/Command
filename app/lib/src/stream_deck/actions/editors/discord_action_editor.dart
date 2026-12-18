@@ -2,7 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/discord_settings_page.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class DiscordActionEditor extends StatefulWidget {
   final ActionEditorArgs args;

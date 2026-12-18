@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 /// Configuração do plugin de Discord: o usuário cria o PRÓPRIO app no Discord

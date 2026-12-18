@@ -14,21 +14,6 @@ class RoutinesClient {
         .toList();
   }
 
-  /// Salva ou atualiza uma rotina customizada no PC (Onda v0.5 - M2).
-  Future<RoutineDefinitionData> saveRoutine(
-      RoutineDefinitionData routine) async {
-    final response = await _transport.dio.post(
-      '/api/routines',
-      data: routine.toJson(),
-    );
-    return RoutineDefinitionData.fromJson(response.data as Map<String, dynamic>);
-  }
-
-  /// Remove uma rotina customizada do PC (Onda v0.5 - M2).
-  Future<void> deleteRoutine(String id) async {
-    await _transport.dio.delete('/api/routines/$id');
-  }
-
   /// Executa uma rotina passo a passo com confirmação obrigatória (Onda v0.5 - M1/M2).
   Future<RoutineExecutionResult> executeRoutine(
     String id, {

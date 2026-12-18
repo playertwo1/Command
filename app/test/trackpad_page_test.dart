@@ -6,7 +6,7 @@ import 'package:command/src/remote_input/pointer_input_queue.dart';
 import 'package:command/src/remote_input/remote_input_card.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,6 +24,8 @@ class MockRemoteInputClient extends CommandClient {
   Exception? startException;
   Future<void> Function(double dx, double dy)? onMove;
   Future<void> Function(int deltaX, int deltaY)? onScroll;
+  Future<void> Function(String key)? onKey;
+  Future<void> Function(String text)? onText;
   Exception? inputException;
 
   @override
@@ -85,12 +87,24 @@ class MockRemoteInputClient extends CommandClient {
   Future<void> sendKeyInput(String key, {String? deviceId}) async {
     calls.add('sendKeyInput');
     keyCalls.add(key);
+    if (onKey != null) {
+      await onKey!(key);
+    }
+    if (inputException != null) {
+      throw inputException!;
+    }
   }
 
   @override
   Future<void> sendTextInput(String text, {String? deviceId}) async {
     calls.add('sendTextInput');
     textCalls.add(text);
+    if (onText != null) {
+      await onText!(text);
+    }
+    if (inputException != null) {
+      throw inputException!;
+    }
   }
 }
 
@@ -261,7 +275,7 @@ void main() {
 
       expect(tester.getSize(area).height, greaterThan(80));
       expect(find.text('Desktop Alpha').hitTestable(), findsOneWidget);
-      expect(find.byKey(const Key('remote-text-input')).hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('live-text-input')).hitTestable(), findsOneWidget);
       expect(find.byTooltip('Qualidade do vídeo').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -441,7 +455,10 @@ void main() {
       await tester.pump();
       expect(client.keyCalls, contains('Ctrl+C'));
 
-      // Digita texto no campo e envia
+      // Alterna para o modo Compor, digita texto no campo e envia
+      await tester.tap(find.byKey(const Key('keyboard-mode-compose')));
+      await tester.pumpAndSettle();
+
       await tester.enterText(find.byKey(const Key('remote-text-input')), 'Hello PC');
       await tester.pump();
 
@@ -450,6 +467,283 @@ void main() {
 
       expect(client.textCalls, contains('Hello PC'));
       expect(find.text('Hello PC'), findsNothing); // limpo após envio
+    });
+
+    testWidgets('live mode defaults on open, focuses input, and streams ASCII & accented Unicode in FIFO order', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      // Defaults to Live mode with live-text-input visible and focused.
+      final liveFinder = find.byKey(const Key('live-text-input'));
+      expect(liveFinder, findsOneWidget);
+      expect(find.byKey(const Key('remote-text-input')), findsNothing);
+      expect(find.byKey(const Key('send-text-button')), findsNothing);
+
+      final liveField = tester.widget<TextField>(liveFinder);
+      expect(liveField.autocorrect, isFalse);
+      expect(liveField.enableSuggestions, isFalse);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+
+      // Type printable ASCII and accented Unicode without tapping Send.
+      await tester.enterText(liveFinder, 'hello ');
+      await tester.pump();
+      await tester.enterText(liveFinder, 'café ação');
+      await tester.pump();
+
+      expect(client.textCalls, ['hello ', 'café ação']);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+    });
+
+    testWidgets('live mode sends Backspace on empty buffer and Enter while keeping focus', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      final liveFinder = find.byKey(const Key('live-text-input'));
+      final liveField = tester.widget<TextField>(liveFinder);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+
+      // Simulate Backspace deleting the sentinel on an empty live buffer.
+      tester.testTextInput.enterText('');
+      await tester.pump();
+      expect(client.keyCalls, ['Backspace']);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+
+      // Pressing Backspace a second time also works because the sentinel is restored.
+      tester.testTextInput.enterText('');
+      await tester.pump();
+      expect(client.keyCalls, ['Backspace', 'Backspace']);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+
+      // Simulate pressing Enter on the soft keyboard.
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump();
+      expect(client.keyCalls, ['Backspace', 'Backspace', 'Enter']);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+    });
+
+    testWidgets('live mode combines active modifier chip with typed character and clears chip', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('modifier-Ctrl')));
+      await tester.tap(find.byKey(const Key('modifier-Ctrl')));
+      await tester.pump();
+
+      final ctrlChipBefore = tester.widget<FilterChip>(find.byKey(const Key('modifier-Ctrl')));
+      expect(ctrlChipBefore.selected, isTrue);
+
+      await tester.enterText(find.byKey(const Key('live-text-input')), 'f');
+      await tester.pump();
+
+      expect(client.keyCalls, ['Ctrl+f']);
+      expect(client.textCalls, isEmpty);
+
+      final ctrlChipAfter = tester.widget<FilterChip>(find.byKey(const Key('modifier-Ctrl')));
+      expect(ctrlChipAfter.selected, isFalse);
+
+      // Subsequent typing sends plain text without Ctrl.
+      await tester.enterText(find.byKey(const Key('live-text-input')), 'find');
+      await tester.pump();
+      expect(client.textCalls, ['find']);
+    });
+
+    testWidgets('switching between Live and Compose modes works and Compose does not force unfocus on send', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      // Switch to Compose mode.
+      await tester.tap(find.byKey(const Key('keyboard-mode-compose')));
+      await tester.pumpAndSettle();
+
+      final composeFinder = find.byKey(const Key('remote-text-input'));
+      expect(composeFinder, findsOneWidget);
+      expect(find.byKey(const Key('send-text-button')), findsOneWidget);
+      expect(find.byKey(const Key('live-text-input')), findsNothing);
+
+      await tester.enterText(composeFinder, 'Batch message');
+      await tester.pump();
+      final composeField = tester.widget<TextField>(composeFinder);
+      expect(composeField.focusNode?.hasFocus, isTrue);
+
+      await tester.tap(find.byKey(const Key('send-text-button')));
+      await tester.pump();
+
+      expect(client.textCalls, ['Batch message']);
+      expect(composeField.controller?.text, isEmpty);
+      expect(composeField.focusNode?.hasFocus, isTrue);
+
+      // Switch back to Live mode and verify focus returns to live input.
+      await tester.tap(find.byKey(const Key('keyboard-mode-live')));
+      await tester.pumpAndSettle();
+
+      final liveFinder = find.byKey(const Key('live-text-input'));
+      expect(liveFinder, findsOneWidget);
+      expect(tester.widget<TextField>(liveFinder).focusNode?.hasFocus, isTrue);
+    });
+
+    testWidgets('closing keyboard panel and switching PC reset pending keyboard queue items', (tester) async {
+      final clientA = MockRemoteInputClient(baseUrl: 'https://pc-a.local');
+      final clientB = MockRemoteInputClient(baseUrl: 'https://pc-b.local');
+      final firstGate = Completer<void>();
+
+      clientA.onText = (text) async {
+        if (clientA.textCalls.length == 1) {
+          await firstGate.future;
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            initialPc: pcA,
+            availablePcs: const [pcA, pcB],
+            clientForPc: (pc) => pc.id == 'pc-1' ? clientA : clientB,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      final liveFinder = find.byKey(const Key('live-text-input'));
+      await tester.enterText(liveFinder, 'first');
+      await tester.pump();
+      await tester.enterText(liveFinder, 'buffered-that-must-drop');
+      await tester.pump();
+
+      expect(clientA.textCalls, ['first']);
+
+      // Closing keyboard panel resets the queue so buffered text never fires.
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      firstGate.complete();
+      await tester.pump();
+
+      expect(clientA.textCalls, ['first']);
+
+      // Reopen, queue again, and switch PC while request is in flight.
+      final secondGate = Completer<void>();
+      clientA.onText = (text) async {
+        if (clientA.textCalls.length == 2) {
+          await secondGate.future;
+        }
+      };
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('live-text-input')), 'second');
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('live-text-input')), 'stale-for-pc-a');
+      await tester.pump();
+
+      expect(clientA.textCalls, ['first', 'second']);
+
+      await tester.tap(find.byKey(const Key('pc-selector-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Laptop Beta').last);
+      await tester.pumpAndSettle();
+
+      secondGate.complete();
+      await tester.pump();
+
+      expect(clientA.textCalls, ['first', 'second']);
+      expect(clientB.textCalls, isEmpty);
+    });
+
+    testWidgets('session error during live typing resets keyboard queue and shows status banner', (tester) async {
+      final client = MockRemoteInputClient();
+      final firstGate = Completer<void>();
+
+      client.onText = (text) async {
+        if (client.textCalls.length == 1) {
+          await firstGate.future;
+          throw const RemoteInputLockedException('Sessão bloqueada durante digitação.');
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      final liveFinder = find.byKey(const Key('live-text-input'));
+      await tester.enterText(liveFinder, 'first');
+      await tester.pump();
+      await tester.enterText(liveFinder, 'queued-after-error');
+      await tester.pump();
+
+      expect(client.textCalls, ['first']);
+
+      firstGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(client.textCalls, ['first']);
+      expect(find.text('Bloqueado (423)'), findsOneWidget);
+      expect(find.text('Sessão bloqueada durante digitação.'), findsOneWidget);
     });
 
     testWidgets('expanded shortcut groups and modifier toggles build combos and reset', (tester) async {

@@ -8,9 +8,13 @@ import 'package:share_plus/share_plus.dart';
 const int maxBackupFileBytes = 50 * 1024 * 1024;
 
 /// Compartilha o backup (Drive, e-mail, "Salvar em arquivos"...).
-Future<void> saveBackupFile(List<int> bytes, String name) async {
+Future<void> saveBackupFile(
+  List<int> bytes,
+  String name, {
+  String mimeType = 'application/zip',
+}) async {
   await SharePlus.instance.share(ShareParams(
-    files: [XFile.fromData(Uint8List.fromList(bytes), name: name, mimeType: 'application/zip')],
+    files: [XFile.fromData(Uint8List.fromList(bytes), name: name, mimeType: mimeType)],
     fileNameOverrides: [name],
     subject: tr('Backup do Command'),
   ));

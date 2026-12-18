@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Soundboard: busca no MyInstants (toca no PC) ou som nativo do Discord.
 class SoundboardActionEditor extends StatefulWidget {

@@ -4,7 +4,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
 import 'package:command/src/stream_deck/tuya_display.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Casa inteligente Tuya/Smart Life: o campo de valor se adapta ao tipo de cada
 /// função do aparelho (vindo do `specifications` dele).

@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'home_controller.dart';
-import 'media_session_match.dart';
 
-/// Um dispositivo de áudio (saída OU entrada): volume, mute, controle de mídia
-/// e volume por app. Reutilizável tanto na lista quanto no scroll único.
+/// Um dispositivo de áudio (saída OU entrada): volume, mute e volume por app.
+/// Reutilizável tanto na lista quanto no scroll único.
 class MixerDeviceCard extends StatelessWidget {
   final MixerEntity item;
   final HomeController controller;
@@ -22,26 +21,6 @@ class MixerDeviceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final device = item.device;
     final channels = device.channels ?? [];
-
-    // Find media session
-    MediaSession? deviceMediaSession;
-    var mediaAmbiguous = false;
-    for (final channel in channels) {
-      String? appName = channel.description;
-      if (appName != null && appName.contains(':')) {
-        appName = appName.split(':')[0].trim();
-      }
-
-      final match =
-          matchMediaSession(appName, controller.mediaSessions.value);
-      if (match is MediaSessionFound) {
-        deviceMediaSession = match.session;
-        break;
-      }
-      if (match is MediaSessionAmbiguous) mediaAmbiguous = true;
-    }
-    // Só avisa se nenhuma outra fonte serviu: nunca escolhe uma "parecida".
-    if (deviceMediaSession != null) mediaAmbiguous = false;
 
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
@@ -101,8 +80,8 @@ class MixerDeviceCard extends StatelessWidget {
                 style: TextButton.styleFrom(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const Size(44, 44),
+                  tapTargetSize: MaterialTapTargetSize.padded,
                 ),
                 child: Text(
                   tr('Definir padrão'),
@@ -143,30 +122,6 @@ class MixerDeviceCard extends StatelessWidget {
           showLabel: false,
         ),
         children: [
-          if (deviceMediaSession != null && deviceMediaSession.id != null)
-            Builder(
-              builder: (context) {
-                final session = deviceMediaSession!;
-                return MediaControlWidget(
-                  session: session,
-                  onCommand: (command) async {
-                    final error =
-                        await controller.sendMediaCommand(session.id!, command);
-                    if (error != null && context.mounted) {
-                      ScaffoldMessenger.of(context)
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(SnackBar(content: Text(error)));
-                    }
-                  },
-                );
-              },
-            )
-          else if (mediaAmbiguous)
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Text(tr(
-                  'Mais de uma fonte de mídia combina com este app. Controle pelo player para não mexer na errada.')),
-            ),
           if (channels.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16.0),
