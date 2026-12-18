@@ -404,17 +404,16 @@ class _StatusPageState extends State<StatusPage>
   Widget _buildNetworkAndUptimeStrip(
     SystemStats stats,
     ThemeData theme,
+    CommandTheme cmd,
     StatusTheme status,
   ) {
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
+        side: BorderSide(color: cmd.border),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -449,10 +448,9 @@ class _StatusPageState extends State<StatusPage>
                             Flexible(
                               child: Text(
                                 '${stats.netDown.toStringAsFixed(1)} KB/s',
-                                style: const TextStyle(
+                                style: cmd.telemetryStyle.copyWith(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 12.5,
-                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                               ),
                             ),
@@ -470,10 +468,9 @@ class _StatusPageState extends State<StatusPage>
                             Flexible(
                               child: Text(
                                 '${stats.netUp.toStringAsFixed(1)} KB/s',
-                                style: const TextStyle(
+                                style: cmd.telemetryStyle.copyWith(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 12.5,
-                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                               ),
                             ),
@@ -487,7 +484,7 @@ class _StatusPageState extends State<StatusPage>
               Container(
                 width: 1,
                 margin: const EdgeInsets.symmetric(horizontal: 12),
-                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                color: cmd.border,
               ),
               Flexible(
                 flex: 2,
@@ -506,10 +503,9 @@ class _StatusPageState extends State<StatusPage>
                     Text(
                       stats.formattedUptime,
                       textAlign: TextAlign.end,
-                      style: const TextStyle(
+                      style: cmd.telemetryStyle.copyWith(
                         fontWeight: FontWeight.w600,
                         fontSize: 13,
-                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -522,16 +518,18 @@ class _StatusPageState extends State<StatusPage>
     );
   }
 
-  Widget _buildPcDetailsEntryCard(BuildContext context, ThemeData theme) {
+  Widget _buildPcDetailsEntryCard(
+    BuildContext context,
+    ThemeData theme,
+    CommandTheme cmd,
+  ) {
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
+        side: BorderSide(color: cmd.border),
       ),
       child: InkWell(
         key: const ValueKey('pc_details_entry_card'),
@@ -583,6 +581,7 @@ class _StatusPageState extends State<StatusPage>
   Widget build(BuildContext context) {
     final signalR = overviewController.signalR ?? Injector.get<SignalRService>();
     final theme = Theme.of(context);
+    final cmd = CommandTheme.of(context);
     final status = StatusTheme.of(context);
 
     return Scaffold(
@@ -917,6 +916,7 @@ class _StatusPageState extends State<StatusPage>
                   (context) => _buildNetworkAndUptimeStrip(
                     signalR.systemStats.value,
                     theme,
+                    cmd,
                     status,
                   ),
                 ),
@@ -924,7 +924,7 @@ class _StatusPageState extends State<StatusPage>
                 const SizedBox(height: 16),
 
                 // 6. Detalhes do PC navigation entry
-                _buildPcDetailsEntryCard(context, theme),
+                _buildPcDetailsEntryCard(context, theme, cmd),
               ],
             ),
           );

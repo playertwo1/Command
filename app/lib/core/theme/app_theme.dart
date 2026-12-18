@@ -2,6 +2,7 @@ import 'package:command/core/i18n/i18n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'color_contrast.dart';
+import 'command_theme.dart';
 import 'deck_theme.dart';
 import 'status_theme.dart';
 
@@ -15,6 +16,8 @@ class ThemePreset {
     required this.accent,
     required this.background,
     required this.surface,
+    required this.elevated,
+    required this.border,
     required this.tile,
     required this.outline,
     required this.tileStyle,
@@ -27,6 +30,8 @@ class ThemePreset {
   final Color accent;
   final Color background;
   final Color surface;
+  final Color elevated;
+  final Color border;
   final Color tile;
   final Color outline;
   final DeckTileStyle tileStyle;
@@ -39,6 +44,8 @@ const kThemePresets = <ThemePreset>[
     accent: Color(0xFFA78BFA),
     background: Color(0xFF050408),
     surface: Color(0xFF13101B),
+    elevated: Color(0xFF271E35),
+    border: Color(0xFF352B45),
     tile: Color(0xFF1E1829),
     outline: Color(0xFF352B45),
     tileStyle: DeckTileStyle.frame,
@@ -49,6 +56,8 @@ const kThemePresets = <ThemePreset>[
     accent: Color(0xFF42A5F5),
     background: Color(0xFF121212),
     surface: Color(0xFF1E1E1E),
+    elevated: Color(0xFF2C2C2C),
+    border: Color(0xFF3D3D3D),
     tile: Color(0xFF303030),
     outline: Color(0xFFE0E0E0),
     tileStyle: DeckTileStyle.solid,
@@ -59,6 +68,8 @@ const kThemePresets = <ThemePreset>[
     accent: Color(0xFF4FC3F7),
     background: Color(0xFF0B1020),
     surface: Color(0xFF141A2E),
+    elevated: Color(0xFF1D2642),
+    border: Color(0xFF2B3A63),
     tile: Color(0xFF111729),
     outline: Color(0xFFDCE6FF),
     tileStyle: DeckTileStyle.frame,
@@ -69,6 +80,8 @@ const kThemePresets = <ThemePreset>[
     accent: Color(0xFFFFFFFF),
     background: Color(0xFF000000),
     surface: Color(0xFF0D0D0D),
+    elevated: Color(0xFF171717),
+    border: Color(0xFF2B2B2B),
     tile: Color(0xFF000000),
     outline: Color(0xFF8A8A8A),
     tileStyle: DeckTileStyle.outline,
@@ -79,6 +92,8 @@ const kThemePresets = <ThemePreset>[
     accent: Color(0xFFFFB300),
     background: Color(0xFF15120B),
     surface: Color(0xFF221D13),
+    elevated: Color(0xFF2E2719),
+    border: Color(0xFF453A24),
     tile: Color(0xFF2E2719),
     outline: Color(0xFFFFE0A3),
     tileStyle: DeckTileStyle.solid,
@@ -89,6 +104,8 @@ const kThemePresets = <ThemePreset>[
     accent: Color(0xFFE040FB),
     background: Color(0xFF140A24),
     surface: Color(0xFF211338),
+    elevated: Color(0xFF2E1B4D),
+    border: Color(0xFF472A73),
     tile: Color(0xFF1A0F2E),
     outline: Color(0xFFF3C6FF),
     tileStyle: DeckTileStyle.frame,
@@ -182,22 +199,22 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     seedColor: accent,
     brightness: brightness,
   );
-  if (dark) {
-    scheme = scheme.copyWith(primary: accent, onPrimary: _onColor(accent));
-  }
 
   DeckTheme deck;
+  CommandTheme command;
   StatusTheme status;
   Color scaffold;
   Color cardBorderColor;
   if (dark) {
-    // Superfícies do tema, em degraus a partir do fundo.
-    Color step(double t) => Color.lerp(preset.background, preset.outline, t)!;
+    final cardSurface = preset.id == 'ametista' ? preset.tile : preset.surface;
+    final mutedText = preset.id == 'ametista'
+        ? const Color(0xFFA99FB8)
+        : scheme.onSurfaceVariant;
     final darkReferenceSurface = [
       preset.background,
       preset.surface,
       preset.tile,
-      step(0.14),
+      preset.elevated,
     ].reduce((a, b) => a.computeLuminance() >= b.computeLuminance() ? a : b);
     final outlineStroke = ensureMinContrast(
       preset.outline.withValues(alpha: 0.45),
@@ -205,12 +222,17 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       minRatio: kWcagMinNonTextContrast,
     );
     scheme = scheme.copyWith(
+      primary: accent,
+      onPrimary: _onColor(accent),
       surface: preset.surface,
+      onSurface: const Color(0xFFF7F4FC),
+      onSurfaceVariant: mutedText,
       surfaceContainerLowest: preset.background,
-      surfaceContainerLow: step(0.04),
-      surfaceContainer: step(0.07),
-      surfaceContainerHigh: step(0.10),
-      surfaceContainerHighest: step(0.14),
+      surfaceContainerLow: preset.surface,
+      surfaceContainer: cardSurface,
+      surfaceContainerHigh: preset.elevated,
+      surfaceContainerHighest: preset.elevated,
+      outline: preset.border,
       outlineVariant: outlineStroke,
     );
     cardBorderColor = outlineStroke;
@@ -225,11 +247,41 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       accent: accent,
       activeColor: const Color(0xFFB71C1C),
     );
+    command = CommandTheme(
+      surface: cardSurface,
+      elevated: preset.elevated,
+      border: preset.border,
+      muted: mutedText,
+      success: const Color(0xFF34D5A0),
+      warning: const Color(0xFFF0B65F),
+      danger: const Color(0xFFF87171),
+      telemetryStyle: const TextStyle(
+        fontFamily: kTelemetryFontFamily,
+        fontWeight: FontWeight.w500,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
+    );
     status = StatusTheme.fromScheme(
       scheme,
       referenceSurface: darkReferenceSurface,
     );
   } else {
+    // Em modo claro, usa o primário gerado pelo ColorScheme.fromSeed para
+    // garantir contraste WCAG AA sobre superfícies claras em todos os presets.
+    final lightPrimary = scheme.primary;
+    scheme = scheme.copyWith(
+      primary: lightPrimary,
+      onPrimary: _onColor(lightPrimary),
+      surface: const Color(0xFFF8F9FF),
+      onSurface: const Color(0xFF0B1C30),
+      onSurfaceVariant: const Color(0xFF484556),
+      surfaceContainerLowest: Colors.white,
+      surfaceContainerLow: const Color(0xFFEFF4FF),
+      surfaceContainer: const Color(0xFFE5EEFF),
+      surfaceContainerHigh: const Color(0xFFDCE9FF),
+      surfaceContainerHighest: const Color(0xFFD3E4FE),
+      outlineVariant: const Color(0xFFC9C4D9),
+    );
     final lightReferenceSurface = [
       scheme.surface,
       scheme.surfaceContainerLow,
@@ -244,6 +296,20 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     cardBorderColor = lightOutlineStroke;
     scaffold = scheme.surface;
     deck = DeckTheme.fromScheme(scheme, style: style);
+    command = CommandTheme(
+      surface: scheme.surfaceContainerLowest,
+      elevated: scheme.surfaceContainerLow,
+      border: scheme.outlineVariant,
+      muted: scheme.onSurfaceVariant,
+      success: const Color(0xFF006C49),
+      warning: const Color(0xFF9A6100),
+      danger: const Color(0xFFBA1A1A),
+      telemetryStyle: const TextStyle(
+        fontFamily: kTelemetryFontFamily,
+        fontWeight: FontWeight.w500,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
+    );
     status = StatusTheme.fromScheme(
       scheme,
       referenceSurface: lightReferenceSurface,
@@ -252,9 +318,11 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
 
   return ThemeData(
     colorScheme: scheme,
+    fontFamily: kUiFontFamily,
     scaffoldBackgroundColor: scaffold,
     cardTheme: CardThemeData(
-      color: dark ? preset.tile : null,
+      color: command.surface,
+      elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
@@ -267,6 +335,6 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       backgroundColor: scaffold,
       surfaceTintColor: Colors.transparent,
     ),
-    extensions: [deck, status],
+    extensions: [deck, command, status],
   );
 }

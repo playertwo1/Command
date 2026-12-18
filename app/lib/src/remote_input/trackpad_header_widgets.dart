@@ -4,32 +4,6 @@ import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/remote_input/trackpad_session_coordinator.dart';
 import 'package:material_ui/material_ui.dart';
 
-abstract final class TrackpadPalette {
-  static const Color background = Color(0xFF0F0D17);
-  static const Color surface = Color(0xFF161424);
-  static const Color trackpadColor = Color(0xFF13101C);
-  static const Color buttonBg = Color(0xFF1E1B2E);
-  static const Color borderColor = Color(0xFF2E2A4A);
-
-  static Color onDark(
-    Color color,
-    Color bg, {
-    double minRatio = kWcagMinNormalTextContrast,
-  }) =>
-      ensureMinContrast(color, bg, minRatio: minRatio);
-
-  static Color accentOn(
-    BuildContext context,
-    Color bg, {
-    double minRatio = kWcagMinNormalTextContrast,
-  }) =>
-      ensureMinContrast(
-        StatusTheme.of(context).accent,
-        bg,
-        minRatio: minRatio,
-      );
-}
-
 class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool streamEnabled;
   final bool directTouchMode;
@@ -61,29 +35,21 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusTheme = StatusTheme.of(context);
-    final successColor = TrackpadPalette.onDark(
-      statusTheme.success,
-      TrackpadPalette.surface,
-      minRatio: kWcagMinNonTextContrast,
-    );
-    final accentColor = TrackpadPalette.onDark(
-      statusTheme.accent,
-      TrackpadPalette.surface,
-      minRatio: kWcagMinNonTextContrast,
-    );
+    final scheme = Theme.of(context).colorScheme;
+    final cmd = CommandTheme.of(context);
     return AppBar(
-      backgroundColor: TrackpadPalette.surface,
+      backgroundColor: cmd.surface,
+      foregroundColor: scheme.onSurface,
       elevation: 0,
       titleSpacing: 8,
       title: Text(
         tr('Trackpad & Teclado'),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.bold,
-          color: Colors.white,
+          color: scheme.onSurface,
         ),
       ),
       actions: [
@@ -107,7 +73,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           tooltip: streamEnabled ? tr('Pausar vídeo') : tr('Transmitir vídeo'),
           icon: Icon(
             streamEnabled ? Icons.videocam : Icons.videocam_off,
-            color: streamEnabled ? successColor : Colors.white60,
+            color: streamEnabled ? cmd.success : cmd.muted,
             size: 20,
           ),
           onPressed: onToggleStream,
@@ -122,7 +88,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
               : tr('Mudar para Toque Direto'),
           icon: Icon(
             directTouchMode ? Icons.touch_app : Icons.mouse,
-            color: directTouchMode ? successColor : accentColor,
+            color: directTouchMode ? cmd.success : scheme.primary,
             size: 20,
           ),
           onPressed: onToggleInputMode,
@@ -159,6 +125,7 @@ class TrackpadStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cmd = CommandTheme.of(context);
     final statusTheme = StatusTheme.of(context);
     Color color;
     String text;
@@ -204,7 +171,7 @@ class TrackpadStatusBadge extends StatelessWidget {
 
     final fg = StatusTheme.onTintedSurface(
       color,
-      TrackpadPalette.surface,
+      cmd.surface,
       tintAlpha: 0.15,
     );
 
@@ -248,26 +215,27 @@ class TrackpadPcSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = TrackpadPalette.accentOn(context, TrackpadPalette.surface);
+    final scheme = Theme.of(context).colorScheme;
+    final cmd = CommandTheme.of(context);
     if (availablePcs.length <= 1) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: TrackpadPalette.surface,
+          color: cmd.surface,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: TrackpadPalette.borderColor),
+          border: Border.all(color: cmd.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.computer, size: 14, color: accent),
+            Icon(Icons.computer, size: 14, color: scheme.primary),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
                 activePc?.name ?? 'PC',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
+                style: TextStyle(color: cmd.muted, fontSize: 12),
               ),
             ),
           ],
@@ -278,10 +246,10 @@ class TrackpadPcSelector extends StatelessWidget {
     return PopupMenuButton<SavedPc>(
       key: const Key('pc-selector-button'),
       tooltip: tr('Selecionar PC'),
-      color: TrackpadPalette.surface,
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: TrackpadPalette.borderColor),
+        side: BorderSide(color: cmd.border),
       ),
       itemBuilder: (context) => availablePcs.map((pc) {
         final isSelected = pc.id == activePc?.id;
@@ -292,13 +260,13 @@ class TrackpadPcSelector extends StatelessWidget {
               Icon(
                 Icons.computer,
                 size: 16,
-                color: isSelected ? accent : Colors.white60,
+                color: isSelected ? scheme.primary : cmd.muted,
               ),
               const SizedBox(width: 8),
               Text(
                 pc.name,
                 style: TextStyle(
-                  color: isSelected ? accent : Colors.white,
+                  color: isSelected ? scheme.primary : scheme.onSurface,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
@@ -310,29 +278,29 @@ class TrackpadPcSelector extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: TrackpadPalette.surface,
+          color: cmd.surface,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: TrackpadPalette.borderColor),
+          border: Border.all(color: cmd.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.computer, size: 14, color: accent),
+            Icon(Icons.computer, size: 14, color: scheme.primary),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
                 activePc?.name ?? 'PC',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: scheme.onSurface,
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ),
             const SizedBox(width: 2),
-            const Icon(Icons.arrow_drop_down, size: 16, color: Colors.white70),
+            Icon(Icons.arrow_drop_down, size: 16, color: cmd.muted),
           ],
         ),
       ),
@@ -389,7 +357,7 @@ class TrackpadErrorBanner extends StatelessWidget {
 
     final bannerFg = StatusTheme.onTintedSurface(
       bannerColor,
-      TrackpadPalette.background,
+      Theme.of(context).scaffoldBackgroundColor,
       tintAlpha: 0.12,
     );
 

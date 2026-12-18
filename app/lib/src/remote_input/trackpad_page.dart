@@ -168,6 +168,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
 
   void _handleFeedback(TrackpadFeedbackMessage feedback) {
     if (!mounted) return;
+    final cmd = CommandTheme.of(context);
     final messenger = ScaffoldMessenger.of(context);
     if (feedback.replaceCurrent) {
       messenger.removeCurrentSnackBar();
@@ -176,8 +177,8 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       SnackBar(
         content: Text(feedback.message),
         backgroundColor: feedback.severity == TrackpadFeedbackSeverity.warning
-            ? Colors.orangeAccent
-            : Colors.redAccent,
+            ? cmd.warning
+            : cmd.danger,
       ),
     );
   }
@@ -200,7 +201,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         final showKeyboardPanel = _keyboardController.showPanel;
 
         return Scaffold(
-          backgroundColor: TrackpadPalette.background,
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           appBar: TrackpadAppBar(
             streamEnabled: streamEnabled,
             directTouchMode: directTouchMode,

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:command/core/core.dart';
-import 'package:command/src/remote_input/trackpad_header_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 class TrackpadBottomActions extends StatefulWidget {
@@ -60,6 +59,8 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
     required IconData icon,
     required String tooltip,
     required int deltaY,
+    required CommandTheme cmd,
+    required ColorScheme scheme,
   }) {
     return GestureDetector(
       onLongPressStart: (_) => _startContinuousScroll(deltaY),
@@ -68,12 +69,12 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
       child: IconButton.filled(
         key: buttonKey,
         style: IconButton.styleFrom(
-          backgroundColor: TrackpadPalette.buttonBg,
-          foregroundColor: Colors.white,
+          backgroundColor: cmd.elevated,
+          foregroundColor: scheme.onSurface,
           minimumSize: const Size(44, 44),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
-            side: const BorderSide(color: TrackpadPalette.borderColor),
+            side: BorderSide(color: cmd.border),
           ),
           padding: const EdgeInsets.all(10),
         ),
@@ -86,22 +87,21 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = TrackpadPalette.accentOn(
-      context,
-      TrackpadPalette.background,
-    );
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cmd = CommandTheme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      color: TrackpadPalette.background,
+      color: theme.scaffoldBackgroundColor,
       child: Row(
         children: [
           Expanded(
             child: ElevatedButton(
               key: const Key('left-click-button'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: TrackpadPalette.buttonBg,
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: TrackpadPalette.borderColor),
+                backgroundColor: cmd.elevated,
+                foregroundColor: scheme.onSurface,
+                side: BorderSide(color: cmd.border),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -122,21 +122,23 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
             icon: Icons.keyboard_arrow_up,
             tooltip: tr('Rolar para cima'),
             deltaY: TrackpadBottomActions.scrollStepDelta,
+            cmd: cmd,
+            scheme: scheme,
           ),
           const SizedBox(width: 6),
           IconButton.filled(
             key: const Key('toggle-keyboard-button'),
             style: IconButton.styleFrom(
-              backgroundColor: widget.showKeyboardPanel
-                  ? accent
-                  : TrackpadPalette.buttonBg,
-              foregroundColor: widget.showKeyboardPanel
-                  ? bestForegroundColor(accent)
-                  : Colors.white,
+              backgroundColor:
+                  widget.showKeyboardPanel ? scheme.primary : cmd.elevated,
+              foregroundColor:
+                  widget.showKeyboardPanel ? scheme.onPrimary : scheme.onSurface,
               minimumSize: const Size(44, 44),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                side: const BorderSide(color: TrackpadPalette.borderColor),
+                side: BorderSide(
+                  color: widget.showKeyboardPanel ? scheme.primary : cmd.border,
+                ),
               ),
               padding: const EdgeInsets.all(12),
             ),
@@ -150,15 +152,17 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
             icon: Icons.keyboard_arrow_down,
             tooltip: tr('Rolar para baixo'),
             deltaY: -TrackpadBottomActions.scrollStepDelta,
+            cmd: cmd,
+            scheme: scheme,
           ),
           const SizedBox(width: 6),
           Expanded(
             child: ElevatedButton(
               key: const Key('right-click-button'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: TrackpadPalette.buttonBg,
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: TrackpadPalette.borderColor),
+                backgroundColor: cmd.elevated,
+                foregroundColor: scheme.onSurface,
+                side: BorderSide(color: cmd.border),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
