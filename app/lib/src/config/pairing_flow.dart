@@ -6,7 +6,7 @@ import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef TicketExchanger = Future<ControlPairingCredential> Function(
