@@ -294,9 +294,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               children: [
                 Expanded(
                   child: Text(
-                    tr('Passos da Sequência ({length})', {
-                      'length': _steps.length,
-                    }),
+                    tr('Passos da Sequência ({length})', {'length': _steps.length}),
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -529,7 +527,6 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             label: tr('Continuar se falhar'),
             labelStyle: const TextStyle(color: Colors.white, fontSize: 13),
             activeThumbColor: amethystAccent,
-            padding: EdgeInsets.zero,
             value: step.continueOnError,
             onChanged: (val) {
               setState(() {

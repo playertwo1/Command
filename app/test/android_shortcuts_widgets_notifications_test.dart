@@ -519,7 +519,7 @@ void main() {
       expect(adapter.shown, isEmpty);
     });
 
-    test('executes capture_screen and work_mode with single-channel notification policy', () async {
+    test('executes capture_screen and bound non-confirmed work_mode with single-channel notification policy, blocking unbound or confirmed routines in background', () async {
       final client = _MockCommandClient();
       when(
         () => client.captureScreenshot(
@@ -544,12 +544,14 @@ void main() {
             name: 'Limpeza de Foco',
             description: '',
             icon: 'cleaning_services',
+            requiresConfirmation: true,
           ),
           RoutineDefinitionData(
             id: 'custom_work',
             name: 'Modo Trabalho',
             description: '',
             icon: 'work',
+            requiresConfirmation: false,
           ),
         ],
       );
@@ -567,10 +569,10 @@ void main() {
         ),
       );
 
+      String? boundRoutineId;
       final adapter = _FakeNotificationAdapter(grantPermission: true);
       final notifications = MobileNotificationService(adapter: adapter);
       await notifications.initialize(requestPermission: true);
-
       final executor = BackgroundActionExecutor(
         loadCurrentPc: () async => const SavedPc(
           id: 'pc1',
@@ -579,6 +581,8 @@ void main() {
           port: '4787',
         ),
         clientFactory: (_) => client,
+        loadBoundRoutineId: (_) async => boundRoutineId,
+        isPinGuardEnabled: () async => false,
         notificationService: notifications,
       );
 
@@ -595,6 +599,34 @@ void main() {
       expect(adapter.shown.length, 1);
       expect(adapter.shown.first.payload, MobileNotificationService.actionsTapPayload);
 
+      // Unbound work_mode must never guess a fallback preset.
+      final unboundRes = await executor.execute('work_mode');
+      expect(unboundRes.ok, isFalse);
+      expect(unboundRes.requiresForeground, isTrue);
+      verifyNever(
+        () => client.executeRoutine(
+          any(),
+          confirmed: any(named: 'confirmed'),
+          deviceId: any(named: 'deviceId'),
+        ),
+      );
+
+      // Bound routine with requiresConfirmation=true must require foreground confirmation.
+      boundRoutineId = 'preset_focus';
+      final confirmRes = await executor.execute('work_mode');
+      expect(confirmRes.ok, isFalse);
+      expect(confirmRes.requiresForeground, isTrue);
+      verifyNever(
+        () => client.executeRoutine(
+          'preset_focus',
+          confirmed: any(named: 'confirmed'),
+          deviceId: any(named: 'deviceId'),
+        ),
+      );
+
+      // Bound routine with requiresConfirmation=false and PIN disabled executes in background.
+      final notificationsBeforeSuccess = adapter.shown.length;
+      boundRoutineId = 'custom_work';
       final routineRes = await executor.execute('work_mode');
       await Future<void>.delayed(Duration.zero);
       expect(routineRes.ok, isTrue);
@@ -607,7 +639,7 @@ void main() {
         ),
       ).called(1);
       // Work mode success does NOT emit a duplicate OS notification.
-      expect(adapter.shown.length, 1);
+      expect(adapter.shown.length, notificationsBeforeSuccess);
     });
   });
 
@@ -646,7 +678,7 @@ void main() {
       );
     });
 
-    testWidgets('executes work_mode shortcut on StatusPage when client is available', (tester) async {
+    testWidgets('executes bound work_mode shortcut on StatusPage after explicit confirmation', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -676,6 +708,7 @@ void main() {
             name: 'Modo Dev Orbit',
             description: '',
             icon: 'terminal',
+            requiresConfirmation: true,
           ),
         ],
       );
@@ -711,7 +744,22 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      shortcutNotifier.value = parseShortcutUri('command://shortcut/work_mode');
+      shortcutNotifier.value = parseShortcutUri(
+        'command://shortcut/work_mode?routineId=preset_dev_orbit',
+      );
+      await tester.pumpAndSettle();
+
+      // Must show confirmation sheet before calling executeRoutine.
+      expect(find.text('Confirmar execução'), findsOneWidget);
+      verifyNever(
+        () => client.executeRoutine(
+          any(),
+          confirmed: any(named: 'confirmed'),
+          deviceId: any(named: 'deviceId'),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('btn_routine_confirm_execute')));
       await tester.pumpAndSettle();
 
       verify(

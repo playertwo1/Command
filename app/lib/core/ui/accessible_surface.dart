@@ -1,8 +1,15 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../i18n/i18n.dart';
 
 class _SecondaryActivateIntent extends Intent {
   const _SecondaryActivateIntent();
+}
+
+class _DoubleTapActivateIntent extends Intent {
+  const _DoubleTapActivateIntent();
 }
 
 /// Superfície interativa acessível que combina foco por teclado, anel de foco
@@ -18,9 +25,11 @@ class AccessibleSurface extends StatefulWidget {
     this.onTapUp,
     this.onTapCancel,
     this.onLongPress,
+    this.onDoubleTap,
     this.semanticLabel,
     this.semanticHint,
     this.onLongPressHint,
+    this.onDoubleTapHint,
     this.tooltip,
     this.button = true,
     this.selected,
@@ -50,9 +59,11 @@ class AccessibleSurface extends StatefulWidget {
   final GestureTapUpCallback? onTapUp;
   final GestureTapCancelCallback? onTapCancel;
   final VoidCallback? onLongPress;
+  final VoidCallback? onDoubleTap;
   final String? semanticLabel;
   final String? semanticHint;
   final String? onLongPressHint;
+  final String? onDoubleTapHint;
   final String? tooltip;
   final bool button;
   final bool? selected;
@@ -115,12 +126,19 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
     SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
     SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
     SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.enter, shift: true):
+        _DoubleTapActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.numpadEnter, shift: true):
+        _DoubleTapActivateIntent(),
     SingleActivator(LogicalKeyboardKey.f10, shift: true):
         _SecondaryActivateIntent(),
     SingleActivator(LogicalKeyboardKey.contextMenu): _SecondaryActivateIntent(),
   };
 
-  bool get _isInteractive => widget.onTap != null || widget.onLongPress != null;
+  bool get _isInteractive =>
+      widget.onTap != null ||
+      widget.onLongPress != null ||
+      widget.onDoubleTap != null;
 
   BoxDecoration _focusDecoration(BuildContext context) {
     final ringColor = AccessibleSurface.resolveFocusColor(
@@ -176,7 +194,22 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
             return null;
           },
         ),
+      if (widget.onDoubleTap != null)
+        _DoubleTapActivateIntent: CallbackAction<_DoubleTapActivateIntent>(
+          onInvoke: (_) {
+            widget.onDoubleTap?.call();
+            return null;
+          },
+        ),
     };
+
+    final customActions = widget.onDoubleTap != null
+        ? <CustomSemanticsAction, VoidCallback>{
+            CustomSemanticsAction(
+              label: widget.onDoubleTapHint ?? tr('Ação de toque duplo'),
+            ): widget.onDoubleTap!,
+          }
+        : null;
 
     final innerChild = Align(
       alignment: widget.alignment,
@@ -209,6 +242,7 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
           onTapCancel: widget.onTapCancel,
           onTap: widget.onTap,
           onLongPress: widget.onLongPress,
+          onDoubleTap: widget.onDoubleTap,
           child: innerChild,
         ),
       );
@@ -220,6 +254,7 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
         onTapCancel: widget.onTapCancel,
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,
+        onDoubleTap: widget.onDoubleTap,
         child: innerChild,
       );
     }
@@ -272,6 +307,7 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       toggled: widget.toggled,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
+      customSemanticsActions: customActions,
       child: surface,
     );
   }

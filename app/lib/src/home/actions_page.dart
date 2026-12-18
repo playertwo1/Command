@@ -12,14 +12,13 @@ import '../dock/dock_dashboard_page.dart';
 import '../power/power_control_card.dart';
 import '../remote_input/remote_input_card.dart';
 import '../remote_input/trackpad_page.dart';
-import '../routines/routine_builder_page.dart';
+import '../routines/pc_routines_card.dart';
 import '../security/security_center_card.dart';
 import '../services/android_shortcut_service.dart';
 import '../services/biometric_guard_service.dart';
 import '../services/signalr_service.dart';
 import '../transfers/android_share_upload_helper.dart';
 import '../transfers/remote_file_manager_page.dart';
-import 'friendly_pc_error.dart';
 import 'local_quick_command_bar.dart';
 import 'pc_overview_controller.dart';
 import 'pc_overview_controller_owner_mixin.dart';
@@ -38,8 +37,10 @@ class ActionsPage extends StatefulWidget {
     this.signalRService,
     this.client,
     this.clientForPc,
-    this.shortcutRequestNotifier,
     this.guardService,
+    this.showRoutineBindingPrompt = false,
+    this.onRoutineBindingPromptHandled,
+    this.shortcutRequestNotifier,
   });
 
   final bool isFullscreen;
@@ -48,8 +49,10 @@ class ActionsPage extends StatefulWidget {
   final SignalRService? signalRService;
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
-  final ValueNotifier<AndroidShortcutRequest?>? shortcutRequestNotifier;
   final BiometricGuardService? guardService;
+  final bool showRoutineBindingPrompt;
+  final VoidCallback? onRoutineBindingPromptHandled;
+  final ValueNotifier<AndroidShortcutRequest?>? shortcutRequestNotifier;
 
   @override
   State<ActionsPage> createState() => _ActionsPageState();
@@ -57,6 +60,7 @@ class ActionsPage extends StatefulWidget {
 
 class _ActionsPageState extends State<ActionsPage>
     with PcOverviewControllerOwnerMixin<ActionsPage> {
+  int _routinesRefreshTick = 0;
   final GlobalKey<PowerControlCardState> _powerCardKey =
       GlobalKey<PowerControlCardState>();
   final GlobalKey _screenshotCardKey = GlobalKey();
@@ -65,6 +69,13 @@ class _ActionsPageState extends State<ActionsPage>
 
   @override
   PcOverviewController? get externalOverviewController => widget.controller;
+
+  Future<void> _handleRefresh() async {
+    await overviewController.refreshAll();
+    if (mounted) {
+      setState(() => _routinesRefreshTick++);
+    }
+  }
 
   @override
   SignalRService? get overviewSignalRService => widget.signalRService;
@@ -79,9 +90,6 @@ class _ActionsPageState extends State<ActionsPage>
   @override
   bool get autoInitializeOwnedController => false;
 
-  BiometricGuardService get _guard =>
-      widget.guardService ?? BiometricGuardService.instance;
-
   @override
   void initState() {
     super.initState();
@@ -92,7 +100,6 @@ class _ActionsPageState extends State<ActionsPage>
   Future<void> _initialize() async {
     await overviewController.initialize();
     _shortcutReady = true;
-    unawaited(overviewController.ensureRoutinesLoaded());
     _consumePendingShortcutRequest();
   }
 
@@ -209,10 +216,10 @@ class _ActionsPageState extends State<ActionsPage>
   Future<void> _handleSwitchPc(SavedPc pc) async {
     final switched = await overviewController.switchPc(pc);
     if (switched && mounted) {
-      if (_capturedViaShortcut) {
-        setState(() => _capturedViaShortcut = false);
-      }
-      unawaited(overviewController.fetchRoutines());
+      setState(() {
+        _capturedViaShortcut = false;
+        _routinesRefreshTick++;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -238,307 +245,6 @@ class _ActionsPageState extends State<ActionsPage>
     );
   }
 
-  Future<void> _openRoutineBuilder({
-    RoutineDefinitionData? initialRoutine,
-  }) async {
-    final client = overviewController.targetClient;
-    if (client == null) {
-      showShareErrorSnackBar(
-        context,
-        tr('Nenhum PC conectado está selecionado.'),
-      );
-      return;
-    }
-    var refreshed = false;
-    final saved = await Navigator.of(context).push<RoutineDefinitionData>(
-      MaterialPageRoute(
-        builder: (_) => RoutineBuilderPage(
-          client: client,
-          initialRoutine: initialRoutine,
-          onSaved: (_) {
-            refreshed = true;
-            unawaited(overviewController.fetchRoutines());
-          },
-        ),
-      ),
-    );
-    if (mounted && saved != null && !refreshed) {
-      await overviewController.fetchRoutines();
-    }
-  }
-
-  Future<void> _handleRunRoutine(RoutineDefinitionData routine) async {
-    final authorized = await _guard.confirmCriticalAction(
-      context,
-      actionTitle: '${tr('Executar Rotina')}: ${routine.name}',
-    );
-    if (!authorized || !mounted) return;
-
-    try {
-      await overviewController.executeRoutine(routine);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              tr('Rotina "{name}" executada.', {'name': routine.name}),
-            ),
-            backgroundColor: const Color(0xFF34D5A0),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              tr('Falha ao executar rotina: {error}', {
-                'error': friendlyPcError(e),
-              }),
-            ),
-            backgroundColor: const Color(0xFFF87171),
-          ),
-        );
-      }
-    }
-  }
-
-  Widget _buildRoutinesCard(ThemeData theme) {
-    final hasTargetClient = overviewController.targetClient != null;
-    final routines = overviewController.routines;
-    final loadingRoutines = overviewController.loadingRoutines;
-    final routinesError = overviewController.routinesError;
-    final runningRoutineId = overviewController.runningRoutineId;
-
-    return Card(
-      key: const ValueKey('actions_routines_card'),
-      elevation: 0,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.auto_mode,
-                        size: 20,
-                        color: Color(0xFFA78BFA),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          tr('Rotinas'),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.refresh, size: 18),
-                  tooltip: tr('Atualizar lista'),
-                  onPressed: (!hasTargetClient || loadingRoutines)
-                      ? null
-                      : overviewController.fetchRoutines,
-                ),
-                IconButton(
-                  key: const ValueKey('actions_add_routine_button'),
-                  icon: const Icon(
-                    Icons.add_circle_outline,
-                    size: 20,
-                    color: Color(0xFFA78BFA),
-                  ),
-                  tooltip: tr('Nova Rotina'),
-                  onPressed: hasTargetClient
-                      ? () => _openRoutineBuilder()
-                      : null,
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            if (!hasTargetClient)
-              Text(
-                tr('Nenhum PC conectado está selecionado.'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              )
-            else ...[
-              if (routinesError != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF87171).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: const Color(0xFFF87171).withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.error_outline,
-                        color: Color(0xFFF87171),
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          routinesError,
-                          style: const TextStyle(
-                            color: Color(0xFFF87171),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
-              if (loadingRoutines && routines.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Center(
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                )
-              else if (routines.isEmpty)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        tr('Nenhuma rotina salva neste PC.'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      key: const ValueKey('actions_empty_add_routine_button'),
-                      style: OutlinedButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: () => _openRoutineBuilder(),
-                      icon: const Icon(Icons.add, size: 16),
-                      label: Text(tr('Nova Rotina')),
-                    ),
-                  ],
-                )
-              else
-                ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: routines.length,
-                  separatorBuilder: (_, __) =>
-                      const Divider(height: 8, thickness: 0.3),
-                  itemBuilder: (context, index) {
-                    final routine = routines[index];
-                    final isRunning = runningRoutineId == routine.id;
-                    final anyRunning = runningRoutineId != null;
-                    final stepCount = routine.steps.length;
-                    final subtitleText = routine.description.isNotEmpty
-                        ? routine.description
-                        : (stepCount == 1
-                              ? tr('1 passo')
-                              : tr('{count} passos', {'count': stepCount}));
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: Text(
-                        routine.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                      subtitle: Text(
-                        subtitleText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            key: ValueKey('edit_routine_${routine.id}'),
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            tooltip: tr('Editar Rotina'),
-                            onPressed: anyRunning
-                                ? null
-                                : () => _openRoutineBuilder(
-                                    initialRoutine: routine,
-                                  ),
-                          ),
-                          SizedBox(
-                            height: 32,
-                            child: OutlinedButton.icon(
-                              key: ValueKey('run_routine_${routine.id}'),
-                              style: OutlinedButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                              icon: isRunning
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.play_arrow_rounded,
-                                      size: 16,
-                                    ),
-                              label: Text(
-                                isRunning
-                                    ? tr('Executando...')
-                                    : tr('Executar'),
-                              ),
-                              onPressed: anyRunning
-                                  ? null
-                                  : () => _handleRunRoutine(routine),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
   Future<void> _pickAndSendFile() async {
     final client = overviewController.targetClient;
     final target = overviewController.targetPc;
@@ -749,12 +455,7 @@ class _ActionsPageState extends State<ActionsPage>
                   ],
                 ),
           body: RefreshIndicator(
-            onRefresh: () async {
-              await Future.wait([
-                overviewController.refreshAll(),
-                overviewController.fetchRoutines(),
-              ]);
-            },
+            onRefresh: _handleRefresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               // ignore: deprecated_member_use (o Flutter do CI ainda não tem scrollCacheExtent)
@@ -766,8 +467,6 @@ class _ActionsPageState extends State<ActionsPage>
                   onTriggerAction:
                       overviewController.executeConfirmedQuickCommand,
                 ),
-                const SizedBox(height: 12),
-                _buildRoutinesCard(theme),
                 const SizedBox(height: 12),
                 PowerControlCard(
                   key: _powerCardKey,
@@ -863,6 +562,17 @@ class _ActionsPageState extends State<ActionsPage>
                   onRefresh: overviewController.fetchTransfers,
                   onDownloadFile: _handleDownloadFile,
                   onPickAndSendFile: _pickAndSendFile,
+                ),
+                const SizedBox(height: 12),
+                PcRoutinesCard(
+                  client: overviewController.targetClient,
+                  targetPc: targetPc,
+                  guardService: widget.guardService,
+                  refreshTick: _routinesRefreshTick,
+                  showBindingPrompt: widget.showRoutineBindingPrompt,
+                  onBindingPromptHandled: widget.onRoutineBindingPromptHandled,
+                  onRoutineExecuted: () =>
+                      unawaited(overviewController.fetchJobs()),
                 ),
                 const SizedBox(height: 12),
                 SecurityCenterCard(

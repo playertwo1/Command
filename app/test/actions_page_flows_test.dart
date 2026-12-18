@@ -7,6 +7,7 @@ import 'package:command/src/home/actions_page.dart';
 import 'package:command/src/home/home_page.dart';
 import 'package:command/src/home/pc_overview_controller.dart';
 import 'package:command/src/routines/routine_builder_page.dart';
+import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/services/android_shortcut_service.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
@@ -417,15 +418,19 @@ void main() {
 
         final signalR = _FakeSignalRService()
           ..connectionStatus.value = 'Connected';
+        const workRoutine = RoutineDefinitionData(
+          id: 'work_1',
+          name: 'Modo Trabalho',
+          description: 'Abre apps de foco',
+          icon: 'work',
+          requiresConfirmation: false,
+        );
+        await RoutineShortcutStore.setBinding(
+          pcId: 'pc1',
+          routine: workRoutine,
+        );
         final client = _FakeCommandClient(
-          initialRoutines: const [
-            RoutineDefinitionData(
-              id: 'work_1',
-              name: 'Modo Trabalho',
-              description: 'Abre apps de foco',
-              icon: 'work',
-            ),
-          ],
+          initialRoutines: const [workRoutine],
         );
         final shortcutService = _FakeShortcutService();
         final notifications = MobileNotificationService(
@@ -499,6 +504,7 @@ void main() {
               name: 'Modo Foco',
               description: 'Abre Obsidian',
               icon: 'auto_mode',
+              requiresConfirmation: false,
               steps: [
                 RoutineStepData(
                   stepId: 's1',
@@ -536,11 +542,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('actions_routines_card')), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('pc_routines_card')),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('pc_routines_card')), findsOneWidget);
         expect(find.text('Modo Foco'), findsOneWidget);
 
         // 1. Tap Run -> PIN dialog appears; Cancel blocks execution
-        await tester.tap(find.byKey(const ValueKey('run_routine_r1')));
+        await tester.tap(find.byKey(const Key('btn_run_routine_r1')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('field_pin_verify')), findsOneWidget);
 
@@ -549,7 +562,7 @@ void main() {
         expect(client.executedRoutineIds, isEmpty);
 
         // 2. Tap Run -> enter valid PIN -> executes routine
-        await tester.tap(find.byKey(const ValueKey('run_routine_r1')));
+        await tester.tap(find.byKey(const Key('btn_run_routine_r1')));
         await tester.pumpAndSettle();
         await tester.enterText(find.byKey(const Key('field_pin_verify')), '1234');
         await tester.tap(find.text('Autorizar'));
@@ -559,7 +572,7 @@ void main() {
         expect(find.text('Rotina "Modo Foco" executada.'), findsOneWidget);
 
         // 3. Tap Edit -> opens RoutineBuilderPage pre-populated with routine
-        await tester.tap(find.byKey(const ValueKey('edit_routine_r1')));
+        await tester.tap(find.byKey(const Key('btn_edit_routine_r1')));
         await tester.pumpAndSettle();
         expect(find.byType(RoutineBuilderPage), findsOneWidget);
         expect(find.text('Editar Rotina'), findsOneWidget);
@@ -576,7 +589,7 @@ void main() {
         expect(find.text('Modo Foco Atualizado'), findsOneWidget);
 
         // 4. Tap Add -> opens RoutineBuilderPage for new routine -> save refreshes list
-        await tester.tap(find.byKey(const ValueKey('actions_add_routine_button')));
+        await tester.tap(find.byKey(const Key('btn_new_routine')));
         await tester.pumpAndSettle();
         expect(find.byType(RoutineBuilderPage), findsOneWidget);
         expect(find.text('Nova Rotina'), findsOneWidget);
@@ -621,15 +634,25 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Nenhum PC conectado está selecionado.'), findsOneWidget);
-        final addBtn = tester.widget<IconButton>(
-          find.byKey(const ValueKey('actions_add_routine_button')),
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('pc_routines_card')),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Nenhum PC conectado para carregar rotinas.'),
+          findsOneWidget,
+        );
+        final addBtn = tester.widget<OutlinedButton>(
+          find.byKey(const Key('btn_new_routine')),
         );
         expect(addBtn.onPressed, isNull);
 
         await tester.scrollUntilVisible(
           find.text('Capturar Tela Agora'),
-          300,
+          -300,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
@@ -694,6 +717,13 @@ void main() {
               onToggleFullscreen: () {},
             ),
           ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('pc_routines_card')),
+          300,
+          scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
 
