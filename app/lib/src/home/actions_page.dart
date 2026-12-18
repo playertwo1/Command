@@ -15,6 +15,7 @@ import '../power/power_control_card.dart';
 import '../remote_input/remote_input_card.dart';
 import '../remote_input/trackpad_page.dart';
 import '../security/security_center_card.dart';
+import '../services/android_shortcut_service.dart';
 import '../services/signalr_service.dart';
 import '../transfers/remote_file_manager_page.dart';
 import '../transfers/share_receiver_sheet.dart';
@@ -33,6 +34,7 @@ class ActionsPage extends StatefulWidget {
     this.signalRService,
     this.client,
     this.clientForPc,
+    this.shortcutRequestNotifier,
   });
 
   final bool isFullscreen;
@@ -41,6 +43,7 @@ class ActionsPage extends StatefulWidget {
   final SignalRService? signalRService;
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
+  final ValueNotifier<AndroidShortcutRequest?>? shortcutRequestNotifier;
 
   @override
   State<ActionsPage> createState() => _ActionsPageState();
@@ -50,6 +53,11 @@ class _ActionsPageState extends State<ActionsPage> {
   static const _shareUpload = MethodChannel('command/share_upload');
 
   PcOverviewController? _ownedController;
+  final GlobalKey<PowerControlCardState> _powerCardKey =
+      GlobalKey<PowerControlCardState>();
+  final GlobalKey _screenshotCardKey = GlobalKey();
+  bool _shortcutReady = false;
+  bool _capturedViaShortcut = false;
 
   PcOverviewController get _controller =>
       widget.controller ?? _ownedController!;
@@ -63,14 +71,120 @@ class _ActionsPageState extends State<ActionsPage> {
         clientOverride: widget.client,
         clientForPc: widget.clientForPc,
       );
-      _ownedController!.initialize();
     }
+    widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
+    _initialize();
+  }
+
+  @override
+  void didUpdateWidget(covariant ActionsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shortcutRequestNotifier != widget.shortcutRequestNotifier) {
+      oldWidget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
+      widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
+      if (_shortcutReady) _consumePendingShortcutRequest();
+    }
+  }
+
+  Future<void> _initialize() async {
+    await _controller.initialize();
+    _shortcutReady = true;
+    _consumePendingShortcutRequest();
   }
 
   @override
   void dispose() {
+    widget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
     _ownedController?.dispose();
     super.dispose();
+  }
+
+  static bool _isActionsShortcut(AndroidShortcutAction action) =>
+      action == AndroidShortcutAction.captureScreen ||
+      action == AndroidShortcutAction.wolSetup ||
+      action == AndroidShortcutAction.openActions;
+
+  void _onShortcutRequestChanged() {
+    if (!_shortcutReady) return;
+    _consumePendingShortcutRequest();
+  }
+
+  void _consumePendingShortcutRequest() {
+    final notifier = widget.shortcutRequestNotifier;
+    final request = notifier?.value;
+    if (request == null || !mounted || !_isActionsShortcut(request.action)) {
+      return;
+    }
+    notifier!.value = null;
+    unawaited(_executeShortcutRequest(request));
+  }
+
+  Future<void> _executeShortcutRequest(AndroidShortcutRequest request) async {
+    if (!mounted) return;
+    switch (request.action) {
+      case AndroidShortcutAction.captureScreen:
+        _scrollToKey(_screenshotCardKey);
+        if (_controller.targetClient == null) {
+          _showShareError(tr('Nenhum PC conectado está selecionado.'));
+          return;
+        }
+        await _controller.captureScreenshot();
+        if (mounted &&
+            _controller.screenshotError == null &&
+            _controller.lastScreenshot != null) {
+          setState(() => _capturedViaShortcut = true);
+        }
+        return;
+      case AndroidShortcutAction.wolSetup:
+        _scrollToKey(_powerCardKey);
+        await _triggerWolSetupDialog();
+        return;
+      case AndroidShortcutAction.openActions:
+        _scrollToKey(_screenshotCardKey);
+        return;
+      case AndroidShortcutAction.statusPc:
+      case AndroidShortcutAction.workMode:
+      case AndroidShortcutAction.wakeOnLan:
+      case AndroidShortcutAction.openAudio:
+        return;
+    }
+  }
+
+  void _scrollToKey(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = key.currentContext;
+      if (mounted && ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  Future<void> _triggerWolSetupDialog() async {
+    final state = _powerCardKey.currentState;
+    if (state != null) {
+      await state.openWakeConfigDialog(sendAfterSave: false);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(
+          _powerCardKey.currentState?.openWakeConfigDialog(
+            sendAfterSave: false,
+          ),
+        );
+      }
+    });
+  }
+
+  Future<void> _triggerManualScreenshot() async {
+    if (_capturedViaShortcut && mounted) {
+      setState(() => _capturedViaShortcut = false);
+    }
+    await _controller.captureScreenshot();
   }
 
   void _showShareError(String message) {
@@ -272,6 +386,7 @@ class _ActionsPageState extends State<ActionsPage> {
     final screenshotError = _controller.screenshotError;
 
     return Card(
+      key: _screenshotCardKey,
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
       shape: RoundedRectangleBorder(
@@ -308,7 +423,7 @@ class _ActionsPageState extends State<ActionsPage> {
                   IconButton(
                     icon: const Icon(Icons.refresh, size: 20),
                     tooltip: tr('Nova Captura'),
-                    onPressed: _controller.captureScreenshot,
+                    onPressed: _triggerManualScreenshot,
                   ),
               ],
             ),
@@ -321,6 +436,13 @@ class _ActionsPageState extends State<ActionsPage> {
               ),
             ),
             const SizedBox(height: 12),
+            if (capturing && lastScreenshot != null) ...[
+              const LinearProgressIndicator(
+                color: Color(0xFFA78BFA),
+                backgroundColor: Colors.white12,
+              ),
+              const SizedBox(height: 10),
+            ],
             if (screenshotError != null) ...[
               Container(
                 padding: const EdgeInsets.all(12),
@@ -399,6 +521,26 @@ class _ActionsPageState extends State<ActionsPage> {
                   ),
                 ],
               ),
+              if (_capturedViaShortcut && !capturing) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.bolt,
+                      size: 14,
+                      color: Color(0xFFA78BFA),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      tr('Capturada agora via atalho'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -486,7 +628,7 @@ class _ActionsPageState extends State<ActionsPage> {
                         : tr('Capturar Tela Agora'),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  onPressed: capturing ? null : _controller.captureScreenshot,
+                  onPressed: capturing ? null : _triggerManualScreenshot,
                 ),
               ),
             ],
@@ -816,6 +958,7 @@ class _ActionsPageState extends State<ActionsPage> {
                 ),
                 const SizedBox(height: 12),
                 PowerControlCard(
+                  key: _powerCardKey,
                   client: _controller.targetClient,
                   targetPc: targetPc,
                   targetPcName: targetPc?.name,

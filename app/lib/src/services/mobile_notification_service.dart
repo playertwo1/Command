@@ -222,6 +222,9 @@ class MobileNotificationService {
   static const String mediaActionNext = 'media_next';
 
   static const String statusTapPayload = 'command://notification/status';
+  static const String actionsTapPayload = 'command://notification/actions';
+  static const String audioTapPayload = 'command://notification/audio';
+  static const String wolSetupPayload = 'command://shortcut/wol_setup';
 
   void Function(String? payload)? onNotificationTap;
   void Function(String command)? onMediaAction;
@@ -342,16 +345,20 @@ class MobileNotificationService {
   void notifyJobCompleted({
     required String title,
     required String message,
+    String? payload,
   }) {
     if (!notificationsEnabled) return;
 
     final safeTitle = sanitizeNotificationText(title);
     final safeMessage = sanitizeNotificationText(message);
+    final effectivePayload =
+        (payload != null && payload.trim().isNotEmpty) ? payload.trim() : statusTapPayload;
 
     dispatchedNotifications.add({
       'channel': channelTransferJobs,
       'title': safeTitle,
       'message': safeMessage,
+      'payload': effectivePayload,
       'timestamp': DateTime.now().toIso8601String(),
     });
 
@@ -365,7 +372,7 @@ class MobileNotificationService {
         title: safeTitle,
         body: safeMessage,
         highImportance: false,
-        payload: statusTapPayload,
+        payload: effectivePayload,
       ),
     );
   }
@@ -417,7 +424,7 @@ class MobileNotificationService {
       highImportance: false,
       ongoing: true,
       silent: true,
-      payload: statusTapPayload,
+      payload: audioTapPayload,
       actions: actions,
     );
   }

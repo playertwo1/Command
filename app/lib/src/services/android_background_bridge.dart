@@ -10,14 +10,20 @@ class BackgroundActionResult {
   const BackgroundActionResult({
     required this.ok,
     required this.message,
+    this.errorCode,
+    this.launchUri,
   });
 
   final bool ok;
   final String message;
+  final String? errorCode;
+  final String? launchUri;
 
   Map<String, dynamic> toMap() => {
         'ok': ok,
         'message': message,
+        if (errorCode != null) 'errorCode': errorCode,
+        if (launchUri != null) 'launchUri': launchUri,
       };
 }
 
@@ -55,8 +61,13 @@ class BackgroundActionExecutor {
       _notificationService.notifyJobCompleted(
         title: 'Command — Ação rápida',
         message: msg,
+        payload: MobileNotificationService.statusTapPayload,
       );
-      return const BackgroundActionResult(ok: false, message: msg);
+      return const BackgroundActionResult(
+        ok: false,
+        message: msg,
+        errorCode: 'no_pc_paired',
+      );
     }
 
     try {
@@ -81,6 +92,7 @@ class BackgroundActionExecutor {
       _notificationService.notifyJobCompleted(
         title: 'Command — ${pc.name}',
         message: safeErr,
+        payload: MobileNotificationService.statusTapPayload,
       );
       return BackgroundActionResult(ok: false, message: safeErr);
     }
@@ -95,8 +107,14 @@ class BackgroundActionExecutor {
       _notificationService.notifyJobCompleted(
         title: 'Wake-on-LAN',
         message: msg,
+        payload: MobileNotificationService.wolSetupPayload,
       );
-      return BackgroundActionResult(ok: false, message: msg);
+      return BackgroundActionResult(
+        ok: false,
+        message: msg,
+        errorCode: 'wol_not_configured',
+        launchUri: MobileNotificationService.wolSetupPayload,
+      );
     }
 
     final sent = await WakeOnLanService.sendWakeOnLan(
@@ -111,10 +129,13 @@ class BackgroundActionExecutor {
           ? 'Pacote Wake-on-LAN enviado para ${pc.name}.'
           : 'Falha ao enviar Wake-on-LAN para ${pc.name}.',
     );
-    _notificationService.notifyJobCompleted(
-      title: 'Wake-on-LAN',
-      message: msg,
-    );
+    if (!sent) {
+      _notificationService.notifyJobCompleted(
+        title: 'Wake-on-LAN',
+        message: msg,
+        payload: MobileNotificationService.actionsTapPayload,
+      );
+    }
     return BackgroundActionResult(ok: sent, message: msg);
   }
 
@@ -131,6 +152,7 @@ class BackgroundActionExecutor {
     _notificationService.notifyJobCompleted(
       title: 'Captura de Tela',
       message: msg,
+      payload: MobileNotificationService.actionsTapPayload,
     );
     return BackgroundActionResult(ok: true, message: msg);
   }
@@ -148,6 +170,7 @@ class BackgroundActionExecutor {
       _notificationService.notifyJobCompleted(
         title: 'Modo Trabalho',
         message: msg,
+        payload: MobileNotificationService.statusTapPayload,
       );
       return BackgroundActionResult(ok: false, message: msg);
     }
@@ -160,10 +183,6 @@ class BackgroundActionExecutor {
     );
     final msg = MobileNotificationService.sanitizeNotificationText(
       'Rotina "${target.name}" executada em ${pc.name}.',
-    );
-    _notificationService.notifyJobCompleted(
-      title: 'Rotina executada',
-      message: msg,
     );
     return BackgroundActionResult(ok: true, message: msg);
   }
