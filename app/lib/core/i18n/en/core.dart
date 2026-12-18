@@ -67,6 +67,11 @@ const Map<String, String> enCore = {
       'Windows media control is not responding.',
   'Não foi possível enviar o comando de mídia.':
       'Could not send the media command.',
+  'Posição de reprodução inválida.': 'Invalid playback position.',
+  'Tocando agora': 'Now Playing',
+  'Posição de reprodução': 'Playback position',
+  'Selecionar player de mídia': 'Select media player',
+  'Alternar tempo restante': 'Toggle remaining time',
   // Erros do cliente
   'Falha ao conectar — o Discord está aberto no PC?':
       'Failed to connect — is Discord open on the PC?',

@@ -1,7 +1,11 @@
 using System;
+using System.Threading.Tasks;
+using Command.Hubs;
 using Command.Models;
 using Command.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 
 namespace Command.Controllers
 {
@@ -11,10 +15,14 @@ namespace Command.Controllers
     public class EncryptedBackupController : ControllerBase
     {
         private readonly IEncryptedBackupService _backupService;
+        private readonly IHubContext<DeckHub>? _hub;
 
-        public EncryptedBackupController(IEncryptedBackupService backupService)
+        public EncryptedBackupController(
+            IEncryptedBackupService backupService,
+            IHubContext<DeckHub>? hub = null)
         {
             _backupService = backupService ?? throw new ArgumentNullException(nameof(backupService));
+            _hub = hub;
         }
 
         [HttpPost("export")]
@@ -37,14 +45,31 @@ namespace Command.Controllers
         }
 
         [HttpPost("restore")]
-        public ActionResult<EncryptedBackupRestoreResponse> Restore([FromBody] EncryptedBackupRestoreRequest request)
+        [RequestSizeLimit(BackupService.MaxSize)]
+        public async Task<ActionResult<EncryptedBackupRestoreResponse>> Restore([FromBody] EncryptedBackupRestoreRequest request)
         {
             if (request == null || request.Envelope == null)
             {
                 return BadRequest("Payload and Envelope are required.");
             }
 
-            var result = _backupService.RestoreEncrypted(request.Envelope, request.Passphrase);
+            var isLocal = ActionPolicy.IsLocal(HttpContext?.Connection?.RemoteIpAddress);
+            var result = _backupService.RestoreEncrypted(
+                request.Envelope,
+                request.Passphrase,
+                isLocalRequest: isLocal,
+                stripPrivileged: request.StripPrivileged);
+
+            if (!result.Success && string.Equals(result.ErrorCode, "PRIVILEGED_ACTIONS_BLOCKED", StringComparison.Ordinal))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, result);
+            }
+
+            if (result.Success && result.RestoredProfilesCount > 0 && _hub != null)
+            {
+                await _hub.Clients.All.SendAsync("ReceiveDeckUpdate", new { profileId = (string?)null });
+            }
+
             return Ok(result);
         }
     }
