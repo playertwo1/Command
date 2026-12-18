@@ -2,7 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../home/friendly_pc_error.dart';
 
 /// Card interativo para controle seguro de energia, sessão e Wake-on-LAN (Onda v0.6 - W0/W1).

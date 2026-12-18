@@ -32,6 +32,8 @@ namespace Command.Auth
             if (!_credentials.TryAuthenticate(credential, out var device) || device is null)
                 return Task.FromResult(AuthenticateResult.Fail("Invalid device credential"));
 
+            _credentials.TouchLastSeen(device.DeviceId);
+
             var claims = new[]
             {
                 new Claim("device_id", device.DeviceId),
