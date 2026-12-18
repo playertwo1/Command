@@ -176,7 +176,7 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
                       AccessibleIconButton(
                         icon: const Icon(Icons.delete_outline,
                             color: Colors.redAccent),
-                        tooltip: tr('Remover passo'),
+                        tooltip: tr('Remover ação'),
                         onPressed: () => _update(() => _steps.remove(step)),
                       ),
                     ],

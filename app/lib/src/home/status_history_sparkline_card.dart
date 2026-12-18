@@ -72,7 +72,7 @@ class StatusHistorySparklineCard extends StatelessWidget {
                                 'CPU',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -117,7 +117,7 @@ class StatusHistorySparklineCard extends StatelessWidget {
                                 'RAM',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),

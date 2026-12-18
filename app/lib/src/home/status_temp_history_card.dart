@@ -40,7 +40,7 @@ class StatusTempHistoryCard extends StatelessWidget {
                     label,
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      fontSize: 11,
+                      fontSize: 12,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),

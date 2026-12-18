@@ -224,7 +224,7 @@ class TrackpadStatusBadge extends StatelessWidget {
             text,
             style: TextStyle(
               color: fg,
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.bold,
             ),
           ),

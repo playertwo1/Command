@@ -368,9 +368,9 @@ class _ActionsPageState extends State<ActionsPage>
         final activePc = overviewController.currentPc;
 
         return Scaffold(
-          floatingActionButton: FullscreenFab(
+          floatingActionButton: FullscreenToggleFab(
             isFullscreen: widget.isFullscreen,
-            onToggle: widget.onToggleFullscreen,
+            onPressed: widget.onToggleFullscreen,
           ),
           appBar: widget.isFullscreen
               ? null

@@ -10,6 +10,7 @@ import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/widgets/dynamic_deck_button.dart';
 import 'package:command/src/stream_deck/widgets/button_editor_dialog.dart';
 import 'package:command/src/stream_deck/widgets/button_transfer_dialog.dart';
+import 'package:command/src/stream_deck/widgets/connection_chip.dart';
 import 'package:command/src/stream_deck/widgets/profile_manager_sheet.dart';
 import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
 import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
@@ -880,9 +881,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       },
       child: Scaffold(
         backgroundColor: DeckTheme.of(context).background,
-        floatingActionButton: FullscreenFab(
+        floatingActionButton: FullscreenToggleFab(
           isFullscreen: widget.isFullscreen,
-          onToggle: widget.onToggleFullscreen,
+          onPressed: widget.onToggleFullscreen,
         ),
         appBar: widget.isFullscreen
             ? null
@@ -900,65 +901,34 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                       : (activeProfile?.name ?? 'StreamDeck'),
                 ),
                 actions: [
-                  // SIGNALR DEBUG INDICATOR
+                  // SIGNALR CONNECTION INDICATOR
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                    padding: const EdgeInsets.symmetric(horizontal: 4.0),
                     child: Center(
-                      child: Builder(
-                        builder: (context) {
-                          final status = Injector.get<SignalRService>()
-                              .connectionStatus
-                              .watch(context);
-                          Color color = Colors.grey;
-                          if (status == "Connected") color = Colors.green;
-                          if (status.startsWith("Conn Error")) {
-                            color = Colors.red;
-                          }
-                          return IconButton(
-                            onPressed: () {
-                              // Show Debug Info
-                              final signalR = Injector.get<SignalRService>();
-                              final debugData = signalR.lastDebugData;
-                              final currentUrl = signalR.currentUrl.value;
+                      child: ConnectionChip(
+                        compact: true,
+                        onTap: () {
+                          final signalR = Injector.get<SignalRService>();
+                          final status = signalR.connectionStatus.value;
+                          final debugData = signalR.lastDebugData;
+                          final currentUrl = signalR.currentUrl.value;
 
-                              showDialog(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: Text(tr('Diagnóstico da conexão')),
-                                  content: SingleChildScrollView(
-                                    child: Text(
-                                      tr('Status: {status}\n\nURL: {url}\n\nÚltimos dados:\n{data}',
-                                          {'status': status, 'url': currentUrl, 'data': debugData}),
-                                    ),
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(ctx),
-                                      child: Text(tr('Fechar')),
-                                    ),
-                                  ],
+                          showDialog(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text(tr('Diagnóstico da conexão')),
+                              content: SingleChildScrollView(
+                                child: Text(
+                                  tr('Status: {status}\n\nURL: {url}\n\nÚltimos dados:\n{data}',
+                                      {'status': status, 'url': currentUrl, 'data': debugData}),
                                 ),
-                              );
-                            },
-                            tooltip: status,
-                            icon: Container(
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                color: color,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Theme.of(context).colorScheme.surface,
-                                  width: 2,
-                                ),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Colors.black26,
-                                    blurRadius: 2,
-                                    offset: Offset(0, 1),
-                                  ),
-                                ],
                               ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: Text(tr('Fechar')),
+                                ),
+                              ],
                             ),
                           );
                         },
@@ -1151,7 +1121,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                   Icons.refresh,
                                   color: Colors.white,
                                 ),
-                                tooltip: tr('Atualizar'),
+                                tooltip: tr('Recarregar perfis'),
                                 onPressed: controller.loadProfiles,
                               ),
                             ],
