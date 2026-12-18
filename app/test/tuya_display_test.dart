@@ -1,5 +1,5 @@
 import 'package:command/src/stream_deck/tuya_display.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Cobre o que o botão da Tuya mostra: ligado/desligado, nível de dimmer e cor RGB.

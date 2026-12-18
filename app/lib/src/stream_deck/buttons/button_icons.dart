@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Ícones por nome: os que o usuário escolhe para um botão (gravados em `iconName`) e os
 /// que o PC cita no catálogo de ações (`ActionSchema.icon`). Os nomes ficam gravados nos

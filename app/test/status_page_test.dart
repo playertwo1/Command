@@ -9,7 +9,7 @@ import 'package:command/src/home/status_page.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';

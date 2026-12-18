@@ -1,5 +1,5 @@
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../home/friendly_pc_error.dart';
 
 /// Construtor visual de rotinas seguras e macros encadeadas (v1.6 - Fase R4).

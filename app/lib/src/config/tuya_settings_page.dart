@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Configuração do plugin Tuya / Smart Life — cobre também as marcas que são rebrand
 /// da Tuya (Nova Digital, Positivo, RSmart, Elgin, Geonav...).

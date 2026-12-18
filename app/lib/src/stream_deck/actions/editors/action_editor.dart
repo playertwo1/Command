@@ -6,7 +6,7 @@ import 'package:command/src/stream_deck/actions/editors/open_profile_action_edit
 import 'package:command/src/stream_deck/actions/editors/soundboard_action_editor.dart';
 import 'package:command/src/stream_deck/actions/editors/steam_action_editor.dart';
 import 'package:command/src/stream_deck/actions/editors/tuya_action_editor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// O que toda tela própria de ação recebe do painel.
 class ActionEditorArgs {

@@ -1,7 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Bottom sheet mobile para trocar de perfil/pasta, criar, excluir e reordenar perfis principais.
 class ProfileManagerSheet extends StatefulWidget {
@@ -107,7 +107,6 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
     int oldIndex,
     int newIndex,
   ) async {
-    if (newIndex > oldIndex) newIndex -= 1;
     if (oldIndex == newIndex) return;
     final reordered = List<DeckProfile>.from(topLevel);
     final moved = reordered.removeAt(oldIndex);
@@ -193,7 +192,7 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                     physics: const NeverScrollableScrollPhysics(),
                     buildDefaultDragHandles: false,
                     itemCount: topLevel.length,
-                    onReorder: (oldIndex, newIndex) =>
+                    onReorderItem: (oldIndex, newIndex) =>
                         _reorderTopLevel(topLevel, folders, oldIndex, newIndex),
                     itemBuilder: (context, index) {
                       final profile = topLevel[index];

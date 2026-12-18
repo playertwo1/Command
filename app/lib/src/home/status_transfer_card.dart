@@ -1,5 +1,5 @@
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Card for restricted outbound downloads and inbound file uploads.
 class StatusTransferCard extends StatelessWidget {

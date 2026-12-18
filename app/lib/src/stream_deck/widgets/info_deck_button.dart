@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Tipos de botão de informação (dynamicType) desenhados por [InfoDeckButton].
 const infoTypes = {'clock', 'weather', 'now_playing', 'command', 'url'};

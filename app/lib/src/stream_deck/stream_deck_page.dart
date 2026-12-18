@@ -21,7 +21,7 @@ import 'package:command/src/stream_deck/buttons/button_look.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:collection/collection.dart';
 
 class StreamDeckPage extends StatefulWidget {

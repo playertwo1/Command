@@ -1,5 +1,5 @@
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Card offering diagnostics report export in Markdown or JSON format.
 class StatusDiagnosticsExportCard extends StatelessWidget {
