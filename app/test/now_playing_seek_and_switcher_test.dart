@@ -4,7 +4,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/home/audio_page.dart';
 import 'package:command/src/home/home_controller.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 

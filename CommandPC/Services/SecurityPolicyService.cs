@@ -2,12 +2,15 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using Command.Auth;
 using Command.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Command.Services
 {
     public class SecurityPolicyService : ISecurityPolicyService
     {
+        private readonly PairedDeviceCredentialStore? _credentialStore;
         private readonly ConcurrentDictionary<string, DevicePermissionDto> _deviceRoles =
             new(StringComparer.OrdinalIgnoreCase);
 
@@ -15,9 +18,40 @@ namespace Command.Services
         private readonly object _auditLock = new();
         private const int MaxAuditLogEntries = 500;
 
+        public SecurityPolicyService() : this(credentialStore: null)
+        {
+        }
+
+        [ActivatorUtilitiesConstructor]
+        public SecurityPolicyService(PairedDeviceCredentialStore? credentialStore)
+        {
+            _credentialStore = credentialStore;
+            if (_credentialStore is not null)
+            {
+                foreach (var record in _credentialStore.List())
+                {
+                    var updatedAt = (record.LastSeenAtUtc ?? record.CreatedAtUtc).UtcDateTime;
+                    _deviceRoles[record.DeviceId] = new DevicePermissionDto(record.DeviceId, record.Role, updatedAt);
+                }
+            }
+        }
+
         public IReadOnlyList<DevicePermissionDto> GetDevicePermissions()
         {
-            return _deviceRoles.Values.OrderBy(d => d.DeviceId).ToList();
+            if (_credentialStore is null)
+            {
+                return _deviceRoles.Values.OrderBy(d => d.DeviceId).ToList();
+            }
+
+            var merged = new Dictionary<string, DevicePermissionDto>(_deviceRoles, StringComparer.OrdinalIgnoreCase);
+            foreach (var record in _credentialStore.List())
+            {
+                var updatedAt = merged.TryGetValue(record.DeviceId, out var existing)
+                    ? existing.UpdatedAtUtc
+                    : (record.LastSeenAtUtc ?? record.CreatedAtUtc).UtcDateTime;
+                merged[record.DeviceId] = new DevicePermissionDto(record.DeviceId, record.Role, updatedAt);
+            }
+            return merged.Values.OrderBy(d => d.DeviceId).ToList();
         }
 
         public DevicePermissionDto SetDeviceRole(string deviceId, string role)
@@ -39,6 +73,7 @@ namespace Command.Services
 
             var entry = new DevicePermissionDto(deviceId, normalizedRole, DateTime.UtcNow);
             _deviceRoles[deviceId] = entry;
+            _credentialStore?.UpdateRole(deviceId, normalizedRole);
             return entry;
         }
 
@@ -47,10 +82,19 @@ namespace Command.Services
             bool allowed = true;
             denialReason = null;
 
-            if (!string.IsNullOrWhiteSpace(deviceId) &&
-                _deviceRoles.TryGetValue(deviceId, out var permission))
+            if (!string.IsNullOrWhiteSpace(deviceId))
             {
-                if (string.Equals(permission.Role, "ViewerOnly", StringComparison.OrdinalIgnoreCase))
+                string? effectiveRole = null;
+                if (_credentialStore?.TryGetById(deviceId, out var record) == true && record is not null)
+                {
+                    effectiveRole = record.Role;
+                }
+                else if (_deviceRoles.TryGetValue(deviceId, out var permission))
+                {
+                    effectiveRole = permission.Role;
+                }
+
+                if (string.Equals(effectiveRole, "ViewerOnly", StringComparison.OrdinalIgnoreCase))
                 {
                     allowed = false;
                     denialReason = "INSUFFICIENT_DEVICE_ROLE";

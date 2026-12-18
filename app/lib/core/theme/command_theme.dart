@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Família tipográfica principal da interface (DESIGN.md).
 const String kUiFontFamily = 'Roboto Flex';

@@ -5,7 +5,7 @@ import 'package:command/src/stream_deck/actions/installed_app_picker_dialog.dart
 import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Formulário montado a partir do [ActionSchema]. Avisa o painel a cada mudança com
 /// os parâmetros dos campos visíveis (os escondidos não vão para o botão).

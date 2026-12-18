@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Cor de um "#RRGGBB" (ou "#AARRGGBB") salvo no perfil. Inválida ou vazia = null.
 Color? parseHexColor(String? hex) {
