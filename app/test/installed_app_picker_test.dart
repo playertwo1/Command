@@ -7,7 +7,7 @@ import 'package:command/src/stream_deck/actions/installed_app_picker_dialog.dart
 import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
 import 'package:command/src/stream_deck/actions/schema_action_form.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

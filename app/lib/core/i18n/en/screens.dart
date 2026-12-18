@@ -505,7 +505,6 @@ const Map<String, String> enScreens = {
   'Modo: Toque Direto. Alternar para Trackpad': 'Mode: Direct Touch. Switch to Trackpad',
   'Modo: Trackpad. Alternar para Toque Direto': 'Mode: Trackpad. Switch to Direct Touch',
   'Executar comando rápido': 'Run quick command',
-
   // Sugestões de comandos rápidos locais
   'abrir obsidian': 'Open Obsidian',
   'capturar tela': 'Take screenshot',
@@ -515,6 +514,8 @@ const Map<String, String> enScreens = {
 
   // Centro de Segurança e Integridade
   'PIN atualizado com sucesso.': 'PIN updated successfully.',
+  'Guardião de PIN redefinido. A proteção foi desativada.':
+      'PIN Guard reset. Protection has been disabled.',
   'Bridge não conectada.': 'Bridge not connected.',
   'Acessar Backup Criptografado': 'Access Encrypted Backup',
   'Centro de Segurança e Integridade': 'Security & Integrity Center',
@@ -522,9 +523,12 @@ const Map<String, String> enScreens = {
   'Protege comandos de sessão, backups e rotinas':
       'Protects session commands, backups, and routines',
   'Alterar PIN': 'Change PIN',
-  'PIN personalizado salvo com segurança': 'Custom PIN saved securely',
+  'PIN personalizado salvo com segurança': 'Custom PIN securely saved',
+  'Redefinir Guardião de PIN': 'Reset PIN Guard',
+  'Recuperar com código ou redefinir sem PIN':
+      'Recover with code or reset without PIN',
   'Consultando Bridge...': 'Checking Bridge...',
-  'Verificar Atualizações e Estabilidade': 'Check Updates & Stability',
+  'Verificar Atualizações e Estabilidade': 'Check Updates and Stability',
   'Bridge atualizada: {version} ({channel})':
       'Bridge up to date: {version} ({channel})',
 
@@ -533,10 +537,10 @@ const Map<String, String> enScreens = {
       'The PIN must contain exactly 4 numeric digits.',
   'Configure um PIN antes de ativar a proteção.':
       'Set up a PIN before enabling protection.',
-  'Configurar PIN de Segurança': 'Set Up Security PIN',
+  'Configurar PIN de Segurança': 'Set up Security PIN',
   'Crie um PIN de 4 dígitos para proteger comandos de sessão, backups e rotinas:':
       'Create a 4-digit PIN to protect session commands, backups, and routines:',
-  'Salvar e Ativar': 'Save & Enable',
+  'Salvar e Ativar': 'Save and Enable',
   'Desativar proteção por PIN': 'Disable PIN protection',
   'Digite e confirme o novo PIN de 4 dígitos:':
       'Enter and confirm the new 4-digit PIN:',
@@ -546,6 +550,7 @@ const Map<String, String> enScreens = {
   'Ação protegida: {actionTitle}': 'Protected action: {actionTitle}',
   'Digite seu PIN de 4 dígitos para autorizar a operação crítica:':
       'Enter your 4-digit PIN to authorize this critical action:',
+  'Esqueci meu PIN': 'Forgot my PIN',
   'Autorizar': 'Authorize',
   'Digite um PIN numérico de 4 dígitos.': 'Enter a 4-digit numeric PIN.',
   'Os PINs não coincidem.': 'PINs do not match.',
@@ -553,6 +558,25 @@ const Map<String, String> enScreens = {
       'Could not save the PIN. Try again.',
   'Novo PIN (4 dígitos)': 'New PIN (4 digits)',
   'Confirmar PIN': 'Confirm PIN',
+  'Código de recuperação (uso único)': 'Recovery code (one-time)',
+  'Guarde este código em local seguro. Ele não será exibido novamente após salvar.':
+      'Store this code in a safe place. It will not be shown again after saving.',
+  'Código de recuperação inválido. Tente novamente.':
+      'Invalid recovery code. Try again.',
+  'Recuperar Guardião de PIN': 'Recover PIN Guard',
+  'Digite o código de recuperação salvo ao criar seu PIN para redefinir a proteção:':
+      'Enter the recovery code saved when creating your PIN to reset protection:',
+  'Redefinir com código': 'Reset with code',
+  'Perdeu o código de recuperação? Você pode redefinir o Guardião de PIN localmente.':
+      'Lost your recovery code? You can reset PIN Guard locally.',
+  'Etapa 1 de 2: Aviso de segurança': 'Step 1 of 2: Security warning',
+  'Redefinir o Guardião de PIN apagará o PIN salvo e o código de recuperação deste aparelho e desativará a exigência de PIN em ações críticas.':
+      'Resetting PIN Guard will erase the saved PIN and recovery code from this device and disable PIN verification for critical actions.',
+  'Etapa 2 de 2: Confirmação final': 'Step 2 of 2: Final confirmation',
+  'Confirme que deseja apagar as chaves do PIN e desativar o Guardião de Segurança agora. Você poderá configurar um novo PIN depois.':
+      'Confirm that you want to erase the PIN keys and disable Security Guard now. You can set up a new PIN later.',
+  'Continuar': 'Continue',
+  'Confirmar redefinição': 'Confirm reset',
 
   // Notificações OS e Controles de Mídia
   'Alertas Críticos do PC': 'Critical PC Alerts',

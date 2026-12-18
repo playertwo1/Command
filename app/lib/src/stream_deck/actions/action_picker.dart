@@ -5,7 +5,7 @@ import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
 import 'package:command/src/stream_deck/actions/schema_action_form.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Escolha de uma ação: o tipo (agrupado por categoria) e os campos dele. Um botão tem
 /// uma destas para o toque e, opcionalmente, para o toque longo e o toque duplo.

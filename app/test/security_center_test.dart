@@ -1,7 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -11,10 +11,62 @@ class FakeSecurityClient extends CommandClient {
   int updateStatusCalls = 0;
   int systemStabilityCalls = 0;
   int exportBackupCalls = 0;
+  int getPairedDevicesCalls = 0;
+  final List<String> revokedDeviceIds = [];
+  final Map<String, String> updatedRoles = {};
+  List<PairedDeviceModel> pairedDevices;
   Exception? updateStatusError;
 
-  FakeSecurityClient({this.updateStatusError})
-      : super(baseUrl: 'http://localhost:4787');
+  FakeSecurityClient({
+    this.updateStatusError,
+    List<PairedDeviceModel>? pairedDevices,
+  })  : pairedDevices = pairedDevices ??
+            [
+              const PairedDeviceModel(
+                deviceId: '11111111-2222-3333-4444-555555555555',
+                deviceName: 'Pixel 9 Pro',
+                platform: 'Android',
+                role: 'FullControl',
+                createdAtUtc: '2026-04-10T10:00:00Z',
+                lastSeenAtUtc: '2026-04-12T15:30:00Z',
+                isSessionActive: true,
+              ),
+              const PairedDeviceModel(
+                deviceId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+                role: 'ViewerOnly',
+                createdAtUtc: '2026-01-15T09:00:00Z',
+              ),
+            ],
+        super(baseUrl: 'http://localhost:4787');
+
+  @override
+  Future<List<PairedDeviceModel>> getPairedDevices() async {
+    getPairedDevicesCalls++;
+    return List<PairedDeviceModel>.from(pairedDevices);
+  }
+
+  @override
+  Future<void> revokePairedDevice(String deviceId) async {
+    revokedDeviceIds.add(deviceId);
+    pairedDevices =
+        pairedDevices.where((d) => d.deviceId != deviceId).toList();
+  }
+
+  @override
+  Future<DevicePermissionModel> setDeviceRole(
+    String deviceId,
+    String role,
+  ) async {
+    updatedRoles[deviceId] = role;
+    pairedDevices = pairedDevices
+        .map((d) => d.deviceId == deviceId ? d.copyWith(role: role) : d)
+        .toList();
+    return DevicePermissionModel(
+      deviceId: deviceId,
+      role: role,
+      updatedAtUtc: '2026-04-12T16:00:00Z',
+    );
+  }
 
   @override
   Future<UpdateStatusModel> getUpdateStatus() async {
@@ -480,17 +532,17 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Encrypted Backup (AES-256)'), findsOneWidget);
-      expect(find.text('Check Updates & Stability'), findsOneWidget);
+      expect(find.text('Check Updates and Stability'), findsOneWidget);
       expect(find.text('Centro de Segurança e Integridade'), findsNothing);
 
       // Setup PIN dialog in English
       await tester.tap(find.byKey(const Key('switch_biometric_guard')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Set Up Security PIN'), findsOneWidget);
+      expect(find.text('Set up Security PIN'), findsOneWidget);
       expect(find.text('New PIN (4 digits)'), findsOneWidget);
       expect(find.text('Confirm PIN'), findsOneWidget);
-      expect(find.text('Save & Enable'), findsOneWidget);
+      expect(find.text('Save and Enable'), findsOneWidget);
       expect(find.text('Cancel'), findsOneWidget);
 
       await tester.enterText(find.byKey(const Key('field_pin_new')), '1234');
@@ -504,7 +556,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Change PIN'), findsOneWidget);
-      expect(find.text('Custom PIN saved securely'), findsOneWidget);
+      expect(find.text('Custom PIN securely saved'), findsOneWidget);
 
       // Change PIN verify dialog in English
       await tester.tap(find.byKey(const Key('btn_change_pin')));
@@ -539,5 +591,148 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'Dispositivos Pareados não faz rede no initState, exige PIN quando ativo e permite alterar papel e revogar',
+      (tester) async {
+        await guardService.setPin('4321');
+        await guardService.setGuardEnabled(true);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SecurityCenterCard(
+                  client: fakeClient,
+                  guardService: guardService,
+                  currentDeviceId: '11111111-2222-3333-4444-555555555555',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Nenhuma chamada de rede no initState
+        expect(fakeClient.getPairedDevicesCalls, 0);
+
+        // Abre sheet -> deve exigir PIN
+        await tester.tap(find.byKey(const Key('btn_open_paired_devices')));
+        await tester.pumpAndSettle();
+        expect(find.text('Guardião de Segurança'), findsOneWidget);
+        expect(fakeClient.getPairedDevicesCalls, 0);
+
+        // Autoriza com PIN correto
+        await tester.enterText(
+          find.byKey(const Key('field_pin_verify')),
+          '4321',
+        );
+        await tester.tap(find.text('Autorizar'));
+        await tester.pumpAndSettle();
+
+        // Carregou dispositivos sob demanda
+        expect(fakeClient.getPairedDevicesCalls, 1);
+        expect(find.text('Pixel 9 Pro'), findsOneWidget);
+        expect(find.text('Este dispositivo'), findsOneWidget);
+        expect(find.text('Sessão ativa'), findsOneWidget);
+        // Dispositivo legado sem nome exibe fallback legível com shortId e data
+        expect(find.textContaining('Dispositivo aaaaaaaa'), findsOneWidget);
+
+        // Revogar dispositivo legado exibe confirmação sem aviso de auto-revogação
+        final revokeLegacyBtn = find.byKey(
+          const Key(
+            'btn_revoke_device_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+          ),
+        );
+        await tester.ensureVisible(revokeLegacyBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(revokeLegacyBtn);
+        await tester.pumpAndSettle();
+        expect(find.text('Revogar dispositivo pareado?'), findsOneWidget);
+        expect(
+          find.byKey(const Key('self_revoke_warning_banner')),
+          findsNothing,
+        );
+
+        await tester.tap(find.byKey(const Key('btn_confirm_revoke_device')));
+        await tester.pumpAndSettle();
+
+        expect(
+          fakeClient.revokedDeviceIds,
+          contains('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'),
+        );
+        expect(
+          find.byKey(
+            const Key(
+              'paired_device_tile_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+            ),
+          ),
+          findsNothing,
+        );
+
+        // Tentar revogar o próprio dispositivo exibe aviso claro de auto-revogação
+        final revokeSelfBtn = find.byKey(
+          const Key(
+            'btn_revoke_device_11111111-2222-3333-4444-555555555555',
+          ),
+        );
+        await tester.ensureVisible(revokeSelfBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(revokeSelfBtn);
+        await tester.pumpAndSettle();
+        expect(find.text('Revogar este dispositivo?'), findsOneWidget);
+        expect(
+          find.byKey(const Key('self_revoke_warning_banner')),
+          findsOneWidget,
+        );
+
+        // Cancela a auto-revogação
+        await tester.tap(find.text('Cancelar'));
+        await tester.pumpAndSettle();
+        expect(
+          fakeClient.revokedDeviceIds,
+          isNot(contains('11111111-2222-3333-4444-555555555555')),
+        );
+      },
+    );
+
+    testWidgets(
+      'Altera papel do dispositivo entre FullControl e ViewerOnly no sheet de Dispositivos Pareados',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SecurityCenterCard(
+                  client: fakeClient,
+                  guardService: guardService,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_open_paired_devices')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(
+            const Key(
+              'role_dropdown_11111111-2222-3333-4444-555555555555',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('ViewerOnly (Somente leitura)').last);
+        await tester.pumpAndSettle();
+
+        expect(
+          fakeClient.updatedRoles['11111111-2222-3333-4444-555555555555'],
+          'ViewerOnly',
+        );
+      },
+    );
   });
 }

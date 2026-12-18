@@ -1,6 +1,6 @@
 import 'package:command/core/i18n/i18n.dart';
 import 'package:command/src/home/local_quick_command_bar.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

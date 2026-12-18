@@ -8,7 +8,7 @@ import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
 import 'package:command/src/stream_deck/actions/editors/hotkey_action_editor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

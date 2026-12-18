@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'home_controller.dart';
 
 /// Um dispositivo de áudio (saída OU entrada): volume, mute e volume por app.
@@ -80,8 +80,8 @@ class MixerDeviceCard extends StatelessWidget {
                 style: TextButton.styleFrom(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const Size(44, 44),
+                  tapTargetSize: MaterialTapTargetSize.padded,
                 ),
                 child: Text(
                   tr('Definir padrão'),

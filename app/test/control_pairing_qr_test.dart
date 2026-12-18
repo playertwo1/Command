@@ -1,4 +1,5 @@
 import 'package:command/src/config/control_pairing_qr.dart';
+import 'package:command/src/config/control_pairing_transport_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -93,5 +94,25 @@ void main() {
       LegacyPairingQr.tryParse('command://pair?ip=10.0.0.5&port=4787'),
       isNull,
     );
+  });
+
+  test('builds pairing exchange payload with human-readable deviceName and platform', () {
+    final named = buildControlPairingExchangePayload(
+      'ticket-123',
+      hostname: 'Pixel-9-Pro',
+      operatingSystem: 'android',
+    );
+    expect(named['ticket'], 'ticket-123');
+    expect(named['deviceName'], 'Pixel-9-Pro');
+    expect(named['platform'], 'Android');
+
+    final fallback = buildControlPairingExchangePayload(
+      'ticket-456',
+      hostname: 'localhost',
+      operatingSystem: 'ios',
+    );
+    expect(fallback['ticket'], 'ticket-456');
+    expect(fallback['deviceName'], 'Command iOS');
+    expect(fallback['platform'], 'iOS');
   });
 }
