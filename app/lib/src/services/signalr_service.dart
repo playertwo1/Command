@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:command/core/command_client/models/json_parse_helpers.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/signalr_client.dart';
 import 'package:signalr_netcore/iretry_policy.dart';
@@ -142,6 +143,29 @@ class SystemStats {
     return '${minutes}m';
   }
 
+  SystemStats withHistory(List<MetricSample> history) {
+    return SystemStats(
+      cpuUsage: cpuUsage,
+      ramUsage: ramUsage,
+      ramTotal: ramTotal,
+      ramAvailable: ramAvailable,
+      netUp: netUp,
+      netDown: netDown,
+      gpuUsage: gpuUsage,
+      diskUsage: diskUsage,
+      diskTotalGb: diskTotalGb,
+      diskAvailableGb: diskAvailableGb,
+      uptimeSeconds: uptimeSeconds,
+      cpuTempC: cpuTempC,
+      gpuTempC: gpuTempC,
+      batteryPercent: batteryPercent,
+      isCharging: isCharging,
+      hasBattery: hasBattery,
+      history: history,
+      disks: disks,
+    );
+  }
+
   factory SystemStats.fromJson(Map<String, dynamic> json) {
     int? parseNullableInt(dynamic val) {
       if (val == null) return null;
@@ -209,15 +233,128 @@ class SystemStats {
   }
 }
 
+enum _StatsDebugState { none, data, parseError, emptyArgs }
+
 class SignalRService {
   HubConnection? _hubConnection;
   final _logger = Logger('SignalRService');
   // Signals
   final systemStats = signal<SystemStats>(SystemStats());
+  final lastStatsAt = signal<DateTime?>(null);
   final connectionStatus = signal<String>("Disconnected");
   final isRevoked = signal<bool>(false);
   final lastSeen = signal<DateTime?>(null);
-  final lastDebugData = signal<String>("No Data");
+  /// Updates [systemStats] and records the client-side collection timestamp.
+  void recordSystemStats(SystemStats stats, {DateTime? collectedAt}) {
+    final timestamp = collectedAt ?? DateTime.now();
+    systemStats.value = stats;
+    lastStatsAt.value = timestamp;
+    lastSeen.value = timestamp;
+  }
+
+  static const int maxHistorySamples = 60;
+  final List<MetricSample> _historyBuffer = [];
+
+  _StatsDebugState _statsDebugState = _StatsDebugState.none;
+  Object? _lastStatsDebugPayload;
+
+  /// Formata sob demanda o último payload ou erro de `ReceiveSystemStats`,
+  /// evitando `toString()` a cada tick de 1 Hz quando o diálogo de debug está fechado.
+  String get lastDebugData {
+    switch (_statsDebugState) {
+      case _StatsDebugState.none:
+        return 'No Data';
+      case _StatsDebugState.emptyArgs:
+        return 'Empty Args';
+      case _StatsDebugState.parseError:
+        return 'Parse Error: $_lastStatsDebugPayload';
+      case _StatsDebugState.data:
+        return 'Data: $_lastStatsDebugPayload';
+    }
+  }
+
+  void _replaceHistoryBuffer(List<MetricSample> samples) {
+    _historyBuffer.clear();
+    for (final sample in samples) {
+      _appendHistorySample(sample);
+    }
+  }
+
+  void _appendHistorySample(MetricSample sample) {
+    final sampleUtc = sample.timestampUtc.toUtc();
+    final existingIndex = _historyBuffer.indexWhere(
+      (s) => s.timestampUtc.toUtc() == sampleUtc,
+    );
+    if (existingIndex >= 0) {
+      _historyBuffer[existingIndex] = sample;
+    } else {
+      _historyBuffer.add(sample);
+      if (_historyBuffer.length > maxHistorySamples) {
+        _historyBuffer.removeRange(
+          0,
+          _historyBuffer.length - maxHistorySamples,
+        );
+      }
+    }
+  }
+
+  List<MetricSample> _mergeIncomingHistory(List<MetricSample> incoming) {
+    if (incoming.length > 1) {
+      // Compatibilidade com servidores CommandPC antigos que enviam o histórico completo.
+      _replaceHistoryBuffer(incoming);
+    } else if (incoming.length == 1) {
+      _appendHistorySample(incoming.first);
+    }
+    return List<MetricSample>.unmodifiable(_historyBuffer);
+  }
+
+  @visibleForTesting
+  void handleReceiveSystemStatsHistory(List<Object?>? arguments) {
+    if (arguments == null || arguments.isEmpty) return;
+    try {
+      final raw = arguments[0];
+      if (raw is! List) return;
+      final incoming = raw
+          .whereType<Map>()
+          .map(
+            (item) => MetricSample.fromJson(
+              item is Map<String, dynamic>
+                  ? item
+                  : Map<String, dynamic>.from(item),
+            ),
+          )
+          .toList();
+      _replaceHistoryBuffer(incoming);
+      systemStats.value = systemStats.value.withHistory(
+        List<MetricSample>.unmodifiable(_historyBuffer),
+      );
+    } catch (e) {
+      _logger.warning('Error parsing system stats history: $e');
+    }
+  }
+
+  @visibleForTesting
+  void handleReceiveSystemStats(List<Object?>? arguments) {
+    if (arguments != null && arguments.isNotEmpty) {
+      try {
+        final raw = arguments[0];
+        // SignalR parses JSON for us roughly, but we check type
+        final data = raw as Map<String, dynamic>;
+        final parsed = SystemStats.fromJson(data);
+        final mergedHistory = _mergeIncomingHistory(parsed.history);
+        recordSystemStats(parsed.withHistory(mergedHistory));
+        _statsDebugState = _StatsDebugState.data;
+        _lastStatsDebugPayload = raw;
+      } catch (e) {
+        _logger.warning('Error parsing stats: $e');
+        _statsDebugState = _StatsDebugState.parseError;
+        _lastStatsDebugPayload = e;
+      }
+    } else {
+      _statsDebugState = _StatsDebugState.emptyArgs;
+      _lastStatsDebugPayload = null;
+    }
+  }
   final currentUrl = signal<String>(
     "Not Initialized",
   ); // DEBUG: Track current URL
@@ -345,7 +482,58 @@ class SignalRService {
   /// Parada deliberada (updateUrl/dispose): nao reagendar reconexao.
   bool _stopped = false;
 
-  SignalRService();
+  final Future<String?> Function(SavedPc pc)? _addressResolver;
+  final Future<SavedPc?> Function()? _activePcLoader;
+  final void Function(String baseUrl, {String? apiKey})? _onBaseUrlResolved;
+  final List<int> _retryDelaysMs;
+
+  @visibleForTesting
+  String? get lastBaseUrl => _lastBaseUrl;
+
+  SignalRService({
+    Future<String?> Function(SavedPc pc)? addressResolver,
+    Future<SavedPc?> Function()? activePcLoader,
+    void Function(String baseUrl, {String? apiKey})? onBaseUrlResolved,
+    List<int> retryDelaysMs = const [2000, 5000, 10000, 20000, 30000],
+  }) : _addressResolver = addressResolver,
+       _activePcLoader = activePcLoader,
+       _onBaseUrlResolved = onBaseUrlResolved,
+       _retryDelaysMs = retryDelaysMs;
+
+  Future<String> _resolveRetryBaseUrl(String currentUrl) async {
+    if (kIsWeb || isRevoked.value || _addressResolver == null) {
+      return currentUrl;
+    }
+    try {
+      final activePc = await (_activePcLoader?.call() ?? PcStore.current());
+      if (activePc == null) return currentUrl;
+
+      final resolvedIp = await _addressResolver(activePc);
+      if (resolvedIp == null || resolvedIp.isEmpty) return currentUrl;
+
+      final resolvedBaseUrl = 'http://$resolvedIp:${activePc.port}';
+      _lastBaseUrl = resolvedBaseUrl;
+      final apiKey = activePc.apiKey ?? _lastApiKey;
+      if (_onBaseUrlResolved != null) {
+        _onBaseUrlResolved(resolvedBaseUrl, apiKey: apiKey);
+      } else {
+        try {
+          final client = Injector.get<CommandClient>();
+          client.setBaseUrl(resolvedBaseUrl);
+          if (apiKey != null) client.setApiKey(apiKey);
+        } catch (e) {
+          // Injector pode não estar inicializado em testes isolados.
+          _logger.fine(
+            'CommandClient indisponivel ao atualizar URL resolvida: ${_redactUrl('$e')}',
+          );
+        }
+      }
+      return resolvedBaseUrl;
+    } catch (e) {
+      _logger.warning('Fallback address resolution failed: $e');
+      return currentUrl;
+    }
+  }
 
   void _scheduleRetry() {
     if (_stopped) return;
@@ -353,23 +541,31 @@ class SignalRService {
     if (url == null || url.isEmpty) return;
     if (_retryTimer?.isActive ?? false) return; // ja tem uma tentativa agendada
 
-    const steps = [2000, 5000, 10000, 20000, 30000];
+    final steps = _retryDelaysMs.isNotEmpty
+        ? _retryDelaysMs
+        : const [2000, 5000, 10000, 20000, 30000];
     final delay =
         steps[_retryCount < steps.length ? _retryCount : steps.length - 1];
     _retryCount++;
     connectionStatus.value = 'Reconnecting in ${delay ~/ 1000}s...';
 
     _retryTimer = Timer(Duration(milliseconds: delay), () async {
+      if (_stopped) return;
       // init() e no-op enquanto _hubConnection nao for null, entao a instancia
       // morta precisa sair da frente antes da nova tentativa.
       final dead = _hubConnection;
       _hubConnection = null;
       try {
         await dead?.stop();
-      } catch (_) {
-        // Conexao ja estava quebrada; nada a fazer.
+      } catch (e) {
+        // Conexao ja estava quebrada; registra em nivel fine para diagnostico.
+        _logger.fine(
+          'Ignorando erro ao encerrar conexao SignalR morta antes de reconectar (${_redactUrl(url)}): ${_redactUrl('$e')}',
+        );
       }
-      await init(url, apiKey: _lastApiKey);
+      final targetUrl = await _resolveRetryBaseUrl(_lastBaseUrl ?? url);
+      if (_stopped) return;
+      await init(targetUrl, apiKey: _lastApiKey);
     });
   }
 
@@ -383,7 +579,11 @@ class SignalRService {
     _hubConnection = null;
     try {
       await conn?.stop();
-    } catch (_) {}
+    } catch (e) {
+      _logger.fine(
+        'Erro ao encerrar conexao SignalR no dispose: ${_redactUrl('$e')}',
+      );
+    }
   }
 
   /// Mascara o access_token da URL para log/exibição (a chave é um segredo).
@@ -433,30 +633,17 @@ class SignalRService {
           .withAutomaticReconnect(reconnectPolicy: _InfiniteRetryPolicy())
           .build();
     } catch (e) {
-      _logger.severe('Error building HubConnection: $e');
+      final safeError = _redactUrl('$e');
+      _logger.severe('Error building HubConnection: $safeError');
       connectionStatus.value = "Build Error";
       return;
     }
 
-    _hubConnection?.on('ReceiveSystemStats', (arguments) {
-      if (arguments != null && arguments.isNotEmpty) {
-        try {
-          // Debug Raw Data
-          final raw = arguments[0].toString();
-          lastDebugData.value = "Data: $raw";
-
-          // SignalR parses JSON for us roughly, but we check type
-          final data = arguments[0] as Map<String, dynamic>;
-          systemStats.value = SystemStats.fromJson(data);
-          lastSeen.value = DateTime.now();
-        } catch (e) {
-          _logger.warning('Error parsing stats: $e');
-          lastDebugData.value = "Parse Error: $e";
-        }
-      } else {
-        lastDebugData.value = "Empty Args";
-      }
-    });
+    _hubConnection?.on('ReceiveSystemStats', handleReceiveSystemStats);
+    _hubConnection?.on(
+      'ReceiveSystemStatsHistory',
+      handleReceiveSystemStatsHistory,
+    );
 
     // NEW: Listen for Volume updates
     _hubConnection?.on('ReceiveVolumeChange', (arguments) {
@@ -663,9 +850,10 @@ class SignalRService {
       _retryCount = 0;
       _retryTimer?.cancel();
     } catch (e) {
-      _logger.severe('SignalR Connection Failed: $e');
-      connectionStatus.value = "Conn Error: $e";
-      if ('$e'.contains('401')) isRevoked.value = true;
+      final safeError = _redactUrl('$e');
+      _logger.severe('SignalR Connection Failed: $safeError');
+      connectionStatus.value = "Conn Error: $safeError";
+      if (safeError.contains('401')) isRevoked.value = true;
       _scheduleRetry();
     }
   }
@@ -673,6 +861,10 @@ class SignalRService {
   Future<void> updateUrl(String baseUrl, {String? apiKey}) async {
     lastSeen.value = null;
     isRevoked.value = false;
+    _historyBuffer.clear();
+    if (systemStats.value.history.isNotEmpty) {
+      systemStats.value = systemStats.value.withHistory(const []);
+    }
     // Marca como parada deliberada para o onclose do stop() abaixo nao agendar
     // uma reconexao para a URL ANTIGA; o init() em seguida limpa a flag.
     _stopped = true;
@@ -685,7 +877,11 @@ class SignalRService {
       _hubConnection = null;
       try {
         await conn.stop();
-      } catch (_) {}
+      } catch (e) {
+        _logger.fine(
+          'Erro ao encerrar conexao SignalR anterior em updateUrl (${_redactUrl(baseUrl)}): ${_redactUrl('$e')}',
+        );
+      }
     }
     await init(baseUrl, apiKey: apiKey);
   }

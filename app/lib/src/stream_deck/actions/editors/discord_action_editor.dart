@@ -139,7 +139,7 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
     final fields = <Widget>[
       _warning(),
       DropdownButtonFormField<String>(
-        value: _op,
+        initialValue: _op,
         isExpanded: true,
         decoration: InputDecoration(
             labelText: tr('Ação do Discord'), border: const OutlineInputBorder()),
@@ -176,9 +176,14 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
     ];
 
     if (op == 'joinChannel') {
+      final selectedGuild =
+          _guilds.any((g) => g['id'] == _guildId) ? _guildId : null;
+      final selectedChannel =
+          _channels.any((c) => c['id'] == _channelId) ? _channelId : null;
       fields.addAll([
         DropdownButtonFormField<String>(
-          value: _guilds.any((g) => g['id'] == _guildId) ? _guildId : null,
+          key: ValueKey('guild_${_guilds.length}_$selectedGuild'),
+          initialValue: selectedGuild,
           isExpanded: true,
           decoration: InputDecoration(
             labelText: tr('Servidor'),
@@ -201,8 +206,8 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
-          value:
-              _channels.any((c) => c['id'] == _channelId) ? _channelId : null,
+          key: ValueKey('channel_${_guildId}_${_channels.length}_$selectedChannel'),
+          initialValue: selectedChannel,
           isExpanded: true,
           decoration: InputDecoration(
               labelText: tr('Canal de voz'), border: const OutlineInputBorder()),
@@ -222,11 +227,12 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
           EditorHint(tr('Canal salvo: {name}', {'name': _channelName!})),
       ]);
     } else if (op == 'userMute' || op == 'userVolume') {
+      final selectedParticipant =
+          _participants.any((p) => '${p['id']}' == _userId) ? _userId : null;
       fields.addAll([
         DropdownButtonFormField<String>(
-          value: _participants.any((p) => '${p['id']}' == _userId)
-              ? _userId
-              : null,
+          key: ValueKey('participant_${_participants.length}_$selectedParticipant'),
+          initialValue: selectedParticipant,
           isExpanded: true,
           decoration: InputDecoration(
             labelText: tr('Usuário na call'),
@@ -257,12 +263,14 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
         ),
         if (op == 'userVolume') ...[
           Text(tr('Volume: {value}%', {'value': _value})),
-          Slider(
+          LabeledSlider(
+            label: tr('Volume do participante'),
             value: _value.clamp(0, 200).toDouble(),
             min: 0,
             max: 200,
             divisions: 40,
-            label: '$_value%',
+            valueLabel: '$_value%',
+            semanticFormatterCallback: (val) => '${val.round()}%',
             onChanged: (v) => _update(() => _value = v.round()),
           ),
         ],
@@ -272,12 +280,14 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
         children: [
           Text(tr('Passo: ')),
           Expanded(
-            child: Slider(
+            child: LabeledSlider(
+              label: tr('Passo de volume'),
               value: _delta.clamp(1, 50).toDouble(),
               min: 1,
               max: 50,
               divisions: 49,
-              label: '$_delta%',
+              valueLabel: '$_delta%',
+              semanticFormatterCallback: (val) => '${val.round()}%',
               onChanged: (v) => _update(() => _delta = v.round()),
             ),
           ),

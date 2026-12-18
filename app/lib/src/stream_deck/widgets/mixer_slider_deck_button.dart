@@ -1,8 +1,6 @@
 import 'dart:async';
 
 import 'package:command/core/core.dart';
-import 'package:command/core/command_client/models/mixer_data.dart';
-import 'package:command/core/ui/molecules/deck_tile.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -14,12 +12,14 @@ class MixerSliderDeckButton extends StatefulWidget {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final bool failed;
 
   const MixerSliderDeckButton({
     super.key,
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.failed = false,
   });
 
   @override
@@ -74,11 +74,12 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
   Future<void> _loadDevice() async {
     final id = _deviceId;
     if (id.isEmpty) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _loading = false;
           _failed = true;
         });
+      }
       return;
     }
 
@@ -162,7 +163,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
       }
     } finally {
       _sending = false;
-      if (_pendingVolume != null) _drainQueue();
+      if (_pendingVolume != null) unawaited(_drainQueue());
     }
   }
 
@@ -187,6 +188,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
 
     return DeckTile(
       color: parseHexColor(widget.button.backgroundColor),
+      failed: widget.failed,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
       radius: widget.button.cornerRadius?.toDouble(),
@@ -216,12 +218,13 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     )
-                  : Slider(
+                  : LabeledSlider(
+                      label: label,
                       value: volume,
                       min: 0,
                       max: 100,
                       divisions: 100,
-                      label: '${volume.round()}%',
+                      valueLabel: '${volume.round()}%',
                       semanticFormatterCallback: (value) => '${value.round()}%',
                       onChanged: _failed ? null : _queueVolume,
                       onChangeEnd: _failed

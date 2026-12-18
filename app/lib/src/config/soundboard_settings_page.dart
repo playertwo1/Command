@@ -122,12 +122,14 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
                     ],
                     const SizedBox(height: 24),
                     Text(tr('Volume: {percent}%', {'percent': _volume.round()})),
-                    Slider(
+                    LabeledSlider(
+                      label: tr('Volume do soundboard'),
                       value: _volume,
                       min: 0,
                       max: 100,
                       divisions: 100,
-                      label: '${_volume.round()}%',
+                      valueLabel: '${_volume.round()}%',
+                      semanticFormatterCallback: (val) => '${val.round()}%',
                       onChanged: (v) => setState(() => _volume = v),
                     ),
                     const SizedBox(height: 8),
@@ -181,7 +183,7 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
           )),
     ];
     return DropdownButtonFormField<String?>(
-      value: (value != null && ids.contains(value)) ? value : null,
+      initialValue: (value != null && ids.contains(value)) ? value : null,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: label,

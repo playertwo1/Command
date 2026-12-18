@@ -52,6 +52,16 @@ namespace Command.Services
             }
         }
 
+        public virtual string? GetDefaultDevice(bool input)
+        {
+            return Command.Audio.DefaultAudioEndpoint.GetDefault(input);
+        }
+
+        public virtual void SetDefaultDevice(string id)
+        {
+            Command.Audio.DefaultAudioEndpoint.Set(id);
+        }
+
         /// <summary>
         /// Aplica volume e/ou mudo no dispositivo inteiro e devolve o estado resultante
         /// (null se o dispositivo nao existe mais ou nao esta ativo).
@@ -120,13 +130,19 @@ namespace Command.Services
             }
         }
 
+        public virtual bool DeviceExists(string id)
+        {
+            _logger.LogDebug("Checking if mixer device exists {id}", id);
+            using var device = _enumerator.GetDevice(id);
+            return device != null;
+        }
+
         public MixerEntity? FindOne(string id)
         {
             _logger.LogDebug("Finding mixer by id {id}", id);
-            var master = MixerMaster.GetAllMixers(_enumerator, DataFlow.Render, DeviceState.Active).FirstOrDefault(d => d.Id == id)
-                      ?? MixerMaster.GetAllMixers(_enumerator, DataFlow.Capture, DeviceState.Active).FirstOrDefault(d => d.Id == id);
-
-            return master != null ? new MixerEntity(master) : null;
+            using var device = _enumerator.GetDevice(id);
+            if (device == null) return null;
+            return new MixerEntity(new MixerMaster(device));
         }
     }
 

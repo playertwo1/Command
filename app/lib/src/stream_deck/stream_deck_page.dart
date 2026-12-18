@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
@@ -7,8 +9,11 @@ import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/widgets/dynamic_deck_button.dart';
 import 'package:command/src/stream_deck/widgets/button_editor_dialog.dart';
 import 'package:command/src/stream_deck/widgets/button_transfer_dialog.dart';
+import 'package:command/src/stream_deck/widgets/profile_manager_sheet.dart';
 import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
-import 'dart:convert';
+import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
+import 'package:command/src/stream_deck/backup/backup_file.dart';
+import 'package:command/src/stream_deck/backup/backup_import_flow.dart';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/buttons/button_look.dart';
@@ -16,7 +21,6 @@ import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:collection/collection.dart';
 
 class StreamDeckPage extends StatefulWidget {
@@ -84,8 +88,8 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     // perfil aberto, troca automática pelo app em foco).
     _pageSyncCleanup = effect(() {
       final current = controller.currentProfile.value;
-      final list = controller.profiles.value;
-      if (current == null) return;
+      final list = _topLevelProfiles(controller.profiles.value);
+      if (current == null || _navStack.isNotEmpty) return;
       final index = list.indexWhere((p) => p.id == current.id);
       untracked(() => _jumpToPage(index));
     });
@@ -161,12 +165,18 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
 
   @override
   void dispose() {
+    controller.dispose();
     _pageSyncCleanup?.call();
     _autoProfileCleanup?.call();
     _reconnectCleanup?.call();
     _deckSyncCleanup?.call();
     _pageController.dispose();
     super.dispose();
+  }
+
+  List<DeckProfile> _topLevelProfiles(List<DeckProfile> profiles) {
+    final topLevel = profiles.where((p) => !p.isFolder).toList();
+    return topLevel.isNotEmpty ? topLevel : profiles;
   }
 
   DeckProfile? _folderProfile(List<DeckProfile> profiles) {
@@ -224,9 +234,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         _offlineNotice(messenger);
         return;
       }
-      controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
-        if (!ok && mounted) _actionFailureNotice(messenger);
-      });
+      unawaited(
+        controller.executeButtonAction(b, gesture: gesture, confirmed: true).then((ok) {
+          if (!ok && mounted) _actionFailureNotice(messenger);
+        }),
+      );
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
@@ -234,9 +246,11 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       _offlineNotice(messenger);
       return;
     }
-    controller.executeButtonAction(b, gesture: gesture).then((ok) {
-      if (!ok) _actionFailureNotice(messenger);
-    });
+    unawaited(
+      controller.executeButtonAction(b, gesture: gesture).then((ok) {
+        if (!ok) _actionFailureNotice(messenger);
+      }),
+    );
   }
 
   bool _needsPowerConfirm(DeckAction? action) {
@@ -288,8 +302,13 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     setState(() {
       if (_navStack.isNotEmpty) _navStack.removeLast();
       if (_navStack.isEmpty) {
+        final topLevel = _topLevelProfiles(profiles);
+        final rootId = _rootProfile?.id;
+        final restored = rootId == null
+            ? null
+            : topLevel.where((p) => p.id == rootId).firstOrNull;
         controller.currentProfile.value =
-            _rootProfile ?? controller.currentProfile.value;
+            restored ?? (topLevel.isNotEmpty ? topLevel.first : controller.currentProfile.value);
         _rootProfile = null;
       } else {
         try {
@@ -301,7 +320,45 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     });
   }
 
-  Future<void> _showButtonMenu(DeckButton button) async {
+  void _openProfileFromManager(DeckProfile profile) {
+    final profiles = controller.profiles.value;
+    if (profile.isFolder) {
+      final topLevel = _topLevelProfiles(profiles);
+      final current = controller.currentProfile.value;
+      final fallbackRoot = current != null && !current.isFolder
+          ? current
+          : (topLevel.isNotEmpty ? topLevel.first : current);
+      setState(() {
+        _rootProfile ??= fallbackRoot;
+        _navStack
+          ..clear()
+          ..add(profile.id);
+        controller.currentProfile.value = profile;
+      });
+    } else {
+      setState(() {
+        _navStack.clear();
+        _rootProfile = null;
+      });
+      controller.currentProfile.value = profile;
+      controller.rememberProfile(profile.id);
+    }
+  }
+
+  void _handleProfileDeleted(String deletedId) {
+    if (_navStack.contains(deletedId) || _rootProfile?.id == deletedId) {
+      setState(() {
+        _navStack.removeWhere((id) => id == deletedId);
+        if (_rootProfile?.id == deletedId) _rootProfile = null;
+      });
+    }
+  }
+
+  Future<void> _showButtonMenu(
+    DeckButton button, {
+    int? gridRows,
+    int? gridColumns,
+  }) async {
     final source = controller.currentProfile.value;
     if (source == null) return;
     final result = await showModalBottomSheet<String>(
@@ -333,7 +390,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     );
     if (!mounted || result == null) return;
     if (result == 'edit') {
-      _editButton(button);
+      _editButton(button, gridRows: gridRows, gridColumns: gridColumns);
     } else {
       await showButtonTransfer(
         context, controller: controller, source: source,
@@ -342,14 +399,33 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     }
   }
 
-  void _editButton(DeckButton button) {
+  void _editButton(DeckButton button, {int? gridRows, int? gridColumns}) {
     // O diálogo já fechou quando a resposta do PC chega: o aviso usa o messenger da
     // página, não o context do diálogo.
     final messenger = ScaffoldMessenger.of(context);
+    var current = button;
     showDialog(
       context: context,
       builder: (context) => ButtonEditorDialog(
         button: button,
+        profiles: controller.profiles.value,
+        activeProfileId: controller.currentProfile.value?.id,
+        gridRows: gridRows,
+        gridColumns: gridColumns,
+        onMove: button.id.isEmpty
+            ? null
+            : (newRow, newCol) async {
+                final profile = controller.currentProfile.value;
+                final latest = profile?.buttons
+                        .where((b) => b.id == current.id)
+                        .firstOrNull ??
+                    current;
+                await controller.moveButton(latest, newRow, newCol);
+                final updated = controller.currentProfile.value?.buttons
+                    .where((b) => b.id == current.id)
+                    .firstOrNull;
+                current = updated ?? latest.copyWith(row: newRow, column: newCol);
+              },
         onSave: (b) async {
           final refused = await controller.updateButton(b);
           if (refused != null) {
@@ -420,6 +496,25 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     }
   }
 
+  Future<void> _swapDraggedButtons(
+    DeckButton dragged,
+    DeckButton target,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _savingDrag = true);
+    try {
+      controller.actionFailure.value = null;
+      await controller.moveButton(dragged, target.row, target.column);
+      if (!mounted) return;
+      final failure = controller.actionFailure.value;
+      messenger.showSnackBar(
+        SnackBar(content: Text(failure ?? tr('Botões trocados.'))),
+      );
+    } finally {
+      if (mounted) setState(() => _savingDrag = false);
+    }
+  }
+
   /// Ajusta a grade ao espaço disponível sem alterar as posições persistidas.
   Widget _buildButtonGrid(
     DeckProfile profile,
@@ -462,7 +557,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     final canDrag = _editMode && !reflow && !controller.offline.value &&
         profile.revision != null && !_savingDrag;
     Widget emptyCell(int row, int column) {
-      final child = _buildCell(row, column, null, profiles);
+      final child = _buildCell(row, column, null, profiles, rows, columns);
       if (!canDrag) return child;
       return DragTarget<({DeckProfile source, DeckButton button})>(
         onWillAcceptWithDetails: (details) {
@@ -487,9 +582,16 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
 
     Widget placedCell(GridPlacement placement) {
       final button = originalById[placement.button.id] ?? placement.button;
-      final child = _buildCell(placement.row, placement.column, button, profiles);
+      final child = _buildCell(
+        placement.row,
+        placement.column,
+        button,
+        profiles,
+        rows,
+        columns,
+      );
       if (!canDrag) return child;
-      return Stack(
+      final draggableStack = Stack(
         fit: StackFit.expand,
         children: [
           child,
@@ -526,6 +628,57 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
             ),
           ),
         ],
+      );
+      return DragTarget<({DeckProfile source, DeckButton button})>(
+        onWillAcceptWithDetails: (details) {
+          final (:source, button: dragged) = details.data;
+          if (source.id != profile.id || source.revision != profile.revision) {
+            return false;
+          }
+          return canSwapButtons(
+            buttons: profile.buttons,
+            dragged: dragged,
+            target: button,
+            maxRows: g.rows,
+            maxColumns: columns,
+          );
+        },
+        onAcceptWithDetails: (details) =>
+            _swapDraggedButtons(details.data.button, button),
+        builder: (context, candidates, rejected) {
+          final isAccepted = candidates.isNotEmpty;
+          final isRejected = rejected.any(
+            (data) => data != null && data.button.id != button.id,
+          );
+          final scheme = Theme.of(context).colorScheme;
+          if (!isAccepted && !isRejected) return draggableStack;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              draggableStack,
+              IgnorePointer(
+                child: DecoratedBox(
+                  key: ValueKey(
+                    isAccepted
+                        ? 'swap_accept_${button.id}'
+                        : 'swap_reject_${button.id}',
+                  ),
+                  decoration: BoxDecoration(
+                    color: (isAccepted
+                            ? scheme.primaryContainer
+                            : scheme.errorContainer)
+                        .withValues(alpha: 0.35),
+                    border: Border.all(
+                      color: isAccepted ? scheme.primary : scheme.error,
+                      width: 3,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       );
     }
 
@@ -569,6 +722,8 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     int col,
     DeckButton? existing,
     List<DeckProfile> profiles,
+    int gridRows,
+    int gridColumns,
   ) {
     if (existing == null) {
       final novo = DeckButton(
@@ -579,24 +734,26 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         action: DeckAction(type: 'none'),
       );
       return DeckEmptyTile(
-        onTap: () => _editButton(novo),
-        onLongPress: () => _editButton(novo),
+        onTap: () => _editButton(novo, gridRows: gridRows, gridColumns: gridColumns),
+        onLongPress: () => _editButton(novo, gridRows: gridRows, gridColumns: gridColumns),
       );
     }
     // Toque longo com ação própria executa a ação; sem ela (ou no modo de edição),
     // abre o editor como sempre.
     final hasLongPress = existing.longPressAction != null;
     final isVolumeSlider = existing.dynamicType == 'mixer_slider';
+    final failed = controller.failedButtonId.value == existing.id;
     final tile = DynamicDeckButton(
       button: existing,
+      failed: failed,
       onTap: _editMode
-          ? () => _showButtonMenu(existing)
+          ? () => _showButtonMenu(existing, gridRows: gridRows, gridColumns: gridColumns)
           : isVolumeSlider
               ? () {}
               : () => _handlePress(existing, profiles),
       onLongPress: !_editMode && hasLongPress
           ? () => _handlePress(existing, profiles, gesture: 'longPress')
-          : () => _editButton(existing),
+          : () => _editButton(existing, gridRows: gridRows, gridColumns: gridColumns),
     );
     // Só botões com toque duplo pagam a espera (~300 ms) para diferenciar do simples.
     if (_editMode || existing.doubleTapAction == null) return tile;
@@ -623,6 +780,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     final error = controller.error.watch(context);
     final profiles = controller.profiles.watch(context);
     final currentProfile = controller.currentProfile.watch(context);
+    controller.failedButtonId.watch(context);
 
     // Sync PageController with current profile if needed (initial load)
     // Note: Bidirectional sync can be tricky.
@@ -656,12 +814,12 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       );
     }
 
-    // Determine initial page index
-    int initialIndex = 0;
-    if (currentProfile != null) {
-      initialIndex = profiles.indexWhere((p) => p.id == currentProfile.id);
-      if (initialIndex == -1) initialIndex = 0;
-    }
+    final topLevelProfiles = _topLevelProfiles(profiles);
+    final activeProfile = _navStack.isNotEmpty
+        ? (_folderProfile(profiles) ?? currentProfile)
+        : (currentProfile != null && !currentProfile.isFolder
+            ? currentProfile
+            : topLevelProfiles.firstOrNull);
 
     // Voltar do Android fecha a pasta aberta antes de sair do app.
     return PopScope(
@@ -671,16 +829,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       },
       child: Scaffold(
         backgroundColor: DeckTheme.of(context).background,
-        floatingActionButton: FloatingActionButton(
-          onPressed: widget.onToggleFullscreen,
-          mini: true,
-          backgroundColor: Theme.of(
-            context,
-          ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
-          foregroundColor: Theme.of(context).colorScheme.onSurface,
-          child: Icon(
-            widget.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-          ),
+        floatingActionButton: FullscreenFab(
+          isFullscreen: widget.isFullscreen,
+          onToggle: widget.onToggleFullscreen,
         ),
         appBar: widget.isFullscreen
             ? null
@@ -695,7 +846,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                 title: Text(
                   _navStack.isNotEmpty
                       ? (_folderProfile(profiles)?.name ?? tr('Pasta'))
-                      : (currentProfile?.name ?? 'StreamDeck'),
+                      : (activeProfile?.name ?? 'StreamDeck'),
                 ),
                 actions: [
                   // SIGNALR DEBUG INDICATOR
@@ -709,13 +860,14 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                               .watch(context);
                           Color color = Colors.grey;
                           if (status == "Connected") color = Colors.green;
-                          if (status.startsWith("Conn Error"))
+                          if (status.startsWith("Conn Error")) {
                             color = Colors.red;
+                          }
                           return IconButton(
                             onPressed: () {
                               // Show Debug Info
                               final signalR = Injector.get<SignalRService>();
-                              final debugData = signalR.lastDebugData.value;
+                              final debugData = signalR.lastDebugData;
                               final currentUrl = signalR.currentUrl.value;
 
                               showDialog(
@@ -748,7 +900,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                   color: Theme.of(context).colorScheme.surface,
                                   width: 2,
                                 ),
-                                boxShadow: [
+                                boxShadow: const [
                                   BoxShadow(
                                     color: Colors.black26,
                                     blurRadius: 2,
@@ -769,15 +921,86 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                     onPressed: () => setState(() => _editMode = !_editMode),
                   ),
                   IconButton(
+                    icon: const Icon(Icons.layers_outlined),
+                    tooltip: tr('Gerenciar perfis'),
+                    onPressed: () => ProfileManagerSheet.show(
+                      context,
+                      controller: controller,
+                      onSelectProfile: _openProfileFromManager,
+                      onProfileDeleted: _handleProfileDeleted,
+                    ),
+                  ),
+                  PopupMenuButton<String>(
                     icon: const Icon(Icons.tune),
                     tooltip: tr('Perfil'),
-                    onPressed: currentProfile == null
-                        ? null
-                        : () => ProfileSettingsDialog.show(
-                            context,
-                            currentProfile,
-                            controller.updateProfileFull,
+                    onSelected: (choice) {
+                      switch (choice) {
+                        case 'settings':
+                          if (activeProfile != null) {
+                            final target = activeProfile;
+                            final canToggleFolder = target.isFolder ||
+                                profiles.where((p) => !p.isFolder).length > 1;
+                            ProfileSettingsDialog.show(
+                              context,
+                              target,
+                              (updated) async {
+                                await controller.updateProfileFull(updated);
+                                if (!mounted) return;
+                                if (!target.isFolder &&
+                                    updated.isFolder &&
+                                    _navStack.isEmpty) {
+                                  final nextTop = _topLevelProfiles(
+                                    controller.profiles.value,
+                                  );
+                                  if (nextTop.isNotEmpty) {
+                                    controller.currentProfile.value =
+                                        nextTop.first;
+                                  }
+                                }
+                              },
+                              canToggleFolder: canToggleFolder,
+                            );
+                          }
+                          break;
+                        case 'templates':
+                          _openStarterTemplates();
+                          break;
+                        case 'import':
+                          _importProfile();
+                          break;
+                      }
+                    },
+                    itemBuilder: (ctx) => [
+                      if (activeProfile != null)
+                        PopupMenuItem(
+                          value: 'settings',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.tune),
+                            title: Text(tr('Configurar perfil')),
                           ),
+                        ),
+                      PopupMenuItem(
+                        value: 'templates',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.auto_awesome),
+                          title: Text(tr('Modelos prontos')),
+                        ),
+                      ),
+                      if (canPickBackup)
+                        PopupMenuItem(
+                          value: 'import',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.upload_file),
+                            title: Text(tr('Importar perfil')),
+                          ),
+                        ),
+                    ],
                   ),
                   IconButton(
                     icon: const Icon(Icons.settings),
@@ -810,19 +1033,26 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                 children: [
                   PageView.builder(
                     controller: _pageController,
-                    itemCount: profiles.length,
+                    itemCount: topLevelProfiles.length,
                     onPageChanged: (index) {
-                      if (index >= 0 && index < profiles.length) {
-                        controller.currentProfile.value = profiles[index];
+                      if (index >= 0 && index < topLevelProfiles.length) {
+                        if (_navStack.isEmpty) {
+                          controller.currentProfile.value =
+                              topLevelProfiles[index];
+                        }
                         if (!_jumping) {
-                          controller.rememberProfile(profiles[index].id);
+                          controller.rememberProfile(topLevelProfiles[index].id);
                         }
                         // Mudou de página na mão: a troca automática não volta mais pra cá.
                         if (!_jumping) _profileBeforeAuto = null;
                       }
                     },
                     itemBuilder: (context, pageIndex) {
-                      return _buildButtonGrid(profiles[pageIndex], profiles, g);
+                      return _buildButtonGrid(
+                        topLevelProfiles[pageIndex],
+                        profiles,
+                        g,
+                      );
                     },
                   ),
                   if (error == null &&
@@ -835,6 +1065,8 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                       right: 16,
                       child: _EmptyDeckHint(
                         onEdit: () => setState(() => _editMode = true),
+                        onChooseTemplate: _openStarterTemplates,
+                        onImport: canPickBackup ? _importProfile : null,
                         editing: _editMode,
                       ),
                     ),
@@ -862,11 +1094,12 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              IconButton(
+                              AccessibleIconButton(
                                 icon: const Icon(
                                   Icons.refresh,
                                   color: Colors.white,
                                 ),
+                                tooltip: tr('Atualizar'),
                                 onPressed: controller.loadProfiles,
                               ),
                             ],
@@ -930,21 +1163,36 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     );
   }
 
+  Future<void> _openStarterTemplates() async {
+    await StarterTemplatesDialog.show(
+      context,
+      onApplied: (created) async {
+        await controller.loadProfiles();
+        controller.switchProfile(created.id);
+        await controller.rememberProfile(created.id);
+      },
+    );
+  }
+
+  Future<void> _importProfile() async {
+    await runBackupImportFlow(
+      context,
+      onImported: controller.loadProfiles,
+    );
+  }
+
   Widget _backdropImage(String image) {
-    try {
-      final bytes = base64Decode(ButtonLook.stripDataUri(image));
-      if (buttonImageKind(bytes) == ButtonImageKind.svg) {
-        return SvgPicture.memory(bytes, fit: BoxFit.cover);
-      }
-      return Image.memory(
-        bytes,
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-      );
-    } catch (_) {
-      return const SizedBox.shrink();
+    final bytes = Base64ImageCache.decode(image);
+    if (bytes == null) return const SizedBox.shrink();
+    if (buttonImageKind(bytes) == ButtonImageKind.svg) {
+      return SvgPicture.memory(bytes, fit: BoxFit.cover);
     }
+    return Image.memory(
+      bytes,
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+    );
   }
 
   Widget _profileBackdrop(DeckProfile? profile) {
@@ -984,9 +1232,16 @@ class _GridFit {
 
 class _EmptyDeckHint extends StatelessWidget {
   final VoidCallback onEdit;
+  final VoidCallback onChooseTemplate;
+  final VoidCallback? onImport;
   final bool editing;
 
-  const _EmptyDeckHint({required this.onEdit, required this.editing});
+  const _EmptyDeckHint({
+    required this.onEdit,
+    required this.onChooseTemplate,
+    this.onImport,
+    required this.editing,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1011,18 +1266,33 @@ class _EmptyDeckHint extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  tr('Toque em um + para criar um botão simples aqui. Para atalhos e programas, abra o configurador Command no PC. As alterações sincronizadas aparecem neste aparelho.'),
+                  tr('Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.'),
                   style: TextStyle(color: colors.onSurfaceVariant, height: 1.35),
                 ),
                 if (!editing) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton.icon(
-                      onPressed: onEdit,
-                      icon: const Icon(Icons.edit, size: 18),
-                      label: Text(tr('Criar botão')),
-                    ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: onChooseTemplate,
+                        icon: const Icon(Icons.auto_awesome, size: 18),
+                        label: Text(tr('Escolher modelo')),
+                      ),
+                      if (onImport != null)
+                        OutlinedButton.icon(
+                          onPressed: onImport,
+                          icon: const Icon(Icons.upload_file, size: 18),
+                          label: Text(tr('Importar perfil')),
+                        ),
+                      TextButton.icon(
+                        onPressed: onEdit,
+                        icon: const Icon(Icons.edit, size: 18),
+                        label: Text(tr('Criar botão')),
+                      ),
+                    ],
                   ),
                 ],
               ],

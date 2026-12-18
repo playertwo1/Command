@@ -144,13 +144,13 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
                 ),
                 const SizedBox(height: 12),
                 Row(children: [
-                  Expanded(child: Divider()),
+                  const Expanded(child: Divider()),
                   Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Text(tr('ou manualmente'),
                         style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
                   ),
-                  Expanded(child: Divider()),
+                  const Expanded(child: Divider()),
                 ]),
                 const SizedBox(height: 12),
               ],
@@ -182,8 +182,10 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
                 decoration: InputDecoration(
                   labelText: tr('Senha (obs-websocket)'),
                   border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
+                  suffixIcon: AccessibleIconButton(
                     icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                    tooltip: _obscure ? tr('Mostrar senha') : tr('Ocultar senha'),
+                    toggled: !_obscure,
                     onPressed: () => setState(() => _obscure = !_obscure),
                   ),
                 ),

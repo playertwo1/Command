@@ -45,8 +45,6 @@ namespace Command.Controllers
         public async Task<IActionResult> SetOutput(string id, [FromBody] MixerData data)
         {
             _logger.LogDebug("SetOutput called for {id}", id);
-            var device = new MixerMaster(id);
-            if (device.Id == null) return NotFound(); // id inexistente/desconectado
 
             MixerMaster? result;
             try
@@ -58,15 +56,15 @@ namespace Command.Controllers
                     var state = _mixerService.SetDeviceAudio(id, volume: data.Volume.Value, mute: data.Mute);
                     result = state == null ? null : new MixerMaster(id);
                 }
-                else result = device.SetOptions(id, data);
+                else result = MixerMaster.ApplyOptions(id, data);
             }
             catch (Exception ex)
             {
-                // Ex.: COMException se o device sumiu entre a checagem e o SetOptions.
+                // Ex.: COMException se o device sumiu durante a aplicação.
                 _logger.LogWarning(ex, "SetOutput falhou para {id}", id);
                 return BadRequest();
             }
-            if (result == null) return NotFound();
+            if (result == null || result.Id == null) return NotFound();
 
             // Broadcast volume change to all connected clients
             await _hubContext.Clients.All.SendAsync("ReceiveVolumeChange", new
@@ -99,8 +97,6 @@ namespace Command.Controllers
         public async Task<IActionResult> SetInput(string id, [FromBody] MixerData data)
         {
             _logger.LogDebug("SetInput called for {id}", id);
-            var device = new MixerMaster(id);
-            if (device.Id == null) return NotFound(); // id inexistente/desconectado
 
             MixerMaster? result;
             try
@@ -110,14 +106,14 @@ namespace Command.Controllers
                     var state = _mixerService.SetDeviceAudio(id, volume: data.Volume.Value, mute: data.Mute);
                     result = state == null ? null : new MixerMaster(id);
                 }
-                else result = device.SetOptions(id, data);
+                else result = MixerMaster.ApplyOptions(id, data);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "SetInput falhou para {id}", id);
                 return BadRequest();
             }
-            if (result == null) return NotFound();
+            if (result == null || result.Id == null) return NotFound();
 
             // Broadcast volume change to all connected clients
             await _hubContext.Clients.All.SendAsync("ReceiveVolumeChange", new
@@ -128,6 +124,44 @@ namespace Command.Controllers
             });
 
             return Ok(result);
+        }
+
+        [HttpGet("default")]
+        public IActionResult GetDefaultDevices()
+        {
+            _logger.LogDebug("GetDefaultDevices called");
+            return Ok(new
+            {
+                defaultOutput = _mixerService.GetDefaultDevice(input: false),
+                defaultInput = _mixerService.GetDefaultDevice(input: true),
+            });
+        }
+
+        [HttpPut("default/{id}")]
+        public async Task<IActionResult> SetDefaultDevice(string id)
+        {
+            _logger.LogDebug("SetDefaultDevice called for {id}", id);
+            if (!_mixerService.DeviceExists(id)) return NotFound();
+
+            try
+            {
+                _mixerService.SetDefaultDevice(id);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "SetDefaultDevice falhou para {id}", id);
+                return BadRequest();
+            }
+
+            var state = new
+            {
+                defaultOutput = _mixerService.GetDefaultDevice(input: false),
+                defaultInput = _mixerService.GetDefaultDevice(input: true),
+            };
+
+            await _hubContext.Clients.All.SendAsync("ReceiveWindowsState", state);
+
+            return Ok(state);
         }
     }
 }

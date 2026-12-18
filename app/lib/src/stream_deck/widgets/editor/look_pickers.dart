@@ -95,6 +95,7 @@ class ImagePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bytes = Base64ImageCache.decode(base64);
     return Center(
       child: Column(
         children: [
@@ -108,11 +109,14 @@ class ImagePreview extends StatelessWidget {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.memory(
-                base64Decode(base64),
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(Icons.error, color: Colors.red),
-              ),
+              child: bytes == null
+                  ? const Icon(Icons.error, color: Colors.red)
+                  : Image.memory(
+                      bytes,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.error, color: Colors.red),
+                    ),
             ),
           ),
           TextButton(
@@ -181,8 +185,10 @@ class _HexColorFieldState extends State<HexColorField> {
           children: [
             Text(tr('Opacidade'), style: const TextStyle(fontSize: 12)),
             Expanded(
-              child: Slider(
+              child: LabeledSlider(
+                label: tr('Opacidade'),
                 value: alpha,
+                semanticFormatterCallback: (val) => '${(val * 100).round()}%',
                 onChanged: (value) => widget.onChanged(widget.color.withValues(alpha: value)),
               ),
             ),

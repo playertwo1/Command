@@ -106,6 +106,17 @@ class RemoteInputConflictException implements Exception {
       'RemoteInputConflictException: $message${activeDeviceId != null ? ' (ativo: $activeDeviceId)' : ''}';
 }
 
+/// Sessão de controle remoto expirou por inatividade ou não está ativa (HTTP 409 NO_ACTIVE_SESSION).
+class RemoteInputSessionExpiredException implements Exception {
+  final String message;
+  const RemoteInputSessionExpiredException([
+    this.message = 'Sessão expirada por inatividade. Reconecte para continuar.',
+  ]);
+
+  @override
+  String toString() => 'RemoteInputSessionExpiredException: $message';
+}
+
 /// Texto enviado excede o limite máximo permitido de 500 caracteres (HTTP 413).
 class RemoteInputTextTooLargeException implements Exception {
   final String message;

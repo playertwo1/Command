@@ -1,5 +1,3 @@
-using Command.Lib;
-
 namespace Command.Mixer
 {
     public class MixerEntity
@@ -13,9 +11,7 @@ namespace Command.Mixer
 
             Id = Device.Id;
 
-            // Tenta recuperar a configuração salva; se não existir, cria uma nova
-            Config = DBHelper.Retrieve(Device.Id) as MixerConfig
-                     ?? new MixerConfig(true, master.Title ?? string.Empty);
+            Config = new MixerConfig(true, master.Title ?? string.Empty);
         }
 
         public MixerMaster Device { get; private set; }

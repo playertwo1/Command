@@ -2,14 +2,18 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/home/media_command_error.dart';
+import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 
 class HomeController {
-  final CommandClient _client = Injector.get<CommandClient>();
-  final SignalRService _signalR = Injector.get<SignalRService>();
+  final CommandClient _client;
+  final SignalRService _signalR;
+  final MobileNotificationService _notifications;
 
   late final outputs = signal<List<MixerEntity>>([]);
   late final inputs = signal<List<MixerEntity>>([]);
+  late final defaultOutputId = signal<String?>(null);
+  late final defaultInputId = signal<String?>(null);
   late final isLoading = signal(false);
   late final error = signal<String?>(null);
   late final isFullscreen = signal(false);
@@ -19,8 +23,19 @@ class HomeController {
   Timer? _mediaRefreshDebounce;
   void Function()? _volumeSubDispose;
   void Function()? _mediaSubDispose;
+  void Function()? _connectionSubDispose;
+  void Function()? _mediaSessionsSubDispose;
+  String? _activeMediaNotificationSessionId;
+  void Function()? _windowsStateSubDispose;
 
-  HomeController() {
+  HomeController({
+    CommandClient? client,
+    SignalRService? signalR,
+    MobileNotificationService? notificationService,
+  })  : _client = client ?? Injector.get<CommandClient>(),
+        _signalR = signalR ?? Injector.get<SignalRService>(),
+        _notifications =
+            notificationService ?? MobileNotificationService.instance {
     // Subscribe to SignalR volume updates and refresh when they arrive.
     // Guarda o dispose da assinatura pra cancelar no dispose() — senao o callback
     // continua vivo e dispara fetch num controller ja descartado (leak + erro).
@@ -28,6 +43,7 @@ class HomeController {
     // o card de midia. Sem isto, o app so descobria a troca no poll de 60s.
     _mediaSubDispose = _signalR.mediaStateUpdates.subscribe((update) {
       if (update == null) return;
+      _applyMediaStateUpdate(update);
       _mediaRefreshDebounce?.cancel();
       _mediaRefreshDebounce =
           Timer(const Duration(milliseconds: 400), fetchMediaSessions);
@@ -43,18 +59,46 @@ class HomeController {
         fetchInputs();
       });
     });
+
+    _connectionSubDispose = _signalR.connectionStatus.subscribe((_) {
+      _syncMediaControlsNotification();
+    });
+
+    _mediaSessionsSubDispose = mediaSessions.subscribe((_) {
+      _syncMediaControlsNotification();
+    });
+
+    _notifications.onMediaAction = _handleMediaNotificationAction;
+
+    _signalR.listenState('ReceiveWindowsState');
+    _windowsStateSubDispose = _signalR.actionStates.subscribe((states) {
+      final ws = states['ReceiveWindowsState'];
+      if (ws == null) return;
+      _applyDefaultDevices(ws);
+    });
+  }
+
+  void _applyDefaultDevices(Map<String, dynamic> state) {
+    if (state.containsKey('defaultOutput')) {
+      defaultOutputId.value = state['defaultOutput'] as String?;
+    }
+    if (state.containsKey('defaultInput')) {
+      defaultInputId.value = state['defaultInput'] as String?;
+    }
   }
 
   void startPolling() {
     // Initial fetch
     fetchOutputs();
     fetchInputs();
+    fetchDefaultDevices();
     fetchMediaSessions();
 
     // Poll every 60 seconds (SignalR handles real-time updates)
     _pollingTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       fetchOutputs();
       fetchInputs();
+      fetchDefaultDevices();
       fetchMediaSessions();
     });
   }
@@ -62,6 +106,25 @@ class HomeController {
   void stopPolling() {
     _pollingTimer?.cancel();
     _pollingTimer = null;
+  }
+
+  Future<void> fetchDefaultDevices() async {
+    try {
+      final defaults = await _client.getDefaultDevices();
+      _applyDefaultDevices(defaults);
+    } catch (e) {
+      debugPrint('DEBUG ERROR (default devices): $e');
+    }
+  }
+
+  Future<void> setDefaultDevice(String id) async {
+    try {
+      final defaults = await _client.setDefaultDevice(id);
+      _applyDefaultDevices(defaults);
+    } catch (e) {
+      error.value = e.toString();
+      debugPrint('DEBUG ERROR (set default device): $e');
+    }
   }
 
   Future<void> fetchOutputs() async {
@@ -116,44 +179,69 @@ class HomeController {
   }
 
   // Send volume change and refresh immediately
-  Future<void> setVolume(String id, int volume) async {
+  Future<void> setVolume(String id, int volume, {bool isInput = false}) async {
     try {
-      await _client.setOutput(id, MixerData(volume: volume));
-      // Refresh immediately - slider won't jump because of _isDragging flag
-      fetchOutputs();
+      final data = MixerData(volume: volume);
+      if (isInput) {
+        await _client.setInput(id, data);
+        unawaited(fetchInputs());
+      } else {
+        await _client.setOutput(id, data);
+        // Refresh immediately - slider won't jump because of _isDragging flag
+        unawaited(fetchOutputs());
+      }
     } catch (e) {
       error.value = e.toString();
     }
   }
 
-  Future<void> toggleMute(String id, bool currentMute) async {
+  Future<void> toggleMute(String id, bool currentMute,
+      {bool isInput = false}) async {
     try {
-      await _client.setOutput(id, MixerData(mute: !currentMute));
-      // Refresh immediately on mute for instant feedback
-      fetchOutputs();
+      final data = MixerData(mute: !currentMute);
+      if (isInput) {
+        await _client.setInput(id, data);
+        unawaited(fetchInputs());
+      } else {
+        await _client.setOutput(id, data);
+        // Refresh immediately on mute for instant feedback
+        unawaited(fetchOutputs());
+      }
     } catch (e) {
       error.value = e.toString();
     }
   }
 
   Future<void> setChannelVolume(
-      String deviceId, int sessionId, int volume) async {
+      String deviceId, int sessionId, int volume,
+      {bool isInput = false}) async {
     try {
-      await _client.setOutput(
-          deviceId, MixerData(session: sessionId, volume: volume));
-      // Refresh immediately - slider won't jump because of _isDragging flag
-      fetchOutputs();
+      final data = MixerData(session: sessionId, volume: volume);
+      if (isInput) {
+        await _client.setInput(deviceId, data);
+        unawaited(fetchInputs());
+      } else {
+        await _client.setOutput(deviceId, data);
+        // Refresh immediately - slider won't jump because of _isDragging flag
+        unawaited(fetchOutputs());
+      }
     } catch (e) {
       error.value = e.toString();
     }
   }
 
   Future<void> toggleChannelMute(
-      String deviceId, int sessionId, bool currentMute) async {
+      String deviceId, int sessionId, bool currentMute,
+      {bool isInput = false}) async {
     try {
-      await _client.setOutput(
-          deviceId, MixerData(session: sessionId, mute: !currentMute));
-      fetchOutputs();
+      final data = MixerData(session: sessionId, mute: !currentMute);
+      if (isInput) {
+        await _client.setInput(deviceId, data);
+        unawaited(fetchInputs());
+      } else {
+        await _client.setOutput(deviceId, data);
+        unawaited(fetchOutputs());
+      }
     } catch (e) {
       error.value = e.toString();
     }
@@ -167,6 +255,67 @@ class HomeController {
     _volumeSubDispose = null;
     _mediaSubDispose?.call();
     _mediaSubDispose = null;
+    _connectionSubDispose?.call();
+    _connectionSubDispose = null;
+    _mediaSessionsSubDispose?.call();
+    _mediaSessionsSubDispose = null;
+    if (_notifications.onMediaAction == _handleMediaNotificationAction) {
+      _notifications.onMediaAction = null;
+    }
+    _activeMediaNotificationSessionId = null;
+    unawaited(_notifications.cancelMediaControlsNotification());
+    _windowsStateSubDispose?.call();
+    _windowsStateSubDispose = null;
+  }
+
+  MediaSession? _pickActiveMediaSession() {
+    final sessions = mediaSessions.value.values
+        .where((s) => s.id != null && (!s.ambiguous || s.resolvedByPlaying))
+        .toList();
+    if (sessions.isEmpty) return null;
+    for (final s in sessions) {
+      if (s.isPlaying) return s;
+    }
+    return sessions.first;
+  }
+
+  void _syncMediaControlsNotification() {
+    final connected = _signalR.connectionStatus.value == 'Connected';
+    if (!connected) {
+      if (_activeMediaNotificationSessionId != null) {
+        _activeMediaNotificationSessionId = null;
+        unawaited(_notifications.cancelMediaControlsNotification());
+      }
+      return;
+    }
+
+    final active = _pickActiveMediaSession();
+    if (active == null || active.id == null) {
+      if (_activeMediaNotificationSessionId != null) {
+        _activeMediaNotificationSessionId = null;
+        unawaited(_notifications.cancelMediaControlsNotification());
+      }
+      return;
+    }
+
+    _activeMediaNotificationSessionId = active.id;
+    unawaited(
+      _notifications.showMediaControlsNotification(
+        title: active.title ?? 'Mídia no PC',
+        artist: active.artist,
+        isPlaying: active.isPlaying,
+        canGoPrevious: active.canGoPrevious,
+        canPlayPause: active.canPlayPause,
+        canGoNext: active.canGoNext,
+      ),
+    );
+  }
+
+  void _handleMediaNotificationAction(String command) {
+    final sessionId =
+        _activeMediaNotificationSessionId ?? _pickActiveMediaSession()?.id;
+    if (sessionId == null) return;
+    unawaited(sendMediaCommand(sessionId, command));
   }
 
   void toggleFullscreen() {
@@ -175,6 +324,51 @@ class HomeController {
 
   // Media Control methods
   late final mediaSessions = signal<Map<String, MediaSession>>({});
+  late final selectedMediaSessionId = signal<String?>(null);
+
+  void selectMediaSession(String? sessionId) {
+    selectedMediaSessionId.value = sessionId;
+  }
+
+  MediaSession? get selectedMediaSession {
+    final sessions = mediaSessions.value;
+    if (sessions.isEmpty) return null;
+    final selectedId = selectedMediaSessionId.value;
+    if (selectedId != null && sessions.containsKey(selectedId)) {
+      return sessions[selectedId];
+    }
+    final fallbackId = _defaultMediaSessionId(sessions);
+    return fallbackId != null ? sessions[fallbackId] : null;
+  }
+
+  String? _defaultMediaSessionId(Map<String, MediaSession> sessions) {
+    if (sessions.isEmpty) return null;
+    for (final entry in sessions.entries) {
+      if (entry.value.isPlaying) return entry.key;
+    }
+    return sessions.keys.first;
+  }
+
+  void _applyMediaStateUpdate(Map<String, dynamic> update) {
+    final sid = update['sessionId']?.toString();
+    if (sid == null) return;
+    final known = mediaSessions.value[sid];
+    if (known == null) return;
+
+    final playing = update['playing'];
+    final position = update['position'];
+    if (playing is! bool && position is! num) return;
+
+    mediaSessions.value = {
+      ...mediaSessions.value,
+      sid: known.copyWith(
+        playbackStatus:
+            playing is bool ? (playing ? 'Playing' : 'Paused') : null,
+        position: position is num ? position.toDouble() : null,
+        positionUpdatedAtUtc: position is num ? DateTime.now().toUtc() : null,
+      ),
+    };
+  }
 
   Future<void> fetchMediaSessions() async {
     try {
@@ -190,8 +384,68 @@ class HomeController {
         }
       }
       mediaSessions.value = sessionMap;
+      final current = selectedMediaSessionId.value;
+      if (current == null || !sessionMap.containsKey(current)) {
+        selectedMediaSessionId.value = _defaultMediaSessionId(sessionMap);
+      }
     } catch (e) {
       debugPrint('DEBUG ERROR (media sessions): $e');
+    }
+  }
+
+  /// Move a posição de reprodução da sessão. Aplica atualização otimista e
+  /// desfaz em caso de erro devolvendo uma mensagem amigável.
+  Future<String?> seekMediaSession(
+    String sessionId,
+    double positionSeconds,
+  ) async {
+    final previous = mediaSessions.value[sessionId];
+    var clamped = positionSeconds.isFinite ? positionSeconds : 0.0;
+    if (clamped < 0) clamped = 0.0;
+    if (previous != null && previous.duration > 0 && clamped > previous.duration) {
+      clamped = previous.duration;
+    }
+
+    if (previous != null) {
+      mediaSessions.value = {
+        ...mediaSessions.value,
+        sessionId: previous.copyWith(
+          position: clamped,
+          positionUpdatedAtUtc: DateTime.now().toUtc(),
+        ),
+      };
+    }
+
+    try {
+      final result = await _client.seekMediaSession(sessionId, clamped);
+      final applied = result['sessionId'] as String? ?? sessionId;
+      final appliedPosition =
+          result['position'] is num ? (result['position'] as num).toDouble() : clamped;
+      final playing = result['playing'];
+      final known = mediaSessions.value[applied];
+      if (known != null) {
+        mediaSessions.value = {
+          ...mediaSessions.value,
+          applied: known.copyWith(
+            position: appliedPosition,
+            positionUpdatedAtUtc: DateTime.now().toUtc(),
+            playbackStatus:
+                playing is bool ? (playing ? 'Playing' : 'Paused') : null,
+          ),
+        };
+      }
+      unawaited(fetchMediaSessions());
+      return null;
+    } catch (e) {
+      debugPrint('DEBUG ERROR (seek media session): $e');
+      if (previous != null && mediaSessions.value.containsKey(sessionId)) {
+        mediaSessions.value = {
+          ...mediaSessions.value,
+          sessionId: previous,
+        };
+      }
+      unawaited(fetchMediaSessions());
+      return describeMediaCommandError(e);
     }
   }
 
@@ -221,12 +475,12 @@ class HomeController {
       }
 
       // Recarrega para pegar faixa/capa novas (next/previous trocam a musica).
-      fetchMediaSessions();
+      unawaited(fetchMediaSessions());
       return null;
     } catch (e) {
       debugPrint('DEBUG ERROR (send media command): $e');
       // A lista pode estar velha (sessão fechada, aba nova): recarrega.
-      fetchMediaSessions();
+      unawaited(fetchMediaSessions());
       return describeMediaCommandError(e);
     }
   }

@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/remote_input/pointer_input_queue.dart';
 import 'package:command/src/remote_input/remote_input_card.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +22,11 @@ class MockRemoteInputClient extends CommandClient {
 
   bool throwOnStart = false;
   Exception? startException;
+  Future<void> Function(double dx, double dy)? onMove;
+  Future<void> Function(int deltaX, int deltaY)? onScroll;
+  Future<void> Function(String key)? onKey;
+  Future<void> Function(String text)? onText;
+  Exception? inputException;
 
   @override
   Future<RemoteControlSessionInfo> startRemoteInputSession({String? deviceId}) async {
@@ -45,6 +51,9 @@ class MockRemoteInputClient extends CommandClient {
   Future<void> sendMouseMove(double dx, double dy, {String? deviceId}) async {
     calls.add('sendMouseMove');
     moveCalls.add({'dx': dx, 'dy': dy});
+    if (onMove != null) {
+      await onMove!(dx, dy);
+    }
   }
 
   @override
@@ -56,6 +65,9 @@ class MockRemoteInputClient extends CommandClient {
     String? deviceId,
   }) async {
     calls.add('sendMouseClick');
+    if (inputException != null) {
+      throw inputException!;
+    }
     final map = <String, dynamic>{'button': button, 'action': action};
     if (normalizedX != null) map['normalizedX'] = normalizedX;
     if (normalizedY != null) map['normalizedY'] = normalizedY;
@@ -66,18 +78,33 @@ class MockRemoteInputClient extends CommandClient {
   Future<void> sendMouseScroll(int deltaX, int deltaY, {String? deviceId}) async {
     calls.add('sendMouseScroll');
     scrollCalls.add({'deltaX': deltaX, 'deltaY': deltaY});
+    if (onScroll != null) {
+      await onScroll!(deltaX, deltaY);
+    }
   }
 
   @override
   Future<void> sendKeyInput(String key, {String? deviceId}) async {
     calls.add('sendKeyInput');
     keyCalls.add(key);
+    if (onKey != null) {
+      await onKey!(key);
+    }
+    if (inputException != null) {
+      throw inputException!;
+    }
   }
 
   @override
   Future<void> sendTextInput(String text, {String? deviceId}) async {
     calls.add('sendTextInput');
     textCalls.add(text);
+    if (onText != null) {
+      await onText!(text);
+    }
+    if (inputException != null) {
+      throw inputException!;
+    }
   }
 }
 
@@ -248,7 +275,7 @@ void main() {
 
       expect(tester.getSize(area).height, greaterThan(80));
       expect(find.text('Desktop Alpha').hitTestable(), findsOneWidget);
-      expect(find.byKey(const Key('remote-text-input')).hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('live-text-input')).hitTestable(), findsOneWidget);
       expect(find.byTooltip('Qualidade do vídeo').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -307,12 +334,68 @@ void main() {
       await tester.pumpAndSettle();
       expect(client.clickCalls.last, {'button': 'left', 'action': 'click'});
 
-      // Duplo toque no trackpad -> clique direito
+      // Duplo toque no trackpad -> clique duplo esquerdo
       await tester.tap(find.byKey(const Key('trackpad-gesture-area')));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.tap(find.byKey(const Key('trackpad-gesture-area')));
       await tester.pumpAndSettle();
-      expect(client.clickCalls.last, {'button': 'right', 'action': 'click'});
+      expect(client.clickCalls.last, {'button': 'left', 'action': 'double_click'});
+    });
+
+    testWidgets('two-finger tap triggers right-click without stray left-click', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final center = tester.getCenter(find.byKey(const Key('trackpad-gesture-area')));
+      final finger1 = await tester.startGesture(center - const Offset(20, 0), pointer: 1);
+      await tester.pump(const Duration(milliseconds: 20));
+      final finger2 = await tester.startGesture(center + const Offset(20, 0), pointer: 2);
+      await tester.pump(const Duration(milliseconds: 60));
+      await finger1.up();
+      await tester.pump(const Duration(milliseconds: 20));
+      await finger2.up();
+      await tester.pumpAndSettle();
+
+      expect(client.clickCalls, [{'button': 'right', 'action': 'click'}]);
+    });
+
+    testWidgets('two-finger scroll does not trigger right-click', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final center = tester.getCenter(find.byKey(const Key('trackpad-gesture-area')));
+      final finger1 = await tester.startGesture(center - const Offset(20, 0), pointer: 1);
+      final finger2 = await tester.startGesture(center + const Offset(20, 0), pointer: 2);
+      await tester.pump(const Duration(milliseconds: 20));
+      await finger1.moveBy(const Offset(0, 40));
+      await finger2.moveBy(const Offset(0, 40));
+      await tester.pump(const Duration(milliseconds: 20));
+      await finger1.up();
+      await finger2.up();
+      await tester.pumpAndSettle();
+
+      expect(client.scrollCalls, isNotEmpty);
+      expect(client.clickCalls, isEmpty);
     });
 
     testWidgets('drag gesture on trackpad sends mouse move deltas', (tester) async {
@@ -372,7 +455,10 @@ void main() {
       await tester.pump();
       expect(client.keyCalls, contains('Ctrl+C'));
 
-      // Digita texto no campo e envia
+      // Alterna para o modo Compor, digita texto no campo e envia
+      await tester.tap(find.byKey(const Key('keyboard-mode-compose')));
+      await tester.pumpAndSettle();
+
       await tester.enterText(find.byKey(const Key('remote-text-input')), 'Hello PC');
       await tester.pump();
 
@@ -381,6 +467,349 @@ void main() {
 
       expect(client.textCalls, contains('Hello PC'));
       expect(find.text('Hello PC'), findsNothing); // limpo após envio
+    });
+
+    testWidgets('live mode defaults on open, focuses input, and streams ASCII & accented Unicode in FIFO order', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      // Defaults to Live mode with live-text-input visible and focused.
+      final liveFinder = find.byKey(const Key('live-text-input'));
+      expect(liveFinder, findsOneWidget);
+      expect(find.byKey(const Key('remote-text-input')), findsNothing);
+      expect(find.byKey(const Key('send-text-button')), findsNothing);
+
+      final liveField = tester.widget<TextField>(liveFinder);
+      expect(liveField.autocorrect, isFalse);
+      expect(liveField.enableSuggestions, isFalse);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+
+      // Type printable ASCII and accented Unicode without tapping Send.
+      await tester.enterText(liveFinder, 'hello ');
+      await tester.pump();
+      await tester.enterText(liveFinder, 'café ação');
+      await tester.pump();
+
+      expect(client.textCalls, ['hello ', 'café ação']);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+    });
+
+    testWidgets('live mode sends Backspace on empty buffer and Enter while keeping focus', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      final liveFinder = find.byKey(const Key('live-text-input'));
+      final liveField = tester.widget<TextField>(liveFinder);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+
+      // Simulate Backspace deleting the sentinel on an empty live buffer.
+      tester.testTextInput.enterText('');
+      await tester.pump();
+      expect(client.keyCalls, ['Backspace']);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+
+      // Pressing Backspace a second time also works because the sentinel is restored.
+      tester.testTextInput.enterText('');
+      await tester.pump();
+      expect(client.keyCalls, ['Backspace', 'Backspace']);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+
+      // Simulate pressing Enter on the soft keyboard.
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump();
+      expect(client.keyCalls, ['Backspace', 'Backspace', 'Enter']);
+      expect(liveField.focusNode?.hasFocus, isTrue);
+    });
+
+    testWidgets('live mode combines active modifier chip with typed character and clears chip', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('modifier-Ctrl')));
+      await tester.tap(find.byKey(const Key('modifier-Ctrl')));
+      await tester.pump();
+
+      final ctrlChipBefore = tester.widget<FilterChip>(find.byKey(const Key('modifier-Ctrl')));
+      expect(ctrlChipBefore.selected, isTrue);
+
+      await tester.enterText(find.byKey(const Key('live-text-input')), 'f');
+      await tester.pump();
+
+      expect(client.keyCalls, ['Ctrl+f']);
+      expect(client.textCalls, isEmpty);
+
+      final ctrlChipAfter = tester.widget<FilterChip>(find.byKey(const Key('modifier-Ctrl')));
+      expect(ctrlChipAfter.selected, isFalse);
+
+      // Subsequent typing sends plain text without Ctrl.
+      await tester.enterText(find.byKey(const Key('live-text-input')), 'find');
+      await tester.pump();
+      expect(client.textCalls, ['find']);
+    });
+
+    testWidgets('switching between Live and Compose modes works and Compose does not force unfocus on send', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      // Switch to Compose mode.
+      await tester.tap(find.byKey(const Key('keyboard-mode-compose')));
+      await tester.pumpAndSettle();
+
+      final composeFinder = find.byKey(const Key('remote-text-input'));
+      expect(composeFinder, findsOneWidget);
+      expect(find.byKey(const Key('send-text-button')), findsOneWidget);
+      expect(find.byKey(const Key('live-text-input')), findsNothing);
+
+      await tester.enterText(composeFinder, 'Batch message');
+      await tester.pump();
+      final composeField = tester.widget<TextField>(composeFinder);
+      expect(composeField.focusNode?.hasFocus, isTrue);
+
+      await tester.tap(find.byKey(const Key('send-text-button')));
+      await tester.pump();
+
+      expect(client.textCalls, ['Batch message']);
+      expect(composeField.controller?.text, isEmpty);
+      expect(composeField.focusNode?.hasFocus, isTrue);
+
+      // Switch back to Live mode and verify focus returns to live input.
+      await tester.tap(find.byKey(const Key('keyboard-mode-live')));
+      await tester.pumpAndSettle();
+
+      final liveFinder = find.byKey(const Key('live-text-input'));
+      expect(liveFinder, findsOneWidget);
+      expect(tester.widget<TextField>(liveFinder).focusNode?.hasFocus, isTrue);
+    });
+
+    testWidgets('closing keyboard panel and switching PC reset pending keyboard queue items', (tester) async {
+      final clientA = MockRemoteInputClient(baseUrl: 'https://pc-a.local');
+      final clientB = MockRemoteInputClient(baseUrl: 'https://pc-b.local');
+      final firstGate = Completer<void>();
+
+      clientA.onText = (text) async {
+        if (clientA.textCalls.length == 1) {
+          await firstGate.future;
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            initialPc: pcA,
+            availablePcs: const [pcA, pcB],
+            clientForPc: (pc) => pc.id == 'pc-1' ? clientA : clientB,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      final liveFinder = find.byKey(const Key('live-text-input'));
+      await tester.enterText(liveFinder, 'first');
+      await tester.pump();
+      await tester.enterText(liveFinder, 'buffered-that-must-drop');
+      await tester.pump();
+
+      expect(clientA.textCalls, ['first']);
+
+      // Closing keyboard panel resets the queue so buffered text never fires.
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      firstGate.complete();
+      await tester.pump();
+
+      expect(clientA.textCalls, ['first']);
+
+      // Reopen, queue again, and switch PC while request is in flight.
+      final secondGate = Completer<void>();
+      clientA.onText = (text) async {
+        if (clientA.textCalls.length == 2) {
+          await secondGate.future;
+        }
+      };
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('live-text-input')), 'second');
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('live-text-input')), 'stale-for-pc-a');
+      await tester.pump();
+
+      expect(clientA.textCalls, ['first', 'second']);
+
+      await tester.tap(find.byKey(const Key('pc-selector-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Laptop Beta').last);
+      await tester.pumpAndSettle();
+
+      secondGate.complete();
+      await tester.pump();
+
+      expect(clientA.textCalls, ['first', 'second']);
+      expect(clientB.textCalls, isEmpty);
+    });
+
+    testWidgets('session error during live typing resets keyboard queue and shows status banner', (tester) async {
+      final client = MockRemoteInputClient();
+      final firstGate = Completer<void>();
+
+      client.onText = (text) async {
+        if (client.textCalls.length == 1) {
+          await firstGate.future;
+          throw const RemoteInputLockedException('Sessão bloqueada durante digitação.');
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      final liveFinder = find.byKey(const Key('live-text-input'));
+      await tester.enterText(liveFinder, 'first');
+      await tester.pump();
+      await tester.enterText(liveFinder, 'queued-after-error');
+      await tester.pump();
+
+      expect(client.textCalls, ['first']);
+
+      firstGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(client.textCalls, ['first']);
+      expect(find.text('Bloqueado (423)'), findsOneWidget);
+      expect(find.text('Sessão bloqueada durante digitação.'), findsOneWidget);
+    });
+
+    testWidgets('expanded shortcut groups and modifier toggles build combos and reset', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      // Novos grupos de teclas disponíveis
+      expect(find.byKey(const Key('shortcut-Up')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-Left')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-Home')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-PgUp')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-Delete')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-F1')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-F4')), findsOneWidget);
+      expect(find.byKey(const Key('shortcut-F12')), findsOneWidget);
+
+      // Combina Alt + F4 e verifica reset dos modificadores após o envio
+      await tester.ensureVisible(find.byKey(const Key('modifier-Alt')));
+      await tester.tap(find.byKey(const Key('modifier-Alt')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('shortcut-F4')));
+      await tester.tap(find.byKey(const Key('shortcut-F4')));
+      await tester.pump();
+      expect(client.keyCalls.last, 'Alt+F4');
+
+      // Próximo toque em F4 não deve carregar o modificador Alt anterior
+      await tester.tap(find.byKey(const Key('shortcut-F4')));
+      await tester.pump();
+      expect(client.keyCalls.last, 'F4');
+
+      // Combina Ctrl + Shift + Left
+      await tester.ensureVisible(find.byKey(const Key('modifier-Ctrl')));
+      await tester.tap(find.byKey(const Key('modifier-Ctrl')));
+      await tester.tap(find.byKey(const Key('modifier-Shift')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('shortcut-Left')));
+      await tester.tap(find.byKey(const Key('shortcut-Left')));
+      await tester.pump();
+      expect(client.keyCalls.last, 'Ctrl+Shift+Left');
+
+      // Fechar o painel deve limpar modificadores ativos
+      await tester.ensureVisible(find.byKey(const Key('modifier-Win')));
+      await tester.tap(find.byKey(const Key('modifier-Win')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('shortcut-Home')));
+      await tester.tap(find.byKey(const Key('shortcut-Home')));
+      await tester.pump();
+      expect(client.keyCalls.last, 'Home');
     });
 
     testWidgets('switching target PC manages remote session lifecycle', (tester) async {
@@ -451,6 +880,63 @@ void main() {
 
       expect(find.text('ViewerOnly (403)'), findsOneWidget);
       expect(find.text('Permissão insuficiente (ViewerOnly).'), findsOneWidget);
+    });
+
+    testWidgets('conflict session displays 409 conflict banner and badge', (tester) async {
+      final client = MockRemoteInputClient();
+      client.throwOnStart = true;
+      client.startException = const RemoteInputConflictException('Outro dispositivo já está controlando esta sessão.', 'tablet-01');
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Conflito (409)'), findsOneWidget);
+      expect(find.text('Outro dispositivo já está controlando esta sessão.'), findsOneWidget);
+    });
+
+    testWidgets('expired session shows idle-timeout banner and reconnects cleanly', (tester) async {
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Conectado'), findsOneWidget);
+
+      // Simula expiração por inatividade (HTTP 409 NO_ACTIVE_SESSION) ao enviar clique
+      client.inputException = const RemoteInputSessionExpiredException('NO_ACTIVE_SESSION');
+      await tester.tap(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Expirada'), findsOneWidget);
+      expect(find.text('Conflito (409)'), findsNothing);
+      expect(find.text('Sessão expirada por inatividade (60s). Toque para reconectar.'), findsOneWidget);
+
+      // Reconecta usando o botão do banner
+      client.inputException = null;
+      final startCountBefore = client.calls.where((c) => c == 'startRemoteInputSession').length;
+      await tester.tap(find.byTooltip('Tentar reconectar'));
+      await tester.pumpAndSettle();
+
+      final startCountAfter = client.calls.where((c) => c == 'startRemoteInputSession').length;
+      expect(startCountAfter, startCountBefore + 1);
+      expect(find.text('Conectado'), findsOneWidget);
+      expect(find.text('Expirada'), findsNothing);
     });
 
     testWidgets('mode toggle switches between trackpad and direct touch', (tester) async {
@@ -582,6 +1068,365 @@ void main() {
 
       expect(find.byType(Image), findsOneWidget);
       expect(find.text('12 FPS'), findsOneWidget);
+    });
+
+    testWidgets('coalesces 120 rapid onPanUpdate moves while first request is pending', (tester) async {
+      final client = MockRemoteInputClient();
+      final gates = <Completer<void>>[];
+      var inFlight = 0;
+      var peakConcurrent = 0;
+
+      client.onMove = (dx, dy) async {
+        inFlight++;
+        if (inFlight > peakConcurrent) peakConcurrent = inFlight;
+        final gate = Completer<void>();
+        gates.add(gate);
+        await gate.future;
+        inFlight--;
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+      expect(gestureDetector.onPanUpdate, isNotNull);
+
+      for (var i = 0; i < 120; i++) {
+        gestureDetector.onPanUpdate!(
+          DragUpdateDetails(
+            globalPosition: Offset(100.0 + i, 100.0),
+            delta: const Offset(1.5, -0.25),
+          ),
+        );
+      }
+      await tester.pump();
+
+      // Only the first request is in flight while 119 deltas coalesce.
+      expect(client.moveCalls, hasLength(1));
+      expect(peakConcurrent, 1);
+      expect(client.moveCalls.first['dx'], closeTo(1.5, 1e-9));
+      expect(client.moveCalls.first['dy'], closeTo(-0.25, 1e-9));
+
+      // Complete first request and advance past cadence window.
+      gates.first.complete();
+      await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+
+      expect(client.moveCalls, hasLength(2));
+      expect(peakConcurrent, 1);
+      expect(client.moveCalls[1]['dx'], closeTo(119 * 1.5, 1e-9));
+      expect(client.moveCalls[1]['dy'], closeTo(119 * -0.25, 1e-9));
+
+      gates[1].complete();
+      await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+    });
+
+    testWidgets('coalesces rapid scroll events with single-flight ordering and total displacement', (tester) async {
+      final client = MockRemoteInputClient();
+      final gates = <Completer<void>>[];
+      var inFlight = 0;
+      var peakConcurrent = 0;
+
+      client.onScroll = (deltaX, deltaY) async {
+        inFlight++;
+        if (inFlight > peakConcurrent) peakConcurrent = inFlight;
+        final gate = Completer<void>();
+        gates.add(gate);
+        await gate.future;
+        inFlight--;
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final center = tester.getCenter(find.byKey(const Key('trackpad-gesture-area')));
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(pointer.hover(center));
+
+      for (var i = 0; i < 40; i++) {
+        await tester.sendEventToBinding(pointer.scroll(const Offset(2, -10)));
+      }
+      await tester.pump();
+
+      expect(client.scrollCalls, hasLength(1));
+      expect(peakConcurrent, 1);
+      expect(client.scrollCalls.first, {'deltaX': 2, 'deltaY': -10});
+
+      gates.first.complete();
+      await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+
+      expect(client.scrollCalls, hasLength(2));
+      expect(peakConcurrent, 1);
+      expect(client.scrollCalls[1], {'deltaX': 39 * 2, 'deltaY': 39 * -10});
+
+      gates[1].complete();
+      await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+    });
+
+    testWidgets('splits coalesced move deltas exceeding 1000 pixels per axis', (tester) async {
+      final client = MockRemoteInputClient();
+      final firstGate = Completer<void>();
+      var isFirst = true;
+
+      client.onMove = (dx, dy) async {
+        if (isFirst) {
+          isFirst = false;
+          await firstGate.future;
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+
+      // First move holds queue open.
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      );
+      await tester.pump();
+
+      // Accumulate 2500px on X and -1250px on Y while first request is pending.
+      for (var i = 0; i < 5; i++) {
+        gestureDetector.onPanUpdate!(
+          DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(500, -250)),
+        );
+      }
+
+      firstGate.complete();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+      }
+
+      expect(client.moveCalls.length, 4); // 10, 1000, 1000, 500
+      for (final call in client.moveCalls) {
+        expect((call['dx'] as double).abs(), lessThanOrEqualTo(1000.0));
+        expect((call['dy'] as double).abs(), lessThanOrEqualTo(1000.0));
+      }
+      final totalDx = client.moveCalls.fold<double>(0, (sum, c) => sum + (c['dx'] as double));
+      final totalDy = client.moveCalls.fold<double>(0, (sum, c) => sum + (c['dy'] as double));
+      expect(totalDx, closeTo(2510.0, 1e-9));
+      expect(totalDy, closeTo(-1250.0, 1e-9));
+    });
+
+    testWidgets('flushes pending move deltas before discrete relative mouse click', (tester) async {
+      final client = MockRemoteInputClient();
+      final firstGate = Completer<void>();
+      var isFirst = true;
+
+      client.onMove = (dx, dy) async {
+        if (isFirst) {
+          isFirst = false;
+          await firstGate.future;
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      );
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(30, 15)),
+      );
+      await tester.pump();
+
+      // Tap left-click button while first move is still in flight and second is buffered.
+      await tester.tap(find.byKey(const Key('left-click-button')));
+      await tester.pump();
+
+      // Click must not have fired yet.
+      expect(client.clickCalls, isEmpty);
+
+      // Complete first move -> buffered move flushes, then click fires.
+      firstGate.complete();
+      await tester.pump();
+      await tester.pump();
+
+      expect(client.moveCalls, hasLength(2));
+      expect(client.clickCalls, hasLength(1));
+      final moveLastIdx = client.calls.lastIndexOf('sendMouseMove');
+      final clickIdx = client.calls.indexOf('sendMouseClick');
+      expect(moveLastIdx, lessThan(clickIdx));
+    });
+
+    testWidgets('switching PC discards buffered deltas so no stale requests fire for old PC', (tester) async {
+      final clientA = MockRemoteInputClient(baseUrl: 'https://pc-a.local');
+      final clientB = MockRemoteInputClient(baseUrl: 'https://pc-b.local');
+      final firstGateA = Completer<void>();
+
+      clientA.onMove = (dx, dy) async {
+        if (clientA.moveCalls.length == 1) {
+          await firstGateA.future;
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            initialPc: pcA,
+            availablePcs: const [pcA, pcB],
+            clientForPc: (pc) => pc.id == 'pc-1' ? clientA : clientB,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      );
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(99, 99)),
+      );
+      await tester.pump();
+      expect(clientA.moveCalls, hasLength(1));
+
+      // Switch to Laptop Beta while deltas are buffered for Desktop Alpha.
+      await tester.tap(find.byKey(const Key('pc-selector-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Laptop Beta').last);
+      await tester.pumpAndSettle();
+
+      // Resolve old in-flight request for PC A after switching.
+      firstGateA.complete();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // Buffered (99, 99) must never be sent to PC A or PC B.
+      expect(clientA.moveCalls, hasLength(1));
+      expect(clientB.moveCalls, isEmpty);
+    });
+
+    testWidgets('disposing TrackpadPage discards buffered deltas and fires no stale requests', (tester) async {
+      final client = MockRemoteInputClient();
+      final firstGate = Completer<void>();
+
+      client.onMove = (dx, dy) async {
+        if (client.moveCalls.length == 1) {
+          await firstGate.future;
+        }
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      );
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(80, 40)),
+      );
+      await tester.pump();
+      expect(client.moveCalls, hasLength(1));
+
+      // Unmount TrackpadPage while deltas are buffered.
+      await tester.pumpWidget(buildTestableWidget(const SizedBox.shrink()));
+      firstGate.complete();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(client.moveCalls, hasLength(1));
+    });
+
+    testWidgets('throttles repeated RemoteInputRateLimitException SnackBars', (tester) async {
+      final client = MockRemoteInputClient();
+      var callCount = 0;
+
+      client.onMove = (dx, dy) async {
+        callCount++;
+        throw RemoteInputRateLimitException('Rate limit #$callCount');
+      };
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gestureDetector = tester.widget<GestureDetector>(
+        find.byKey(const Key('trackpad-gesture-area')),
+      );
+
+      // Trigger 3 rate-limited dispatches within the cooldown window.
+      for (var i = 0; i < 3; i++) {
+        gestureDetector.onPanUpdate!(
+          DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+        );
+        await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
+      }
+
+      expect(callCount, 3);
+      // Only the first SnackBar should be shown; #2 and #3 were throttled.
+      expect(find.text('Rate limit #1'), findsOneWidget);
+      expect(find.text('Rate limit #2'), findsNothing);
+      expect(find.text('Rate limit #3'), findsNothing);
+
+      // Advance past SnackBar cooldown so next error displays a new SnackBar.
+      await tester.pump(const Duration(seconds: 5));
+      gestureDetector.onPanUpdate!(
+        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(callCount, 4);
+      expect(find.text('Rate limit #4'), findsOneWidget);
     });
   });
 

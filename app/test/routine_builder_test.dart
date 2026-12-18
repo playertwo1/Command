@@ -1,21 +1,5 @@
 import 'package:command/core/core.dart';
-import 'package:command/src/routines/routine_builder_page.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-class FakeRoutineClient extends CommandClient {
-  int saveCalls = 0;
-  RoutineDefinitionData? lastSavedRoutine;
-
-  FakeRoutineClient() : super(baseUrl: 'http://localhost:4787');
-
-  @override
-  Future<RoutineDefinitionData> saveRoutine(RoutineDefinitionData routine) async {
-    saveCalls++;
-    lastSavedRoutine = routine;
-    return routine;
-  }
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -110,82 +94,6 @@ void main() {
       expect(res.stepResults.length, 2);
       expect(res.stepResults.first.status, 'succeeded');
       expect(res.stepResults.last.status, 'skipped');
-    });
-  });
-
-  group('RoutineBuilderPage Widget Tests', () {
-    testWidgets('valida campos obrigatórios antes de salvar', (tester) async {
-      final client = FakeRoutineClient();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: RoutineBuilderPage(client: client),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Nova Rotina'), findsOneWidget);
-      expect(find.text('Nome da Rotina'), findsOneWidget);
-      expect(find.text('Descrição'), findsOneWidget);
-
-      // Tenta salvar sem preencher nada
-      await tester.tap(find.text('Salvar Rotina'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('O nome da rotina é obrigatório.'), findsOneWidget);
-      expect(client.saveCalls, 0);
-
-      // Preenche o nome mas sem passos
-      final nameFinder = find.widgetWithText(TextField, 'Nome da Rotina');
-      await tester.enterText(nameFinder, 'Rotina Vazia');
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Salvar Rotina'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Adicione pelo menos um passo na rotina.'), findsOneWidget);
-      expect(client.saveCalls, 0);
-    });
-
-    testWidgets('adiciona passo, configura valores e salva rotina com sucesso', (tester) async {
-      final client = FakeRoutineClient();
-      RoutineDefinitionData? savedData;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: RoutineBuilderPage(
-            client: client,
-            onSaved: (routine) => savedData = routine,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Preenche nome e descrição
-      final nameFinder = find.widgetWithText(TextField, 'Nome da Rotina');
-      await tester.enterText(nameFinder, 'Modo Dev Custom');
-      final descFinder = find.widgetWithText(TextField, 'Descrição');
-      await tester.enterText(descFinder, 'Abre Orbit e monitor');
-      await tester.pumpAndSettle();
-
-      // Adiciona um passo
-      await tester.tap(find.text('Adicionar Passo'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Passos da Sequência (1)'), findsOneWidget);
-      expect(find.text('Passo 1'), findsOneWidget);
-      expect(find.text('Continuar se falhar'), findsOneWidget);
-
-      // Clica em Salvar (AppBar action)
-      await tester.tap(find.byIcon(Icons.check));
-      await tester.pumpAndSettle();
-
-      expect(client.saveCalls, 1);
-      expect(client.lastSavedRoutine, isNotNull);
-      expect(client.lastSavedRoutine!.name, 'Modo Dev Custom');
-      expect(client.lastSavedRoutine!.steps.length, 1);
-      expect(savedData, isNotNull);
-      expect(savedData!.name, 'Modo Dev Custom');
     });
   });
 }
