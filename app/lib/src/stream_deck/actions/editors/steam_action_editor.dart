@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Jogo da Steam: lista os jogos instalados no PC e, ao escolher um, usa o nome como
 /// rótulo e a capa como ícone do botão.

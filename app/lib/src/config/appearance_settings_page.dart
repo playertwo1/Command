@@ -1,5 +1,5 @@
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Tema do app: preset, modo claro/escuro, cor de destaque e estilo dos botões.
 /// Tudo vale na hora e fica salvo no aparelho.
