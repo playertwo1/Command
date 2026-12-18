@@ -31,8 +31,9 @@ namespace Command.Tests
         public async Task WriteStreamAsync_OutputsValidMjpegFrames_WhenSessionReady()
         {
             var mockCapture = new Mock<IDesktopCaptureProvider>();
-            mockCapture.Setup(c => c.CheckSessionState()).Returns(DesktopSessionState.Ready);
-            mockCapture.Setup(c => c.CapturePreview(It.IsAny<double>(), It.IsAny<int>(), It.IsAny<int>())).Returns(CreateTestJpeg(100, 100));
+            mockCapture.Setup(c => c.CheckSessionStateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(DesktopSessionState.Ready);
+            mockCapture.Setup(c => c.CapturePreviewAsync(It.IsAny<double>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(CreateTestJpeg(100, 100));
 
             var service = new ScreenStreamService(mockCapture.Object, NullLogger<ScreenStreamService>.Instance);
 
@@ -55,7 +56,7 @@ namespace Command.Tests
         public async Task WriteStreamAsync_OutputsInfoFrame_WhenSessionLocked()
         {
             var mockCapture = new Mock<IDesktopCaptureProvider>();
-            mockCapture.Setup(c => c.CheckSessionState()).Returns(DesktopSessionState.SessionLocked);
+            mockCapture.Setup(c => c.CheckSessionStateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(DesktopSessionState.SessionLocked);
 
             var service = new ScreenStreamService(mockCapture.Object, NullLogger<ScreenStreamService>.Instance);
 
@@ -77,8 +78,9 @@ namespace Command.Tests
         public async Task WriteStreamAsync_RejectsConcurrentClientWithConflictException()
         {
             var mockCapture = new Mock<IDesktopCaptureProvider>();
-            mockCapture.Setup(c => c.CheckSessionState()).Returns(DesktopSessionState.Ready);
-            mockCapture.Setup(c => c.CapturePreview(It.IsAny<double>(), It.IsAny<int>(), It.IsAny<int>())).Returns(CreateTestJpeg(80, 60));
+            mockCapture.Setup(c => c.CheckSessionStateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(DesktopSessionState.Ready);
+            mockCapture.Setup(c => c.CapturePreviewAsync(It.IsAny<double>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(CreateTestJpeg(80, 60));
 
             var service = new ScreenStreamService(mockCapture.Object, NullLogger<ScreenStreamService>.Instance);
 
@@ -128,14 +130,14 @@ namespace Command.Tests
             using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             using var output = new BlockedOutput();
             var capture = new Mock<IDesktopCaptureProvider>(MockBehavior.Strict);
-            capture.Setup(c => c.CheckSessionState()).Returns(DesktopSessionState.Ready);
-            capture.Setup(c => c.CapturePreview(1, 70, 720)).Returns(new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+            capture.Setup(c => c.CheckSessionStateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(DesktopSessionState.Ready);
+            capture.Setup(c => c.CapturePreviewAsync(1, 70, 720, It.IsAny<CancellationToken>())).ReturnsAsync(new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
             var service = new ScreenStreamService(capture.Object, NullLogger<ScreenStreamService>.Instance);
 
             var run = service.WriteStreamAsync(output, 20, 70, 1, cancellation.Token, 720);
             await output.Flushing.Task.WaitAsync(cancellation.Token);
             await Task.Delay(120, cancellation.Token);
-            capture.Verify(c => c.CapturePreview(1, 70, 720), Times.Once);
+            capture.Verify(c => c.CapturePreviewAsync(1, 70, 720, It.IsAny<CancellationToken>()), Times.Once);
             cancellation.Cancel();
             await run;
             Assert.False(service.IsStreamingActive);
@@ -148,8 +150,8 @@ namespace Command.Tests
             var timestamps = new System.Collections.Generic.List<TimeSpan>();
             using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             var capture = new Mock<IDesktopCaptureProvider>(MockBehavior.Strict);
-            capture.Setup(c => c.CheckSessionState()).Returns(DesktopSessionState.Ready);
-            capture.Setup(c => c.CapturePreview(1, 70, 720)).Returns(() =>
+            capture.Setup(c => c.CheckSessionStateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(DesktopSessionState.Ready);
+            capture.Setup(c => c.CapturePreviewAsync(1, 70, 720, It.IsAny<CancellationToken>())).ReturnsAsync(() =>
             {
                 timestamps.Add(clock.Elapsed);
                 if (timestamps.Count == 4)
@@ -163,6 +165,33 @@ namespace Command.Tests
             Assert.Equal(4, timestamps.Count);
             for (int i = 1; i < timestamps.Count; i++)
                 Assert.True(timestamps[i] - timestamps[i - 1] >= TimeSpan.FromMilliseconds(48));
+        }
+
+        [Fact]
+        public async Task CancellationDuringInFlightAsyncCaptureReleasesStreamSlotPromptly()
+        {
+            var captureStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var capture = new Mock<IDesktopCaptureProvider>(MockBehavior.Strict);
+            capture.Setup(c => c.CheckSessionStateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(DesktopSessionState.Ready);
+            capture.Setup(c => c.CapturePreviewAsync(1, 70, 720, It.IsAny<CancellationToken>()))
+                .Returns(async (double _, int _, int _, CancellationToken ct) =>
+                {
+                    captureStarted.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, ct);
+                    return new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 };
+                });
+
+            var service = new ScreenStreamService(capture.Object, NullLogger<ScreenStreamService>.Instance);
+            using var output = new MemoryStream();
+
+            var run = service.WriteStreamAsync(output, 20, 70, 1, cts.Token, 720);
+            await captureStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.True(service.IsStreamingActive);
+
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.False(service.IsStreamingActive);
         }
 
         private sealed class BlockedOutput : MemoryStream

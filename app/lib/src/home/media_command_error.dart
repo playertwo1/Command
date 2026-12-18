@@ -24,6 +24,8 @@ String describeMediaCommandError(Object error) {
         return tr('O player não aceitou este comando.');
       case 'session_gone':
         return tr('O player foi fechado antes do comando chegar.');
+      case 'invalid_position':
+        return tr('Posição de reprodução inválida.');
       case 'unavailable':
         return tr('O controle de mídia do Windows não está respondendo.');
     }
