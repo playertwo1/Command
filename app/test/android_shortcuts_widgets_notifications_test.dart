@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/home/actions_page.dart';
 import 'package:command/src/home/home_controller.dart';
+import 'package:command/src/home/home_page.dart';
 import 'package:command/src/home/status_page.dart';
 import 'package:command/src/services/android_background_bridge.dart';
 import 'package:command/src/services/android_shortcut_service.dart';
@@ -143,6 +145,53 @@ void main() {
       expect(notifReq?.action, AndroidShortcutAction.statusPc);
     });
 
+    test('parses typed notification destination URIs and wol_setup URI', () {
+      expect(
+        parseShortcutUri('command://notification/actions')?.action,
+        AndroidShortcutAction.openActions,
+      );
+      expect(
+        parseShortcutUri('command://notification/audio')?.action,
+        AndroidShortcutAction.openAudio,
+      );
+      expect(
+        parseShortcutUri('command://notification/status')?.action,
+        AndroidShortcutAction.statusPc,
+      );
+      expect(
+        parseShortcutUri('command://shortcut/wol_setup')?.action,
+        AndroidShortcutAction.wolSetup,
+      );
+      expect(
+        HomePage.tabIndexForShortcut(AndroidShortcutAction.captureScreen),
+        1,
+      );
+      expect(
+        HomePage.tabIndexForShortcut(AndroidShortcutAction.wolSetup),
+        1,
+      );
+      expect(
+        HomePage.tabIndexForShortcut(AndroidShortcutAction.openActions),
+        1,
+      );
+      expect(
+        HomePage.tabIndexForShortcut(AndroidShortcutAction.openAudio),
+        3,
+      );
+      expect(
+        HomePage.tabIndexForShortcut(AndroidShortcutAction.statusPc),
+        0,
+      );
+      expect(
+        HomePage.tabIndexForShortcut(AndroidShortcutAction.workMode),
+        0,
+      );
+      expect(
+        HomePage.tabIndexForShortcut(AndroidShortcutAction.wakeOnLan),
+        0,
+      );
+    });
+
     test('returns null for empty, foreign-scheme, or unknown URIs', () {
       expect(parseShortcutUri(null), isNull);
       expect(parseShortcutUri(''), isNull);
@@ -184,9 +233,32 @@ void main() {
       final job = adapter.shown[1];
       expect(job.channelId, MobileNotificationService.channelTransferJobs);
       expect(job.highImportance, isFalse);
+      expect(job.payload, MobileNotificationService.statusTapPayload);
       expect(job.body, contains(r'C:\Users\***'));
       expect(job.body, contains('10.*.*.***'));
       expect(job.body, isNot(contains('bob')));
+    });
+
+    test('supports custom destination payloads on notifyJobCompleted', () async {
+      final adapter = _FakeNotificationAdapter(grantPermission: true);
+      final service = MobileNotificationService(adapter: adapter);
+      await service.initialize(requestPermission: true);
+
+      service.notifyJobCompleted(
+        title: 'Captura de Tela',
+        message: 'Tela capturada.',
+        payload: MobileNotificationService.actionsTapPayload,
+      );
+      service.notifyJobCompleted(
+        title: 'Wake-on-LAN',
+        message: 'Wake-on-LAN não configurado.',
+        payload: MobileNotificationService.wolSetupPayload,
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(adapter.shown.length, 2);
+      expect(adapter.shown[0].payload, MobileNotificationService.actionsTapPayload);
+      expect(adapter.shown[1].payload, MobileNotificationService.wolSetupPayload);
     });
 
     test('degrades gracefully when POST_NOTIFICATIONS is denied on Android 13+', () async {
@@ -338,6 +410,7 @@ void main() {
       expect(adapter.shown.length, 1);
       final mediaNotif = adapter.shown.first;
       expect(mediaNotif.channelId, MobileNotificationService.channelMediaControls);
+      expect(mediaNotif.payload, MobileNotificationService.audioTapPayload);
       expect(mediaNotif.ongoing, isTrue);
       expect(mediaNotif.silent, isTrue);
       expect(mediaNotif.title, contains('192.168.*.***'));
@@ -384,9 +457,9 @@ void main() {
     });
 
     test('fails clearly when active PC has no Wake-on-LAN configured', () async {
-      final notifications = MobileNotificationService(
-        adapter: _FakeNotificationAdapter(),
-      );
+      final adapter = _FakeNotificationAdapter(grantPermission: true);
+      final notifications = MobileNotificationService(adapter: adapter);
+      await notifications.initialize(requestPermission: true);
       final executor = BackgroundActionExecutor(
         loadCurrentPc: () async => const SavedPc(
           id: 'pc1',
@@ -398,14 +471,23 @@ void main() {
       );
 
       final res = await executor.execute('wake_on_lan');
+      await Future<void>.delayed(Duration.zero);
       expect(res.ok, isFalse);
       expect(res.message, contains('Wake-on-LAN não configurado'));
+      expect(res.errorCode, 'wol_not_configured');
+      expect(res.launchUri, MobileNotificationService.wolSetupPayload);
+      expect(adapter.shown.length, 1);
+      expect(adapter.shown.first.payload, MobileNotificationService.wolSetupPayload);
     });
 
-    test('sends 102-byte Magic Packet for wake_on_lan', () async {
+    test('sends 102-byte Magic Packet for wake_on_lan without duplicate OS notification', () async {
       Uint8List? sentPacket;
       String? sentIp;
       int? sentPort;
+
+      final adapter = _FakeNotificationAdapter(grantPermission: true);
+      final notifications = MobileNotificationService(adapter: adapter);
+      await notifications.initialize(requestPermission: true);
 
       final executor = BackgroundActionExecutor(
         loadCurrentPc: () async => const SavedPc(
@@ -425,19 +507,19 @@ void main() {
           sentPort = port;
           return packet.length;
         },
-        notificationService: MobileNotificationService(
-          adapter: _FakeNotificationAdapter(),
-        ),
+        notificationService: notifications,
       );
 
       final res = await executor.execute('wake_on_lan');
+      await Future<void>.delayed(Duration.zero);
       expect(res.ok, isTrue);
       expect(sentPacket?.length, 102);
       expect(sentIp, '192.168.1.255');
       expect(sentPort, 9);
+      expect(adapter.shown, isEmpty);
     });
 
-    test('executes capture_screen and bound non-confirmed work_mode via CommandClient, and blocks unbound or confirmed routines in background', () async {
+    test('executes capture_screen and bound non-confirmed work_mode with single-channel notification policy, blocking unbound or confirmed routines in background', () async {
       final client = _MockCommandClient();
       when(
         () => client.captureScreenshot(
@@ -488,6 +570,9 @@ void main() {
       );
 
       String? boundRoutineId;
+      final adapter = _FakeNotificationAdapter(grantPermission: true);
+      final notifications = MobileNotificationService(adapter: adapter);
+      await notifications.initialize(requestPermission: true);
       final executor = BackgroundActionExecutor(
         loadCurrentPc: () async => const SavedPc(
           id: 'pc1',
@@ -498,12 +583,11 @@ void main() {
         clientFactory: (_) => client,
         loadBoundRoutineId: (_) async => boundRoutineId,
         isPinGuardEnabled: () async => false,
-        notificationService: MobileNotificationService(
-          adapter: _FakeNotificationAdapter(),
-        ),
+        notificationService: notifications,
       );
 
       final shotRes = await executor.execute('capture_screen');
+      await Future<void>.delayed(Duration.zero);
       expect(shotRes.ok, isTrue);
       verify(
         () => client.captureScreenshot(
@@ -511,6 +595,9 @@ void main() {
           deviceId: 'pc1',
         ),
       ).called(1);
+      // Screenshot emits 1 OS notification with tap-to-view Actions payload.
+      expect(adapter.shown.length, 1);
+      expect(adapter.shown.first.payload, MobileNotificationService.actionsTapPayload);
 
       // Unbound work_mode must never guess a fallback preset.
       final unboundRes = await executor.execute('work_mode');
@@ -538,8 +625,10 @@ void main() {
       );
 
       // Bound routine with requiresConfirmation=false and PIN disabled executes in background.
+      final notificationsBeforeSuccess = adapter.shown.length;
       boundRoutineId = 'custom_work';
       final routineRes = await executor.execute('work_mode');
+      await Future<void>.delayed(Duration.zero);
       expect(routineRes.ok, isTrue);
       expect(routineRes.message, contains('Modo Trabalho'));
       verify(
@@ -549,6 +638,8 @@ void main() {
           deviceId: 'pc1',
         ),
       ).called(1);
+      // Work mode success does NOT emit a duplicate OS notification.
+      expect(adapter.shown.length, notificationsBeforeSuccess);
     });
   });
 
@@ -679,6 +770,240 @@ void main() {
         ),
       ).called(1);
       expect(find.text('Rotina "Modo Dev Orbit" executada.'), findsOneWidget);
+    });
+  });
+
+  group('HomePage & ActionsPage Tab Routing Widget Tests', () {
+    // 1x1 transparent PNG bytes for screenshot preview tests.
+    final samplePng = Uint8List.fromList(const [
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+      0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+      0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+      0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+      0x42, 0x60, 0x82,
+    ]);
+
+    _MockCommandClient buildMockClient({
+      Completer<ScreenshotInfo>? captureCompleter,
+      bool captureFails = false,
+    }) {
+      final client = _MockCommandClient();
+      when(() => client.baseUrl).thenReturn('http://192.168.1.20:4787');
+      when(() => client.apiKey).thenReturn('test-key');
+      when(() => client.getJobs()).thenAnswer((_) async => []);
+      when(() => client.listOutboundTransfers(deviceId: any(named: 'deviceId')))
+          .thenAnswer((_) async => []);
+      when(() => client.getTopProcesses()).thenAnswer(
+        (_) async => const TopProcessesData(byCpu: [], byMemory: []),
+      );
+      when(() => client.getOutputs()).thenAnswer((_) async => []);
+      when(() => client.getMediaSessions()).thenAnswer((_) async => []);
+      when(() => client.getLidPolicyStatus()).thenAnswer(
+        (_) async => const LidPowerPolicyStatus(
+          lidPresent: false,
+          canModify: false,
+          keepAwakeOnAc: false,
+          state: 'unsupported_no_lid',
+        ),
+      );
+      when(() => client.getWakeInfo()).thenAnswer(
+        (_) async => const NetworkWakeInfo(
+          hostName: 'Workstation',
+          macAddress: 'AA:BB:CC:DD:EE:FF',
+          broadcastIp: '192.168.1.255',
+          wolPort: 9,
+          localIp: '192.168.1.20',
+          interfaceName: 'Ethernet',
+          interfaceType: 'ethernet',
+        ),
+      );
+      when(() => client.ping()).thenAnswer(
+        (_) async => PingResult(
+          hostName: 'Workstation',
+          status: 'ok',
+          serverTimeUtc: DateTime.utc(2026),
+          latencyMs: 5,
+        ),
+      );
+      if (captureFails) {
+        when(
+          () => client.captureScreenshot(
+            requestId: any(named: 'requestId'),
+            deviceId: any(named: 'deviceId'),
+          ),
+        ).thenThrow(Exception('Sessão bloqueada no Windows'));
+      } else {
+        when(
+          () => client.captureScreenshot(
+            requestId: any(named: 'requestId'),
+            deviceId: any(named: 'deviceId'),
+          ),
+        ).thenAnswer((_) {
+          if (captureCompleter != null) return captureCompleter.future;
+          return Future.value(
+            ScreenshotInfo(
+              id: 'shot_shortcut_1',
+              requestId: 'req_1',
+              width: 1920,
+              height: 1080,
+              sizeBytes: samplePng.length,
+              createdAtUtc: DateTime.now().toUtc(),
+              expiresAtUtc: DateTime.now().toUtc().add(const Duration(minutes: 10)),
+            ),
+          );
+        });
+      }
+      when(
+        () => client.getScreenshotBytes(
+          any(),
+          deviceId: any(named: 'deviceId'),
+        ),
+      ).thenAnswer((_) async => samplePng);
+      return client;
+    }
+
+    testWidgets('HomePage routes capture_screen to Actions, audio notification to Audio, and actions notification to Actions', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final client = buildMockClient();
+      final signalR = SignalRService();
+      final shortcutService = AndroidShortcutService();
+      final adapter = _FakeNotificationAdapter(grantPermission: true);
+      final notificationService = MobileNotificationService(adapter: adapter);
+      final homeController = HomeController(
+        client: client,
+        signalR: signalR,
+        notificationService: notificationService,
+      );
+      addTearDown(homeController.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomePage(
+            controller: homeController,
+            shortcutService: shortcutService,
+            notificationService: notificationService,
+            signalRService: signalR,
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final homeState = tester.state<HomePageState>(find.byType(HomePage));
+      expect(homeState.selectedIndex, 0);
+
+      // 1. Tapping Capturar Tela shortcut routes to tab 1 (Ações) and triggers captureScreenshot
+      shortcutService.emitUri('command://shortcut/capture_screen');
+      await tester.pumpAndSettle();
+
+      expect(homeState.selectedIndex, 1);
+      verify(
+        () => client.captureScreenshot(
+          requestId: any(named: 'requestId'),
+          deviceId: any(named: 'deviceId'),
+        ),
+      ).called(1);
+
+      await tester.scrollUntilVisible(
+        find.text('Captura de Tela'),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(ActionsPage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Capturada agora via atalho'), findsOneWidget);
+      expect(find.text('Visualizar'), findsOneWidget);
+
+      // 2. Tapping media notification routes to tab 3 (Áudio)
+      adapter.simulateTap(MobileNotificationService.audioTapPayload);
+      await tester.pumpAndSettle();
+      expect(homeState.selectedIndex, 3);
+
+      // 3. Tapping screenshot notification routes to tab 1 (Ações)
+      adapter.simulateTap(MobileNotificationService.actionsTapPayload);
+      await tester.pumpAndSettle();
+      expect(homeState.selectedIndex, 1);
+      // Para o timer de polling de 60s antes da verificação de invariantes do teste.
+      homeController.stopPolling();
+    });
+
+    testWidgets('ActionsPage shows loading then preview on capture_screen and opens WoL modal on wol_setup', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final completer = Completer<ScreenshotInfo>();
+      final client = buildMockClient(captureCompleter: completer);
+      final shortcutNotifier = ValueNotifier<AndroidShortcutRequest?>(null);
+      addTearDown(shortcutNotifier.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ActionsPage(
+            isFullscreen: false,
+            onToggleFullscreen: () {},
+            signalRService: SignalRService(),
+            client: client,
+            shortcutRequestNotifier: shortcutNotifier,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll down to screenshot card so we can observe loading -> preview directly
+      await tester.scrollUntilVisible(
+        find.text('Captura de Tela'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      shortcutNotifier.value = parseShortcutUri('command://shortcut/capture_screen');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Capturando tela...'), findsOneWidget);
+
+      completer.complete(
+        ScreenshotInfo(
+          id: 'shot_2',
+          requestId: 'req_2',
+          width: 1920,
+          height: 1080,
+          sizeBytes: samplePng.length,
+          createdAtUtc: DateTime.now().toUtc(),
+          expiresAtUtc: DateTime.now().toUtc().add(const Duration(minutes: 10)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Capturada agora via atalho'), findsOneWidget);
+
+      // Scroll back up to PowerControlCard and trigger wol_setup
+      await tester.drag(find.byType(ListView).first, const Offset(0, 1200));
+      await tester.pumpAndSettle();
+
+      shortcutNotifier.value = parseShortcutUri('command://shortcut/wol_setup');
+      await tester.pumpAndSettle();
+
+      // Wake-on-LAN configuration dialog opens
+      expect(find.byKey(const ValueKey('wol-mac-input')), findsOneWidget);
+      expect(find.text('Confirmar MAC'), findsOneWidget);
     });
   });
 }

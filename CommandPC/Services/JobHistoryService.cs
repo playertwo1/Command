@@ -164,10 +164,12 @@ namespace Command.Services
                         }
                     }
                 }
+#pragma warning disable CA1031 // Persistencia do historico de jobs e best-effort e nao bloqueia inicializacao
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Não foi possível carregar histórico de jobs do disco ({Path}).", _storagePath);
                 }
+#pragma warning restore CA1031
             }
         }
 
@@ -178,10 +180,12 @@ namespace Command.Services
                 var json = JsonSerializer.Serialize(_jobs, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(_storagePath, json);
             }
+#pragma warning disable CA1031 // Persistencia do historico de jobs e best-effort e nao bloqueia operacoes
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Não foi possível salvar histórico de jobs no disco ({Path}).", _storagePath);
             }
+#pragma warning restore CA1031
         }
     }
 }

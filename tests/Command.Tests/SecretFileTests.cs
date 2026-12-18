@@ -11,7 +11,7 @@ namespace Command.Tests
         private string PathFor(string name) => Path.Combine(_dir, name);
 
         public SecretFileTests() => Directory.CreateDirectory(_dir);
-        public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+        public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
         [Fact]
         public void RoundTrip_DevolveOTextoOriginal()

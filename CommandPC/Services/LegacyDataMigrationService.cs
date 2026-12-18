@@ -147,8 +147,14 @@ namespace Command.Services
                 string? firstLine = reader.ReadLine();
                 return firstLine != null && firstLine.Equals("DDSECRET1", StringComparison.Ordinal);
             }
-            catch
+            catch (IOException ex)
             {
+                Lib.Log.Debug(ex, "Migracao: falha ao ler cabecalho do arquivo {Path}", filePath);
+                return false;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                Lib.Log.Debug(ex, "Migracao: sem permissao para ler cabecalho de {Path}", filePath);
                 return false;
             }
         }
@@ -252,6 +258,7 @@ namespace Command.Services
                     detail.ErrorMessage = "Falha ao decifrar segredo com a chave DPAPI do usuário Windows atual.";
                     _logger.LogError(ex, "Falha de decifração DPAPI ao migrar segredo {RelativePath}", item.RelativePath);
                 }
+#pragma warning disable CA1031 // Per-file migration fault isolation records failure detail
                 catch (Exception ex)
                 {
                     failed++;
@@ -260,6 +267,7 @@ namespace Command.Services
                     detail.ErrorMessage = $"Falha ao migrar arquivo: {ex.Message}";
                     _logger.LogError(ex, "Erro ao migrar arquivo {RelativePath}", item.RelativePath);
                 }
+#pragma warning restore CA1031
 
                 details.Add(detail);
             }
@@ -320,7 +328,7 @@ namespace Command.Services
             {
                 if (File.Exists(tmp))
                 {
-                    try { File.Delete(tmp); } catch { }
+                    try { File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
             }
         }
@@ -343,7 +351,7 @@ namespace Command.Services
             {
                 if (File.Exists(tmp))
                 {
-                    try { File.Delete(tmp); } catch { }
+                    try { File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
             }
         }

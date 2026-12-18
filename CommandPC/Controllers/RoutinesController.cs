@@ -63,10 +63,12 @@ namespace Command.Controllers
             {
                 return BadRequest(new { error = ex.Message });
             }
+#pragma warning disable CA1031 // Fronteira HTTP retorna erro estruturado ao cliente em falhas de persistencia
             catch (Exception ex)
             {
                 return BadRequest(new { error = $"Falha ao salvar rotina: {ex.Message}" });
             }
+#pragma warning restore CA1031
         }
 
         /// <summary>

@@ -31,11 +31,14 @@ namespace Command.Lib
                         _certificate.Dispose();
                         _certificate = null;
                     }
-                    catch
+#pragma warning disable CA1031 // Corrupt or expired persisted certificate falls back to regenerating self-signed cert
+                    catch (Exception ex)
                     {
+                        Log.Warning(ex, "BridgeCertificateProvider: falha ao carregar certificado persistido; gerando novo");
                         _certificate?.Dispose();
                         _certificate = null;
                     }
+#pragma warning restore CA1031
                 }
 
                 using var rsa = RSA.Create(2048);

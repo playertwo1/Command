@@ -128,10 +128,12 @@ namespace Command.Services
                 if (File.Exists(ConfigPath))
                     return JsonSerializer.Deserialize<SoundboardConfig>(File.ReadAllText(ConfigPath)) ?? new SoundboardConfig();
             }
+#pragma warning disable CA1031 // Leitura de configuracao da soundboard usa defaults em caso de falha
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Falha ao carregar configuracao da soundboard em {Path}", ConfigPath);
             }
+#pragma warning restore CA1031
             return new SoundboardConfig();
         }
 
@@ -141,10 +143,12 @@ namespace Command.Services
             {
                 File.WriteAllText(ConfigPath, JsonSerializer.Serialize(c));
             }
+#pragma warning disable CA1031 // Persistencia de configuracao da soundboard e best-effort com log de aviso
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Falha ao salvar configuracao da soundboard em {Path}", ConfigPath);
             }
+#pragma warning restore CA1031
         }
 
         // ---- Busca (proxy do MyInstants) ----
@@ -182,10 +186,12 @@ namespace Command.Services
                     }
                 }
             }
+#pragma warning disable CA1031 // Busca externa no MyInstants retorna lista vazia em falhas de rede/parse
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Falha ao buscar sons no MyInstants ({Url})", url);
             }
+#pragma warning restore CA1031
             return results;
         }
 
@@ -234,10 +240,12 @@ namespace Command.Services
                 {
                     _logger.LogDebug(ex, "Sem permissao para atualizar timestamp LRU do cache de som {Path}", path);
                 }
+#pragma warning disable CA1031 // Atualizacao de timestamp LRU e best-effort e nao impede playback
                 catch (Exception ex)
                 {
                     _logger.LogDebug(ex, "Erro inesperado ao atualizar timestamp LRU do cache de som {Path}", path);
                 }
+#pragma warning restore CA1031
                 return path;
             }
 
@@ -283,10 +291,12 @@ namespace Command.Services
                 {
                     _logger.LogDebug(ex, "Sem permissao para remover arquivo temporario de som {Path}", tmp);
                 }
+#pragma warning disable CA1031 // Remocao de arquivo temporario e limpeza best-effort antes de relancar erro original
                 catch (Exception ex)
                 {
                     _logger.LogDebug(ex, "Erro inesperado ao remover arquivo temporario de som {Path}", tmp);
                 }
+#pragma warning restore CA1031
                 throw;
             }
 
@@ -325,11 +335,13 @@ namespace Command.Services
                     }
                 }
             }
+#pragma warning disable CA1031 // Limpeza do cache de sons e best-effort e nunca impede reproducao
             catch (Exception ex)
             {
                 // limpeza e best-effort: nunca impede o som de tocar
                 logger?.LogWarning(ex, "Falha ao limpar cache de sons em {Dir}", dir);
             }
+#pragma warning restore CA1031
         }
 
         // ---- Playback ----
@@ -343,11 +355,13 @@ namespace Command.Services
 
             string path;
             try { path = await EnsureCachedAsync(id, url); }
+#pragma warning disable CA1031 // Falha ao baixar/cachear som e registrada e aborta playback sem propagar
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Falha ao baixar/cachear o som {Url}", url);
                 return;
             }
+#pragma warning restore CA1031
 
             // Para o que estiver tocando (1 som por vez).
             StopAll(broadcast: false);
@@ -383,6 +397,7 @@ namespace Command.Services
                         output.Play();
                         _active.Add(playback);
                     }
+#pragma warning disable CA1031 // Falha de playback em um device de audio nao impede demais outputs
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "Falha ao iniciar playback no device {Device}", device?.FriendlyName ?? "(padrão)");
@@ -396,6 +411,7 @@ namespace Command.Services
                             }
                         }
                     }
+#pragma warning restore CA1031
                 }
                 NowPlayingTitle = _active.Count > 0 ? (title ?? "") : null;
             }
@@ -411,11 +427,13 @@ namespace Command.Services
                 using var en = new MMDeviceEnumerator();
                 return en.GetDevice(id);
             }
+#pragma warning disable CA1031 // Resolucao de device NAudio/COM faz fallback para dispositivo padrao
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Dispositivo de saída {Id} não encontrado; usando padrão", id);
                 return null;
             }
+#pragma warning restore CA1031
         }
 
         private void OnPlaybackStopped(ActivePlayback pb)
@@ -425,12 +443,14 @@ namespace Command.Services
             {
                 if (_active.Remove(pb))
                 {
+#pragma warning disable CA1031 // Descarte de recursos NAudio/COM no encerramento de playback e best-effort
                     try { pb.Output.Dispose(); }
                     catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar output de playback ao encerrar som"); }
                     try { pb.Reader.Dispose(); }
                     catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar reader de playback ao encerrar som"); }
                     try { pb.Device?.Dispose(); }
                     catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar dispositivo de playback ao encerrar som"); }
+#pragma warning restore CA1031
                 }
                 if (_active.Count == 0)
                 {
@@ -453,6 +473,7 @@ namespace Command.Services
             foreach (var pb in toStop)
             {
                 // PlaybackStopped ainda dispara, mas o item já saiu de _active — o handler vira no-op.
+#pragma warning disable CA1031 // Interrupcao e descarte de recursos NAudio/COM em StopAll sao best-effort
                 try { pb.Output.Stop(); }
                 catch (Exception ex) { _logger.LogDebug(ex, "Falha ao parar output de playback em StopAll"); }
                 try { pb.Output.Dispose(); }
@@ -461,6 +482,7 @@ namespace Command.Services
                 catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar reader de playback em StopAll"); }
                 try { pb.Device?.Dispose(); }
                 catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar dispositivo de playback em StopAll"); }
+#pragma warning restore CA1031
             }
             if (broadcast) _ = BroadcastAsync();
         }
@@ -481,10 +503,12 @@ namespace Command.Services
                     }
                 }
             }
+#pragma warning disable CA1031 // Enumeracao de dispositivos NAudio/COM retorna lista parcial em caso de falha
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Falha ao enumerar dispositivos de saída");
             }
+#pragma warning restore CA1031
             return list;
         }
 
@@ -497,10 +521,12 @@ namespace Command.Services
         private async Task BroadcastAsync()
         {
             try { await _hub.Clients.All.SendAsync("ReceivePlaybackState", GetStatePayload()); }
+#pragma warning disable CA1031 // Broadcast SignalR de playback e best-effort
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Falha ao transmitir estado de playback da soundboard (ReceivePlaybackState)");
             }
+#pragma warning restore CA1031
         }
     }
 }

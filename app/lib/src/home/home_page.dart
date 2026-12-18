@@ -38,6 +38,20 @@ class HomePage extends StatefulWidget {
   final CommandClient? client;
   final BiometricGuardService? guardService;
 
+  /// Retorna o índice da aba dona de cada ação de atalho ou toque em notificação.
+  static int tabIndexForShortcut(AndroidShortcutAction action) =>
+      switch (action) {
+        AndroidShortcutAction.captureScreen ||
+        AndroidShortcutAction.wolSetup ||
+        AndroidShortcutAction.openActions =>
+          1,
+        AndroidShortcutAction.openAudio => 3,
+        AndroidShortcutAction.statusPc ||
+        AndroidShortcutAction.workMode ||
+        AndroidShortcutAction.wakeOnLan =>
+          0,
+      };
+
   @override
   HomePageState createState() => HomePageState();
 }
@@ -123,13 +137,23 @@ class HomePageState extends State<HomePage> {
 
   void _handleShortcutRequest(AndroidShortcutRequest request) {
     if (!mounted) return;
-    if (selectedIndex != 0) {
+    final targetIndex = HomePage.tabIndexForShortcut(request.action);
+    if (selectedIndex != targetIndex) {
       if (_pageController.hasClients) {
-        _pageController.jumpToPage(0);
+        _pageController.jumpToPage(targetIndex);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _pageController.hasClients &&
+              _pageController.page?.round() != targetIndex) {
+            _pageController.jumpToPage(targetIndex);
+          }
+        });
       }
-      setState(() => selectedIndex = 0);
+      setState(() => selectedIndex = targetIndex);
     }
-    _shortcutRequestNotifier.value = request;
+    _shortcutRequestNotifier.value =
+        request.action == AndroidShortcutAction.openAudio ? null : request;
   }
 
   @override
@@ -235,6 +259,7 @@ class HomePageState extends State<HomePage> {
                 setState(() => _showRoutineBindingPrompt = false);
               }
             },
+            shortcutRequestNotifier: _shortcutRequestNotifier,
           ),
           StreamDeckPage(
             onToggleFullscreen: controller.toggleFullscreen,

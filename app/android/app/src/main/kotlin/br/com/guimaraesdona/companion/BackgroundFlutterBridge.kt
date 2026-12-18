@@ -26,6 +26,8 @@ object BackgroundFlutterBridge {
         val message: String,
         val requiresForeground: Boolean = false,
         val routineId: String? = null,
+        val errorCode: String? = null,
+        val launchUri: String? = null,
     )
 
     private data class QueuedAction(
@@ -46,7 +48,7 @@ object BackgroundFlutterBridge {
         context: Context,
         action: String,
         routineId: String? = null,
-        showToast: Boolean = true,
+        showToast: Boolean = false,
         onComplete: (ActionResult) -> Unit = {},
     ) {
         val appContext = context.applicationContext
@@ -154,7 +156,18 @@ object BackgroundFlutterBridge {
                         )
                     val requiresForeground = map?.get("requiresForeground") as? Boolean ?: false
                     val routineId = map?.get("routineId") as? String
-                    next.callback(ActionResult(ok, message, requiresForeground, routineId))
+                    val errorCode = map?.get("errorCode") as? String
+                    val launchUri = map?.get("launchUri") as? String
+                    next.callback(
+                        ActionResult(
+                            ok = ok,
+                            message = message,
+                            requiresForeground = requiresForeground,
+                            routineId = routineId,
+                            errorCode = errorCode,
+                            launchUri = launchUri,
+                        ),
+                    )
                     drainNext(appContext)
                 }
 

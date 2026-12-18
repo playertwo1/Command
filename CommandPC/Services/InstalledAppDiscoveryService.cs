@@ -233,7 +233,12 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
                             var source = isStore ? "aumid:" + args : "start-menu:" + Path.GetRelativePath(folder, link);
                             Add(found, Path.GetFileNameWithoutExtension(link), target, args, isStore ? "Microsoft Store" : "Win32", source);
                         }
-                        catch { }
+#pragma warning disable CA1031 // Best-effort WSH shortcut probe across arbitrary .lnk files
+                        catch (Exception ex)
+                        {
+                            Lib.Log.Debug(ex, "AppDiscovery: falha ao ler atalho {Link}", link);
+                        }
+#pragma warning restore CA1031
                         finally
                         {
                             if (shortcut != null) MarshalFinalRelease(shortcut);
@@ -263,10 +268,20 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
                         var path = app?.GetValue(null) as string;
                         Add(found, Path.GetFileNameWithoutExtension(name), path, null, "Win32", "app-paths:" + name);
                     }
-                    catch { }
+#pragma warning disable CA1031 // Best-effort per-app registry App Paths read
+                    catch (Exception ex)
+                    {
+                        Lib.Log.Debug(ex, "AppDiscovery: falha ao ler chave App Paths {Name}", name);
+                    }
+#pragma warning restore CA1031
                 }
             }
-            catch { }
+#pragma warning disable CA1031 // Best-effort registry hive/view probe
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "AppDiscovery: falha ao abrir App Paths em {Root} ({View})", root.Name, view);
+            }
+#pragma warning restore CA1031
         }
 
         // AppsFolder is Windows' registered launch surface for packaged (Store/MSIX) apps.
@@ -296,7 +311,12 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
                                 if (string.IsNullOrWhiteSpace(aumid) || string.IsNullOrWhiteSpace(name) || !aumid.Contains('!')) continue;
                                 Add(found, name, "explorer.exe", "shell:AppsFolder\\" + aumid, "Microsoft Store", "aumid:" + aumid);
                             }
-                            catch { }
+#pragma warning disable CA1031 // Best-effort COM Shell AppsFolder item read
+                            catch (Exception ex)
+                            {
+                                Lib.Log.Debug(ex, "AppDiscovery: falha ao ler item de AppsFolder");
+                            }
+#pragma warning restore CA1031
                             finally
                             {
                                 MarshalFinalRelease(item);
@@ -312,7 +332,12 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
                 }
             }
         }
-        catch { }
+#pragma warning disable CA1031 // Best-effort COM Shell AppsFolder enumeration
+        catch (Exception ex)
+        {
+            Lib.Log.Debug(ex, "AppDiscovery: falha ao enumerar AppsFolder");
+        }
+#pragma warning restore CA1031
         lock (_gate) { _cache = found.Build().ToList(); _initialized = true; }
         return GetAll();
     }
@@ -348,10 +373,12 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
                 return TryExtractShellImageDataUri(target);
             }
         }
-        catch
+#pragma warning disable CA1031 // Best-effort icon extraction falls back to default icon
+        catch (Exception ex)
         {
-            // Best-effort icon extraction; callers fall back to a default icon.
+            Lib.Log.Debug(ex, "AppDiscovery: falha ao extrair icone de {Target}", target);
         }
+#pragma warning restore CA1031
         return null;
     }
 
@@ -370,10 +397,13 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
             using var bmp = Image.FromHbitmap(hBitmap);
             return EncodePngDataUri(bmp);
         }
-        catch
+#pragma warning disable CA1031 // Best-effort COM IShellItemImageFactory extraction
+        catch (Exception ex)
         {
+            Lib.Log.Debug(ex, "AppDiscovery: falha ao extrair imagem shell de {Path}", parsingPath);
             return null;
         }
+#pragma warning restore CA1031
         finally
         {
             if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
@@ -462,7 +492,9 @@ public sealed class InstalledAppInventoryRefreshWorker : Microsoft.Extensions.Ho
         while (!stoppingToken.IsCancellationRequested)
         {
             try { _apps.Refresh(); }
+#pragma warning disable CA1031 // Background inventory refresh loop must stay alive
             catch (Exception ex) { _logger.LogWarning(ex, "Installed app inventory refresh failed"); }
+#pragma warning restore CA1031
             await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
         }
     }
