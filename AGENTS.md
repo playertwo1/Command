@@ -4,7 +4,7 @@ Contrato curto para Codex, Claude, Gemini e outros agentes. Comece por `STATE.md
 
 ## Fontes de verdade
 - `STATE.md` — estado atual e próxima ação.
-- `ROADMAP_V1.5.md` — escopo ativo aprovado, ordem e critérios detalhados.
+- `ROADMAP_UNIFICADO.md` — planejamento ativo, ordem e critérios detalhados.
 - `ROADMAP.md` — histórico e visão geral de marcos do projeto.
 - `PROJECT.md` — visão, MVP e exclusões.
 - `DESIGN.md` — referência visual; ler antes de qualquer trabalho de interface.
@@ -19,7 +19,7 @@ Contrato curto para Codex, Claude, Gemini e outros agentes. Comece por `STATE.md
 - **Checar Governança (Ideias Standard):** `python scripts/check.py . --strict`
 
 ## Regras do projeto
-1. Execute apenas a fase ativa de `ROADMAP_V1.5.md`. Não implemente componentes fora do escopo aprovado.
+1. Execute apenas a fase ativa de `ROADMAP_UNIFICADO.md`. Não implemente componentes fora do escopo aprovado.
 2. O controle direto do PC não depende de serviços de IA ou de terceiros.
 3. Não crie endpoint de shell ou execução arbitrária. Ações do PC precisam de IDs, parâmetros tipados, allowlist e confirmação adequada.
 4. Pareamento deve ser explícito, revogável e temporário. O token temporário pode aparecer somente no fluxo local autorizado no PC; nunca registre credenciais persistentes, tokens ou dados privados em logs ou evidências.

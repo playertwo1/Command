@@ -1,6 +1,14 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-12-09 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
+**18/12/2026 · [Roadmap unificado](ROADMAP_UNIFICADO.md)** — próxima fase U1, contratos e medições. [Estudo e preservação](docs/ESTUDO-REMOTO.md). Planejamento registrado. Implementação, migração e homologação física NOT_RUN. H0 e pendências anteriores permanecem abertas. As indicações de próxima fase abaixo são históricas.
+
+[Galeria de referência](docs/roadmap/unificado/galeria.html) · 13 fases detalhadas, 92 telas e estados, 13 pranchas de fluxo. Revisão visual 02 com Roboto Flex, JetBrains Mono e ícones Lucide ([licença](docs/roadmap/unificado/LICENCA-LUCIDE.txt)). Referências baseadas no Status Amethyst e no trackpad Flutter. Propostas estáticas com dados fictícios. Aceite visual e testes físicos NOT_RUN. Próximo checkpoint [CP-U1](docs/roadmap/unificado/U1.md).
+
+[Estudo de tarefas por texto e ditado](docs/ESTUDO-TEXTO-VOZ.md) integrado ao planejamento em 18/12/2026. U1 inclui contratos de execução, confirmação e voz. T1–T4 propostas, sem implementação. Testes dos upstreams, modelos e aparelhos NOT_RUN.
+
+GitHub confirmou notebook-bot arquivado em 18/12/2026 após reserva local verificada. PR #11 preservada sem merge. Instalações existentes e Telegram não foram alterados.
+
+**Registro anterior:** 2026-12-09 · **Marco ativo:** Onda v1.6 (release 1.15.0) · **Estado:** IN_PROGRESS
 
 ## Release 1.15.0 (2026-12-09)
 
