@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:command/src/connection/connection_troubleshooter_service.dart';
+import 'package:command/src/connection/connection_troubleshooter_sheet.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
@@ -28,6 +30,7 @@ class ConfigPage extends StatefulWidget {
   final Future<String?> Function(BuildContext context, {String? hintOverride})?
       scanQr;
   final PairingFlow pairingFlow;
+  final ConnectionTroubleshooterService? troubleshooterService;
   final BiometricGuardService? guardService;
 
   const ConfigPage({
@@ -35,6 +38,7 @@ class ConfigPage extends StatefulWidget {
     this.discoverDevices,
     this.scanQr,
     this.pairingFlow = const PairingFlow(),
+    this.troubleshooterService,
     this.guardService,
   });
 
@@ -48,6 +52,7 @@ class ConfigPageState extends State<ConfigPage> {
   bool _isCheckingAppUpdate = false;
   String? _appUpdateStatus;
   List<DiscoveredCommandDevice> _discoveredDevices = [];
+  bool _scanReturnedEmpty = false;
 
   BiometricGuardService get _guard =>
       widget.guardService ?? BiometricGuardService.instance;
@@ -237,6 +242,7 @@ class ConfigPageState extends State<ConfigPage> {
       if (!mounted) return;
       setState(() {
         _discoveredDevices = devices;
+        _scanReturnedEmpty = devices.isEmpty;
       });
 
       if (devices.isNotEmpty) {
@@ -258,9 +264,15 @@ class ConfigPageState extends State<ConfigPage> {
           ),
         );
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(tr('Nenhum PC Command encontrado na rede'))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(tr('Nenhum PC Command encontrado na rede')),
+            action: SnackBarAction(
+              label: tr('Diagnosticar'),
+              onPressed: _openTroubleshooter,
+            ),
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -282,6 +294,17 @@ class ConfigPageState extends State<ConfigPage> {
       }
     }
     return null;
+  }
+
+  void _openTroubleshooter() {
+    final activePc = _pcs.where((p) => p.id == PcStore.currentId).firstOrNull;
+    final typedIp = _ipController.text.trim();
+    showConnectionTroubleshooterSheet(
+      context: context,
+      pc: activePc,
+      targetIp: typedIp.isNotEmpty ? typedIp : activePc?.ip,
+      service: widget.troubleshooterService,
+    );
   }
 
   Future<void> _checkAppUpdate() async {
@@ -546,6 +569,65 @@ class ConfigPageState extends State<ConfigPage> {
                       );
                     },
                   ),
+              ],
+              if (_scanReturnedEmpty && _discoveredDevices.isEmpty) ...[
+                const SizedBox(height: 12),
+                Card(
+                  key: const ValueKey('empty_lan_scan_card'),
+                  color: const Color(0xFFFBBF24).withValues(alpha: 0.1),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: const Color(0xFFFBBF24).withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.wifi_find,
+                              color: Color(0xFFFBBF24),
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                tr('Nenhum PC encontrado na rede local'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          tr(
+                            'Execute o diagnóstico guiado para verificar Wi-Fi, sub-rede, mDNS (UDP 5353) e portas da Bridge.',
+                          ),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton.tonalIcon(
+                            key: const ValueKey(
+                              'run_diagnostics_empty_scan_button',
+                            ),
+                            onPressed: _openTroubleshooter,
+                            icon: const Icon(Icons.troubleshoot, size: 16),
+                            label: Text(tr('Executar Diagnóstico')),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
               const SizedBox(height: 16),
               _isLoading
