@@ -45,6 +45,7 @@ const Map<String, String> enDeck = {
   'Sair da tela cheia': 'Exit full screen',
   'Tela cheia': 'Full screen',
   'Parear dispositivo (QR)': 'Pair device (QR)',
+  'Código QR de pareamento': 'Pairing QR code',
   'Escaneie este QR no app Command para parear deck, telemetria e controle remoto.':
       'Scan this QR code in the Command app to pair deck, telemetry, and remote control.',
   'Expira em {remaining}': 'Expires in {remaining}',

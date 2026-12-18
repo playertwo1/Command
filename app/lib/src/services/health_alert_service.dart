@@ -1,3 +1,4 @@
+import 'package:command/core/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'mobile_notification_service.dart';
@@ -114,8 +115,11 @@ class HealthAlertService extends ChangeNotifier {
     if (stats.cpuUsage >= thresholds.cpuPercent) {
       trigger(
         'cpu',
-        'CPU Crítica',
-        'Uso de CPU atingiu ${stats.cpuUsage.toStringAsFixed(1)}% (limiar: ${thresholds.cpuPercent.toStringAsFixed(0)}%)',
+        tr('CPU Crítica'),
+        tr('Uso de CPU atingiu {value}% (limiar: {threshold}%)', {
+          'value': stats.cpuUsage.toStringAsFixed(1),
+          'threshold': thresholds.cpuPercent.toStringAsFixed(0),
+        }),
         AlertSeverity.critical,
       );
     } else {
@@ -126,8 +130,11 @@ class HealthAlertService extends ChangeNotifier {
     if (stats.ramUsedPercent >= thresholds.ramPercent) {
       trigger(
         'ram',
-        'RAM Elevada',
-        'Uso de memória RAM atingiu ${stats.ramUsedPercent.toStringAsFixed(1)}% (limiar: ${thresholds.ramPercent.toStringAsFixed(0)}%)',
+        tr('RAM Elevada'),
+        tr('Uso de memória RAM atingiu {value}% (limiar: {threshold}%)', {
+          'value': stats.ramUsedPercent.toStringAsFixed(1),
+          'threshold': thresholds.ramPercent.toStringAsFixed(0),
+        }),
         AlertSeverity.warning,
       );
     } else {
@@ -143,8 +150,11 @@ class HealthAlertService extends ChangeNotifier {
     if (maxTemp >= thresholds.tempC) {
       trigger(
         'temp',
-        'Superaquecimento',
-        'Temperatura de hardware atingiu ${maxTemp.toStringAsFixed(0)}°C (limiar: ${thresholds.tempC.toStringAsFixed(0)}°C)',
+        tr('Superaquecimento'),
+        tr('Temperatura de hardware atingiu {value}°C (limiar: {threshold}°C)', {
+          'value': maxTemp.toStringAsFixed(0),
+          'threshold': thresholds.tempC.toStringAsFixed(0),
+        }),
         AlertSeverity.critical,
       );
     } else {
@@ -159,8 +169,11 @@ class HealthAlertService extends ChangeNotifier {
     if (maxDisk >= thresholds.diskPercent) {
       trigger(
         'disk',
-        'Disco Quase Cheio',
-        'Armazenamento atingiu ${maxDisk.toStringAsFixed(1)}% (limiar: ${thresholds.diskPercent.toStringAsFixed(0)}%)',
+        tr('Disco Quase Cheio'),
+        tr('Armazenamento atingiu {value}% (limiar: {threshold}%)', {
+          'value': maxDisk.toStringAsFixed(1),
+          'threshold': thresholds.diskPercent.toStringAsFixed(0),
+        }),
         AlertSeverity.warning,
       );
     } else {
@@ -172,8 +185,11 @@ class HealthAlertService extends ChangeNotifier {
       if (stats.batteryPercent! <= thresholds.batteryLowPercent) {
         trigger(
           'battery',
-          'Bateria Baixa no PC',
-          'Bateria restante do PC está em ${stats.batteryPercent}% (limiar: ${thresholds.batteryLowPercent}%)',
+          tr('Bateria Baixa no PC'),
+          tr('Bateria restante do PC está em {value}% (limiar: {threshold}%)', {
+            'value': stats.batteryPercent,
+            'threshold': thresholds.batteryLowPercent,
+          }),
           AlertSeverity.warning,
         );
       } else {

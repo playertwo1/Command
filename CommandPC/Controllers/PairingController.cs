@@ -111,7 +111,8 @@ namespace Command.Controllers
 
                 return Ok(new ExchangeControlTicketResponse(created.DeviceId, created.Credential, apiKey));
             }
-            catch
+#pragma warning disable CA1031 // Fail closed with HTTP 500 after ticket consumption if credential creation fails
+            catch (Exception ex)
             {
                 if (!string.IsNullOrEmpty(sessionId))
                 {
@@ -119,8 +120,10 @@ namespace Command.Controllers
                 }
 
                 // The ticket has already been consumed. Fail closed; the user can display a new QR.
+                Lib.Log.Warning(ex, "PairingController: falha ao criar credenciais de controle apos consumir ticket");
                 return StatusCode(500);
             }
+#pragma warning restore CA1031
         }
 
         [Authorize(AuthenticationSchemes = "ApiKey")]

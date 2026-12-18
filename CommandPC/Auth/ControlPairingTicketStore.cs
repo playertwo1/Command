@@ -142,10 +142,12 @@ namespace Command.Auth
                 {
                     ((Action<PairingCompletedEvent>)subscriber)(evt);
                 }
-                catch
+#pragma warning disable CA1031 // Isolate UI subscriber failures so pairing completion never breaks
+                catch (Exception ex)
                 {
-                    // Never let a UI subscriber failure break pairing completion.
+                    NLog.LogManager.GetCurrentClassLogger().Debug(ex, "PairingCompleted subscriber failed.");
                 }
+#pragma warning restore CA1031
             }
         }
 

@@ -58,12 +58,14 @@ namespace Command.Controllers
                 }
                 else result = MixerMaster.ApplyOptions(id, data);
             }
+#pragma warning disable CA1031 // Fronteira HTTP do mixer traduz falhas COM/audio em BadRequest com log
             catch (Exception ex)
             {
                 // Ex.: COMException se o device sumiu durante a aplicação.
                 _logger.LogWarning(ex, "SetOutput falhou para {id}", id);
                 return BadRequest();
             }
+#pragma warning restore CA1031
             if (result == null || result.Id == null) return NotFound();
 
             // Broadcast volume change to all connected clients
@@ -108,11 +110,13 @@ namespace Command.Controllers
                 }
                 else result = MixerMaster.ApplyOptions(id, data);
             }
+#pragma warning disable CA1031 // Fronteira HTTP do mixer traduz falhas COM/audio em BadRequest com log
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "SetInput falhou para {id}", id);
                 return BadRequest();
             }
+#pragma warning restore CA1031
             if (result == null || result.Id == null) return NotFound();
 
             // Broadcast volume change to all connected clients
@@ -147,11 +151,13 @@ namespace Command.Controllers
             {
                 _mixerService.SetDefaultDevice(id);
             }
+#pragma warning disable CA1031 // Fronteira HTTP do mixer traduz falhas COM/audio em BadRequest com log
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "SetDefaultDevice falhou para {id}", id);
                 return BadRequest();
             }
+#pragma warning restore CA1031
 
             var state = new
             {

@@ -15,10 +15,13 @@ namespace Command.Services
             {
                 return NvidiaThermal.Read();
             }
-            catch
+#pragma warning disable CA1031 // Native NVAPI driver probe is best-effort
+            catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "GpuThermalReader: falha ao ler temperatura NVIDIA");
                 return null;
             }
+#pragma warning restore CA1031
         }
 
         public static float? ReadAmd()
@@ -27,10 +30,13 @@ namespace Command.Services
             {
                 return AmdThermal.Read();
             }
-            catch
+#pragma warning disable CA1031 // Native ADL driver probe is best-effort
+            catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "GpuThermalReader: falha ao ler temperatura AMD");
                 return null;
             }
+#pragma warning restore CA1031
         }
 
         private static class NvidiaThermal

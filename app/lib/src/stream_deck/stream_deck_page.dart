@@ -1200,8 +1200,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     if (buttonImageKind(bytes) == ButtonImageKind.svg) {
       return SvgPicture.memory(bytes, fit: BoxFit.cover);
     }
-    return Image.memory(
+    return AccessibleImage.memory(
       bytes,
+      decorative: true,
       fit: BoxFit.cover,
       gaplessPlayback: true,
       errorBuilder: (_, __, ___) => const SizedBox.shrink(),

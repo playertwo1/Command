@@ -162,7 +162,7 @@ namespace Command
             {
                 BeginInvoke(() => ApplyPairingCompleted(evt));
             }
-            catch
+            catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
             {
                 // Ignore if the form is closing while the event is being marshaled.
             }
@@ -207,17 +207,21 @@ namespace Command
                 using var qr = new Bitmap(stream);
                 _qrPicture.Image = new Bitmap(qr);
             }
+#pragma warning disable CA1031 // QR code rendering boundary logs error without crashing dialog
             catch (Exception ex)
             {
                 Log.Error($"Falha ao gerar QR de pareamento: {ex.Message}");
             }
+#pragma warning restore CA1031
         }
 
         private void DisposeCurrentQrImage()
         {
             var image = _qrPicture.Image;
             _qrPicture.Image = null;
+#pragma warning disable CA1031 // Best-effort GDI+ image disposal on dialog cleanup
             try { image?.Dispose(); } catch { }
+#pragma warning restore CA1031
         }
     }
 

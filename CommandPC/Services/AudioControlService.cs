@@ -61,17 +61,21 @@ namespace Command.Services
                                 {
                                     _logger.LogDebug(ex, "Sem acesso ao processo de sessao de audio durante {Operation} ({ProcessName})", nameof(MuteByProcessName), processName);
                                 }
+#pragma warning disable CA1031 // Falha em uma sessao NAudio/COM nao impede processamento das demais sessoes
                                 catch (Exception ex)
                                 {
                                     _logger.LogWarning(ex, "Falha ao alterar mudo de sessao de audio em {Operation} para {ProcessName}", nameof(MuteByProcessName), processName);
                                 }
+#pragma warning restore CA1031
                             }
                         }
                     }
+#pragma warning disable CA1031 // Falha ao enumerar sessoes em um dispositivo NAudio/COM nao interrompe outros dispositivos
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "Falha ao enumerar sessoes de audio em {Operation} para {ProcessName}", nameof(MuteByProcessName), processName);
                     }
+#pragma warning restore CA1031
                 }
             }
 
@@ -121,17 +125,21 @@ namespace Command.Services
                                 {
                                     _logger.LogDebug(ex, "Sem acesso ao processo de sessao de audio durante {Operation} ({ProcessName})", nameof(GetMuteStateByProcessName), processName);
                                 }
+#pragma warning disable CA1031 // Falha em uma sessao NAudio/COM nao impede leitura das demais sessoes
                                 catch (Exception ex)
                                 {
                                     _logger.LogWarning(ex, "Falha ao consultar mudo de sessao de audio em {Operation} para {ProcessName}", nameof(GetMuteStateByProcessName), processName);
                                 }
+#pragma warning restore CA1031
                             }
                         }
                     }
+#pragma warning disable CA1031 // Falha ao enumerar sessoes em um dispositivo NAudio/COM nao interrompe outros dispositivos
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "Falha ao enumerar sessoes de audio em {Operation} para {ProcessName}", nameof(GetMuteStateByProcessName), processName);
                     }
+#pragma warning restore CA1031
                 }
             }
             return null;

@@ -416,8 +416,9 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
     if (bytes == null) return fallback(context);
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image.memory(
+      child: AccessibleImage.memory(
         bytes,
+        decorative: true,
         width: 56,
         height: 56,
         fit: BoxFit.cover,

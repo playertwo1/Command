@@ -297,8 +297,9 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: colors.outlineVariant),
               ),
-              child: Image.memory(
+              child: AccessibleImage.memory(
                 _qrBytes!,
+                semanticLabel: tr('Código QR de pareamento'),
                 width: 224,
                 height: 224,
                 fit: BoxFit.contain,
