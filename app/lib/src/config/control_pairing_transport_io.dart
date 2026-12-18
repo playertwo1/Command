@@ -7,6 +7,55 @@ import 'control_pairing_credential.dart';
 import 'control_certificate_pin.dart';
 import 'control_pairing_qr.dart';
 
+String resolveControlPairingPlatform([String? operatingSystem]) {
+  final raw = (operatingSystem ?? Platform.operatingSystem).trim().toLowerCase();
+  switch (raw) {
+    case 'android':
+      return 'Android';
+    case 'ios':
+      return 'iOS';
+    case 'windows':
+      return 'Windows';
+    case 'macos':
+      return 'macOS';
+    case 'linux':
+      return 'Linux';
+    default:
+      return raw.isEmpty ? 'Unknown' : raw;
+  }
+}
+
+String resolveControlPairingDeviceName({
+  String? hostname,
+  String? operatingSystem,
+}) {
+  final platform = resolveControlPairingPlatform(operatingSystem);
+  final rawHost = (hostname ?? Platform.localHostname).trim();
+  final normalizedHost = rawHost.toLowerCase();
+  if (rawHost.isNotEmpty &&
+      normalizedHost != 'localhost' &&
+      normalizedHost != '127.0.0.1' &&
+      normalizedHost != '::1') {
+    return rawHost.length <= 64 ? rawHost : rawHost.substring(0, 64);
+  }
+  return 'Command $platform';
+}
+
+Map<String, dynamic> buildControlPairingExchangePayload(
+  String ticket, {
+  String? hostname,
+  String? operatingSystem,
+}) {
+  return {
+    'ticket': ticket,
+    'deviceName': resolveControlPairingDeviceName(
+      hostname: hostname,
+      operatingSystem: operatingSystem,
+    ),
+    'platform': resolveControlPairingPlatform(operatingSystem),
+  };
+}
+
 Future<ControlPairingCredential> exchangeControlPairingTicket(
   ControlPairingQr qr,
 ) async {
@@ -39,7 +88,7 @@ Future<ControlPairingCredential> exchangeControlPairingTicket(
   try {
     final response = await dio.postUri<Map<String, dynamic>>(
       uri,
-      data: {'ticket': qr.ticket},
+      data: buildControlPairingExchangePayload(qr.ticket),
       options: Options(contentType: Headers.jsonContentType),
     );
     final data = response.data;

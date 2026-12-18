@@ -1,7 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/home/media_command_error.dart';
 import 'package:command/src/home/media_session_match.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 MediaSession s(String id, {bool ambiguous = false}) =>

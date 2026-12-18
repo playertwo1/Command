@@ -7,7 +7,7 @@ import 'package:command/src/stream_deck/buttons/button_look.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
 import 'package:command/src/stream_deck/widgets/editor/look_pickers.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,5 +1,5 @@
 import 'package:command/core/i18n/i18n.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Como os botões do deck são desenhados.
 enum DeckTileStyle {

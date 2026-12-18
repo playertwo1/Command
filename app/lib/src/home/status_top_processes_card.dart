@@ -1,5 +1,5 @@
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Card listing top PC processes sortable by Memory (RAM) or CPU usage.
 class StatusTopProcessesCard extends StatefulWidget {

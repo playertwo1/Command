@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:command/core/core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../connection/pc_store.dart';
 import '../desktop_stream/desktop_live_stream_viewer.dart';
@@ -343,7 +343,10 @@ class _ActionsPageState extends State<ActionsPage>
                   onPickAndSendFile: _pickAndSendFile,
                 ),
                 const SizedBox(height: 12),
-                SecurityCenterCard(client: overviewController.targetClient),
+                SecurityCenterCard(
+                  client: overviewController.targetClient,
+                  currentDeviceId: targetPc?.controlDeviceId,
+                ),
               ],
             ),
           ),

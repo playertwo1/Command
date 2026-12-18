@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'screenshot_viewer.dart';
