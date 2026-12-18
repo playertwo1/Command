@@ -441,6 +441,20 @@ namespace Command.Services
             };
         }
 
+        private void TryUpdateJob(string jobId, string status, string? errorMessage = null)
+        {
+            try
+            {
+                _jobHistory?.UpdateJob(jobId, status, errorMessage);
+            }
+#pragma warning disable CA1031 // Job tracking failure must not change the result of an executed power action
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Falha ao atualizar job de histórico {JobId} para {Status}", jobId, status);
+            }
+#pragma warning restore CA1031
+        }
+
         public PowerActionResultDto ExecutePowerAction(PowerActionRequest request, string? deviceId = null)
         {
             var now = DateTime.UtcNow;
@@ -540,7 +554,7 @@ namespace Command.Services
             {
                 if (job != null)
                 {
-                    _jobHistory?.UpdateJob(job.Id, "succeeded");
+                    TryUpdateJob(job.Id, "succeeded");
                 }
 
                 _logger?.LogInformation("Ação de energia '{Action}' executada com sucesso.", action);
@@ -559,7 +573,7 @@ namespace Command.Services
                 string err = errorMessage ?? $"Falha ao executar comando de '{action}'.";
                 if (job != null)
                 {
-                    _jobHistory?.UpdateJob(job.Id, "failed", err);
+                    TryUpdateJob(job.Id, "failed", err);
                 }
 
                 return new PowerActionResultDto
@@ -727,11 +741,11 @@ namespace Command.Services
                 {
                     if (string.IsNullOrEmpty(result.ErrorCode))
                     {
-                        _jobHistory?.UpdateJob(job.Id, "succeeded");
+                        TryUpdateJob(job.Id, "succeeded");
                     }
                     else
                     {
-                        _jobHistory?.UpdateJob(job.Id, "failed", result.ErrorMessage ?? result.ErrorCode);
+                        TryUpdateJob(job.Id, "failed", result.ErrorMessage ?? result.ErrorCode);
                     }
                 }
 
