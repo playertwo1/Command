@@ -186,10 +186,15 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                 ],
 
                 // Área do Vídeo/Frame
-                ClipRRect(
+                AccessibleSurface(
+                  key: const ValueKey('desktop_live_stream_preview_surface'),
+                  onTap: controller.isPlaying
+                      ? () => _openFullscreen(context)
+                      : null,
+                  semanticLabel: tr('Abrir tela ao vivo em tela cheia'),
                   borderRadius: BorderRadius.circular(10),
-                  child: GestureDetector(
-                    onTap: controller.isPlaying ? () => _openFullscreen(context) : null,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
                     child: Container(
                       height: 200,
                       width: double.infinity,

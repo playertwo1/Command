@@ -88,24 +88,33 @@ class _StarterTemplatesDialogState extends State<StarterTemplatesDialog> {
       content: SizedBox(
         width: 560,
         child: _loading
-            ? const SizedBox(
+            ? SizedBox(
                 height: 180,
-                child: Center(child: CircularProgressIndicator()),
+                child: SectionStateView(
+                  kind: SectionStateKind.loading,
+                  title: tr('Carregando modelos...'),
+                ),
               )
             : _error != null
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_error!, style: TextStyle(color: colors.error)),
-                      const SizedBox(height: 12),
-                      TextButton.icon(
-                        onPressed: _load,
-                        icon: const Icon(Icons.refresh),
-                        label: Text(tr('Tentar novamente')),
-                      ),
-                    ],
+                ? SectionStateView(
+                    kind: SectionStateKind.error,
+                    title: tr('Não foi possível carregar os modelos'),
+                    message: _error,
+                    actionLabel: tr('Tentar novamente'),
+                    onAction: _load,
                   )
-                : SingleChildScrollView(
+                : _templates.isEmpty
+                    ? SectionStateView(
+                        kind: SectionStateKind.empty,
+                        icon: Icons.auto_awesome_outlined,
+                        title: tr('Nenhum modelo disponível'),
+                        message: tr(
+                          'O PC não retornou modelos prontos no momento.',
+                        ),
+                        actionLabel: tr('Tentar novamente'),
+                        onAction: _load,
+                      )
+                    : SingleChildScrollView(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,

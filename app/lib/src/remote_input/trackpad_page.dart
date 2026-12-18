@@ -264,6 +264,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                         onLeftClick: () => unawaited(_sessionCoordinator.sendMouseClick('left')),
                         onRightClick: () => unawaited(_sessionCoordinator.sendMouseClick('right')),
                         onToggleKeyboard: _keyboardController.togglePanel,
+                        onScroll: _sessionCoordinator.sendMouseScroll,
                       ),
                   ],
                 );

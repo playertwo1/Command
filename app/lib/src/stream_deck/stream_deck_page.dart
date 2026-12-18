@@ -56,6 +56,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
   /// botões cujo toque longo já tem uma ação própria.
   bool _editMode = false;
   bool _savingDrag = false;
+  bool _importingBackup = false;
 
   /// Perfil em que o usuário estava antes de o app em foco trocar de perfil sozinho.
   String? _profileBeforeAuto;
@@ -369,17 +370,26 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
 
   Future<void> _showButtonMenu(
     DeckButton button, {
+    List<DeckProfile>? profiles,
     int? gridRows,
     int? gridColumns,
   }) async {
     final source = controller.currentProfile.value;
     if (source == null) return;
+    final hasDoubleTap = button.doubleTapAction != null;
     final result = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (hasDoubleTap)
+              ListTile(
+                key: const ValueKey('button_menu_double_tap_action'),
+                leading: const Icon(Icons.touch_app_outlined),
+                title: Text(tr('Executar ação de toque duplo')),
+                onTap: () => Navigator.pop(context, 'doubleTap'),
+              ),
             ListTile(
               leading: const Icon(Icons.edit_outlined),
               title: Text(tr('Editar botão')),
@@ -402,7 +412,13 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       ),
     );
     if (!mounted || result == null) return;
-    if (result == 'edit') {
+    if (result == 'doubleTap') {
+      await _handlePress(
+        button,
+        profiles ?? controller.profiles.value,
+        gesture: 'doubleTap',
+      );
+    } else if (result == 'edit') {
       _editButton(button, gridRows: gridRows, gridColumns: gridColumns);
     } else {
       await showButtonTransfer(
@@ -751,28 +767,50 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
         onLongPress: () => _editButton(novo, gridRows: gridRows, gridColumns: gridColumns),
       );
     }
-    // Toque longo com ação própria executa a ação; sem ela (ou no modo de edição),
+    // Toque longo com ação própria executa a ação; com toque duplo configurado
+    // (sem ação própria de toque longo), abre o menu de ações para permitir
+    // acionar o toque duplo com um toque; caso contrário (ou no modo de edição),
     // abre o editor como sempre.
     final hasLongPress = existing.longPressAction != null;
+    final hasDoubleTap = existing.doubleTapAction != null;
     final isVolumeSlider = existing.dynamicType == 'mixer_slider';
     final failed = controller.failedButtonId.value == existing.id;
-    final tile = DynamicDeckButton(
+    // Só botões com toque duplo registram onDoubleTap (preserva os ~300 ms
+    // de latência do gesto simples nos demais botões).
+    return DynamicDeckButton(
       button: existing,
       failed: failed,
       onTap: _editMode
-          ? () => _showButtonMenu(existing, gridRows: gridRows, gridColumns: gridColumns)
+          ? () => _showButtonMenu(
+                existing,
+                profiles: profiles,
+                gridRows: gridRows,
+                gridColumns: gridColumns,
+              )
           : isVolumeSlider
               ? () {}
               : () => _handlePress(existing, profiles),
       onLongPress: !_editMode && hasLongPress
           ? () => _handlePress(existing, profiles, gesture: 'longPress')
-          : () => _editButton(existing, gridRows: gridRows, gridColumns: gridColumns),
-    );
-    // Só botões com toque duplo pagam a espera (~300 ms) para diferenciar do simples.
-    if (_editMode || existing.doubleTapAction == null) return tile;
-    return GestureDetector(
-      onDoubleTap: () => _handlePress(existing, profiles, gesture: 'doubleTap'),
-      child: tile,
+          : !_editMode && hasDoubleTap
+              ? () => _showButtonMenu(
+                    existing,
+                    profiles: profiles,
+                    gridRows: gridRows,
+                    gridColumns: gridColumns,
+                  )
+              : () => _editButton(existing, gridRows: gridRows, gridColumns: gridColumns),
+      onLongPressHint: !_editMode && hasLongPress
+          ? tr('Executar ação de toque longo')
+          : !_editMode && hasDoubleTap
+              ? tr('Opções do botão')
+              : null,
+      onDoubleTap: !_editMode && hasDoubleTap
+          ? () => _handlePress(existing, profiles, gesture: 'doubleTap')
+          : null,
+      onDoubleTapHint: !_editMode && hasDoubleTap
+          ? tr('Executar ação de toque duplo')
+          : null,
     );
   }
 
@@ -1081,6 +1119,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                         onEdit: () => setState(() => _editMode = true),
                         onChooseTemplate: _openStarterTemplates,
                         onImport: canPickBackup ? _importProfile : null,
+                        importing: _importingBackup,
                         editing: _editMode,
                       ),
                     ),
@@ -1194,10 +1233,16 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
   }
 
   Future<void> _importProfile() async {
-    await runBackupImportFlow(
-      context,
-      onImported: controller.loadProfiles,
-    );
+    if (_importingBackup) return;
+    setState(() => _importingBackup = true);
+    try {
+      await runBackupImportFlow(
+        context,
+        onImported: controller.loadProfiles,
+      );
+    } finally {
+      if (mounted) setState(() => _importingBackup = false);
+    }
   }
 
   Widget _backdropImage(String image) {
@@ -1254,12 +1299,14 @@ class _EmptyDeckHint extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onChooseTemplate;
   final VoidCallback? onImport;
+  final bool importing;
   final bool editing;
 
   const _EmptyDeckHint({
     required this.onEdit,
     required this.onChooseTemplate,
     this.onImport,
+    this.importing = false,
     required this.editing,
   });
 
@@ -1303,8 +1350,16 @@ class _EmptyDeckHint extends StatelessWidget {
                       ),
                       if (onImport != null)
                         OutlinedButton.icon(
-                          onPressed: onImport,
-                          icon: const Icon(Icons.upload_file, size: 18),
+                          onPressed: importing ? null : onImport,
+                          icon: importing
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.upload_file, size: 18),
                           label: Text(tr('Importar perfil')),
                         ),
                       TextButton.icon(

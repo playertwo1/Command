@@ -159,6 +159,60 @@ class _PcDetailPageState extends State<PcDetailPage>
     );
   }
 
+  Widget _buildTelemetryPlaceholderCard({
+    required ThemeData theme,
+    required Key cardKey,
+    required IconData headerIcon,
+    required String headerTitle,
+    required bool isConnected,
+    required String offlineMessage,
+    required String awaitingMessage,
+  }) {
+    return Card(
+      key: cardKey,
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(headerIcon, size: 20, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                Text(
+                  headerTitle,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SectionStateView(
+              kind: isConnected
+                  ? SectionStateKind.loading
+                  : SectionStateKind.offline,
+              showSpinner: false,
+              title: isConnected
+                  ? tr('Aguardando telemetria')
+                  : tr('PC offline'),
+              message: isConnected ? awaitingMessage : offlineMessage,
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -289,8 +343,29 @@ class _PcDetailPageState extends State<PcDetailPage>
                   const SizedBox(height: 12),
                 ],
                 Watch((context) {
+                  final isConnected =
+                      signalR?.connectionStatus.value == 'Connected';
                   final stats = signalR?.systemStats.value ?? SystemStats();
-                  if (stats.history.isEmpty) return const SizedBox.shrink();
+                  if (stats.history.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _buildTelemetryPlaceholderCard(
+                        theme: theme,
+                        cardKey: const ValueKey(
+                          'pc_detail_history_placeholder_card',
+                        ),
+                        headerIcon: Icons.show_chart,
+                        headerTitle: tr('Histórico (60s)'),
+                        isConnected: isConnected,
+                        offlineMessage: tr(
+                          'Conecte-se ao PC para ver os gráficos de carga e temperatura dos últimos 60s.',
+                        ),
+                        awaitingMessage: tr(
+                          'Coletando as primeiras amostras de CPU, RAM e temperatura (60s).',
+                        ),
+                      ),
+                    );
+                  }
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -302,8 +377,29 @@ class _PcDetailPageState extends State<PcDetailPage>
                   );
                 }),
                 Watch((context) {
+                  final isConnected =
+                      signalR?.connectionStatus.value == 'Connected';
                   final stats = signalR?.systemStats.value ?? SystemStats();
-                  if (stats.disks.isEmpty) return const SizedBox.shrink();
+                  if (stats.disks.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _buildTelemetryPlaceholderCard(
+                        theme: theme,
+                        cardKey: const ValueKey(
+                          'pc_detail_disks_placeholder_card',
+                        ),
+                        headerIcon: Icons.dns_outlined,
+                        headerTitle: tr('Volumes de Disco'),
+                        isConnected: isConnected,
+                        offlineMessage: tr(
+                          'Conecte-se ao PC para consultar o uso dos volumes de disco.',
+                        ),
+                        awaitingMessage: tr(
+                          'Aguardando o PC enviar a lista de volumes de disco.',
+                        ),
+                      ),
+                    );
+                  }
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: _buildDiskVolumesCard(stats, theme, colors),
