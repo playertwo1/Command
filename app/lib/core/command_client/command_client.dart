@@ -74,6 +74,8 @@ class CommandClient {
   Future<List<MediaSession>> getMediaSessions() => media.getMediaSessions();
   Future<MediaSession> getMediaSession(String id) => media.getMediaSession(id);
   Future<Map<String, dynamic>> sendMediaCommand(String id, String command) async => (await media.sendMediaCommand(id, command)).toJson();
+  Future<Map<String, dynamic>> seekMediaSession(String id, double positionSeconds) async =>
+      (await media.seekMediaSession(id, positionSeconds)).toJson();
 
   // ---- StreamDeck ----
   Future<List<DeckProfile>> getProfiles() => streamDeck.getProfiles();
