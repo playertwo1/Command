@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Threading.Tasks;
 using Command.Services;
 using Xunit;
 using Xunit.Abstractions;
@@ -23,7 +24,7 @@ namespace Command.Tests
         [Fact]
         public void Benchmark_LiveDesktopCapture_PerformanceAndCompression()
         {
-            var provider = new WindowsDesktopCaptureProvider();
+            using var provider = new WindowsDesktopCaptureProvider();
             var sessionState = provider.CheckSessionState();
             _output.WriteLine($"[SPIKE T0] Estado da Sessao: {sessionState}");
 
@@ -106,6 +107,64 @@ namespace Command.Tests
             Assert.True(avgCaptureMs < maxAllowedCaptureMs, $"Tempo medio de captura muito alto: {avgCaptureMs}ms (limite: {maxAllowedCaptureMs}ms para {w}x{h})");
             double minAllowedFps = pixelMegaCount > 4.0 ? 2.0 : 3.0;
             Assert.True(theoreticalMaxFps >= minAllowedFps, $"FPS sustentavel insuficiente para streaming: {theoreticalMaxFps} FPS (minimo: {minAllowedFps} FPS para {w}x{h})");
+        }
+
+        [Trait("Category", "RequiresDesktop")]
+        [Fact]
+        public async Task Benchmark_SustainedAsyncPreviewCapture_LatencyAndThreadDelta()
+        {
+            using var provider = new WindowsDesktopCaptureProvider();
+            var sessionState = await provider.CheckSessionStateAsync();
+            _output.WriteLine($"[SPIKE ASYNC] Estado da Sessao: {sessionState}");
+
+            if (sessionState != DesktopSessionState.Ready)
+            {
+                _output.WriteLine("[SPIKE ASYNC] Sessao nao interativa ou bloqueada. Pulando benchmark ao vivo.");
+                return;
+            }
+
+            // Aquecimento (inicia a thread worker persistente antes de medir delta de threads)
+            byte[] warmup = await provider.CapturePreviewAsync(1.0, 70, 720);
+            Assert.NotEmpty(warmup);
+            int? workerThreadId = provider.WorkerThreadId;
+            Assert.NotNull(workerThreadId);
+
+            using var process = Process.GetCurrentProcess();
+            process.Refresh();
+            int threadsBefore = process.Threads.Count;
+
+            const int iterations = 60;
+            double totalMs = 0;
+            long totalBytes = 0;
+            var totalSw = Stopwatch.StartNew();
+
+            for (int i = 0; i < iterations; i++)
+            {
+                var frameSw = Stopwatch.StartNew();
+                byte[] frame = await provider.CapturePreviewAsync(1.0, 70, 720);
+                frameSw.Stop();
+                Assert.NotEmpty(frame);
+                totalMs += frameSw.Elapsed.TotalMilliseconds;
+                totalBytes += frame.Length;
+            }
+
+            totalSw.Stop();
+            process.Refresh();
+            int threadsAfter = process.Threads.Count;
+            int threadDelta = threadsAfter - threadsBefore;
+
+            Assert.Equal(workerThreadId, provider.WorkerThreadId);
+            Assert.True(provider.IsWorkerAlive);
+
+            double avgMs = totalMs / iterations;
+            double avgKb = (double)totalBytes / iterations / 1024.0;
+            double theoreticalFps = 1000.0 / avgMs;
+
+            _output.WriteLine($"[SPIKE ASYNC] --- RESULTADOS ({iterations} FRAMES 720p) ---");
+            _output.WriteLine($"[SPIKE ASYNC] Tempo medio por frame: {avgMs:F2} ms (total {totalSw.Elapsed.TotalMilliseconds:F1} ms)");
+            _output.WriteLine($"[SPIKE ASYNC] Tamanho medio JPEG: {avgKb:F1} KB");
+            _output.WriteLine($"[SPIKE ASYNC] FPS teorico sustentavel: {theoreticalFps:F1} FPS");
+            _output.WriteLine($"[SPIKE ASYNC] OS Threads antes: {threadsBefore}, depois: {threadsAfter}, delta: {threadDelta}");
         }
 
         private static ImageCodecInfo? GetEncoder(ImageFormat format)

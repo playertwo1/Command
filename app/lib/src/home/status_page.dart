@@ -13,11 +13,12 @@ import '../services/android_shortcut_service.dart';
 import '../services/health_alert_service.dart';
 import '../services/signalr_service.dart';
 import '../services/wake_on_lan_service.dart';
-import '../transfers/share_receiver_sheet.dart';
+import '../transfers/android_share_upload_helper.dart';
 import 'friendly_pc_error.dart';
 import 'pc_dashboard_card.dart';
 import 'pc_detail_page.dart';
 import 'pc_overview_controller.dart';
+import 'pc_overview_controller_owner_mixin.dart';
 import 'pc_switcher_modal.dart';
 import 'status_health_alerts_banner.dart';
 import 'status_metric_card.dart';
@@ -61,28 +62,47 @@ class StatusPage extends StatefulWidget {
   State<StatusPage> createState() => _StatusPageState();
 }
 
-class _StatusPageState extends State<StatusPage> {
-  static const _shareUpload = MethodChannel('command/share_upload');
-
-  PcOverviewController? _ownedController;
+class _StatusPageState extends State<StatusPage>
+    with PcOverviewControllerOwnerMixin<StatusPage> {
   void Function()? _healthAlertCleanup;
   bool _shareReady = false;
   bool _shortcutReady = false;
 
-  PcOverviewController get _controller =>
-      widget.controller ?? _ownedController!;
+  @override
+  PcOverviewController? get externalOverviewController => widget.controller;
+
+  @override
+  SignalRService? get overviewSignalRService => widget.signalRService;
+
+  @override
+  CommandClient? get overviewClient => widget.client;
+
+  @override
+  CommandClient Function(SavedPc pc)? get overviewClientForPc =>
+      widget.clientForPc;
+
+  @override
+  HealthAlertService? get overviewHealthAlertService =>
+      widget.healthAlertService;
+
+  @override
+  ReconnectionFallbackService? get overviewFallbackService =>
+      widget.fallbackService;
+
+  @override
+  bool get autoInitializeOwnedController => false;
 
   void _registerHealthAlertEffect() {
     _healthAlertCleanup?.call();
     _healthAlertCleanup = null;
-    final signalR = _controller.signalR;
+    final signalR = overviewController.signalR;
     if (signalR == null) return;
     _healthAlertCleanup = effect(() {
       if (signalR.connectionStatus.value != 'Connected') return;
       final stats = signalR.systemStats.value;
       untracked(() {
         if (mounted) {
-          _controller.healthAlertService.evaluate(stats);
+          overviewController.healthAlertService.evaluate(stats);
         }
       });
     });
@@ -91,19 +111,10 @@ class _StatusPageState extends State<StatusPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.controller == null) {
-      _ownedController = PcOverviewController(
-        signalRServiceOverride: widget.signalRService,
-        clientOverride: widget.client,
-        clientForPc: widget.clientForPc,
-        healthAlertService: widget.healthAlertService,
-        fallbackServiceOverride: widget.fallbackService,
-      );
-    }
     widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
     _registerHealthAlertEffect();
     if (!kIsWeb && Platform.isAndroid) {
-      _shareUpload.setMethodCallHandler((call) async {
+      androidShareUploadChannel.setMethodCallHandler((call) async {
         if (call.method == 'pending' && _shareReady) {
           await _receiveSharedFiles();
         }
@@ -128,7 +139,7 @@ class _StatusPageState extends State<StatusPage> {
   }
 
   Future<void> _initialize() async {
-    await _controller.initialize();
+    await overviewController.initialize();
     _shareReady = true;
     _shortcutReady = true;
     if (!kIsWeb && Platform.isAndroid) {
@@ -142,8 +153,9 @@ class _StatusPageState extends State<StatusPage> {
     widget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
     _healthAlertCleanup?.call();
     _healthAlertCleanup = null;
-    if (!kIsWeb && Platform.isAndroid) _shareUpload.setMethodCallHandler(null);
-    _ownedController?.dispose();
+    if (!kIsWeb && Platform.isAndroid) {
+      androidShareUploadChannel.setMethodCallHandler(null);
+    }
     super.dispose();
   }
 
@@ -164,15 +176,18 @@ class _StatusPageState extends State<StatusPage> {
     if (!mounted) return;
     switch (request.action) {
       case AndroidShortcutAction.statusPc:
-        await _controller.loadPc();
-        await _controller.loadAppsAndJobs();
+        await overviewController.loadPc();
+        await overviewController.loadAppsAndJobs();
         return;
       case AndroidShortcutAction.captureScreen:
-        if (_controller.targetClient == null) {
-          _showShareError(tr('Nenhum PC conectado está selecionado.'));
+        if (overviewController.targetClient == null) {
+          showShareErrorSnackBar(
+            context,
+            tr('Nenhum PC conectado está selecionado.'),
+          );
           return;
         }
-        await _controller.captureScreenshot();
+        await overviewController.captureScreenshot();
         return;
       case AndroidShortcutAction.workMode:
         await _executeWorkModeShortcut(routineId: request.routineId);
@@ -184,15 +199,23 @@ class _StatusPageState extends State<StatusPage> {
   }
 
   Future<void> _executeWorkModeShortcut({String? routineId}) async {
-    final client = _controller.targetClient;
+    final client = overviewController.targetClient;
     if (client == null) {
-      _showShareError(tr('Nenhum PC pareado para executar a rotina.'));
+      showShareErrorSnackBar(
+        context,
+        tr('Nenhum PC pareado para executar a rotina.'),
+      );
       return;
     }
     try {
       final routines = await client.getRoutines();
       if (routines.isEmpty) {
-        _showShareError(tr('Nenhuma rotina salva encontrada no PC.'));
+        if (mounted) {
+          showShareErrorSnackBar(
+            context,
+            tr('Nenhuma rotina salva encontrada no PC.'),
+          );
+        }
         return;
       }
       final target = BackgroundActionExecutor.selectWorkModeRoutine(
@@ -202,26 +225,38 @@ class _StatusPageState extends State<StatusPage> {
       await client.executeRoutine(
         target.id,
         confirmed: true,
-        deviceId: _controller.targetPc?.id,
+        deviceId: overviewController.targetPc?.id,
       );
-      _showShareError(tr('Rotina "{name}" executada.', {'name': target.name}));
-      unawaited(_controller.fetchJobs());
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          tr('Rotina "{name}" executada.', {'name': target.name}),
+        );
+      }
+      unawaited(overviewController.fetchJobs());
     } catch (e) {
-      _showShareError(
-        tr('Falha ao executar rotina: {error}', {'error': friendlyPcError(e)}),
-      );
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          tr('Falha ao executar rotina: {error}', {'error': friendlyPcError(e)}),
+        );
+      }
     }
   }
 
   Future<void> _executeWakeOnLanShortcut() async {
-    final pc = _controller.targetPc;
+    final pc = overviewController.targetPc;
     if (pc == null) {
-      _showShareError(tr('Nenhum PC pareado para enviar Wake-on-LAN.'));
+      showShareErrorSnackBar(
+        context,
+        tr('Nenhum PC pareado para enviar Wake-on-LAN.'),
+      );
       return;
     }
     final wol = pc.wolConfig;
     if (wol == null || !wol.isConfigured) {
-      _showShareError(
+      showShareErrorSnackBar(
+        context,
         tr('Wake-on-LAN não configurado para {name}.', {'name': pc.name}),
       );
       return;
@@ -233,101 +268,72 @@ class _StatusPageState extends State<StatusPage> {
         port: wol.wolPort,
         sender: widget.wakePacketSender,
       );
-      _showShareError(
-        sent
-            ? tr('Pacote Wake-on-LAN enviado para {name}.', {'name': pc.name})
-            : tr('Falha ao enviar Wake-on-LAN para {name}.', {'name': pc.name}),
-      );
-    } catch (e) {
-      _showShareError(
-        tr('Falha ao enviar Wake-on-LAN para {name}.', {'name': pc.name}),
-      );
-    }
-  }
-  void _showShareError(String message) {
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
-    }
-  }
-
-  Stream<List<int>> _readSharedFile(
-    String id,
-    int size,
-    int start,
-    int end,
-  ) async* {
-    while (start < end) {
-      final length = end - start > 1048576 ? 1048576 : end - start;
-      final bytes = await _shareUpload.invokeMethod<Uint8List>('read', {
-        'id': id,
-        'size': size,
-        'offset': start,
-        'length': length,
-      });
-      if (bytes == null || bytes.length != length) {
-        throw const FormatException('O arquivo compartilhado foi alterado.');
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          sent
+              ? tr('Pacote Wake-on-LAN enviado para {name}.', {'name': pc.name})
+              : tr('Falha ao enviar Wake-on-LAN para {name}.', {
+                  'name': pc.name,
+                }),
+        );
       }
-      yield bytes;
-      start += length;
+    } catch (e) {
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          tr('Falha ao enviar Wake-on-LAN para {name}.', {'name': pc.name}),
+        );
+      }
     }
   }
 
   Future<void> _receiveSharedFiles() async {
-    if (!mounted || _controller.uploadingInbound) return;
-    _controller.setUploadingInbound(true);
+    if (!mounted || overviewController.uploadingInbound) return;
+    overviewController.setUploadingInbound(true);
     try {
       while (mounted) {
-        final source = await _shareUpload.invokeMapMethod<String, dynamic>(
-          'next',
-        );
+        final source = await androidShareUploadChannel
+            .invokeMapMethod<String, dynamic>('next');
         if (source == null) break;
-        final client = _controller.targetClient;
-        if (client == null) {
-          await _shareUpload.invokeMethod<void>('release', {
-            'id': source['id'],
-          });
-          _showShareError(tr('Pareie um PC e compartilhe o arquivo novamente.'));
-        } else {
-          final id = source['id'] as String;
-          final size = source['length'] as int;
-          try {
-            if (!mounted) return;
-            await showModalBottomSheet<void>(
-              context: context,
-              isScrollControlled: true,
-              backgroundColor: Colors.transparent,
-              builder: (_) => ShareReceiverSheet(
-                fileName: source['name'] as String,
-                fileSize: size,
-                openRead: (start, end) =>
-                    _readSharedFile(id, size, start, end),
-                client: client,
-                targetPc: _controller.targetPc,
-                onCompleted: _controller.fetchJobs,
-              ),
+        final client = overviewController.targetClient;
+        if (client == null || !mounted) {
+          await releaseAndroidSharedFile(source['id'] as String);
+          if (client == null && mounted) {
+            showShareErrorSnackBar(
+              context,
+              tr('Pareie um PC e compartilhe o arquivo novamente.'),
             );
-          } finally {
-            await _shareUpload.invokeMethod<void>('release', {'id': id});
           }
+          if (!mounted) return;
+        } else {
+          await showAndroidShareUpload(
+            context: context,
+            source: source,
+            client: client,
+            targetPc: overviewController.targetPc,
+            onCompleted: overviewController.fetchJobs,
+          );
         }
       }
     } on MissingPluginException {
       // Android-only share receiver.
     } on PlatformException {
-      _showShareError(
-        tr(
-          'A origem não permite retomar a leitura. Salve uma cópia local e escolha-a no Command.',
-        ),
-      );
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          tr(
+            'A origem não permite retomar a leitura. Salve uma cópia local e escolha-a no Command.',
+          ),
+        );
+      }
     } finally {
-      if (mounted) _controller.setUploadingInbound(false);
+      if (mounted) overviewController.setUploadingInbound(false);
     }
   }
 
   Future<void> _handleSwitchPc(SavedPc pc) async {
-    final switched = await _controller.switchPc(pc);
+    final switched = await overviewController.switchPc(pc);
     if (switched && mounted) {
       final cmd = CommandTheme.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -345,8 +351,8 @@ class _StatusPageState extends State<StatusPage> {
   void _openPcSwitcher(BuildContext context) {
     showPcSwitcherModal(
       context: context,
-      savedPcs: _controller.savedPcs,
-      currentPc: _controller.currentPc,
+      savedPcs: overviewController.savedPcs,
+      currentPc: overviewController.currentPc,
       onSelectPc: _handleSwitchPc,
       onManagePcs: () => Navigator.of(context).pushNamed('/config'),
     );
@@ -477,7 +483,7 @@ class _StatusPageState extends State<StatusPage> {
         onTap: () {
           Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => PcDetailPage(controller: _controller),
+              builder: (_) => PcDetailPage(controller: overviewController),
             ),
           );
         },
@@ -519,7 +525,7 @@ class _StatusPageState extends State<StatusPage> {
 
   @override
   Widget build(BuildContext context) {
-    final signalR = _controller.signalR ?? Injector.get<SignalRService>();
+    final signalR = overviewController.signalR ?? Injector.get<SignalRService>();
     final theme = Theme.of(context);
     final cmd = CommandTheme.of(context);
 
@@ -543,34 +549,34 @@ class _StatusPageState extends State<StatusPage> {
                   tooltip: tr('Configurações'),
                   onPressed: () async {
                     await Navigator.of(context).pushNamed('/config');
-                    await _controller.loadPc();
+                    await overviewController.loadPc();
                   },
                 ),
               ],
             ),
       body: ListenableBuilder(
-        listenable: _controller,
+        listenable: overviewController,
         builder: (context, _) {
           return RefreshIndicator(
-            onRefresh: _controller.refreshAll,
+            onRefresh: overviewController.refreshAll,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
                 // 1. Unified PC status and target switcher card
                 PcDashboardCard(
-                  primaryPc: _controller.currentPc,
-                  secondaryPc: _controller.secondaryPc,
+                  primaryPc: overviewController.currentPc,
+                  secondaryPc: overviewController.secondaryPc,
                   primaryConnection: signalR,
-                  secondaryConnection: _controller.secondaryConnection,
-                  targetPcId: _controller.targetPc?.id,
+                  secondaryConnection: overviewController.secondaryConnection,
+                  targetPcId: overviewController.targetPc?.id,
                   onTargetSelected: _handleSwitchPc,
-                  latencyMs: _controller.latencyMs,
-                  jitterMs: _controller.jitterMs,
-                  onMeasureLatency: _controller.measureLatency,
+                  latencyMs: overviewController.latencyMs,
+                  jitterMs: overviewController.jitterMs,
+                  onMeasureLatency: overviewController.measureLatency,
                   showInlineTelemetry: false,
-                  totalSavedPcs: _controller.savedPcs.length,
-                  onOpenAllPcs: _controller.savedPcs.length > 2
+                  totalSavedPcs: overviewController.savedPcs.length,
+                  onOpenAllPcs: overviewController.savedPcs.length > 2
                       ? () => _openPcSwitcher(context)
                       : null,
                 ),
@@ -648,7 +654,7 @@ class _StatusPageState extends State<StatusPage> {
                                   await Navigator.of(
                                     context,
                                   ).pushNamed('/config');
-                                  await _controller.loadPc();
+                                  await overviewController.loadPc();
                                 },
                                 icon: const Icon(
                                   Icons.settings_outlined,
@@ -665,7 +671,7 @@ class _StatusPageState extends State<StatusPage> {
                                     horizontal: 12,
                                   ),
                                 ),
-                                onPressed: _controller.reconnect,
+                                onPressed: overviewController.reconnect,
                                 icon: const Icon(Icons.refresh, size: 16),
                                 label: Text(tr('Reconectar')),
                               ),
@@ -679,15 +685,17 @@ class _StatusPageState extends State<StatusPage> {
 
                 // 3. Conditional active health alerts banner
                 ListenableBuilder(
-                  listenable: _controller.healthAlertService,
+                  listenable: overviewController.healthAlertService,
                   builder: (context, _) {
-                    final alerts = _controller.healthAlertService.activeAlerts;
+                    final alerts =
+                        overviewController.healthAlertService.activeAlerts;
                     if (alerts.isEmpty) return const SizedBox.shrink();
                     return Padding(
                       padding: const EdgeInsets.only(top: 12),
                       child: StatusHealthAlertsBanner(
                         alerts: alerts,
-                        onDismiss: _controller.healthAlertService.dismissAlert,
+                        onDismiss:
+                            overviewController.healthAlertService.dismissAlert,
                       ),
                     );
                   },

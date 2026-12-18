@@ -18,11 +18,6 @@ namespace Command.Services
         private const int MaxIconBytes = 2 * 1024 * 1024;
         private const int MaxManifestBytes = 8 * 1024 * 1024;
 
-        private static readonly JsonSerializerOptions JsonOpts = new()
-        {
-            PropertyNameCaseInsensitive = true,
-        };
-
         /// <summary>Detecta se o ZIP tem estrutura de perfil Elgato (.sdProfile).</summary>
         public static bool IsElgatoArchive(ZipArchive zip)
         {

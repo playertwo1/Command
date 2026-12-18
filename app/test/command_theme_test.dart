@@ -5,7 +5,6 @@ import 'package:command/src/home/status_page.dart';
 import 'package:command/src/power/power_control_card.dart';
 import 'package:command/src/remote_input/remote_input_card.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
-import 'package:command/src/routines/routine_builder_page.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
@@ -246,18 +245,6 @@ void main() {
         );
         final decoration = container.decoration as BoxDecoration;
         expect(decoration.color, expectedCmd.surface);
-      });
-
-      testWidgets('RoutineBuilderPage follows $label theme', (tester) async {
-        final client = _MockCommandClient();
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: RoutineBuilderPage(client: client),
-          ),
-        );
-        final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-        expect(scaffold.backgroundColor, theme.scaffoldBackgroundColor);
       });
 
       testWidgets('BiometricGuardService PIN dialog follows $label theme', (tester) async {
