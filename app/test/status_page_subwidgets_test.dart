@@ -116,6 +116,66 @@ void main() {
     });
 
     testWidgets(
+      'StatusMetricCard expands without overflow at 200% text scale in connected and offline states',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      const SizedBox(
+                        width: 180,
+                        child: StatusMetricCard(
+                          title: 'CPU',
+                          value: '99.4%',
+                          subvalue: 'Uso do processador',
+                          progress: 0.994,
+                          icon: Icons.memory,
+                          tempC: 84.0,
+                          showTempBadge: true,
+                          isConnected: true,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: 180,
+                        child: StatusMetricCard(
+                          title: 'GPU',
+                          value: '35.0%',
+                          subvalue: 'Vídeo / 3D Engine',
+                          progress: 0.35,
+                          icon: Icons.videogame_asset_outlined,
+                          tempC: 62.0,
+                          showTempBadge: true,
+                          isConnected: false,
+                          lastUpdatedAt: DateTime(2026, 12, 16, 14, 32, 5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('CPU'), findsOneWidget);
+        expect(find.text('99.4%'), findsOneWidget);
+        expect(find.text('84°C'), findsOneWidget);
+        expect(find.text('Uso do processador'), findsOneWidget);
+        expect(find.text('GPU'), findsOneWidget);
+        expect(find.text('35.0%'), findsOneWidget);
+        expect(find.text('62°C'), findsOneWidget);
+        expect(find.text('Offline · 14:32:05'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'StatusHistorySparklineCard and StatusTempHistoryCard render telemetry',
       (tester) async {
         final stats = SystemStats(
