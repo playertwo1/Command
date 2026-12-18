@@ -75,6 +75,8 @@ class CommandClient {
   Future<List<MediaSession>> getMediaSessions() => media.getMediaSessions();
   Future<MediaSession> getMediaSession(String id) => media.getMediaSession(id);
   Future<Map<String, dynamic>> sendMediaCommand(String id, String command) async => (await media.sendMediaCommand(id, command)).toJson();
+  Future<Map<String, dynamic>> seekMediaSession(String id, double positionSeconds) async =>
+      (await media.seekMediaSession(id, positionSeconds)).toJson();
 
   // ---- StreamDeck ----
   Future<List<DeckProfile>> getProfiles() => streamDeck.getProfiles();
@@ -160,8 +162,6 @@ class CommandClient {
 
   // ---- Routines ----
   Future<List<RoutineDefinitionData>> getRoutines() => routinesClient.getRoutines();
-  Future<RoutineDefinitionData> saveRoutine(RoutineDefinitionData routine) => routinesClient.saveRoutine(routine);
-  Future<void> deleteRoutine(String id) => routinesClient.deleteRoutine(id);
   Future<RoutineExecutionResult> executeRoutine(String id, {bool confirmed = true, String? deviceId}) =>
       routinesClient.executeRoutine(id, confirmed: confirmed, deviceId: deviceId);
 
@@ -178,8 +178,16 @@ class CommandClient {
   Future<DevicePermissionModel> setDeviceRole(String deviceId, String role) => security.setDeviceRole(deviceId, role);
   Future<List<SecurityAuditEntryModel>> getSecurityAudit({int limit = 100}) => security.getSecurityAudit(limit: limit);
   Future<EncryptedBackupEnvelopeModel> exportEncryptedBackup(String passphrase) => security.exportEncryptedBackup(passphrase);
-  Future<EncryptedBackupRestoreResultModel> restoreEncryptedBackup(EncryptedBackupEnvelopeModel envelope, String passphrase) =>
-      security.restoreEncryptedBackup(envelope, passphrase);
+  Future<EncryptedBackupRestoreResultModel> restoreEncryptedBackup(
+    EncryptedBackupEnvelopeModel envelope,
+    String passphrase, {
+    bool stripPrivileged = false,
+  }) =>
+      security.restoreEncryptedBackup(
+        envelope,
+        passphrase,
+        stripPrivileged: stripPrivileged,
+      );
   Future<UpdateStatusModel> getUpdateStatus() => security.getUpdateStatus();
   Future<SystemStabilityModel> getSystemStability() => security.getSystemStability();
 
