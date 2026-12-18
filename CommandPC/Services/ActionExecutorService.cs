@@ -79,6 +79,7 @@ namespace Command.Services
                 };
                 await provider.ExecuteAsync(context);
             }
+#pragma warning disable CA1031 // Fronteira de execucao de provedores de acao traduz falhas em ActionExecutionResult.Fail
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error executing action {Type}", action.Type);
@@ -86,6 +87,7 @@ namespace Command.Services
                     ActionExecutionResult.ExecutionFailedCode,
                     L.T("Não foi possível executar a ação."));
             }
+#pragma warning restore CA1031
 
             if (chainedFailure != null)
             {

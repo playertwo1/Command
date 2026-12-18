@@ -106,11 +106,13 @@ namespace Command.Services
                 var response = await client.PostAsync(url, content, ct);
                 return response.IsSuccessStatusCode;
             }
+#pragma warning disable CA1031 // Despacho de webhook e notificacao best-effort que retorna false em caso de falha
             catch (Exception ex)
             {
                 _logger?.LogWarning(ex, "Falha ao despachar notificação webhook sanitizada");
                 return false;
             }
+#pragma warning restore CA1031
         }
     }
 }

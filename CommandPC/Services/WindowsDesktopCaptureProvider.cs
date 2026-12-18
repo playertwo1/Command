@@ -338,10 +338,12 @@ namespace Command.Services
                         }
                         sessionItem.TrySetResult(state);
                     }
+#pragma warning disable CA1031 // Captura excecao da thread worker para propagar ao chamador via TaskCompletionSource
                     catch (Exception ex)
                     {
                         sessionItem.TrySetException(ex);
                     }
+#pragma warning restore CA1031
                     break;
 
                 case CaptureWorkItem captureItem:
@@ -350,10 +352,12 @@ namespace Command.Services
                         var frame = ExecuteCaptureOnWorker(captureItem, initialDesktop);
                         captureItem.TrySetResult(frame);
                     }
+#pragma warning disable CA1031 // Captura excecao da thread worker para propagar ao chamador via TaskCompletionSource
                     catch (Exception ex)
                     {
                         captureItem.TrySetException(ex);
                     }
+#pragma warning restore CA1031
                     break;
             }
         }
@@ -389,10 +393,12 @@ namespace Command.Services
 
                 frame = _backend.CaptureFromBoundDesktop(request.LogicalBounds, request.Scale, request.Quality, request.MaxShortSide);
             }
+#pragma warning disable CA1031 // Encapsula falhas Win32/GDI da API do Windows em InvalidOperationException
             catch (Exception ex)
             {
                 throw new InvalidOperationException($"Falha de captura da API do Windows: {ex.Message}", ex);
             }
+#pragma warning restore CA1031
 
             if (frame.Bytes == null || frame.Bytes.Length == 0)
             {

@@ -40,10 +40,12 @@ namespace Command.Actions.Providers
                 _enumerator = new MMDeviceEnumerator();
                 _enumerator.RegisterEndpointNotificationCallback(this);
             }
+#pragma warning disable CA1031 // COM endpoint notification registration is best-effort
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Windows: sem aviso de troca de dispositivo padrao");
             }
+#pragma warning restore CA1031
         }
 
         public string Type => "windows";
@@ -182,11 +184,13 @@ namespace Command.Actions.Providers
                 DefaultAudioEndpoint.Set(target);
                 _logger.LogInformation("Windows: dispositivo padrao de {Kind} trocado", input ? "entrada" : "saida");
             }
+#pragma warning disable CA1031 // COM default device switch may fail if device was unplugged
             catch (Exception ex)
             {
                 // Id de um dispositivo desconectado cai aqui.
                 _logger.LogWarning(ex, "Windows: nao foi possivel trocar o dispositivo padrao");
             }
+#pragma warning restore CA1031
             await BroadcastAsync();
         }
 
@@ -202,7 +206,13 @@ namespace Command.Actions.Providers
 
         private async Task BroadcastAsync()
         {
-            try { await _hub.Clients.All.SendAsync(StateEvent, GetState()); } catch { }
+            try { await _hub.Clients.All.SendAsync(StateEvent, GetState()); }
+#pragma warning disable CA1031 // Best-effort SignalR broadcast
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "WindowsProvider: falha ao transmitir estado ({StateEvent})", StateEvent);
+            }
+#pragma warning restore CA1031
         }
 
         // ---- IMMNotificationClient: troca feita fora do deck (bandeja do Windows, outro app) ----
@@ -221,7 +231,9 @@ namespace Command.Actions.Providers
 
         public void Dispose()
         {
+#pragma warning disable CA1031 // COM teardown unregister must remain non-throwing
             try { _enumerator?.UnregisterEndpointNotificationCallback(this); } catch { }
+#pragma warning restore CA1031
             _enumerator?.Dispose();
             _debounce?.Dispose();
         }

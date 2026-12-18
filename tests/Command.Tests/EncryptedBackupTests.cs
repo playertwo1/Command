@@ -39,7 +39,11 @@ namespace Command.Tests
                 {
                     if (Directory.Exists(dir)) Directory.Delete(dir, true);
                 }
-                catch
+                catch (IOException)
+                {
+                    // Ignore temp cleanup errors
+                }
+                catch (UnauthorizedAccessException)
                 {
                     // Ignore temp cleanup errors
                 }
@@ -439,6 +443,58 @@ namespace Command.Tests
             // Bad request handling
             var badExport = controller.Export(new EncryptedBackupExportRequest("123"));
             Assert.IsType<BadRequestObjectResult>(badExport.Result);
+        }
+
+        [Fact]
+        public void RestoreEncrypted_WhenRoutineAndPermissionRestoreThrow_SkipsInvalidAndRestoresValidItems()
+        {
+            var srcRoutineService = new RoutineService(_appCatalog);
+            var srcSecurityService = new SecurityPolicyService();
+
+            srcRoutineService.SaveCustomRoutine(new RoutineDefinitionDto
+            {
+                Id = "custom_valid_routine",
+                Name = "Rotina Valida",
+                Steps = new List<RoutineStepDto>
+                {
+                    new() { StepId = "s1", ActionType = "delay", DelayMs = 10 }
+                }
+            });
+            srcRoutineService.SaveCustomRoutine(new RoutineDefinitionDto
+            {
+                Id = "custom_failing_routine",
+                Name = "Rotina Com Falha",
+                Steps = new List<RoutineStepDto>
+                {
+                    new() { StepId = "s1", ActionType = "delay", DelayMs = 10 }
+                }
+            });
+
+            srcSecurityService.SetDeviceRole("dev-ok", "FullControl");
+            srcSecurityService.SetDeviceRole("dev-bad", "ViewerOnly");
+
+            var envelope = new EncryptedBackupService(srcRoutineService, srcSecurityService)
+                .ExportEncrypted("MasterKey#2026");
+
+            var mockRoutines = new Mock<IRoutineService>();
+            mockRoutines
+                .Setup(r => r.SaveCustomRoutine(It.Is<RoutineDefinitionDto>(d => d.Id == "custom_failing_routine")))
+                .Throws(new InvalidOperationException("Simulated persistence failure"));
+
+            var mockSecurity = new Mock<ISecurityPolicyService>();
+            mockSecurity
+                .Setup(s => s.SetDeviceRole("dev-bad", It.IsAny<string>()))
+                .Throws(new ArgumentException("Simulated invalid role"));
+
+            var destBackup = new EncryptedBackupService(mockRoutines.Object, mockSecurity.Object);
+            var result = destBackup.RestoreEncrypted(envelope, "MasterKey#2026");
+
+            Assert.True(result.Success);
+            Assert.Equal(1, result.RestoredRoutinesCount);
+            Assert.Equal(1, result.RestoredPermissionsCount);
+            Assert.Null(result.ErrorCode);
+            mockRoutines.Verify(r => r.SaveCustomRoutine(It.Is<RoutineDefinitionDto>(d => d.Id == "custom_valid_routine")), Times.Once);
+            mockSecurity.Verify(s => s.SetDeviceRole("dev-ok", "FullControl"), Times.Once);
         }
     }
 }
