@@ -42,7 +42,13 @@ namespace Command.Services
         /// <summary>Chamado quando uma contagem termina (beep no PC). Trocavel nos testes.</summary>
         public Action<TimerEntry> OnFinished { get; set; } = _ =>
         {
-            try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
+            try { System.Media.SystemSounds.Exclamation.Play(); }
+#pragma warning disable CA1031 // Best-effort system alert sound playback
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Timer: falha ao reproduzir som do sistema");
+            }
+#pragma warning restore CA1031
         };
 
         public TimerService(ILogger<TimerService> logger, IHubContext<DeckHub> hub)
@@ -229,10 +235,12 @@ namespace Command.Services
                 {
                     if (Tick()) await BroadcastAsync();
                 }
+#pragma warning disable CA1031 // Background timer loop must continue on transient error
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Timer: erro no laco");
                 }
+#pragma warning restore CA1031
                 try { await Task.Delay(250, stoppingToken); } catch (TaskCanceledException) { }
             }
         }
@@ -270,7 +278,13 @@ namespace Command.Services
             foreach (var t in finished)
             {
                 _logger.LogInformation("Timer {Id} terminou ({Mode})", t.Id, t.Mode);
-                try { OnFinished(t); } catch { }
+                try { OnFinished(t); }
+#pragma warning disable CA1031 // User-supplied OnFinished callback fault isolation
+                catch (Exception ex)
+                {
+                    Lib.Log.Debug(ex, "Timer: falha no callback OnFinished para {Id}", t.Id);
+                }
+#pragma warning restore CA1031
             }
             return finished.Count > 0;
         }
@@ -299,7 +313,12 @@ namespace Command.Services
         private async Task BroadcastAsync()
         {
             try { await _hub.Clients.All.SendAsync("ReceiveTimerState", GetStatePayload()); }
-            catch { }
+#pragma warning disable CA1031 // Best-effort SignalR broadcast
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Timer: falha ao transmitir estado (ReceiveTimerState)");
+            }
+#pragma warning restore CA1031
         }
 
         // ---- Contadores persistentes ----
@@ -316,10 +335,12 @@ namespace Command.Services
                 foreach (var (id, count) in saved)
                     _timers[id] = new TimerEntry { Id = id, Mode = ModeCounter, Count = count };
             }
+#pragma warning disable CA1031 // Fallback to empty counters on unreadable file
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Timer: counters.json ilegivel, contadores zerados");
             }
+#pragma warning restore CA1031
         }
 
         private void SaveCounters()
@@ -331,10 +352,12 @@ namespace Command.Services
                 File.WriteAllText(tmp, JsonSerializer.Serialize(data));
                 File.Move(tmp, CountersPath, overwrite: true);
             }
+#pragma warning disable CA1031 // Best-effort counters persistence
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Timer: falha ao gravar counters.json");
             }
+#pragma warning restore CA1031
         }
     }
 }

@@ -367,8 +367,9 @@ class InstalledAppIcon extends StatelessWidget {
     if (bytes == null) {
       return Icon(Icons.apps, size: size);
     }
-    return Image.memory(
+    return AccessibleImage.memory(
       bytes,
+      decorative: true,
       width: size,
       height: size,
       gaplessPlayback: true,

@@ -91,10 +91,12 @@ namespace Command.Services.Tuya
             {
                 throw;
             }
+#pragma warning disable CA1031 // Leitura de comodos e enriquecimento best-effort da enumeracao Tuya
             catch (Exception ex)
             {
                 _logger.LogDebug("Tuya: leitura de comodos de {HomeId} falhou: {Msg}", homeId, ex.Message);
             }
+#pragma warning restore CA1031
             return rooms;
         }
 
@@ -173,14 +175,18 @@ namespace Command.Services.Tuya
             // dispara, so perde os campos guiados no editor.
             try { await LoadSpecificationsAsync(device, ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+#pragma warning disable CA1031 // Specifications sao opcionais para o editor e nao impedem o comando do dispositivo
             catch (Exception ex) { _logger.LogWarning("Tuya: specifications de {Id} falhou: {Msg}", device.Id, ex.Message); }
+#pragma warning restore CA1031
         }
 
         private async Task LoadStrategySafeAsync(TuyaDevice device, CancellationToken ct)
         {
             try { await LoadStrategyAsync(device, ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+#pragma warning disable CA1031 // Strategy e opcional para o editor e nao impede o comando do dispositivo
             catch (Exception ex) { _logger.LogWarning("Tuya: strategy de {Id} falhou: {Msg}", device.Id, ex.Message); }
+#pragma warning restore CA1031
         }
 
         /// <summary>Funcoes comandaveis + faixas de valor. E o que alimenta o editor de botao.</summary>
@@ -249,10 +255,12 @@ namespace Command.Services.Tuya
                 {
                     throw;
                 }
+#pragma warning disable CA1031 // Consulta de custom-type e enriquecimento opcional por dispositivo
                 catch (Exception ex)
                 {
                     _logger.LogDebug("Tuya: custom-type de {Id}: {Msg}", device.Id, ex.Message);
                 }
+#pragma warning restore CA1031
             }
 
             device.SupportLocal = supportLocal;

@@ -25,10 +25,13 @@ namespace Command.Services
                 view.ReadArray(0, buf, 0, buf.Length);
                 return Parse(buf);
             }
-            catch
+#pragma warning disable CA1031 // HWiNFO shared memory probe is best-effort when HWiNFO is not running
+            catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "HwInfoReader: falha ao ler memoria compartilhada do HWiNFO");
                 return (null, null); // HWiNFO fechado ou sem Shared Memory ligado
             }
+#pragma warning restore CA1031
         }
 
         public static (float? Cpu, float? Gpu) Parse(byte[] b)

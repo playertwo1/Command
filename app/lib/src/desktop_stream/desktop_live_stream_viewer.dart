@@ -201,8 +201,10 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                         alignment: Alignment.center,
                         children: [
                           if (controller.latestFrame != null)
-                            Image.memory(
+                            AccessibleImage.memory(
                               controller.latestFrame!,
+                              semanticLabel:
+                                  tr('Transmissão ao vivo da tela do PC'),
                               fit: BoxFit.contain,
                               gaplessPlayback: true,
                               width: double.infinity,
@@ -456,8 +458,10 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                   child: Stack(
                                     fit: StackFit.expand,
                                     children: [
-                                      Image.memory(
+                                      AccessibleImage.memory(
                                         widget.controller.latestFrame!,
+                                        semanticLabel: tr(
+                                            'Transmissão ao vivo da tela do PC'),
                                         fit: BoxFit.contain,
                                         gaplessPlayback: true,
                                       ),
@@ -492,8 +496,10 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                           : InteractiveViewer(
                               minScale: 0.5,
                               maxScale: 6.0,
-                              child: Image.memory(
+                              child: AccessibleImage.memory(
                                 widget.controller.latestFrame!,
+                                semanticLabel:
+                                    tr('Transmissão ao vivo da tela do PC'),
                                 fit: BoxFit.contain,
                                 gaplessPlayback: true,
                               ),

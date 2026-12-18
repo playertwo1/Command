@@ -95,7 +95,13 @@ namespace Command.Integrations
             }
             // Mostra o efeito sem esperar o proximo ciclo de 3 s.
             await Task.Delay(300);
-            try { await _spotify.RefreshAsync(); } catch { }
+            try { await _spotify.RefreshAsync(); }
+#pragma warning disable CA1031 // Best-effort immediate refresh; polling loop retries every 3s
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Spotify: falha ao atualizar estado apos comando");
+            }
+#pragma warning restore CA1031
         }
     }
 }

@@ -49,12 +49,14 @@ namespace Command.Controllers
             {
                 return Ok(Translated(await i.ConfigureAsync(fields ?? new())));
             }
+#pragma warning disable CA1031 // Fronteira HTTP devolve status com mensagem da integracao
             catch (Exception ex)
             {
                 var status = i.GetStatus();
                 status.Message = ex.Message;
                 return Ok(Translated(status));
             }
+#pragma warning restore CA1031
         }
 
         [HttpDelete("{name}")]
@@ -70,7 +72,9 @@ namespace Command.Controllers
         {
             if (!_integrations.TryGetValue(name, out var i)) return NotFound();
             try { return Ok(await i.OptionsAsync(list, Request.Query)); }
+#pragma warning disable CA1031 // Fronteira HTTP traduz falhas de integracao externa em 502
             catch (Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         [AllowAnonymous]

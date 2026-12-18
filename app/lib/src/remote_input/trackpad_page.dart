@@ -1176,8 +1176,10 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                             if (preview != null)
                               RawImage(image: preview, fit: BoxFit.contain)
                             else
-                              Image.memory(
+                              AccessibleImage.memory(
                                 _streamController.latestFrame!,
+                                semanticLabel:
+                                    tr('Transmissão ao vivo da tela do PC'),
                                 fit: BoxFit.contain,
                                 gaplessPlayback: true,
                               ),
