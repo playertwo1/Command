@@ -30,6 +30,26 @@ class SecurityUpdatesClient {
         Map<String, dynamic>.from(response.data as Map));
   }
 
+  /// Lista todos os dispositivos pareados na Bridge (metadados, papel e sessão ativa).
+  Future<List<PairedDeviceModel>> getPairedDevices() async {
+    final response = await _transport.dio.get('/api/v1/pairing/devices');
+    final data = response.data;
+    if (data is List) {
+      return data
+          .map((e) => PairedDeviceModel.fromJson(
+              Map<String, dynamic>.from(e as Map)))
+          .toList();
+    }
+    return [];
+  }
+
+  /// Revoga a credencial de um dispositivo pareado e encerra eventual sessão ativa.
+  Future<void> revokePairedDevice(String deviceId) async {
+    await _transport.dio.post(
+      '/api/v1/pairing/devices/${Uri.encodeComponent(deviceId)}/revoke',
+    );
+  }
+
   /// Obtém o log de auditoria de segurança (Onda P0).
   Future<List<SecurityAuditEntryModel>> getSecurityAudit(
       {int limit = 100}) async {

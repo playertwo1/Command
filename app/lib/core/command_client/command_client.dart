@@ -175,6 +175,8 @@ class CommandClient {
   // ---- Security & Updates ----
   Future<List<DevicePermissionModel>> getSecurityDevices() => security.getSecurityDevices();
   Future<DevicePermissionModel> setDeviceRole(String deviceId, String role) => security.setDeviceRole(deviceId, role);
+  Future<List<PairedDeviceModel>> getPairedDevices() => security.getPairedDevices();
+  Future<void> revokePairedDevice(String deviceId) => security.revokePairedDevice(deviceId);
   Future<List<SecurityAuditEntryModel>> getSecurityAudit({int limit = 100}) => security.getSecurityAudit(limit: limit);
   Future<EncryptedBackupEnvelopeModel> exportEncryptedBackup(String passphrase) => security.exportEncryptedBackup(passphrase);
   Future<EncryptedBackupRestoreResultModel> restoreEncryptedBackup(EncryptedBackupEnvelopeModel envelope, String passphrase) =>

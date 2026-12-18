@@ -265,3 +265,94 @@ class SystemStabilityModel {
     };
   }
 }
+
+class PairedDeviceModel {
+  final String deviceId;
+  final String? deviceName;
+  final String? platform;
+  final String role;
+  final String createdAtUtc;
+  final String? lastSeenAtUtc;
+  final bool isSessionActive;
+
+  const PairedDeviceModel({
+    required this.deviceId,
+    this.deviceName,
+    this.platform,
+    required this.role,
+    required this.createdAtUtc,
+    this.lastSeenAtUtc,
+    this.isSessionActive = false,
+  });
+
+  factory PairedDeviceModel.fromJson(Map<String, dynamic> json) {
+    final rawName = json['deviceName'] ?? json['DeviceName'];
+    final rawPlatform = json['platform'] ?? json['Platform'];
+    final rawLastSeen = json['lastSeenAtUtc'] ?? json['LastSeenAtUtc'];
+    return PairedDeviceModel(
+      deviceId: (json['deviceId'] ?? json['DeviceId'] ?? '').toString(),
+      deviceName: rawName != null && rawName.toString().trim().isNotEmpty
+          ? rawName.toString().trim()
+          : null,
+      platform: rawPlatform != null && rawPlatform.toString().trim().isNotEmpty
+          ? rawPlatform.toString().trim()
+          : null,
+      role: (json['role'] ?? json['Role'] ?? 'FullControl').toString(),
+      createdAtUtc:
+          (json['createdAtUtc'] ?? json['CreatedAtUtc'] ?? '').toString(),
+      lastSeenAtUtc:
+          rawLastSeen != null && rawLastSeen.toString().trim().isNotEmpty
+              ? rawLastSeen.toString().trim()
+              : null,
+      isSessionActive:
+          json['isSessionActive'] == true || json['IsSessionActive'] == true,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'deviceId': deviceId,
+      if (deviceName != null) 'deviceName': deviceName,
+      if (platform != null) 'platform': platform,
+      'role': role,
+      'createdAtUtc': createdAtUtc,
+      if (lastSeenAtUtc != null) 'lastSeenAtUtc': lastSeenAtUtc,
+      'isSessionActive': isSessionActive,
+    };
+  }
+
+  PairedDeviceModel copyWith({
+    String? deviceId,
+    String? deviceName,
+    String? platform,
+    String? role,
+    String? createdAtUtc,
+    String? lastSeenAtUtc,
+    bool? isSessionActive,
+  }) {
+    return PairedDeviceModel(
+      deviceId: deviceId ?? this.deviceId,
+      deviceName: deviceName ?? this.deviceName,
+      platform: platform ?? this.platform,
+      role: role ?? this.role,
+      createdAtUtc: createdAtUtc ?? this.createdAtUtc,
+      lastSeenAtUtc: lastSeenAtUtc ?? this.lastSeenAtUtc,
+      isSessionActive: isSessionActive ?? this.isSessionActive,
+    );
+  }
+
+  String get displayName {
+    if (deviceName != null && deviceName!.trim().isNotEmpty) {
+      return deviceName!.trim();
+    }
+    final shortId = deviceId.length > 8 ? deviceId.substring(0, 8) : deviceId;
+    final parsed = DateTime.tryParse(createdAtUtc)?.toLocal();
+    if (parsed != null) {
+      final yyyy = parsed.year.toString().padLeft(4, '0');
+      final mm = parsed.month.toString().padLeft(2, '0');
+      final dd = parsed.day.toString().padLeft(2, '0');
+      return 'Dispositivo $shortId ($yyyy-$mm-$dd)';
+    }
+    return 'Dispositivo $shortId';
+  }
+}
