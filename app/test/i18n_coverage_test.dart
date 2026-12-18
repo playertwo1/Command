@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:command/core/i18n/en/en.dart';
-import 'package:command/src/stream_deck/actions/action_picker.dart';
+import 'package:command/src/stream_deck/actions/editors/hotkey_action_editor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Toda chave literal passada a `tr(...)` em `lib/` precisa de tradução em inglês;
@@ -62,8 +62,8 @@ void main() {
 
   test('todos os presets de atalhos permitidos têm tradução em inglês', () {
     final missing = <String>[
-      for (final preset in allowlistedHotkeyPresets)
-        if (!enStrings.containsKey(preset.$2)) preset.$2,
+      for (final preset in hotkeyPresets)
+        if (!enStrings.containsKey(preset.label)) preset.label,
     ];
     expect(missing, isEmpty, reason: 'Presets sem tradução: ${missing.join(', ')}');
   });

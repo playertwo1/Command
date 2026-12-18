@@ -6,7 +6,8 @@ import 'package:command/src/services/health_report_generator.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
-import 'package:command/src/stream_deck/actions/action_picker.dart';
+import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
+import 'package:command/src/stream_deck/actions/editors/hotkey_action_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -253,15 +254,20 @@ void main() {
       expect(md, isNot(contains('Desconhecido')));
     });
 
-    testWidgets('AllowlistedHotkeyField renders English preset labels', (tester) async {
+    testWidgets('HotkeyActionEditor renders English preset labels', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: Padding(
+            body: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              child: AllowlistedHotkeyField(
-                value: 'Win+D',
-                onChanged: (_) {},
+              child: HotkeyActionEditor(
+                args: ActionEditorArgs(
+                  initial: const {'keys': 'Win+D'},
+                  onChanged: (_) {},
+                  suggestLabel: (_) {},
+                  suggestIcon: (_) {},
+                  remote: true,
+                ),
               ),
             ),
           ),
@@ -269,7 +275,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Allowed shortcut'), findsOneWidget);
+      expect(find.text('Common shortcuts'), findsOneWidget);
       expect(find.text('Desktop (Win+D)'), findsOneWidget);
       expect(find.text('Área de trabalho (Win+D)'), findsNothing);
     });

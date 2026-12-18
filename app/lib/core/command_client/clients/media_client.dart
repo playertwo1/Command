@@ -29,4 +29,16 @@ class MediaClient {
     );
     return MediaCommandResult.fromJson(response.data);
   }
+
+  /// Move a posição de reprodução da sessão em segundos e devolve a posição aplicada.
+  Future<MediaCommandResult> seekMediaSession(
+    String id,
+    double positionSeconds,
+  ) async {
+    final response = await _transport.dio.post(
+      '/api/v1/Media/sessions/$id/seek',
+      data: {'positionSeconds': positionSeconds},
+    );
+    return MediaCommandResult.fromJson(response.data);
+  }
 }
