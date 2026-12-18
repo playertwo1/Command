@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../../i18n/i18n.dart';
@@ -97,6 +99,29 @@ class _DeckTileState extends State<DeckTile> {
     if (widget.onTap == null && widget.onLongPress == null && _pressed) {
       _pressed = false;
     }
+    if (!oldWidget.failed && widget.failed) {
+      _announceFailure();
+    }
+  }
+
+  void _announceFailure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.failed) return;
+      final view = View.maybeOf(context);
+      if (view == null) return;
+      final label = widget.semanticLabel?.trim();
+      final message = (label != null && label.isNotEmpty)
+          ? tr('{label}: falha ao executar ação.', {'label': label})
+          : tr('Falha ao executar ação.');
+      unawaited(
+        SemanticsService.sendAnnouncement(
+          view,
+          message,
+          Directionality.of(context),
+          assertiveness: Assertiveness.assertive,
+        ),
+      );
+    });
   }
 
   @override
@@ -274,6 +299,12 @@ class _DeckTileState extends State<DeckTile> {
     final focusRadius = BorderRadius.circular(
       widget.radius ?? (deck.tileStyle == DeckTileStyle.outline ? 10 : 8),
     );
+    final baseLabel = widget.semanticLabel?.trim();
+    final effectiveSemanticLabel = widget.failed
+        ? (baseLabel != null && baseLabel.isNotEmpty
+            ? '$baseLabel, ${tr('Erro na execução')}'
+            : tr('Erro na execução'))
+        : widget.semanticLabel;
     return AccessibleSurface(
       onTapDown: _handleTapDown,
       onTapUp: (_) => _setPressed(false),
@@ -281,7 +312,7 @@ class _DeckTileState extends State<DeckTile> {
       onTap: widget.onTap,
       onLongPress: widget.onLongPress == null ? null : _handleLongPress,
       toggled: widget.active,
-      semanticLabel: widget.semanticLabel,
+      semanticLabel: effectiveSemanticLabel,
       onLongPressHint: widget.onLongPress != null
           ? (widget.onLongPressHint ?? tr('Editar botão'))
           : null,

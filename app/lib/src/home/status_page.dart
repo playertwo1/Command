@@ -576,99 +576,105 @@ class _StatusPageState extends State<StatusPage> {
                   final isConnected =
                       signalR.connectionStatus.value == 'Connected';
                   if (isConnected) return const SizedBox.shrink();
+                  final disconnectedTitle = tr('Command Bridge Desconectado');
+                  final disconnectedDetail = tr(
+                    'Tentando reconectar automaticamente. Verifique se o aplicativo está aberto no PC ou abra as configurações.',
+                  );
                   return Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF87171).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: const Color(0xFFF87171).withValues(alpha: 0.4),
-                          width: 1.0,
+                    child: AccessibleStatusRegion(
+                      announcement: '$disconnectedTitle. $disconnectedDetail',
+                      assertiveness: Assertiveness.assertive,
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: const Color(0xFFF87171).withValues(alpha: 0.4),
+                            width: 1.0,
+                          ),
                         ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.wifi_off,
-                                color: Color(0xFFF87171),
-                                size: 24,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      tr('Command Bridge Desconectado'),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13,
-                                        color: Color(0xFFF87171),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      tr(
-                                        'Tentando reconectar automaticamente. Verifique se o aplicativo está aberto no PC ou abra as configurações.',
-                                      ),
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ],
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.wifi_off,
+                                  color: Color(0xFFF87171),
+                                  size: 24,
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            alignment: WrapAlignment.end,
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              TextButton.icon(
-                                style: TextButton.styleFrom(
-                                  foregroundColor:
-                                      theme.colorScheme.onSurfaceVariant,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        disconnectedTitle,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                          color: Color(0xFFF87171),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        disconnectedDetail,
+                                        style: theme.textTheme.bodySmall?.copyWith(
+                                          color:
+                                              theme.colorScheme.onSurfaceVariant,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                onPressed: () async {
-                                  await Navigator.of(
-                                    context,
-                                  ).pushNamed('/config');
-                                  await _controller.loadPc();
-                                },
-                                icon: const Icon(
-                                  Icons.settings_outlined,
-                                  size: 16,
-                                ),
-                                label: Text(tr('Configurações')),
-                              ),
-                              TextButton.icon(
-                                key: const ValueKey('reconnect_bridge_button'),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFFA78BFA),
-                                  minimumSize: const Size(48, 48),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              alignment: WrapAlignment.end,
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor:
+                                        theme.colorScheme.onSurfaceVariant,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
                                   ),
+                                  onPressed: () async {
+                                    await Navigator.of(
+                                      context,
+                                    ).pushNamed('/config');
+                                    await _controller.loadPc();
+                                  },
+                                  icon: const Icon(
+                                    Icons.settings_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text(tr('Configurações')),
                                 ),
-                                onPressed: _controller.reconnect,
-                                icon: const Icon(Icons.refresh, size: 16),
-                                label: Text(tr('Reconectar')),
-                              ),
-                            ],
-                          ),
-                        ],
+                                TextButton.icon(
+                                  key: const ValueKey('reconnect_bridge_button'),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: const Color(0xFFA78BFA),
+                                    minimumSize: const Size(48, 48),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                  ),
+                                  onPressed: _controller.reconnect,
+                                  icon: const Icon(Icons.refresh, size: 16),
+                                  label: Text(tr('Reconectar')),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   );

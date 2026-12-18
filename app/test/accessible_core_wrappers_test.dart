@@ -1,7 +1,10 @@
 import 'dart:io';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/home/status_health_alerts_banner.dart';
+import 'package:command/src/services/health_alert_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -348,6 +351,382 @@ void main() {
 
       // Pump past the 300ms mute-change debounce timer.
       await tester.pump(const Duration(milliseconds: 400));
+      handle.dispose();
+    });
+  });
+
+  group('AccessibleStatusRegion', () {
+    List<Map<String, dynamic>> captureAnnouncements(WidgetTester tester) {
+      final announcements = <Map<String, dynamic>>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+        SystemChannels.accessibility,
+        (dynamic message) async {
+          if (message is Map && message['type'] == 'announce') {
+            announcements.add(
+              Map<String, dynamic>.from(message['data'] as Map),
+            );
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          null,
+        );
+      });
+      return announcements;
+    }
+
+    testWidgets('exposes liveRegion semantics flag without stealing focus',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      final announcements = captureAnnouncements(tester);
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+
+      var statusText = 'Connected';
+      late StateSetter updateState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              updateState = setState;
+              return Scaffold(
+                body: Column(
+                  children: [
+                    ElevatedButton(
+                      focusNode: focusNode,
+                      onPressed: () {},
+                      child: const Text('Keep Focus'),
+                    ),
+                    AccessibleStatusRegion(
+                      announcement: statusText,
+                      child: Text(statusText),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      focusNode.requestFocus();
+      await tester.pump();
+      expect(focusNode.hasFocus, isTrue);
+
+      final semantics =
+          tester.getSemantics(find.byType(AccessibleStatusRegion));
+      expect(
+        semantics,
+        matchesSemantics(
+          label: 'Connected',
+          isLiveRegion: true,
+        ),
+      );
+      expect(announcements, hasLength(1));
+      expect(announcements.single['message'], 'Connected');
+      expect(announcements.single['assertiveness'], isNull);
+
+      updateState(() => statusText = 'Disconnected');
+      await tester.pump();
+      expect(focusNode.hasFocus, isTrue);
+      expect(announcements, hasLength(2));
+      expect(announcements.last['message'], 'Disconnected');
+
+      handle.dispose();
+    });
+
+    testWidgets(
+        'deduplicates announcements on identical rebuilds and supports assertive mode',
+        (tester) async {
+      final announcements = captureAnnouncements(tester);
+      String? message = 'PC offline';
+      var assertiveness = Assertiveness.assertive;
+      var rebuildCounter = 0;
+      late StateSetter updateState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              updateState = setState;
+              return Scaffold(
+                body: AccessibleStatusRegion(
+                  announcement: message,
+                  assertiveness: assertiveness,
+                  child: Text('${message ?? ''} ($rebuildCounter)'),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.pump();
+      expect(announcements, hasLength(1));
+      expect(announcements.single['message'], 'PC offline');
+      expect(
+        announcements.single['assertiveness'],
+        Assertiveness.assertive.index,
+      );
+
+      // Identical text rebuild must not repeat speech.
+      updateState(() => rebuildCounter++);
+      await tester.pump();
+      expect(announcements, hasLength(1));
+
+      // Whitespace-only variation of identical text must not repeat speech.
+      updateState(() => message = '  PC offline  ');
+      await tester.pump();
+      expect(announcements, hasLength(1));
+
+      // Changed text announces with updated assertiveness.
+      updateState(() {
+        message = 'Reconnecting...';
+        assertiveness = Assertiveness.polite;
+      });
+      await tester.pump();
+      expect(announcements, hasLength(2));
+      expect(announcements.last['message'], 'Reconnecting...');
+      expect(announcements.last['assertiveness'], isNull);
+
+      // Clearing and later re-displaying the same text announces again.
+      updateState(() => message = null);
+      await tester.pump();
+      expect(announcements, hasLength(2));
+
+      updateState(() => message = 'Reconnecting...');
+      await tester.pump();
+      expect(announcements, hasLength(3));
+      expect(announcements.last['message'], 'Reconnecting...');
+    });
+
+    testWidgets(
+        'StatusHealthAlertsBanner wraps alert cards in live regions by severity',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+      final announcements = captureAnnouncements(tester);
+
+      final alerts = [
+        HealthAlert(
+          id: 'cpu_hot',
+          severity: AlertSeverity.critical,
+          title: 'CPU overheating',
+          message: 'CPU reached 95 C',
+          timestamp: DateTime(2026),
+        ),
+        HealthAlert(
+          id: 'low_battery',
+          severity: AlertSeverity.warning,
+          title: 'Low battery',
+          message: 'Battery at 15%',
+          timestamp: DateTime(2026),
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatusHealthAlertsBanner(
+              alerts: alerts,
+              onDismiss: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(AccessibleStatusRegion), findsNWidgets(2));
+      expect(
+        tester.getSemantics(find.byKey(const ValueKey('health_alert_cpu_hot'))),
+        matchesSemantics(
+          isLiveRegion: true,
+          label: 'CPU overheating\nCPU reached 95 C',
+          children: [
+            matchesSemantics(
+              isButton: true,
+              isEnabled: true,
+              hasEnabledState: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              tooltip: 'Dismiss alert',
+            ),
+          ],
+        ),
+      );
+      expect(announcements, hasLength(2));
+      expect(announcements[0]['message'], 'CPU overheating. CPU reached 95 C');
+      expect(
+        announcements[0]['assertiveness'],
+        Assertiveness.assertive.index,
+      );
+      expect(announcements[1]['message'], 'Low battery. Battery at 15%');
+      expect(announcements[1]['assertiveness'], isNull);
+
+      handle.dispose();
+    });
+  });
+
+  group('DeckTile error semantics', () {
+    testWidgets(
+        'announces localized failure once on false->true transition, updates label, and avoids liveRegion on button',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+
+      final announcements = <Map<String, dynamic>>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+        SystemChannels.accessibility,
+        (dynamic message) async {
+          if (message is Map && message['type'] == 'announce') {
+            announcements.add(
+              Map<String, dynamic>.from(message['data'] as Map),
+            );
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          null,
+        );
+      });
+
+      var failed = false;
+      var rebuildTick = 0;
+      late StateSetter updateState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              updateState = setState;
+              return Scaffold(
+                body: SizedBox(
+                  width: 110,
+                  height: 110,
+                  child: DeckTile(
+                    failed: failed,
+                    semanticLabel: 'Record OBS',
+                    haptic: 'off',
+                    onTap: () {},
+                    child: Text('OBS $rebuildTick'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(announcements, isEmpty);
+      final initialNode = tester.getSemantics(find.byType(DeckTile));
+      expect(initialNode.label, isNot(contains('Action failed')));
+      expect(
+        initialNode.flagsCollection.isLiveRegion,
+        isFalse,
+      );
+
+      // Transition failed: false -> true announces once and updates label.
+      updateState(() => failed = true);
+      await tester.pump();
+
+      expect(announcements, hasLength(1));
+      expect(announcements.single['message'], 'Record OBS: failed to run action.');
+      expect(
+        announcements.single['assertiveness'],
+        Assertiveness.assertive.index,
+      );
+      final failedNode = tester.getSemantics(find.byType(DeckTile));
+      expect(failedNode.label, contains('Record OBS, Action failed'));
+      expect(failedNode.flagsCollection.isLiveRegion, isFalse);
+
+      // Rebuilding while failed remains true must not repeat announcement.
+      updateState(() => rebuildTick++);
+      await tester.pump();
+      expect(announcements, hasLength(1));
+
+      // Clearing failed removes error state from semantic label.
+      updateState(() => failed = false);
+      await tester.pump();
+      expect(
+        tester.getSemantics(find.byType(DeckTile)).label,
+        isNot(contains('Action failed')),
+      );
+      expect(announcements, hasLength(1));
+
+      handle.dispose();
+    });
+
+    testWidgets('uses Portuguese error semantics when AppLanguage is pt',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'pt';
+
+      final announcements = <Map<String, dynamic>>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+        SystemChannels.accessibility,
+        (dynamic message) async {
+          if (message is Map && message['type'] == 'announce') {
+            announcements.add(
+              Map<String, dynamic>.from(message['data'] as Map),
+            );
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          null,
+        );
+      });
+
+      var failed = false;
+      late StateSetter updateState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              updateState = setState;
+              return Scaffold(
+                body: SizedBox(
+                  width: 110,
+                  height: 110,
+                  child: DeckTile(
+                    failed: failed,
+                    haptic: 'off',
+                    onTap: () {},
+                    child: const Text('Mutar'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      updateState(() => failed = true);
+      await tester.pump();
+
+      expect(announcements, hasLength(1));
+      expect(announcements.single['message'], 'Falha ao executar ação.');
+      expect(
+        tester.getSemantics(find.byType(DeckTile)).label,
+        contains('Erro na execução'),
+      );
+
       handle.dispose();
     });
   });
