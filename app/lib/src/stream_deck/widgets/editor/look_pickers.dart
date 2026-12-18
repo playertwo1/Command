@@ -108,8 +108,9 @@ class ImagePreview extends StatelessWidget {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.memory(
+              child: AccessibleImage.memory(
                 base64Decode(base64),
+                decorative: true,
                 fit: BoxFit.contain,
                 errorBuilder: (_, __, ___) => const Icon(Icons.error, color: Colors.red),
               ),

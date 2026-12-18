@@ -210,8 +210,9 @@ class MixerDeviceCard extends StatelessWidget {
       }
 
       final bytes = base64Decode(base64String);
-      return Image.memory(
+      return AccessibleImage.memory(
         bytes,
+        decorative: true,
         width: 32,
         height: 32,
         errorBuilder: (context, error, stackTrace) {

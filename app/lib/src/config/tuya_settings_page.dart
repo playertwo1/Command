@@ -271,7 +271,12 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
             ),
             const SizedBox(height: 12),
             // O PNG vem pronto do backend (QRCoder): o app não tem lib de gerar QR.
-            Image.memory(base64Decode(_qrBase64!), width: 240, height: 240),
+            AccessibleImage.memory(
+              base64Decode(_qrBase64!),
+              semanticLabel: tr('QR code de pareamento da conta Tuya'),
+              width: 240,
+              height: 240,
+            ),
             const SizedBox(height: 8),
             Text(
               _secondsLeft > 0

@@ -209,10 +209,13 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
     Widget? cover;
     if (thumb != null && thumb.isNotEmpty) {
       try {
-        cover = Image.memory(base64Decode(thumb),
-            fit: BoxFit.cover,
-            gaplessPlayback: true,
-            errorBuilder: (_, __, ___) => const Icon(Icons.music_note));
+        cover = AccessibleImage.memory(
+          base64Decode(thumb),
+          decorative: true,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => const Icon(Icons.music_note),
+        );
       } catch (_) {}
     }
     return Padding(

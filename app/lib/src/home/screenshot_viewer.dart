@@ -3,8 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:command/core/command_client/models/screenshot_models.dart';
-import 'package:command/core/i18n/i18n.dart';
+import 'package:command/core/core.dart';
 
 enum AnnotationMode { none, pen, rectangle }
 
@@ -267,8 +266,9 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                           child: InteractiveViewer(
                             minScale: 0.5,
                             maxScale: 5.0,
-                            child: Image.memory(
+                            child: AccessibleImage.memory(
                               widget.imageBytes,
+                              semanticLabel: tr('Captura de tela do PC'),
                               fit: BoxFit.contain,
                             ),
                           ),
@@ -348,8 +348,10 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                                   items: _annotations,
                                   currentItem: liveItem,
                                 ),
-                                child: Image.memory(
+                                child: AccessibleImage.memory(
                                   widget.imageBytes,
+                                  semanticLabel:
+                                      tr('Captura de tela do PC para anotação'),
                                   fit: BoxFit.contain,
                                 ),
                               ),

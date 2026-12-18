@@ -175,8 +175,9 @@ class ButtonLook {
           child: SizedBox(
             width: side,
             height: side,
-            child: Image.memory(
+            child: AccessibleImage.memory(
               base64Decode(stripDataUri(base64)),
+              decorative: true,
               fit: BoxFit.cover,
               gaplessPlayback: true,
               errorBuilder: (_, __, ___) => Icon(fallback),
@@ -198,8 +199,9 @@ class ButtonLook {
           fit: BoxFit.contain,
         );
       }
-      return Image.memory(
+      return AccessibleImage.memory(
         bytes,
+        decorative: true,
         width: size,
         height: size,
         gaplessPlayback: true,

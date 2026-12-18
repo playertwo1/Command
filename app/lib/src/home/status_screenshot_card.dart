@@ -126,8 +126,9 @@ class StatusScreenshotCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  child: Image.memory(
+                  child: AccessibleImage.memory(
                     lastScreenshotBytes!,
+                    semanticLabel: tr('Captura de tela do PC'),
                     fit: BoxFit.contain,
                   ),
                 ),

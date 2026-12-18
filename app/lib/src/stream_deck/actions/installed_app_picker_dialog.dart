@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
 import 'package:flutter/material.dart';
@@ -372,8 +373,9 @@ class InstalledAppIcon extends StatelessWidget {
           ? raw.substring(raw.indexOf(',') + 1)
           : raw;
       final bytes = base64Decode(clean);
-      return Image.memory(
+      return AccessibleImage.memory(
         bytes,
+        decorative: true,
         width: size,
         height: size,
         gaplessPlayback: true,

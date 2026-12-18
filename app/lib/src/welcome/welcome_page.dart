@@ -76,7 +76,11 @@ class WelcomePage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Image.asset('assets/images/logo.png', height: 88),
+              AccessibleImage.asset(
+                'assets/images/logo.png',
+                semanticLabel: tr('Logotipo do Command'),
+                height: 88,
+              ),
               const SizedBox(height: 24),
               Text(
                 tr('Bem-vindo ao Command'),
