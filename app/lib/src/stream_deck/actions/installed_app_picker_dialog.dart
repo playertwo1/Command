@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
@@ -364,25 +363,17 @@ class InstalledAppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final raw = iconBase64;
-    if (raw == null || raw.isEmpty) {
+    final bytes = Base64ImageCache.decode(iconBase64);
+    if (bytes == null) {
       return Icon(Icons.apps, size: size);
     }
-    try {
-      final clean = raw.startsWith('data:')
-          ? raw.substring(raw.indexOf(',') + 1)
-          : raw;
-      final bytes = base64Decode(clean);
-      return AccessibleImage.memory(
-        bytes,
-        decorative: true,
-        width: size,
-        height: size,
-        gaplessPlayback: true,
-        errorBuilder: (_, __, ___) => Icon(Icons.apps, size: size),
-      );
-    } catch (_) {
-      return Icon(Icons.apps, size: size);
-    }
+    return AccessibleImage.memory(
+      bytes,
+      decorative: true,
+      width: size,
+      height: size,
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) => Icon(Icons.apps, size: size),
+    );
   }
 }

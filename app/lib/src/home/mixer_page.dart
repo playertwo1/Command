@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 import 'home_controller.dart';
@@ -203,25 +202,20 @@ class MixerDeviceCard extends StatelessWidget {
   }
 
   Widget _buildDeviceIcon(String iconBase64) {
-    try {
-      String base64String = iconBase64;
-      if (base64String.startsWith('data:image')) {
-        base64String = base64String.split(',')[1];
-      }
-
-      final bytes = base64Decode(base64String);
-      return AccessibleImage.memory(
-        bytes,
-        decorative: true,
-        width: 32,
-        height: 32,
-        errorBuilder: (context, error, stackTrace) {
-          return Icon(isInput ? Icons.mic : Icons.speaker, size: 32);
-        },
-      );
-    } catch (e) {
+    final bytes = Base64ImageCache.decode(iconBase64);
+    if (bytes == null) {
       return Icon(isInput ? Icons.mic : Icons.speaker, size: 32);
     }
+    return AccessibleImage.memory(
+      bytes,
+      decorative: true,
+      width: 32,
+      height: 32,
+      gaplessPlayback: true,
+      errorBuilder: (context, error, stackTrace) {
+        return Icon(isInput ? Icons.mic : Icons.speaker, size: 32);
+      },
+    );
   }
 }
 

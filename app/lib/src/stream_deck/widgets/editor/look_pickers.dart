@@ -95,6 +95,7 @@ class ImagePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bytes = Base64ImageCache.decode(base64);
     return Center(
       child: Column(
         children: [
@@ -108,12 +109,15 @@ class ImagePreview extends StatelessWidget {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: AccessibleImage.memory(
-                base64Decode(base64),
-                decorative: true,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(Icons.error, color: Colors.red),
-              ),
+              child: bytes == null
+                  ? const Icon(Icons.error, color: Colors.red)
+                  : AccessibleImage.memory(
+                      bytes,
+                      decorative: true,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.error, color: Colors.red),
+                    ),
             ),
           ),
           TextButton(
