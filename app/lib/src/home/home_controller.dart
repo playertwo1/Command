@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/home/media_command_error.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -16,7 +17,10 @@ class HomeController {
   late final defaultInputId = signal<String?>(null);
   late final isLoading = signal(false);
   late final error = signal<String?>(null);
+  late final commandError = signal<String?>(null);
   late final isFullscreen = signal(false);
+
+  int _pendingInitialLoads = 0;
 
   Timer? _pollingTimer;
   Timer? _signalRRefreshDebounce;
@@ -87,6 +91,14 @@ class HomeController {
     }
   }
 
+  void clearCommandError() {
+    commandError.value = null;
+  }
+
+  Future<void> refreshAudio() async {
+    await Future.wait([fetchOutputs(), fetchInputs()]);
+  }
+
   void startPolling() {
     // Initial fetch
     fetchOutputs();
@@ -131,6 +143,7 @@ class HomeController {
     // Don't show loading on periodic refresh
     final isInitialLoad = outputs.value.isEmpty;
     if (isInitialLoad) {
+      _pendingInitialLoads++;
       isLoading.value = true;
     }
 
@@ -143,7 +156,8 @@ class HomeController {
       debugPrint('DEBUG ERROR (outputs): $e');
     } finally {
       if (isInitialLoad) {
-        isLoading.value = false;
+        _pendingInitialLoads = (_pendingInitialLoads - 1).clamp(0, 999);
+        isLoading.value = _pendingInitialLoads > 0;
       }
     }
   }
@@ -152,6 +166,7 @@ class HomeController {
     // Don't show loading on periodic refresh
     final isInitialLoad = inputs.value.isEmpty;
     if (isInitialLoad) {
+      _pendingInitialLoads++;
       isLoading.value = true;
     }
 
@@ -173,7 +188,8 @@ class HomeController {
       debugPrint('DEBUG ERROR (inputs): $e');
     } finally {
       if (isInitialLoad) {
-        isLoading.value = false;
+        _pendingInitialLoads = (_pendingInitialLoads - 1).clamp(0, 999);
+        isLoading.value = _pendingInitialLoads > 0;
       }
     }
   }
@@ -184,14 +200,16 @@ class HomeController {
       final data = MixerData(volume: volume);
       if (isInput) {
         await _client.setInput(id, data);
+        commandError.value = null;
         unawaited(fetchInputs());
       } else {
         await _client.setOutput(id, data);
+        commandError.value = null;
         // Refresh immediately - slider won't jump because of _isDragging flag
         unawaited(fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
@@ -201,14 +219,16 @@ class HomeController {
       final data = MixerData(mute: !currentMute);
       if (isInput) {
         await _client.setInput(id, data);
+        commandError.value = null;
         unawaited(fetchInputs());
       } else {
         await _client.setOutput(id, data);
+        commandError.value = null;
         // Refresh immediately on mute for instant feedback
         unawaited(fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
@@ -219,14 +239,16 @@ class HomeController {
       final data = MixerData(session: sessionId, volume: volume);
       if (isInput) {
         await _client.setInput(deviceId, data);
+        commandError.value = null;
         unawaited(fetchInputs());
       } else {
         await _client.setOutput(deviceId, data);
+        commandError.value = null;
         // Refresh immediately - slider won't jump because of _isDragging flag
         unawaited(fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
@@ -237,13 +259,15 @@ class HomeController {
       final data = MixerData(session: sessionId, mute: !currentMute);
       if (isInput) {
         await _client.setInput(deviceId, data);
+        commandError.value = null;
         unawaited(fetchInputs());
       } else {
         await _client.setOutput(deviceId, data);
+        commandError.value = null;
         unawaited(fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 

@@ -24,6 +24,7 @@ import 'pairing_flow.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
+import '../home/friendly_pc_error.dart';
 import '../welcome/welcome_page.dart';
 
 class ConfigPage extends StatefulWidget {
@@ -287,7 +288,7 @@ class ConfigPageState extends State<ConfigPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('Erro: {error}', {'error': e}))),
+          SnackBar(content: Text(friendlyPcError(e))),
         );
       }
     } finally {

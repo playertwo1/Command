@@ -536,6 +536,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
             const SizedBox(height: 12),
             Container(
               key: const Key('security_center_error_banner'),
+              width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Colors.red.withValues(alpha: 0.15),
@@ -544,26 +545,52 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                   color: Colors.redAccent.withValues(alpha: 0.35),
                 ),
               ),
-              child: Row(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 1),
-                    child: Icon(
-                      Icons.info_outline,
-                      color: Color(0xFFFFB4AB),
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      _checkError!,
-                      style: const TextStyle(
-                        color: Color(0xFFFFB4AB),
-                        fontSize: 12,
-                        height: 1.35,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.info_outline,
+                          color: Color(0xFFFFB4AB),
+                          size: 18,
+                        ),
                       ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _checkError!,
+                          style: const TextStyle(
+                            color: Color(0xFFFFB4AB),
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      key: const Key('btn_retry_system_stability'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFFFFB4AB),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: _isCheckingSystem
+                          ? null
+                          : _handleCheckUpdatesAndStability,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: Text(tr('Tentar novamente')),
                     ),
                   ),
                 ],
