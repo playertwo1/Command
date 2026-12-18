@@ -233,6 +233,15 @@ namespace Command
             var pairItem = new ToolStripMenuItem(L.Ui("Parear dispositivo (QR)…"));
             pairItem.Click += (_, _) => ShowPairingDialog();
 
+            var pairedDevicesItem = new ToolStripMenuItem(L.Ui("Dispositivos pareados…"));
+            pairedDevicesItem.Click += (_, _) =>
+            {
+                using var f = new frmPairedDevices(
+                    Auth.PairedDeviceCredentialStore.Shared,
+                    Services.RemoteControlSessionService.Shared);
+                f.ShowDialog();
+            };
+
             var foldersItem = new ToolStripMenuItem(L.Ui("Pastas de destino…"));
             foldersItem.Click += (_, _) =>
             {
@@ -288,6 +297,7 @@ namespace Command
 
             menu.Items.Add(openItem);
             menu.Items.Add(pairItem);
+            menu.Items.Add(pairedDevicesItem);
             menu.Items.Add(foldersItem);
             menu.Items.Add(_endRemoteControlItem);
             menu.Items.Add(_autoStartItem);

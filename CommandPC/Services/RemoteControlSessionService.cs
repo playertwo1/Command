@@ -8,7 +8,7 @@ namespace Command.Services
         private static RemoteControlSessionService? _shared;
         public static RemoteControlSessionService Shared => _shared ??= new RemoteControlSessionService(
             new WindowsDesktopCaptureProvider(),
-            new SecurityPolicyService());
+            new SecurityPolicyService(Command.Auth.PairedDeviceCredentialStore.Shared));
 
         private readonly IDesktopCaptureProvider _desktopCapture;
         private readonly ISecurityPolicyService _securityPolicy;
