@@ -869,7 +869,12 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('Captura de Tela'),
         300,
-        scrollable: find.byType(Scrollable).last,
+        scrollable: find
+            .descendant(
+              of: find.byType(ActionsPage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       await tester.pumpAndSettle();
       expect(find.text('Capturada agora via atalho'), findsOneWidget);
