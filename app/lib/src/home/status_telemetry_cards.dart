@@ -15,6 +15,12 @@ class StatusDiskVolumesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
+    final badgeFg = StatusTheme.onTintedSurface(
+      status.accent,
+      theme.colorScheme.surface,
+      tintAlpha: 0.15,
+    );
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -31,10 +37,10 @@ class StatusDiskVolumesCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.dns_outlined,
                   size: 20,
-                  color: Color(0xFFA78BFA),
+                  color: status.accent,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -58,15 +64,15 @@ class StatusDiskVolumesCard extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+                          color: status.accent.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           disk.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 11,
-                            color: Color(0xFFA78BFA),
+                            color: badgeFg,
                           ),
                         ),
                       ),
@@ -98,10 +104,10 @@ class StatusDiskVolumesCard extends StatelessWidget {
                   backgroundColor: theme.colorScheme.surfaceContainerHighest,
                   valueColor: AlwaysStoppedAnimation<Color>(
                     disk.usagePercent >= 90
-                        ? const Color(0xFFEF4444)
+                        ? status.error
                         : (disk.usagePercent >= 75
-                              ? const Color(0xFFF59E0B)
-                              : const Color(0xFF10B981)),
+                              ? status.warning
+                              : status.success),
                   ),
                 ),
               ),
@@ -128,6 +134,7 @@ class StatusNetworkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
@@ -153,10 +160,10 @@ class StatusNetworkCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.arrow_downward,
                       size: 14,
-                      color: Color(0xFF34D5A0),
+                      color: status.success,
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -171,10 +178,10 @@ class StatusNetworkCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.arrow_upward,
                       size: 14,
-                      color: Color(0xFF42A5F5),
+                      color: status.info,
                     ),
                     const SizedBox(width: 4),
                     Text(

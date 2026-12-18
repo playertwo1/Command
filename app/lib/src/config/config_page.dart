@@ -458,9 +458,9 @@ class ConfigPageState extends State<ConfigPage> {
                         margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
                           dense: true,
-                          leading: const Icon(
+                          leading: Icon(
                             Icons.computer,
-                            color: Color(0xFFA78BFA),
+                            color: StatusTheme.of(context).accent,
                           ),
                           title: Text(
                             dev.name,

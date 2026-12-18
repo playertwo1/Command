@@ -84,13 +84,19 @@ class TrackpadPage extends StatefulWidget {
 }
 
 class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
-  static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color background = Color(0xFF0F0D17);
   static const Color surface = Color(0xFF161424);
   static const Color trackpadColor = Color(0xFF13101C);
   static const Color buttonBg = Color(0xFF1E1B2E);
   static const Color borderColor = Color(0xFF2E2A4A);
   static const Duration _rateLimitSnackBarCooldown = Duration(seconds: 4);
+
+  Color _onDark(
+    Color token,
+    Color bg, {
+    double minRatio = kWcagMinNormalTextContrast,
+  }) =>
+      ensureMinContrast(token, bg, minRatio: minRatio);
 
   CommandClient? _client;
   SavedPc? _activePc;
@@ -691,43 +697,44 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   }
 
   Widget _buildStatusBadge() {
+    final status = StatusTheme.of(context);
     Color color;
     String text;
     IconData icon;
 
     switch (_status) {
       case RemoteInputStatus.connecting:
-        color = Colors.amber;
+        color = _onDark(status.warning, background);
         text = tr('Conectando');
         icon = Icons.sync;
         break;
       case RemoteInputStatus.connected:
-        color = const Color(0xFF4ADE80);
+        color = _onDark(status.success, background);
         text = tr('Conectado');
         icon = Icons.check_circle_outline;
         break;
       case RemoteInputStatus.locked:
-        color = const Color(0xFFF87171);
+        color = _onDark(status.error, background);
         text = 'Bloqueado (423)';
         icon = Icons.lock_outline;
         break;
       case RemoteInputStatus.forbidden:
-        color = const Color(0xFFFBBF24);
+        color = _onDark(status.warning, background);
         text = 'ViewerOnly (403)';
         icon = Icons.visibility_outlined;
         break;
       case RemoteInputStatus.conflict:
-        color = const Color(0xFFF87171);
+        color = _onDark(status.error, background);
         text = 'Conflito (409)';
         icon = Icons.warning_amber_rounded;
         break;
       case RemoteInputStatus.expired:
-        color = const Color(0xFFFBBF24);
+        color = _onDark(status.warning, background);
         text = tr('Expirada');
         icon = Icons.timer_off_outlined;
         break;
       case RemoteInputStatus.error:
-        color = const Color(0xFFEF4444);
+        color = _onDark(status.error, background);
         text = tr('Erro');
         icon = Icons.error_outline;
         break;
@@ -759,6 +766,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   }
 
   Widget _buildPcSelector() {
+    final accent = _onDark(StatusTheme.of(context).accent, surface);
     if (_availablePcs.length <= 1) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -770,7 +778,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.computer, size: 14, color: amethystAccent),
+            Icon(Icons.computer, size: 14, color: accent),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
@@ -803,7 +811,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.computer, size: 14, color: amethystAccent),
+            Icon(Icons.computer, size: 14, color: accent),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
@@ -831,13 +839,13 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
               Icon(
                 Icons.computer,
                 size: 16,
-                color: isSelected ? amethystAccent : Colors.white60,
+                color: isSelected ? accent : Colors.white60,
               ),
               const SizedBox(width: 8),
               Text(
                 pc.name,
                 style: TextStyle(
-                  color: isSelected ? amethystAccent : Colors.white,
+                  color: isSelected ? accent : Colors.white,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
@@ -854,28 +862,29 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       return const SizedBox.shrink();
     }
 
+    final status = StatusTheme.of(context);
     final String message;
     final Color bannerColor;
     final IconData icon;
 
     if (_status == RemoteInputStatus.locked) {
-      bannerColor = const Color(0xFFF87171);
+      bannerColor = _onDark(status.error, background);
       message = _statusMessage ?? tr('Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.');
       icon = Icons.lock_outline;
     } else if (_status == RemoteInputStatus.forbidden) {
-      bannerColor = const Color(0xFFFBBF24);
+      bannerColor = _onDark(status.warning, background);
       message = _statusMessage ?? tr('Dispositivo com permissão somente leitura (ViewerOnly). Controle remoto não permitido.');
       icon = Icons.visibility_outlined;
     } else if (_status == RemoteInputStatus.conflict) {
-      bannerColor = const Color(0xFFF87171);
+      bannerColor = _onDark(status.error, background);
       message = _statusMessage ?? tr('Outro dispositivo já está controlando esta sessão.');
       icon = Icons.warning_amber_rounded;
     } else if (_status == RemoteInputStatus.expired) {
-      bannerColor = const Color(0xFFFBBF24);
+      bannerColor = _onDark(status.warning, background);
       message = _statusMessage ?? tr('Sessão expirada por inatividade (60s). Toque para reconectar.');
       icon = Icons.timer_off_outlined;
     } else {
-      bannerColor = const Color(0xFFEF4444);
+      bannerColor = _onDark(status.error, background);
       message = _statusMessage ?? tr('Ocorreu um erro na sessão remota.');
       icon = Icons.error_outline;
     }
@@ -1003,11 +1012,11 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                     height: 36,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color: amethystAccent.withValues(alpha: 0.4),
-                                      border: Border.all(color: amethystAccent, width: 2),
+                                      color: _onDark(StatusTheme.of(context).accent, trackpadColor).withValues(alpha: 0.4),
+                                      border: Border.all(color: _onDark(StatusTheme.of(context).accent, trackpadColor), width: 2),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: amethystAccent.withValues(alpha: 0.6),
+                                          color: _onDark(StatusTheme.of(context).accent, trackpadColor).withValues(alpha: 0.6),
                                           blurRadius: 10,
                                           spreadRadius: 2,
                                         ),
@@ -1026,12 +1035,12 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       if (_streamEnabled && _streamController.isPlaying) ...[
-                                        const SizedBox(
+                                        SizedBox(
                                           width: 28,
                                           height: 28,
                                           child: CircularProgressIndicator(
                                             strokeWidth: 2.5,
-                                            color: amethystAccent,
+                                            color: _onDark(StatusTheme.of(context).accent, trackpadColor),
                                           ),
                                         ),
                                         const SizedBox(height: 12),
@@ -1046,7 +1055,11 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                         Icon(
                                           Icons.touch_app,
                                           size: 40,
-                                          color: amethystAccent.withValues(alpha: 0.35),
+                                          color: _onDark(
+                                            StatusTheme.of(context).accent,
+                                            trackpadColor,
+                                            minRatio: kWcagMinNonTextContrast,
+                                          ),
                                         ),
                                         const SizedBox(height: 8),
                                         Text(
@@ -1094,14 +1107,16 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                     decoration: BoxDecoration(
                                       color: Colors.black.withValues(alpha: 0.6),
                                       borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: const Color(0xFF34D5A0).withValues(alpha: 0.4)),
+                                      border: Border.all(
+                                        color: _onDark(StatusTheme.of(context).success, Colors.black).withValues(alpha: 0.6),
+                                      ),
                                     ),
                                     child: Text(
                                       _streamController.decodePreview
                                           ? tr('{rendered} FPS exib. · {received} receb.', {'rendered': _streamController.renderedFps, 'received': _streamController.fps})
                                           : '${_streamController.fps} FPS',
-                                      style: const TextStyle(
-                                        color: Color(0xFF34D5A0),
+                                      style: TextStyle(
+                                        color: _onDark(StatusTheme.of(context).success, Colors.black),
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,
                                       ),
@@ -1130,8 +1145,8 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(
                                         color: _directTouchMode
-                                            ? const Color(0xFF34D5A0).withValues(alpha: 0.6)
-                                            : amethystAccent.withValues(alpha: 0.6),
+                                            ? _onDark(StatusTheme.of(context).success, Colors.black).withValues(alpha: 0.6)
+                                            : _onDark(StatusTheme.of(context).accent, Colors.black).withValues(alpha: 0.6),
                                       ),
                                     ),
                                     child: Row(
@@ -1140,13 +1155,17 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                                         Icon(
                                           _directTouchMode ? Icons.touch_app : Icons.mouse,
                                           size: 13,
-                                          color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
+                                          color: _directTouchMode
+                                              ? _onDark(StatusTheme.of(context).success, Colors.black)
+                                              : _onDark(StatusTheme.of(context).accent, Colors.black),
                                         ),
                                         const SizedBox(width: 4),
                                         Text(
                                           _directTouchMode ? tr('Toque Direto') : 'Trackpad',
                                           style: TextStyle(
-                                            color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
+                                            color: _directTouchMode
+                                                ? _onDark(StatusTheme.of(context).success, Colors.black)
+                                                : _onDark(StatusTheme.of(context).accent, Colors.black),
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -1200,8 +1219,14 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
           IconButton.filled(
             key: const Key('toggle-keyboard-button'),
             style: IconButton.styleFrom(
-              backgroundColor: _showKeyboardPanel ? amethystAccent : buttonBg,
-              foregroundColor: _showKeyboardPanel ? Colors.black : Colors.white,
+              backgroundColor: _showKeyboardPanel
+                  ? _onDark(StatusTheme.of(context).accent, background)
+                  : buttonBg,
+              foregroundColor: _showKeyboardPanel
+                  ? bestForegroundColor(
+                      _onDark(StatusTheme.of(context).accent, background),
+                    )
+                  : Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
                 side: const BorderSide(color: borderColor),
@@ -1312,6 +1337,11 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   Widget _buildKeyboardPanel({bool wrapShortcuts = false}) {
     if (!_showKeyboardPanel) return const SizedBox.shrink();
 
+    final status = StatusTheme.of(context);
+    final accent = _onDark(status.accent, surface);
+    final hintColor = _onDark(status.mutedText, trackpadColor);
+    final counterColor = _onDark(status.mutedText, surface);
+
     final modifierChips = _modifierOrder.map((modifier) {
       final selected = _activeModifiers.contains(modifier);
       return FilterChip(
@@ -1322,15 +1352,15 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
         showCheckmark: false,
         selected: selected,
         backgroundColor: buttonBg,
-        selectedColor: amethystAccent.withValues(alpha: 0.25),
-        side: BorderSide(color: selected ? amethystAccent : borderColor),
+        selectedColor: accent.withValues(alpha: 0.25),
+        side: BorderSide(color: selected ? accent : borderColor),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
         ),
         label: Text(
           modifier,
           style: TextStyle(
-            color: selected ? amethystAccent : Colors.white,
+            color: selected ? accent : Colors.white,
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
@@ -1371,11 +1401,11 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                   style: const TextStyle(color: Colors.white, fontSize: 14),
                   decoration: InputDecoration(
                     hintText: tr('Digite o texto para enviar ao PC...'),
-                    hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                    hintStyle: TextStyle(color: hintColor, fontSize: 13),
                     filled: true,
                     fillColor: trackpadColor,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    counterStyle: const TextStyle(color: Colors.white38, fontSize: 11),
+                    counterStyle: TextStyle(color: counterColor, fontSize: 11),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: const BorderSide(color: borderColor),
@@ -1386,7 +1416,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: amethystAccent),
+                      borderSide: BorderSide(color: accent),
                     ),
                   ),
                 ),
@@ -1395,8 +1425,8 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
               IconButton.filled(
                 key: const Key('send-text-button'),
                 style: IconButton.styleFrom(
-                  backgroundColor: amethystAccent,
-                  foregroundColor: Colors.black,
+                  backgroundColor: accent,
+                  foregroundColor: bestForegroundColor(accent),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -1486,7 +1516,9 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             tooltip: _streamEnabled ? tr('Pausar vídeo') : tr('Transmitir vídeo'),
             icon: Icon(
               _streamEnabled ? Icons.videocam : Icons.videocam_off,
-              color: _streamEnabled ? const Color(0xFF34D5A0) : Colors.white60,
+              color: _streamEnabled
+                  ? _onDark(StatusTheme.of(context).success, background)
+                  : Colors.white60,
               size: 20,
             ),
             onPressed: () {
@@ -1508,7 +1540,9 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             tooltip: _directTouchMode ? tr('Mudar para Trackpad') : tr('Mudar para Toque Direto'),
             icon: Icon(
               _directTouchMode ? Icons.touch_app : Icons.mouse,
-              color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
+              color: _directTouchMode
+                  ? _onDark(StatusTheme.of(context).success, background)
+                  : _onDark(StatusTheme.of(context).accent, background),
               size: 20,
             ),
             onPressed: () {

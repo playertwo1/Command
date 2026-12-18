@@ -19,11 +19,12 @@ class StatusTempHistoryCard extends StatelessWidget {
 
   Widget _buildMetric(
     ThemeData theme,
+    StatusTheme status,
     String label,
     double? now,
     List<double> values,
   ) {
-    final color = thermalColor(now);
+    final color = thermalColor(now, status);
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -73,6 +74,7 @@ class StatusTempHistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -89,10 +91,10 @@ class StatusTempHistoryCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.device_thermostat,
                   size: 20,
-                  color: Color(0xFFA78BFA),
+                  color: status.accent,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -106,9 +108,9 @@ class StatusTempHistoryCard extends StatelessWidget {
             const SizedBox(height: 14),
             Row(
               children: [
-                _buildMetric(theme, 'CPU', stats.cpuTempC, _series((s) => s.cpuTempC)),
+                _buildMetric(theme, status, 'CPU', stats.cpuTempC, _series((s) => s.cpuTempC)),
                 const SizedBox(width: 16),
-                _buildMetric(theme, 'GPU', stats.gpuTempC, _series((s) => s.gpuTempC)),
+                _buildMetric(theme, status, 'GPU', stats.gpuTempC, _series((s) => s.gpuTempC)),
               ],
             ),
           ],

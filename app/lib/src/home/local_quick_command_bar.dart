@@ -99,8 +99,13 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
   final TextEditingController _controller = TextEditingController();
   bool _isProcessing = false;
 
-  static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color barBackground = Color(0xFF161424);
+
+  Color _accentOn(BuildContext context, Color bg) => ensureMinContrast(
+        StatusTheme.of(context).accent,
+        bg,
+        minRatio: kWcagMinNormalTextContrast,
+      );
 
   @override
   void dispose() {
@@ -145,8 +150,8 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
           children: [
             Text(
               action.title,
-              style: const TextStyle(
-                color: amethystAccent,
+              style: TextStyle(
+                color: _accentOn(ctx, const Color(0xFF1A1829)),
                 fontWeight: FontWeight.bold,
                 fontSize: 16,
               ),
@@ -182,8 +187,8 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: amethystAccent,
-              foregroundColor: Colors.black,
+              backgroundColor: _accentOn(ctx, const Color(0xFF1A1829)),
+              foregroundColor: bestForegroundColor(_accentOn(ctx, const Color(0xFF1A1829))),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -224,12 +229,13 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
 
   @override
   Widget build(BuildContext context) {
+    final accent = _accentOn(context, barBackground);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: barBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: amethystAccent.withValues(alpha: 0.2)),
+        border: Border.all(color: accent.withValues(alpha: 0.2)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.3),
@@ -240,7 +246,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.flash_on_outlined, color: amethystAccent, size: 22),
+          Icon(Icons.flash_on_outlined, color: accent, size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
@@ -264,14 +270,14 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
             ),
           ),
           if (_isProcessing)
-            const SizedBox(
+            SizedBox(
               width: 20,
               height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2, color: amethystAccent),
+              child: CircularProgressIndicator(strokeWidth: 2, color: accent),
             )
           else
             AccessibleIconButton(
-              icon: const Icon(Icons.arrow_forward_rounded, color: amethystAccent, size: 20),
+              icon: Icon(Icons.arrow_forward_rounded, color: accent, size: 20),
               tooltip: tr('Executar comando rápido'),
               splashRadius: 20,
               padding: EdgeInsets.zero,

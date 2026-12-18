@@ -193,6 +193,11 @@ class _ActionsPageState extends State<ActionsPage> {
   Future<void> _handleDownloadFile(TransferItem file) async {
     final result = await _controller.downloadFile(file);
     if (!mounted || result == null) return;
+    final status = StatusTheme.of(context);
+    Color onBg(Color bg) =>
+        contrastRatio(Colors.white, bg) >= contrastRatio(Colors.black, bg)
+        ? Colors.white
+        : Colors.black;
     if (result.errorMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -200,8 +205,9 @@ class _ActionsPageState extends State<ActionsPage> {
             tr('Falha ao baixar o arquivo: {error}', {
               'error': result.errorMessage,
             }),
+            style: TextStyle(color: onBg(status.error)),
           ),
-          backgroundColor: const Color(0xFFF87171),
+          backgroundColor: status.error,
         ),
       );
       return;
@@ -214,8 +220,9 @@ class _ActionsPageState extends State<ActionsPage> {
               '{fileName}: Download concluído! SHA-256 verificado ({v}...)',
               {'fileName': result.fileName, 'v': result.shaPrefix ?? ''},
             ),
+            style: TextStyle(color: onBg(status.success)),
           ),
-          backgroundColor: const Color(0xFF34D5A0),
+          backgroundColor: status.success,
         ),
       );
     } else {
@@ -226,8 +233,9 @@ class _ActionsPageState extends State<ActionsPage> {
               'AVISO DE SEGURANÇA: Divergência de checksum SHA-256 no arquivo {fileName}!',
               {'fileName': result.fileName},
             ),
+            style: TextStyle(color: onBg(status.error)),
           ),
-          backgroundColor: Colors.redAccent,
+          backgroundColor: status.error,
         ),
       );
     }
@@ -265,11 +273,21 @@ class _ActionsPageState extends State<ActionsPage> {
     );
   }
 
-  Widget _buildScreenshotCard(ThemeData theme) {
+  Widget _buildScreenshotCard(ThemeData theme, StatusTheme status) {
     final lastScreenshot = _controller.lastScreenshot;
     final lastScreenshotBytes = _controller.lastScreenshotBytes;
     final capturing = _controller.capturingScreenshot;
     final screenshotError = _controller.screenshotError;
+    final errorFg = StatusTheme.onTintedSurface(
+      status.error,
+      theme.colorScheme.surface,
+      tintAlpha: 0.12,
+    );
+    final captureBtnFg =
+        contrastRatio(Colors.white, status.accent) >=
+            contrastRatio(Colors.black, status.accent)
+        ? Colors.white
+        : Colors.black;
 
     return Card(
       elevation: 0,
@@ -290,10 +308,10 @@ class _ActionsPageState extends State<ActionsPage> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.photo_camera_outlined,
                       size: 20,
-                      color: Color(0xFFA78BFA),
+                      color: status.accent,
                     ),
                     const SizedBox(width: 8),
                     Text(
@@ -325,25 +343,25 @@ class _ActionsPageState extends State<ActionsPage> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                  color: status.error.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: const Color(0xFFF87171).withValues(alpha: 0.3),
+                    color: status.error.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.lock_outline,
-                      color: Color(0xFFF87171),
+                      color: errorFg,
                       size: 20,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         screenshotError,
-                        style: const TextStyle(
-                          color: Color(0xFFF87171),
+                        style: TextStyle(
+                          color: errorFg,
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                         ),
@@ -391,8 +409,8 @@ class _ActionsPageState extends State<ActionsPage> {
                         : tr('Válido por 10 min'),
                     style: TextStyle(
                       color: lastScreenshot.isExpired
-                          ? const Color(0xFFF87171)
-                          : const Color(0xFF34D5A0),
+                          ? status.error
+                          : status.success,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -463,20 +481,20 @@ class _ActionsPageState extends State<ActionsPage> {
                 width: double.infinity,
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFA78BFA),
-                    foregroundColor: Colors.black,
+                    backgroundColor: status.accent,
+                    foregroundColor: captureBtnFg,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   icon: capturing
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.black,
+                            color: captureBtnFg,
                           ),
                         )
                       : const Icon(Icons.camera_alt, size: 18),
@@ -496,12 +514,22 @@ class _ActionsPageState extends State<ActionsPage> {
     );
   }
 
-  Widget _buildTransferCard(ThemeData theme) {
+  Widget _buildTransferCard(ThemeData theme, StatusTheme status) {
     final outboundFiles = _controller.outboundFiles;
     final loadingTransfers = _controller.loadingTransfers;
     final transferError = _controller.transferError;
     final uploadingInbound = _controller.uploadingInbound;
     final targetPc = _controller.targetPc;
+    final errorFg = StatusTheme.onTintedSurface(
+      status.error,
+      theme.colorScheme.surface,
+      tintAlpha: 0.12,
+    );
+    final uploadBtnFg = StatusTheme.onTintedSurface(
+      status.accent,
+      theme.colorScheme.surface,
+      tintAlpha: 0.2,
+    );
 
     return Card(
       elevation: 0,
@@ -523,10 +551,10 @@ class _ActionsPageState extends State<ActionsPage> {
                 Expanded(
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.swap_vert_rounded,
                         size: 20,
-                        color: Color(0xFFA78BFA),
+                        color: status.accent,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -542,10 +570,10 @@ class _ActionsPageState extends State<ActionsPage> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.folder_open,
                     size: 20,
-                    color: Color(0xFFA78BFA),
+                    color: status.accent,
                   ),
                   tooltip: tr('Explorador de Arquivos Remoto'),
                   onPressed: () {
@@ -591,7 +619,7 @@ class _ActionsPageState extends State<ActionsPage> {
                 'name': targetPc?.name ?? tr('Selecione um PC'),
               }),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: const Color(0xFFA78BFA),
+                color: status.accent,
               ),
             ),
             const SizedBox(height: 12),
@@ -599,25 +627,25 @@ class _ActionsPageState extends State<ActionsPage> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                  color: status.error.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: const Color(0xFFF87171).withValues(alpha: 0.3),
+                    color: status.error.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.error_outline,
-                      color: Color(0xFFF87171),
+                      color: errorFg,
                       size: 18,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         transferError,
-                        style: const TextStyle(
-                          color: Color(0xFFF87171),
+                        style: TextStyle(
+                          color: errorFg,
                           fontSize: 12,
                         ),
                       ),
@@ -630,7 +658,7 @@ class _ActionsPageState extends State<ActionsPage> {
             Text(
               tr('Disponíveis para Download (PC Outbound)'),
               style: theme.textTheme.labelMedium?.copyWith(
-                color: const Color(0xFFA78BFA),
+                color: status.accent,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -671,10 +699,10 @@ class _ActionsPageState extends State<ActionsPage> {
                         color: theme.colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.insert_drive_file_outlined,
                         size: 20,
-                        color: Color(0xFFA78BFA),
+                        color: status.accent,
                       ),
                     ),
                     title: Text(
@@ -728,22 +756,21 @@ class _ActionsPageState extends State<ActionsPage> {
               width: double.infinity,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor:
-                      const Color(0xFFA78BFA).withValues(alpha: 0.2),
-                  foregroundColor: const Color(0xFFA78BFA),
+                  backgroundColor: status.accent.withValues(alpha: 0.2),
+                  foregroundColor: uploadBtnFg,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
-                    side: const BorderSide(color: Color(0xFFA78BFA), width: 1),
+                    side: BorderSide(color: status.accent, width: 1),
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: uploadingInbound
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Color(0xFFA78BFA),
+                          color: uploadBtnFg,
                         ),
                       )
                     : const Icon(Icons.upload_file, size: 18),
@@ -765,6 +792,7 @@ class _ActionsPageState extends State<ActionsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
     final signalR = _controller.signalR;
 
     return ListenableBuilder(
@@ -789,7 +817,7 @@ class _ActionsPageState extends State<ActionsPage> {
                         Text(
                           targetPc.name,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: const Color(0xFFA78BFA),
+                            color: status.accent,
                           ),
                         ),
                     ],
@@ -863,9 +891,9 @@ class _ActionsPageState extends State<ActionsPage> {
                 const SizedBox(height: 12),
                 _buildLiveStreamCard(),
                 const SizedBox(height: 12),
-                _buildScreenshotCard(theme),
+                _buildScreenshotCard(theme, status),
                 const SizedBox(height: 12),
-                _buildTransferCard(theme),
+                _buildTransferCard(theme, status),
                 const SizedBox(height: 12),
                 SecurityCenterCard(client: _controller.targetClient),
               ],

@@ -24,10 +24,15 @@ class EncryptedBackupSheet extends StatefulWidget {
 }
 
 class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
-  static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color sheetBg = Color(0xFF161424);
   static const Color surfaceBg = Color(0xFF1E1B2E);
   static const Color borderColor = Color(0xFF2E2A4A);
+
+  Color _accentOn(BuildContext context, Color bg) => ensureMinContrast(
+        StatusTheme.of(context).accent,
+        bg,
+        minRatio: kWcagMinNormalTextContrast,
+      );
 
   final TextEditingController _exportPassphraseCtrl = TextEditingController();
   final TextEditingController _restoreEnvelopeCtrl = TextEditingController();
@@ -184,12 +189,12 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: amethystAccent.withValues(alpha: 0.15),
+                      color: _accentOn(context, sheetBg).withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.lock_outline,
-                      color: amethystAccent,
+                      color: _accentOn(context, sheetBg),
                       size: 22,
                     ),
                   ),
@@ -209,9 +214,9 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             ),
             const SizedBox(height: 12),
             TabBar(
-              indicatorColor: amethystAccent,
+              indicatorColor: _accentOn(context, sheetBg),
               indicatorWeight: 3,
-              labelColor: amethystAccent,
+              labelColor: _accentOn(context, sheetBg),
               unselectedLabelColor: Colors.white60,
               labelStyle: tabLabelStyle?.copyWith(fontWeight: FontWeight.w600),
               unselectedLabelStyle: tabLabelStyle,
@@ -241,6 +246,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
   }
 
   Widget _buildExportTab() {
+    final accent = _accentOn(context, surfaceBg);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -260,14 +266,14 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: surfaceBg,
-              prefixIcon: const Icon(Icons.lock_outline, color: amethystAccent),
+              prefixIcon: Icon(Icons.lock_outline, color: accent),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: borderColor),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: amethystAccent, width: 2),
+                borderSide: BorderSide(color: accent, width: 2),
               ),
             ),
           ),
@@ -282,8 +288,8 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
           ElevatedButton.icon(
             key: const Key('btn_generate_encrypted_backup'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: amethystAccent,
-              foregroundColor: sheetBg,
+              backgroundColor: accent,
+              foregroundColor: bestForegroundColor(accent),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -330,10 +336,10 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                       ),
                     );
                   },
-                  icon: const Icon(Icons.copy, size: 16, color: amethystAccent),
+                  icon: Icon(Icons.copy, size: 16, color: accent),
                   label: Text(
                     tr('Copiar JSON'),
-                    style: const TextStyle(color: amethystAccent, fontSize: 12),
+                    style: TextStyle(color: accent, fontSize: 12),
                   ),
                 ),
               ],
@@ -363,6 +369,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
   }
 
   Widget _buildRestoreTab() {
+    final accent = _accentOn(context, surfaceBg);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -394,7 +401,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: amethystAccent, width: 2),
+                borderSide: BorderSide(color: accent, width: 2),
               ),
             ),
           ),
@@ -409,14 +416,14 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               labelStyle: const TextStyle(color: Colors.white70),
               filled: true,
               fillColor: surfaceBg,
-              prefixIcon: const Icon(Icons.lock_outline, color: amethystAccent),
+              prefixIcon: Icon(Icons.lock_outline, color: accent),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: borderColor),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: amethystAccent, width: 2),
+                borderSide: BorderSide(color: accent, width: 2),
               ),
             ),
           ),
@@ -446,8 +453,8 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
           ElevatedButton.icon(
             key: const Key('btn_execute_encrypted_restore'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: amethystAccent,
-              foregroundColor: sheetBg,
+              backgroundColor: accent,
+              foregroundColor: bestForegroundColor(accent),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),

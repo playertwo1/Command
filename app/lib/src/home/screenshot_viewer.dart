@@ -3,8 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:command/core/command_client/models/screenshot_models.dart';
-import 'package:command/core/i18n/i18n.dart';
+import 'package:command/core/core.dart';
 
 enum AnnotationMode { none, pen, rectangle }
 
@@ -85,7 +84,7 @@ class ScreenshotViewerPage extends StatefulWidget {
 class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
   final GlobalKey _repaintBoundaryKey = GlobalKey();
   AnnotationMode _activeMode = AnnotationMode.none;
-  Color _selectedColor = const Color(0xFFA78BFA); // Amethyst padrão
+  Color _selectedColor = kThemePresets.first.accent; // Amethyst padrão
   final List<AnnotationItem> _annotations = [];
   Offset? _dragStart;
   Offset? _dragCurrent;
@@ -410,11 +409,11 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                     Wrap(
                       spacing: 4,
                       children: [
-                        for (final swatch in const [
-                          MapEntry('Ametista', Color(0xFFA78BFA)),
-                          MapEntry('Amarelo', Color(0xFFFBBF24)),
-                          MapEntry('Verde', Color(0xFF34D5A0)),
-                          MapEntry('Vermelho', Color(0xFFF87171)),
+                        for (final swatch in [
+                          MapEntry('Ametista', StatusTheme.of(context).accent),
+                          MapEntry('Amarelo', StatusTheme.of(context).warning),
+                          MapEntry('Verde', StatusTheme.of(context).success),
+                          MapEntry('Vermelho', StatusTheme.of(context).error),
                         ])
                           Semantics(
                             label: tr(swatch.key),

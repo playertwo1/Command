@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:command/core/core.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -276,8 +277,15 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final status = StatusTheme.of(context);
+    const dialogBg = Color(0xFF161424);
+    final accentOnDark = ensureMinContrast(
+      status.accent,
+      dialogBg,
+      minRatio: 4.5,
+    );
     return AlertDialog(
-      backgroundColor: const Color(0xFF161424),
+      backgroundColor: dialogBg,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: const BorderSide(color: Color(0xFF2E2A4A), width: 1.5),
@@ -287,12 +295,12 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+              color: accentOnDark.withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.shield_outlined,
-              color: Color(0xFFA78BFA),
+              color: accentOnDark,
               size: 24,
             ),
           ),
@@ -316,8 +324,8 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
           children: [
             Text(
               'Ação protegida: ${widget.actionTitle}',
-              style: const TextStyle(
-                color: Color(0xFFA78BFA),
+              style: TextStyle(
+                color: accentOnDark,
                 fontWeight: FontWeight.w600,
                 fontSize: 14,
               ),
@@ -354,8 +362,8 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(
-                    color: Color(0xFFA78BFA),
+                  borderSide: BorderSide(
+                    color: accentOnDark,
                     width: 2,
                   ),
                 ),
@@ -378,8 +386,8 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFA78BFA),
-            foregroundColor: const Color(0xFF161424),
+            backgroundColor: accentOnDark,
+            foregroundColor: dialogBg,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
             ),
@@ -469,7 +477,11 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
     }
   }
 
-  InputDecoration _pinDecoration(String label, {String? errorText}) {
+  InputDecoration _pinDecoration(
+    String label,
+    Color accentOnDark, {
+    String? errorText,
+  }) {
     return InputDecoration(
       labelText: label,
       labelStyle: const TextStyle(color: Colors.white60, fontSize: 13),
@@ -483,8 +495,8 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(
-          color: Color(0xFFA78BFA),
+        borderSide: BorderSide(
+          color: accentOnDark,
           width: 2,
         ),
       ),
@@ -493,8 +505,15 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final status = StatusTheme.of(context);
+    const dialogBg = Color(0xFF161424);
+    final accentOnDark = ensureMinContrast(
+      status.accent,
+      dialogBg,
+      minRatio: 4.5,
+    );
     return AlertDialog(
-      backgroundColor: const Color(0xFF161424),
+      backgroundColor: dialogBg,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: const BorderSide(color: Color(0xFF2E2A4A), width: 1.5),
@@ -504,12 +523,12 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+              color: accentOnDark.withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.key_outlined,
-              color: Color(0xFFA78BFA),
+              color: accentOnDark,
               size: 22,
             ),
           ),
@@ -551,7 +570,7 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
                 letterSpacing: 10,
                 fontWeight: FontWeight.bold,
               ),
-              decoration: _pinDecoration('Novo PIN (4 dígitos)'),
+              decoration: _pinDecoration('Novo PIN (4 dígitos)', accentOnDark),
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 12),
@@ -571,6 +590,7 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
               ),
               decoration: _pinDecoration(
                 'Confirmar PIN',
+                accentOnDark,
                 errorText: _errorMessage,
               ),
               onSubmitted: (_) => _submit(),
@@ -595,8 +615,8 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
         ElevatedButton(
           key: const Key('btn_pin_setup_confirm'),
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFA78BFA),
-            foregroundColor: const Color(0xFF161424),
+            backgroundColor: accentOnDark,
+            foregroundColor: dialogBg,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
             ),

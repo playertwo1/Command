@@ -43,67 +43,84 @@ class StatusConnectionSection extends StatelessWidget {
     if (!stats.hasBattery || stats.batteryPercent == null) {
       return const SizedBox.shrink();
     }
-    return Padding(
-      padding: const EdgeInsets.only(left: 6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 8,
-          vertical: 4,
-        ),
-        decoration: BoxDecoration(
-          color:
-              (stats.isCharging == true
-                      ? const Color(0xFF34D5A0)
-                      : const Color(0xFFA78BFA))
-                  .withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color:
-                (stats.isCharging == true
-                        ? const Color(0xFF34D5A0)
-                        : const Color(0xFFA78BFA))
-                    .withValues(alpha: 0.35),
-            width: 0.8,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              stats.isCharging == true
-                  ? Icons.bolt
-                  : (stats.batteryPercent! <= 20
-                        ? Icons.battery_alert
-                        : Icons.battery_std),
-              size: 13,
-              color: stats.isCharging == true
-                  ? const Color(0xFF34D5A0)
-                  : (stats.batteryPercent! <= 20
-                        ? const Color(0xFFF87171)
-                        : const Color(0xFFA78BFA)),
+    return Builder(
+      builder: (context) {
+        final status = StatusTheme.of(context);
+        final surface = Theme.of(context).colorScheme.surface;
+        final isCharging = stats.isCharging == true;
+        final isLow = stats.batteryPercent! <= 20;
+        final bgTone = isCharging ? status.success : status.accent;
+        final fgTone = isCharging
+            ? status.success
+            : (isLow ? status.error : status.accent);
+        final fgColor = StatusTheme.onTintedSurface(
+          fgTone,
+          surface,
+          tintAlpha: 0.15,
+        );
+        return Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 4,
             ),
-            const SizedBox(width: 3),
-            Text(
-              '${stats.batteryPercent}%',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: stats.isCharging == true
-                    ? const Color(0xFF34D5A0)
-                    : (stats.batteryPercent! <= 20
-                          ? const Color(0xFFF87171)
-                          : const Color(0xFFA78BFA)),
+            decoration: BoxDecoration(
+              color: bgTone.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: bgTone.withValues(alpha: 0.35),
+                width: 0.8,
               ),
             ),
-          ],
-        ),
-      ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isCharging
+                      ? Icons.bolt
+                      : (isLow ? Icons.battery_alert : Icons.battery_std),
+                  size: 13,
+                  color: fgColor,
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  '${stats.batteryPercent}%',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: fgColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
+    final surface = theme.colorScheme.surface;
+    final stateColor = isConnected ? status.success : status.error;
+    final stateOnTint = StatusTheme.onTintedSurface(
+      stateColor,
+      surface,
+      tintAlpha: 0.2,
+    );
+    final errorBannerFg = StatusTheme.onTintedSurface(
+      status.error,
+      surface,
+      tintAlpha: 0.12,
+    );
+    final reconnectFg = StatusTheme.onTintedSurface(
+      status.accent,
+      surface,
+      tintAlpha: 0.12,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -112,10 +129,10 @@ class StatusConnectionSection extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFF87171).withValues(alpha: 0.12),
+              color: status.error.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: const Color(0xFFF87171).withValues(alpha: 0.4),
+                color: status.error.withValues(alpha: 0.4),
                 width: 1.0,
               ),
             ),
@@ -124,9 +141,9 @@ class StatusConnectionSection extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.wifi_off,
-                      color: Color(0xFFF87171),
+                      color: errorBannerFg,
                       size: 24,
                     ),
                     const SizedBox(width: 12),
@@ -136,10 +153,10 @@ class StatusConnectionSection extends StatelessWidget {
                         children: [
                           Text(
                             tr('Command Bridge Desconectado'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
-                              color: Color(0xFFF87171),
+                              color: errorBannerFg,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -174,7 +191,7 @@ class StatusConnectionSection extends StatelessWidget {
                     ),
                     TextButton.icon(
                       style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFFA78BFA),
+                        foregroundColor: reconnectFg,
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                       ),
                       onPressed: onReconnect,
@@ -195,9 +212,7 @@ class StatusConnectionSection extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
             side: BorderSide(
-              color: isConnected
-                  ? const Color(0xFF34D5A0).withValues(alpha: 0.6)
-                  : const Color(0xFFF87171).withValues(alpha: 0.6),
+              color: stateColor.withValues(alpha: 0.6),
               width: 1.5,
             ),
           ),
@@ -211,16 +226,12 @@ class StatusConnectionSection extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: isConnected
-                          ? const Color(0xFF34D5A0).withValues(alpha: 0.15)
-                          : const Color(0xFFF87171).withValues(alpha: 0.15),
+                      color: stateColor.withValues(alpha: 0.15),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       Icons.computer,
-                      color: isConnected
-                          ? const Color(0xFF34D5A0)
-                          : const Color(0xFFF87171),
+                      color: stateOnTint,
                       size: 26,
                     ),
                   ),
@@ -275,13 +286,7 @@ class StatusConnectionSection extends StatelessWidget {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: isConnected
-                                  ? const Color(
-                                      0xFF34D5A0,
-                                    ).withValues(alpha: 0.2)
-                                  : const Color(
-                                      0xFFF87171,
-                                    ).withValues(alpha: 0.2),
+                              color: stateColor.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Row(
@@ -291,9 +296,7 @@ class StatusConnectionSection extends StatelessWidget {
                                   width: 8,
                                   height: 8,
                                   decoration: BoxDecoration(
-                                    color: isConnected
-                                        ? const Color(0xFF34D5A0)
-                                        : const Color(0xFFF87171),
+                                    color: stateOnTint,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -303,9 +306,7 @@ class StatusConnectionSection extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: isConnected
-                                        ? const Color(0xFF34D5A0)
-                                        : const Color(0xFFF87171),
+                                    color: stateOnTint,
                                   ),
                                 ),
                               ],

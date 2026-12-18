@@ -1,9 +1,10 @@
+import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
 /// Até 60°C verde, até 80°C âmbar, acima disso vermelho.
-Color thermalColor(double? celsius) {
-  if (celsius == null) return const Color(0xFF9CA3AF);
-  if (celsius <= 60) return const Color(0xFF34D5A0);
-  if (celsius <= 80) return const Color(0xFFF0B65F);
-  return const Color(0xFFF87171);
+Color thermalColor(double? celsius, StatusTheme status) {
+  if (celsius == null) return status.neutral;
+  if (celsius <= 60) return status.success;
+  if (celsius <= 80) return status.warning;
+  return status.error;
 }

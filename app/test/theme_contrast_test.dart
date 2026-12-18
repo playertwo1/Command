@@ -1,12 +1,21 @@
+import 'dart:io';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/home/local_quick_command_bar.dart';
+import 'package:command/src/home/status_latency_badge.dart';
+import 'package:command/src/home/thermal_color.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
+import 'package:command/src/routines/routine_builder_page.dart';
+import 'package:command/src/transfers/remote_file_manager_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeRemoteInputClient extends CommandClient {
-  _FakeRemoteInputClient() : super(baseUrl: 'https://test.deck');
+  _FakeRemoteInputClient({this.directoryItems = const []})
+      : super(baseUrl: 'https://test.deck');
+
+  final List<DirectoryBrowseItem> directoryItems;
 
   @override
   Future<RemoteControlSessionInfo> startRemoteInputSession({
@@ -22,6 +31,22 @@ class _FakeRemoteInputClient extends CommandClient {
 
   @override
   Future<void> endRemoteInputSession({String? deviceId}) async {}
+
+  @override
+  Future<DirectoryBrowseResult> browseDirectory(
+    String rootId, {
+    String? subPath,
+    String? deviceId,
+  }) async {
+    return DirectoryBrowseResult(
+      rootId: rootId,
+      currentPath: subPath ?? '',
+      items: directoryItems,
+    );
+  }
+
+  @override
+  Future<List<AllowedApp>> getApps() async => const [];
 }
 
 void main() {
@@ -339,8 +364,375 @@ void main() {
             contrastRatio(helperColor!, const Color(0xFF13101C)),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
+
+          // Touch icon on trackpad surface must meet >= 3.0:1 non-text contrast.
+          final touchIcon = tester.widget<Icon>(find.byIcon(Icons.touch_app));
+          expect(touchIcon.color, isNotNull);
+          expect(
+            contrastRatio(touchIcon.color!, const Color(0xFF13101C)),
+            greaterThanOrEqualTo(kWcagMinNonTextContrast),
+          );
+
+          // Open keyboard sheet and verify hint text + character counter contrast.
+          final kbToggle = find.byIcon(Icons.keyboard);
+          if (kbToggle.evaluate().isNotEmpty) {
+            await tester.tap(kbToggle.first);
+            await tester.pumpAndSettle();
+            final textFields = tester.widgetList<TextField>(find.byType(TextField));
+            for (final tf in textFields) {
+              final hint = tf.decoration?.hintStyle?.color;
+              if (hint != null) {
+                expect(
+                  contrastRatio(
+                    hint,
+                    tf.decoration?.fillColor ?? const Color(0xFF13101C),
+                  ),
+                  greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                );
+              }
+              final counter = tf.decoration?.counterStyle?.color;
+              if (counter != null) {
+                expect(
+                  contrastRatio(counter, const Color(0xFF161424)),
+                  greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                );
+              }
+            }
+          }
         },
       );
     }
+  });
+
+  group('WCAG 2.2 — StatusTheme across all 6 presets (light & dark)', () {
+    for (final preset in kThemePresets) {
+      for (final brightness in [Brightness.dark, Brightness.light]) {
+        test('${preset.id} (${brightness.name}) StatusTheme tokens meet WCAG AA', () {
+          final theme = buildAppTheme(
+            ThemeSettings(presetId: preset.id),
+            brightness,
+          );
+          final status = theme.extension<StatusTheme>();
+          expect(status, isNotNull);
+
+          final scheme = theme.colorScheme;
+          final surfaces = brightness == Brightness.dark
+              ? [preset.background, preset.surface, preset.tile]
+              : [
+                  scheme.surface,
+                  scheme.surfaceContainerLow,
+                  scheme.surfaceContainerHighest,
+                ];
+
+          final textTokens = <String, Color>{
+            'success': status!.success,
+            'warning': status.warning,
+            'error': status.error,
+            'info': status.info,
+            'accent': status.accent,
+            'neutral': status.neutral,
+            'mutedText': status.mutedText,
+          };
+
+          for (final surface in surfaces) {
+            for (final entry in textTokens.entries) {
+              final ratio = contrastRatio(entry.value, surface);
+              expect(
+                ratio,
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} StatusTheme.${entry.key} '
+                    '(${entry.value}) vs $surface had ratio ${ratio.toStringAsFixed(2)}',
+              );
+            }
+
+            final borderRatio = contrastRatio(status.mutedBorder, surface);
+            expect(
+              borderRatio,
+              greaterThanOrEqualTo(kWcagMinNonTextContrast),
+              reason:
+                  '${preset.id} ${brightness.name} StatusTheme.mutedBorder '
+                  '(${status.mutedBorder}) vs $surface had ratio ${borderRatio.toStringAsFixed(2)}',
+            );
+          }
+        });
+      }
+    }
+
+    testWidgets('StatusTheme.of(context) falls back safely on bare MaterialApp', (
+      tester,
+    ) async {
+      late StatusTheme resolved;
+      late ColorScheme scheme;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) {
+              resolved = StatusTheme.of(context);
+              scheme = Theme.of(context).colorScheme;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      expect(
+        contrastRatio(resolved.success, scheme.surface),
+        greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+      );
+      expect(
+        contrastRatio(resolved.mutedBorder, scheme.surface),
+        greaterThanOrEqualTo(kWcagMinNonTextContrast),
+      );
+    });
+  });
+
+  group('WCAG 2.2 — thermalColor & StatusLatencyBadge across all 6 presets', () {
+    for (final preset in kThemePresets) {
+      for (final brightness in [Brightness.dark, Brightness.light]) {
+        test('thermalColor meets >= 4.5:1 in ${preset.id} (${brightness.name})', () {
+          final theme = buildAppTheme(
+            ThemeSettings(presetId: preset.id),
+            brightness,
+          );
+          final status = theme.extension<StatusTheme>()!;
+          final surface = theme.colorScheme.surface;
+
+          for (final temp in [null, 55.0, 75.0, 90.0]) {
+            final color = thermalColor(temp, status);
+            expect(
+              contrastRatio(color, surface),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+              reason:
+                  '${preset.id} ${brightness.name} thermalColor($temp) '
+                  'vs $surface',
+            );
+          }
+        });
+
+        testWidgets(
+          'StatusLatencyBadge meets WCAG AA in ${preset.id} (${brightness.name})',
+          (tester) async {
+            final theme = buildAppTheme(
+              ThemeSettings(presetId: preset.id),
+              brightness,
+            );
+            final surface = theme.colorScheme.surface;
+
+            for (final ms in [25, 100, 220]) {
+              await tester.pumpWidget(
+                MaterialApp(
+                  theme: theme,
+                  home: Scaffold(
+                    body: Center(
+                      child: StatusLatencyBadge(latencyMs: ms, jitterMs: 4),
+                    ),
+                  ),
+                ),
+              );
+
+              final container = tester.widget<Container>(
+                find.byKey(const ValueKey('latency_badge')),
+              );
+              final decoration = container.decoration! as BoxDecoration;
+              final fill = decoration.color!;
+              final blendedBg = Color.alphaBlend(fill, surface);
+              final border = (decoration.border! as Border).top.color;
+
+              final textWidget = tester.widget<Text>(
+                find.text('$ms ms (±4)'),
+              );
+              final iconWidget = tester.widget<Icon>(find.byIcon(Icons.wifi));
+
+              expect(
+                contrastRatio(textWidget.style!.color!, blendedBg),
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} ${ms}ms text contrast over blended bg',
+              );
+              expect(
+                contrastRatio(iconWidget.color!, blendedBg),
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} ${ms}ms icon contrast over blended bg',
+              );
+              expect(
+                contrastRatio(border, surface),
+                greaterThanOrEqualTo(kWcagMinNonTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} ${ms}ms border contrast over surface',
+              );
+            }
+          },
+        );
+      }
+    }
+  });
+
+  group('WCAG 2.2 — RemoteFileManagerPage light & dark contrast', () {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      testWidgets(
+        'RemoteFileManagerPage file rows & subtitle meet >= 4.5:1 (${brightness.name})',
+        (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
+          final surface = theme.colorScheme.surface;
+          final client = _FakeRemoteInputClient(
+            directoryItems: [
+              DirectoryBrowseItem(
+                name: 'Docs',
+                relativePath: 'Docs',
+                sizeBytes: 0,
+                modifiedAtUtc: DateTime.utc(2026, 1, 1),
+                extension: '',
+                isDirectory: true,
+              ),
+              DirectoryBrowseItem(
+                name: 'report.pdf',
+                relativePath: 'report.pdf',
+                sizeBytes: 4096,
+                modifiedAtUtc: DateTime.utc(2026, 1, 1),
+                extension: '.pdf',
+                isDirectory: false,
+              ),
+              DirectoryBrowseItem(
+                name: 'photo.png',
+                relativePath: 'photo.png',
+                sizeBytes: 8192,
+                modifiedAtUtc: DateTime.utc(2026, 1, 1),
+                extension: '.png',
+                isDirectory: false,
+              ),
+            ],
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: RemoteFileManagerPage(
+                client: client,
+                targetPcName: 'Workstation',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Ensure no Colors.white* text is painted on a light Scaffold.
+          final allTexts = tester.widgetList<Text>(find.byType(Text));
+          for (final t in allTexts) {
+            final c = t.style?.color;
+            if (c != null && brightness == Brightness.light) {
+              expect(
+                c == Colors.white ||
+                    c == Colors.white70 ||
+                    c == Colors.white60 ||
+                    c == Colors.white54 ||
+                    c == Colors.white38 ||
+                    c == Colors.white24,
+                isFalse,
+                reason:
+                    'Light theme RemoteFileManagerPage text "${t.data}" used white foreground $c',
+              );
+            }
+          }
+
+          // Check subtitle and file row title contrast against surface.
+          final pcSubtitle = tester.widget<Text>(
+            find.textContaining('Workstation'),
+          );
+          expect(
+            contrastRatio(pcSubtitle.style!.color!, surface),
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          );
+
+          final pdfFinder = find.text('report.pdf');
+          final pdfTitle = tester.widget<Text>(pdfFinder);
+          final pdfColor =
+              pdfTitle.style?.color ??
+              DefaultTextStyle.of(tester.element(pdfFinder)).style.color!;
+          expect(
+            contrastRatio(pdfColor, surface),
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          );
+        },
+      );
+    }
+  });
+
+  group('WCAG 2.2 — RoutineBuilderPage hint & border contrast', () {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      testWidgets(
+        'RoutineBuilderPage input hints >= 4.5:1 and borders >= 3.0:1 (${brightness.name})',
+        (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
+          final client = _FakeRemoteInputClient();
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: RoutineBuilderPage(client: client),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          const cardBg = Color(0xFF161424);
+          final fields = tester.widgetList<TextField>(find.byType(TextField));
+          expect(fields, isNotEmpty);
+
+          for (final field in fields) {
+            final dec = field.decoration;
+            expect(dec, isNotNull);
+            final hintColor = dec!.hintStyle?.color;
+            if (hintColor != null) {
+              expect(
+                contrastRatio(hintColor, cardBg),
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                reason: 'RoutineBuilderPage hint contrast (${brightness.name})',
+              );
+            }
+            final enabledBorder = dec.enabledBorder;
+            if (enabledBorder is OutlineInputBorder) {
+              expect(
+                contrastRatio(enabledBorder.borderSide.color, cardBg),
+                greaterThanOrEqualTo(kWcagMinNonTextContrast),
+                reason: 'RoutineBuilderPage enabledBorder contrast (${brightness.name})',
+              );
+            }
+          }
+        },
+      );
+    }
+  });
+
+  group('Static regression — no dark-mode pastel hex literals outside core/theme', () {
+    test('lib/ outside lib/core/theme/ contains 0 forbidden pastel hex literals', () {
+      final libDir = Directory('lib');
+      expect(libDir.existsSync(), isTrue);
+
+      final forbidden = RegExp(
+        r'0x[0-9a-fA-F]{2}(34D5A0|F87171|A78BFA|F0B65F|FBBF24|10B981|F59E0B|EF4444)',
+        caseSensitive: false,
+      );
+
+      final violations = <String>[];
+      for (final entity in libDir.listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        final normalized = entity.path.replaceAll('\\', '/');
+        if (normalized.contains('lib/core/theme/')) continue;
+
+        final lines = entity.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          if (forbidden.hasMatch(lines[i])) {
+            violations.add('$normalized:${i + 1}: ${lines[i].trim()}');
+          }
+        }
+      }
+
+      expect(
+        violations,
+        isEmpty,
+        reason:
+            'Found hardcoded dark-mode pastel hex literals outside lib/core/theme/:\n'
+            '${violations.join('\n')}',
+      );
+    });
   });
 }

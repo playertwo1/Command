@@ -27,6 +27,17 @@ class StatusScreenshotCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
+    final errorFg = StatusTheme.onTintedSurface(
+      status.error,
+      theme.colorScheme.surface,
+      tintAlpha: 0.12,
+    );
+    final captureBtnFg =
+        contrastRatio(Colors.white, status.accent) >=
+            contrastRatio(Colors.black, status.accent)
+        ? Colors.white
+        : Colors.black;
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
@@ -46,10 +57,10 @@ class StatusScreenshotCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.photo_camera_outlined,
                       size: 20,
-                      color: Color(0xFFA78BFA),
+                      color: status.accent,
                     ),
                     const SizedBox(width: 8),
                     Text(
@@ -82,25 +93,25 @@ class StatusScreenshotCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                  color: status.error.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: const Color(0xFFF87171).withValues(alpha: 0.3),
+                    color: status.error.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.lock_outline,
-                      color: Color(0xFFF87171),
+                      color: errorFg,
                       size: 20,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         error!,
-                        style: const TextStyle(
-                          color: Color(0xFFF87171),
+                        style: TextStyle(
+                          color: errorFg,
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                         ),
@@ -149,8 +160,8 @@ class StatusScreenshotCard extends StatelessWidget {
                         : tr('Válido por 10 min'),
                     style: TextStyle(
                       color: lastScreenshot!.isExpired
-                          ? const Color(0xFFF87171)
-                          : const Color(0xFF34D5A0),
+                          ? status.error
+                          : status.success,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -221,20 +232,20 @@ class StatusScreenshotCard extends StatelessWidget {
                 width: double.infinity,
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFA78BFA),
-                    foregroundColor: Colors.black,
+                    backgroundColor: status.accent,
+                    foregroundColor: captureBtnFg,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   icon: capturing
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.black,
+                            color: captureBtnFg,
                           ),
                         )
                       : const Icon(Icons.camera_alt, size: 18),

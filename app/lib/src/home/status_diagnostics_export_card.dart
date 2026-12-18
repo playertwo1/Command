@@ -13,13 +13,21 @@ class StatusDiagnosticsExportCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
+    final surface = theme.colorScheme.surface;
+    final accentFg = StatusTheme.onTintedSurface(
+      status.accent,
+      surface,
+      tintAlpha: 0.15,
+      minRatio: kWcagMinNormalTextContrast,
+    );
     return Card(
       elevation: 0,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: const Color(0xFFA78BFA).withValues(alpha: 0.25),
+          color: status.mutedBorder,
         ),
       ),
       child: Padding(
@@ -32,12 +40,12 @@ class StatusDiagnosticsExportCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+                    color: status.accent.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.health_and_safety_outlined,
-                    color: Color(0xFFA78BFA),
+                    color: accentFg,
                     size: 20,
                   ),
                 ),
@@ -73,10 +81,8 @@ class StatusDiagnosticsExportCard extends StatelessWidget {
                     key: const ValueKey('export_diagnostics_card_button'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      backgroundColor: const Color(
-                        0xFFA78BFA,
-                      ).withValues(alpha: 0.15),
-                      foregroundColor: const Color(0xFFA78BFA),
+                      backgroundColor: status.accent.withValues(alpha: 0.15),
+                      foregroundColor: accentFg,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),

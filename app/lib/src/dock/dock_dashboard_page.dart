@@ -43,7 +43,6 @@ class DockDashboardPage extends StatefulWidget {
 
   static const Duration staleThreshold = Duration(seconds: 10);
 
-  static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color primaryContainer = Color(0xFFB76DFF);
   static const Color darkBackground = Color(0xFF050408);
   static const Color metricCardBg = Color(0xFF1A1625);
@@ -51,9 +50,20 @@ class DockDashboardPage extends StatefulWidget {
   static const Color buttonBg = Color(0xFF271E35);
   static const Color borderColor = Color(0xFF352B45);
   static const Color mutedText = Color(0xFFA99FB8);
-  static const Color successColor = Color(0xFF34D5A0);
-  static const Color warningColor = Color(0xFFF0B65F);
-  static const Color dangerColor = Color(0xFFF87171);
+
+  static Color _onDark(Color token) => ensureMinContrast(
+    token,
+    surfaceContainer,
+    minRatio: kWcagMinNormalTextContrast,
+  );
+  static Color accentOf(BuildContext context) =>
+      _onDark(StatusTheme.of(context).accent);
+  static Color successOf(BuildContext context) =>
+      _onDark(StatusTheme.of(context).success);
+  static Color warningOf(BuildContext context) =>
+      _onDark(StatusTheme.of(context).warning);
+  static Color dangerOf(BuildContext context) =>
+      _onDark(StatusTheme.of(context).error);
 
   @override
   State<DockDashboardPage> createState() => _DockDashboardPageState();
@@ -149,8 +159,8 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                 'PC-alvo: {pcName}\nDeseja realmente executar "{actionName}"?',
                 {'pcName': _effectivePcName, 'actionName': actionName},
               ),
-              style: const TextStyle(
-                color: DockDashboardPage.amethystAccent,
+              style: TextStyle(
+                color: DockDashboardPage.accentOf(ctx),
                 fontWeight: FontWeight.bold,
                 fontSize: 14,
               ),
@@ -178,7 +188,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: DockDashboardPage.amethystAccent,
+              backgroundColor: DockDashboardPage.accentOf(ctx),
               foregroundColor: Colors.black,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -353,19 +363,19 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                     Container(
                       padding: const EdgeInsets.all(7),
                       decoration: BoxDecoration(
-                        color: DockDashboardPage.amethystAccent.withValues(
+                        color: DockDashboardPage.accentOf(context).withValues(
                           alpha: 0.16,
                         ),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: DockDashboardPage.amethystAccent.withValues(
+                          color: DockDashboardPage.accentOf(context).withValues(
                             alpha: 0.35,
                           ),
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.dock_outlined,
-                        color: DockDashboardPage.amethystAccent,
+                        color: DockDashboardPage.accentOf(context),
                         size: 20,
                       ),
                     ),
@@ -531,12 +541,12 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                       child: ElevatedButton.icon(
                         key: const ValueKey('dock_btn_lock'),
                         icon: _runningAction == _DockAction.lock
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 16,
                                 height: 16,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: DockDashboardPage.amethystAccent,
+                                  color: DockDashboardPage.accentOf(context),
                                 ),
                               )
                             : const Icon(Icons.lock_outline, size: 18),
@@ -561,7 +571,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                             borderRadius: BorderRadius.circular(10),
                             side: BorderSide(
                               color: canLock
-                                  ? DockDashboardPage.amethystAccent
+                                  ? DockDashboardPage.accentOf(context)
                                   : DockDashboardPage.borderColor,
                             ),
                           ),
@@ -578,12 +588,12 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                       child: ElevatedButton.icon(
                         key: const ValueKey('dock_btn_capture'),
                         icon: _runningAction == _DockAction.capture
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 16,
                                 height: 16,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: DockDashboardPage.amethystAccent,
+                                  color: DockDashboardPage.accentOf(context),
                                 ),
                               )
                             : const Icon(Icons.screenshot_monitor, size: 18),
@@ -686,20 +696,20 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
 
     switch (state) {
       case _FreshnessState.live:
-        accent = DockDashboardPage.successColor;
+        accent = DockDashboardPage.successOf(context);
         icon = Icons.check_circle;
         final secs = age?.inSeconds ?? 0;
         label = secs == 0
             ? tr('Ao vivo · agora')
             : tr('Ao vivo · há {s}s', {'s': secs});
       case _FreshnessState.stale:
-        accent = DockDashboardPage.warningColor;
+        accent = DockDashboardPage.warningOf(context);
         icon = Icons.warning_amber_rounded;
         label = age != null
             ? tr('Desatualizado · há {s}s', {'s': age.inSeconds})
             : tr('Aguardando dados');
       case _FreshnessState.offline:
-        accent = DockDashboardPage.dangerColor;
+        accent = DockDashboardPage.dangerOf(context);
         icon = Icons.cloud_off_rounded;
         label = age != null
             ? tr('Offline · há {s}s', {'s': age.inSeconds})
@@ -749,17 +759,17 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
           color: DockDashboardPage.surfaceContainer,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: DockDashboardPage.amethystAccent.withValues(alpha: 0.45),
+            color: DockDashboardPage.accentOf(context).withValues(alpha: 0.45),
           ),
         ),
         child: Row(
           children: [
-            const SizedBox(
+            SizedBox(
               width: 14,
               height: 14,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: DockDashboardPage.amethystAccent,
+                color: DockDashboardPage.accentOf(context),
               ),
             ),
             const SizedBox(width: 8),
@@ -784,8 +794,8 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
     if (feedback != null) {
       final isSuccess = feedback.tone == _DockFeedbackTone.success;
       final accent = isSuccess
-          ? DockDashboardPage.successColor
-          : DockDashboardPage.dangerColor;
+          ? DockDashboardPage.successOf(context)
+          : DockDashboardPage.dangerOf(context);
       final icon = isSuccess ? Icons.check_circle : Icons.error_outline;
 
       return Container(
@@ -838,14 +848,14 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
         color: DockDashboardPage.surfaceContainer,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: DockDashboardPage.warningColor.withValues(alpha: 0.45),
+          color: DockDashboardPage.warningOf(context).withValues(alpha: 0.45),
         ),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.info_outline,
-            color: DockDashboardPage.warningColor,
+            color: DockDashboardPage.warningOf(context),
             size: 16,
           ),
           const SizedBox(width: 8),
@@ -879,14 +889,14 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
     final Color barColor = isStale
         ? DockDashboardPage.mutedText.withValues(alpha: 0.4)
         : ratio > 0.85
-        ? DockDashboardPage.dangerColor
+        ? DockDashboardPage.dangerOf(context)
         : ratio > 0.7
-        ? DockDashboardPage.warningColor
+        ? DockDashboardPage.warningOf(context)
         : DockDashboardPage.primaryContainer;
 
     final Color iconColor = isStale
         ? DockDashboardPage.mutedText.withValues(alpha: 0.55)
-        : DockDashboardPage.amethystAccent;
+        : DockDashboardPage.accentOf(context);
 
     final Color valueColor = isStale
         ? DockDashboardPage.mutedText

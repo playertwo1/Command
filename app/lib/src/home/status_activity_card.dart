@@ -31,6 +31,7 @@ class StatusActivityCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
@@ -51,10 +52,10 @@ class StatusActivityCard extends StatelessWidget {
                 Expanded(
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.history_rounded,
                         size: 20,
-                        color: Color(0xFFA78BFA),
+                        color: status.accent,
                       ),
                       const SizedBox(width: 8),
                       Flexible(
@@ -135,7 +136,7 @@ class StatusActivityCard extends StatelessWidget {
                         .join(', '),
                   }),
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFFF0B65F),
+                    color: status.warning,
                     fontSize: 12,
                   ),
                 ),
@@ -172,10 +173,15 @@ class StatusActivityCard extends StatelessWidget {
                   final isSuccess = job.status == 'succeeded';
                   final isFailed = job.status == 'failed';
                   final color = isSuccess
-                      ? const Color(0xFF34D5A0)
+                      ? status.success
                       : isFailed
-                      ? const Color(0xFFF87171)
-                      : const Color(0xFFF0B65F);
+                      ? status.error
+                      : status.warning;
+                  final badgeFg = StatusTheme.onTintedSurface(
+                    color,
+                    theme.colorScheme.surface,
+                    tintAlpha: 0.15,
+                  );
                   final icon = isSuccess
                       ? Icons.check_circle_outline
                       : isFailed
@@ -209,7 +215,7 @@ class StatusActivityCard extends StatelessWidget {
                               : 'Estado: ${job.status} · ${job.createdAtUtc.toLocal().toString().length >= 19 ? job.createdAtUtc.toLocal().toString().substring(11, 19) : ""}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: isFailed
-                                ? const Color(0xFFF87171)
+                                ? status.error
                                 : theme.colorScheme.onSurfaceVariant,
                             fontSize: 11,
                             fontFamily: 'monospace',
@@ -222,8 +228,8 @@ class StatusActivityCard extends StatelessWidget {
                               tr(
                                 'Estado indeterminado: verifique o PC antes de reenviar (sem retry automático).',
                               ),
-                              style: const TextStyle(
-                                color: Color(0xFFF0B65F),
+                              style: TextStyle(
+                                color: status.warning,
                                 fontSize: 10,
                               ),
                             ),
@@ -235,8 +241,8 @@ class StatusActivityCard extends StatelessWidget {
                               tr(
                                 'Falha: confira a conexão e o alvo antes de tentar novamente.',
                               ),
-                              style: const TextStyle(
-                                color: Color(0xFFF87171),
+                              style: TextStyle(
+                                color: status.error,
                                 fontSize: 10,
                               ),
                             ),
@@ -256,7 +262,7 @@ class StatusActivityCard extends StatelessWidget {
                         job.status,
                         style: TextStyle(
                           fontSize: 10,
-                          color: color,
+                          color: badgeFg,
                           fontWeight: FontWeight.bold,
                           fontFamily: 'monospace',
                         ),
