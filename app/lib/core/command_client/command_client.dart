@@ -177,8 +177,16 @@ class CommandClient {
   Future<DevicePermissionModel> setDeviceRole(String deviceId, String role) => security.setDeviceRole(deviceId, role);
   Future<List<SecurityAuditEntryModel>> getSecurityAudit({int limit = 100}) => security.getSecurityAudit(limit: limit);
   Future<EncryptedBackupEnvelopeModel> exportEncryptedBackup(String passphrase) => security.exportEncryptedBackup(passphrase);
-  Future<EncryptedBackupRestoreResultModel> restoreEncryptedBackup(EncryptedBackupEnvelopeModel envelope, String passphrase) =>
-      security.restoreEncryptedBackup(envelope, passphrase);
+  Future<EncryptedBackupRestoreResultModel> restoreEncryptedBackup(
+    EncryptedBackupEnvelopeModel envelope,
+    String passphrase, {
+    bool stripPrivileged = false,
+  }) =>
+      security.restoreEncryptedBackup(
+        envelope,
+        passphrase,
+        stripPrivileged: stripPrivileged,
+      );
   Future<UpdateStatusModel> getUpdateStatus() => security.getUpdateStatus();
   Future<SystemStabilityModel> getSystemStability() => security.getSystemStability();
 
