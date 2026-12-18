@@ -82,12 +82,12 @@ class BackgroundActionExecutor {
     final pc = await _loadCurrentPc();
 
     if (pc == null) {
-      const msg = 'Nenhum PC pareado. Abra o Command para parear seu PC.';
+      final msg = tr('Nenhum PC pareado. Abra o Command para parear seu PC.');
       _notificationService.notifyJobCompleted(
-        title: 'Command — Ação rápida',
+        title: tr('Command — Ação rápida'),
         message: msg,
       );
-      return const BackgroundActionResult(ok: false, message: msg);
+      return BackgroundActionResult(ok: false, message: msg);
     }
 
     try {
@@ -102,12 +102,12 @@ class BackgroundActionExecutor {
         case 'routine':
           return await _executeWorkModeRoutine(pc, routineId: routineId);
         default:
-          final msg = 'Ação desconhecida: $normalized';
+          final msg = tr('Ação desconhecida: {action}', {'action': normalized});
           return BackgroundActionResult(ok: false, message: msg);
       }
     } catch (e) {
       final safeErr = MobileNotificationService.sanitizeNotificationText(
-        'Não foi possível concluir a ação em ${pc.name}.',
+        tr('Não foi possível concluir a ação em {name}.', {'name': pc.name}),
       );
       _notificationService.notifyJobCompleted(
         title: 'Command — ${pc.name}',
@@ -121,7 +121,7 @@ class BackgroundActionExecutor {
     final wol = pc.wolConfig;
     if (wol == null || !wol.isConfigured) {
       final msg = MobileNotificationService.sanitizeNotificationText(
-        'Wake-on-LAN não configurado para ${pc.name}.',
+        tr('Wake-on-LAN não configurado para {name}.', {'name': pc.name}),
       );
       _notificationService.notifyJobCompleted(
         title: 'Wake-on-LAN',
@@ -139,8 +139,8 @@ class BackgroundActionExecutor {
 
     final msg = MobileNotificationService.sanitizeNotificationText(
       sent
-          ? 'Pacote Wake-on-LAN enviado para ${pc.name}.'
-          : 'Falha ao enviar Wake-on-LAN para ${pc.name}.',
+          ? tr('Pacote Wake-on-LAN enviado para {name}.', {'name': pc.name})
+          : tr('Falha ao enviar Wake-on-LAN para {name}.', {'name': pc.name}),
     );
     _notificationService.notifyJobCompleted(
       title: 'Wake-on-LAN',
@@ -157,10 +157,10 @@ class BackgroundActionExecutor {
       deviceId: pc.id,
     );
     final msg = MobileNotificationService.sanitizeNotificationText(
-      'Tela capturada em ${pc.name}.',
+      tr('Tela capturada em {name}.', {'name': pc.name}),
     );
     _notificationService.notifyJobCompleted(
-      title: 'Captura de Tela',
+      title: tr('Captura de Tela'),
       message: msg,
     );
     return BackgroundActionResult(ok: true, message: msg);
@@ -177,10 +177,12 @@ class BackgroundActionExecutor {
 
     if (effectiveId == null || effectiveId.isEmpty) {
       final msg = MobileNotificationService.sanitizeNotificationText(
-        'Nenhuma rotina vinculada em ${pc.name}. Abra Ações para escolher.',
+        tr('Nenhuma rotina vinculada em {name}. Abra Ações para escolher.', {
+          'name': pc.name,
+        }),
       );
       _notificationService.notifyJobCompleted(
-        title: 'Atalho Android',
+        title: tr('Atalho Android'),
         message: msg,
       );
       return BackgroundActionResult(
@@ -192,10 +194,12 @@ class BackgroundActionExecutor {
 
     if (await _isPinGuardEnabled()) {
       final msg = MobileNotificationService.sanitizeNotificationText(
-        'Confirme com o PIN no Command para executar a rotina em ${pc.name}.',
+        tr('Confirme com o PIN no Command para executar a rotina em {name}.', {
+          'name': pc.name,
+        }),
       );
       _notificationService.notifyJobCompleted(
-        title: 'Confirmação necessária',
+        title: tr('Confirmação necessária'),
         message: msg,
       );
       return BackgroundActionResult(
@@ -211,10 +215,12 @@ class BackgroundActionExecutor {
     final target = selectWorkModeRoutine(routines, preferredId: effectiveId);
     if (target == null) {
       final msg = MobileNotificationService.sanitizeNotificationText(
-        'A rotina vinculada não foi encontrada em ${pc.name}. Escolha outra em Ações.',
+        tr('A rotina vinculada não foi encontrada em {name}. Escolha outra em Ações.', {
+          'name': pc.name,
+        }),
       );
       _notificationService.notifyJobCompleted(
-        title: 'Atalho Android',
+        title: tr('Atalho Android'),
         message: msg,
       );
       return BackgroundActionResult(
@@ -226,10 +232,12 @@ class BackgroundActionExecutor {
 
     if (target.requiresConfirmation) {
       final msg = MobileNotificationService.sanitizeNotificationText(
-        'Abra o Command para confirmar a execução de "${target.name}".',
+        tr('Abra o Command para confirmar a execução de "{routine}".', {
+          'routine': target.name,
+        }),
       );
       _notificationService.notifyJobCompleted(
-        title: 'Confirmação necessária',
+        title: tr('Confirmação necessária'),
         message: msg,
       );
       return BackgroundActionResult(
@@ -246,10 +254,13 @@ class BackgroundActionExecutor {
       deviceId: pc.id,
     );
     final msg = MobileNotificationService.sanitizeNotificationText(
-      'Rotina "${target.name}" executada em ${pc.name}.',
+      tr('Rotina "{routine}" executada em {name}.', {
+        'routine': target.name,
+        'name': pc.name,
+      }),
     );
     _notificationService.notifyJobCompleted(
-      title: 'Rotina executada',
+      title: tr('Rotina executada'),
       message: msg,
     );
     return BackgroundActionResult(ok: true, message: msg, routineId: target.id);
@@ -276,6 +287,7 @@ class BackgroundActionExecutor {
 @pragma('vm:entry-point')
 Future<void> commandBackgroundEntryPoint() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppLanguage.load();
   const channel = MethodChannel('command/background_actions');
   final notificationService = MobileNotificationService.instance;
   await notificationService.initialize(requestPermission: false);
