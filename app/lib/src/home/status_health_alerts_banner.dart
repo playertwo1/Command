@@ -30,59 +30,66 @@ class StatusHealthAlertsBanner extends StatelessWidget {
                 theme.colorScheme.surface,
                 tintAlpha: 0.15,
               );
-              return Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: tone.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: tone.withValues(alpha: 0.5),
-                    width: 1.2,
+              return AccessibleStatusRegion(
+                key: ValueKey('health_alert_${alert.id}'),
+                announcement: '${alert.title}. ${alert.message}',
+                assertiveness: isCritical
+                    ? Assertiveness.assertive
+                    : Assertiveness.polite,
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
                   ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      isCritical
-                          ? Icons.error_outline
-                          : Icons.warning_amber_rounded,
-                      color: toneFg,
-                      size: 26,
+                  decoration: BoxDecoration(
+                    color: tone.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: tone.withValues(alpha: 0.5),
+                      width: 1.2,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            alert.title,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              color: toneFg,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            alert.message,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 11,
-                              color: theme.colorScheme.onSurface,
-                            ),
-                          ),
-                        ],
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isCritical
+                            ? Icons.error_outline
+                            : Icons.warning_amber_rounded,
+                        color: toneFg,
+                        size: 26,
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 18),
-                      tooltip: tr('Dispensar alerta'),
-                      onPressed: () => onDismiss(alert.id),
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              alert.title,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: toneFg,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              alert.message,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 11,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        tooltip: tr('Dispensar alerta'),
+                        onPressed: () => onDismiss(alert.id),
+                      ),
+                    ],
+                  ),
                 ),
               );
             },
