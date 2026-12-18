@@ -16,7 +16,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeSignalRService extends SignalRService {
   @override
-  Future<void> updateUrl(String newBaseUrl, {String? apiKey}) async {
+  Future<void> updateUrl(
+    String newBaseUrl, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {
     currentUrl.value = newBaseUrl;
   }
 }
