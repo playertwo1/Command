@@ -68,11 +68,13 @@ namespace Command.Services
             {
                 processes = Process.GetProcesses();
             }
+#pragma warning disable CA1031 // Best-effort process enumeration returns empty snapshot on failure
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Falha ao obter lista de processos do sistema");
                 return new TopProcessesResponseDto();
             }
+#pragma warning restore CA1031
 
             foreach (var p in processes)
             {
@@ -88,12 +90,15 @@ namespace Command.Services
                     name = p.ProcessName;
                     memoryMB = (float)Math.Round(p.WorkingSet64 / (1024f * 1024f), 1);
                 }
-                catch
+#pragma warning disable CA1031 // Process may exit or deny access between enumeration and read
+                catch (Exception ex)
                 {
                     // Processo finalizado ou inacessível
+                    Lib.Log.Debug(ex, "TopProcesses: processo PID {Pid} inacessivel ou finalizado", pid);
                     p.Dispose();
                     continue;
                 }
+#pragma warning restore CA1031
 
                 // Cálculo do uso de CPU via delta de tempo do processador
                 try
@@ -111,11 +116,14 @@ namespace Command.Services
                     }
                     _cpuSnapshots[pid] = (currentCpu, now);
                 }
-                catch
+#pragma warning disable CA1031 // Kernel or elevated processes deny TotalProcessorTime access
+                catch (Exception ex)
                 {
                     // Sem permissão para ler TotalProcessorTime (ex.: Processos do Kernel ou UAC)
+                    Lib.Log.Debug(ex, "TopProcesses: sem permissao para ler CPU do processo PID {Pid}", pid);
                     cpuPercent = null;
                 }
+#pragma warning restore CA1031
                 finally
                 {
                     p.Dispose();

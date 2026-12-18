@@ -101,10 +101,13 @@ namespace Command.Services
                 using var p = Process.GetProcessById((int)pid);
                 return p.ProcessName;
             }
-            catch
+#pragma warning disable CA1031 // Foreground process may exit or deny access under UAC
+            catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "ForegroundWatcher: falha ao ler processo em primeiro plano");
                 return null;
             }
+#pragma warning restore CA1031
         }
 
         private static uint ForegroundPid()

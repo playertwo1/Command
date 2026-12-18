@@ -40,7 +40,8 @@ namespace Command.Tests
                 if (Directory.Exists(_testRoot))
                     Directory.Delete(_testRoot, true);
             }
-            catch { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         private LegacyDataMigrationService CreateService()
