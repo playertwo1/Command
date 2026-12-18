@@ -62,6 +62,14 @@ class _ShortcutItem {
   const _ShortcutItem(this.key, {String? label}) : label = label ?? key;
 }
 
+class _TrackpadScrollUpIntent extends Intent {
+  const _TrackpadScrollUpIntent();
+}
+
+class _TrackpadScrollDownIntent extends Intent {
+  const _TrackpadScrollDownIntent();
+}
+
 /// Tela de Controle Remoto via Trackpad e Teclado Virtual (Fase R1 + R3 Live Screen).
 class TrackpadPage extends StatefulWidget {
   final CommandClient? client;
@@ -91,6 +99,12 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   static const Color buttonBg = Color(0xFF1E1B2E);
   static const Color borderColor = Color(0xFF2E2A4A);
   static const Duration _rateLimitSnackBarCooldown = Duration(seconds: 4);
+  static const int _scrollStepDelta = 120;
+  static const Duration _scrollRepeatInterval = Duration(milliseconds: 120);
+  static const Map<ShortcutActivator, Intent> _trackpadShortcuts = {
+    SingleActivator(LogicalKeyboardKey.pageUp): _TrackpadScrollUpIntent(),
+    SingleActivator(LogicalKeyboardKey.pageDown): _TrackpadScrollDownIntent(),
+  };
 
   CommandClient? _client;
   SavedPc? _activePc;
@@ -123,6 +137,9 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
 
   final TextEditingController _textController = TextEditingController();
   final FocusNode _textFocusNode = FocusNode();
+  final FocusNode _trackpadFocusNode = FocusNode();
+  bool _trackpadFocused = false;
+  Timer? _scrollRepeatTimer;
 
   static const List<String> _modifierOrder = ['Ctrl', 'Alt', 'Shift', 'Win'];
   final Set<String> _activeModifiers = <String>{};
@@ -229,12 +246,14 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     _rateLimitSnackBarTimer?.cancel();
     _rateLimitSnackBarTimer = null;
     _rippleTimer?.cancel();
+    _scrollRepeatTimer?.cancel();
     _streamController.stop();
     if (_createdLocalController) {
       _streamController.dispose();
     }
     _textController.dispose();
     _textFocusNode.dispose();
+    _trackpadFocusNode.dispose();
     _endSession();
     super.dispose();
   }
@@ -657,6 +676,23 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     _pointerQueue.enqueueScroll(deltaX, deltaY);
   }
 
+  void _startContinuousScroll(int deltaY) {
+    _scrollRepeatTimer?.cancel();
+    _sendMouseScroll(0, deltaY);
+    _scrollRepeatTimer = Timer.periodic(_scrollRepeatInterval, (_) {
+      if (!mounted) {
+        _stopContinuousScroll();
+        return;
+      }
+      _sendMouseScroll(0, deltaY);
+    });
+  }
+
+  void _stopContinuousScroll() {
+    _scrollRepeatTimer?.cancel();
+    _scrollRepeatTimer = null;
+  }
+
   Future<void> _sendKey(String key) async {
     if (_isInputBlocked) {
       return;
@@ -935,238 +971,349 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             return LayoutBuilder(
               builder: (context, constraints) {
                 final containerSize = Size(constraints.maxWidth, constraints.maxHeight);
+                final focusRingColor = AccessibleSurface.resolveFocusColor(
+                  context,
+                  backgroundColor: background,
+                );
 
-                return Listener(
-                  onPointerDown: _handlePointerDown,
-                  onPointerMove: _handlePointerMove,
-                  onPointerUp: _handlePointerUp,
-                  onPointerCancel: _handlePointerCancel,
-                  onPointerSignal: (signal) {
-                    if (signal is PointerScrollEvent) {
-                      _sendMouseScroll(signal.scrollDelta.dx.round(), signal.scrollDelta.dy.round());
-                    }
-                  },
-                  child: GestureDetector(
-                    key: const Key('trackpad-gesture-area'),
-                    behavior: HitTestBehavior.opaque,
-                    onPanUpdate: _directTouchMode
-                        ? null
-                        : (details) {
-                            if (_pointerCount >= 2) {
-                              _sendMouseScroll(details.delta.dx.round(), details.delta.dy.round());
-                            } else {
-                              _sendMouseMove(details.delta.dx, details.delta.dy);
-                            }
-                          },
-                    onTapUp: _directTouchMode
-                        ? (details) => _handleDirectTapAt(details.localPosition, containerSize, button: 'left')
-                        : null,
-                    onSecondaryTapUp: _directTouchMode
-                        ? (details) => _handleDirectTapAt(details.localPosition, containerSize, button: 'right')
-                        : null,
-                    onLongPressStart: _directTouchMode
-                        ? (details) {
-                            HapticFeedback.mediumImpact();
-                            _handleDirectTapAt(details.localPosition, containerSize, button: 'right');
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Semantics(
+                      container: true,
+                      label: tr('Superfície do trackpad'),
+                      hint: tr('Use PageUp e PageDown para rolar'),
+                      child: FocusableActionDetector(
+                        key: const Key('trackpad-focus-surface'),
+                        focusNode: _trackpadFocusNode,
+                        shortcuts: _trackpadShortcuts,
+                        actions: <Type, Action<Intent>>{
+                          _TrackpadScrollUpIntent:
+                              CallbackAction<_TrackpadScrollUpIntent>(
+                            onInvoke: (_) {
+                              _sendMouseScroll(0, _scrollStepDelta);
+                              return null;
+                            },
+                          ),
+                          _TrackpadScrollDownIntent:
+                              CallbackAction<_TrackpadScrollDownIntent>(
+                            onInvoke: (_) {
+                              _sendMouseScroll(0, -_scrollStepDelta);
+                              return null;
+                            },
+                          ),
+                        },
+                        onShowFocusHighlight: (focused) {
+                          if (_trackpadFocused != focused) {
+                            setState(() => _trackpadFocused = focused);
                           }
-                        : null,
-                    onTap: _directTouchMode ? null : _handleTrackpadTap,
-                    onSecondaryTap: _directTouchMode ? null : () => _sendMouseClick('right'),
-                    onDoubleTap: _directTouchMode ? null : () => _sendMouseClick('left', action: 'double_click'),
-                    onLongPress: _directTouchMode ? null : () => _sendMouseClick('right'),
-                    child: Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: trackpadColor,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: borderColor),
-                      ),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (hasFrame) ...[
-                            if (preview != null)
-                              RawImage(image: preview, fit: BoxFit.contain)
-                            else
-                              Image.memory(
-                                _streamController.latestFrame!,
-                                fit: BoxFit.contain,
-                                gaplessPlayback: true,
-                              ),
-                            if (_tapRipplePosition != null)
-                              Positioned(
-                                left: _tapRipplePosition!.dx - 18,
-                                top: _tapRipplePosition!.dy - 18,
-                                child: IgnorePointer(
-                                  child: Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: amethystAccent.withValues(alpha: 0.4),
-                                      border: Border.all(color: amethystAccent, width: 2),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: amethystAccent.withValues(alpha: 0.6),
-                                          blurRadius: 10,
-                                          spreadRadius: 2,
-                                        ),
-                                      ],
-                                    ),
+                        },
+                        child: DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: _trackpadFocused
+                              ? BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: focusRingColor,
+                                    width: 2.5,
+                                    strokeAlign: BorderSide.strokeAlignOutside,
                                   ),
+                                )
+                              : const BoxDecoration(),
+                          child: Listener(
+                            onPointerDown: _handlePointerDown,
+                            onPointerMove: _handlePointerMove,
+                            onPointerUp: _handlePointerUp,
+                            onPointerCancel: _handlePointerCancel,
+                            onPointerSignal: (signal) {
+                              if (signal is PointerScrollEvent) {
+                                _sendMouseScroll(
+                                  signal.scrollDelta.dx.round(),
+                                  signal.scrollDelta.dy.round(),
+                                );
+                              }
+                            },
+                            child: GestureDetector(
+                              key: const Key('trackpad-gesture-area'),
+                              behavior: HitTestBehavior.opaque,
+                              onPanUpdate: _directTouchMode
+                                  ? null
+                                  : (details) {
+                                      if (_pointerCount >= 2) {
+                                        _sendMouseScroll(
+                                          details.delta.dx.round(),
+                                          details.delta.dy.round(),
+                                        );
+                                      } else {
+                                        _sendMouseMove(
+                                          details.delta.dx,
+                                          details.delta.dy,
+                                        );
+                                      }
+                                    },
+                              onTapUp: _directTouchMode
+                                  ? (details) => _handleDirectTapAt(
+                                        details.localPosition,
+                                        containerSize,
+                                        button: 'left',
+                                      )
+                                  : null,
+                              onSecondaryTapUp: _directTouchMode
+                                  ? (details) => _handleDirectTapAt(
+                                        details.localPosition,
+                                        containerSize,
+                                        button: 'right',
+                                      )
+                                  : null,
+                              onLongPressStart: _directTouchMode
+                                  ? (details) {
+                                      HapticFeedback.mediumImpact();
+                                      _handleDirectTapAt(
+                                        details.localPosition,
+                                        containerSize,
+                                        button: 'right',
+                                      );
+                                    }
+                                  : null,
+                              onTap: _directTouchMode ? null : _handleTrackpadTap,
+                              onSecondaryTap: _directTouchMode
+                                  ? null
+                                  : () => _sendMouseClick('right'),
+                              onDoubleTap: _directTouchMode
+                                  ? null
+                                  : () => _sendMouseClick(
+                                        'left',
+                                        action: 'double_click',
+                                      ),
+                              onLongPress: _directTouchMode
+                                  ? null
+                                  : () => _sendMouseClick('right'),
+                              child: Container(
+                                clipBehavior: Clip.antiAlias,
+                                decoration: BoxDecoration(
+                                  color: trackpadColor,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: borderColor),
                                 ),
-                              ),
-                          ] else ...[
-                            Center(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (_streamEnabled && _streamController.isPlaying) ...[
-                                        const SizedBox(
-                                          width: 28,
-                                          height: 28,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.5,
-                                            color: amethystAccent,
-                                          ),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (hasFrame) ...[
+                                      if (preview != null)
+                                        RawImage(image: preview, fit: BoxFit.contain)
+                                      else
+                                        Image.memory(
+                                          _streamController.latestFrame!,
+                                          fit: BoxFit.contain,
+                                          gaplessPlayback: true,
                                         ),
-                                        const SizedBox(height: 12),
-                                        Text(
-                                          tr('Aguardando transmissão da tela...'),
-                                          style: TextStyle(
-                                            color: Colors.white.withValues(alpha: 0.6),
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ] else ...[
-                                        Icon(
-                                          Icons.touch_app,
-                                          size: 40,
-                                          color: amethystAccent.withValues(alpha: 0.35),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          tr('Trackpad Tátil'),
-                                          style: TextStyle(
-                                            color: Colors.white.withValues(alpha: 0.6),
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          tr('Arraste: mover · Toque: esquerdo · Duplo: abrir\n2 dedos: direito · Arraste 2 dedos: rolar'),
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: ensureMinContrast(
-                                              Theme.of(
-                                                context,
-                                              ).colorScheme.onSurfaceVariant,
-                                              trackpadColor,
-                                              minRatio: kWcagMinNormalTextContrast,
+                                      if (_tapRipplePosition != null)
+                                        Positioned(
+                                          left: _tapRipplePosition!.dx - 18,
+                                          top: _tapRipplePosition!.dy - 18,
+                                          child: IgnorePointer(
+                                            child: Container(
+                                              width: 36,
+                                              height: 36,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: amethystAccent.withValues(alpha: 0.4),
+                                                border: Border.all(color: amethystAccent, width: 2),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: amethystAccent.withValues(alpha: 0.6),
+                                                    blurRadius: 10,
+                                                    spreadRadius: 2,
+                                                  ),
+                                                ],
+                                              ),
                                             ),
-                                            fontSize: 11,
                                           ),
                                         ),
-                                      ],
+                                    ] else ...[
+                                      Center(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(8),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                if (_streamEnabled && _streamController.isPlaying) ...[
+                                                  const SizedBox(
+                                                    width: 28,
+                                                    height: 28,
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth: 2.5,
+                                                      color: amethystAccent,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 12),
+                                                  Text(
+                                                    tr('Aguardando transmissão da tela...'),
+                                                    style: TextStyle(
+                                                      color: Colors.white.withValues(alpha: 0.6),
+                                                      fontSize: 13,
+                                                    ),
+                                                  ),
+                                                ] else ...[
+                                                  Icon(
+                                                    Icons.touch_app,
+                                                    size: 40,
+                                                    color: amethystAccent.withValues(alpha: 0.35),
+                                                  ),
+                                                  const SizedBox(height: 8),
+                                                  Text(
+                                                    tr('Trackpad Tátil'),
+                                                    style: TextStyle(
+                                                      color: Colors.white.withValues(alpha: 0.6),
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w500,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                    tr('Arraste: mover · Toque: esquerdo · Duplo: abrir\n2 dedos: direito · Arraste 2 dedos: rolar'),
+                                                    textAlign: TextAlign.center,
+                                                    style: TextStyle(
+                                                      color: ensureMinContrast(
+                                                        Theme.of(
+                                                          context,
+                                                        ).colorScheme.onSurfaceVariant,
+                                                        trackpadColor,
+                                                        minRatio: kWcagMinNormalTextContrast,
+                                                      ),
+                                                      fontSize: 11,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ],
-                                  ),
+                                  ],
                                 ),
                               ),
                             ),
-                          ],
-
-                          // Indicador de modo e FPS no canto superior direito
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (hasFrame && _streamController.fps > 0)
-                                  Container(
-                                    margin: const EdgeInsets.only(right: 6),
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.6),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: const Color(0xFF34D5A0).withValues(alpha: 0.4)),
-                                    ),
-                                    child: Text(
-                                      _streamController.decodePreview
-                                          ? tr('{rendered} FPS exib. · {received} receb.', {'rendered': _streamController.renderedFps, 'received': _streamController.fps})
-                                          : '${_streamController.fps} FPS',
-                                      style: const TextStyle(
-                                        color: Color(0xFF34D5A0),
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                AccessibleSurface(
-                                  key: const Key('mode-pill-toggle'),
-                                  minHeight: 28,
-                                  toggled: _directTouchMode,
-                                  semanticLabel: _directTouchMode
-                                      ? tr('Modo: Toque Direto. Alternar para Trackpad')
-                                      : tr('Modo: Trackpad. Alternar para Toque Direto'),
-                                  excludeSemantics: true,
-                                  borderRadius: BorderRadius.circular(10),
-                                  focusBackgroundColor: Colors.black,
-                                  onTap: () {
-                                    setState(() {
-                                      _directTouchMode = !_directTouchMode;
-                                    });
-                                  },
-                                  child: Container(
-                                    constraints: const BoxConstraints(minHeight: 28),
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.7),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: _directTouchMode
-                                            ? const Color(0xFF34D5A0).withValues(alpha: 0.6)
-                                            : amethystAccent.withValues(alpha: 0.6),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          _directTouchMode ? Icons.touch_app : Icons.mouse,
-                                          size: 13,
-                                          color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          _directTouchMode ? tr('Toque Direto') : 'Trackpad',
-                                          style: TextStyle(
-                                            color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Indicador de modo e FPS no canto superior direito
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (hasFrame && _streamController.fps > 0)
+                            Container(
+                              margin: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: const Color(0xFF34D5A0).withValues(alpha: 0.4)),
+                              ),
+                              child: Text(
+                                _streamController.decodePreview
+                                    ? tr('{rendered} FPS exib. · {received} receb.', {'rendered': _streamController.renderedFps, 'received': _streamController.fps})
+                                    : '${_streamController.fps} FPS',
+                                style: const TextStyle(
+                                  color: Color(0xFF34D5A0),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
                                 ),
-                              ],
+                              ),
+                            ),
+                          AccessibleSurface(
+                            key: const Key('mode-pill-toggle'),
+                            minHeight: 28,
+                            toggled: _directTouchMode,
+                            semanticLabel: _directTouchMode
+                                ? tr('Modo: Toque Direto. Alternar para Trackpad')
+                                : tr('Modo: Trackpad. Alternar para Toque Direto'),
+                            excludeSemantics: true,
+                            borderRadius: BorderRadius.circular(10),
+                            focusBackgroundColor: Colors.black,
+                            onTap: () {
+                              setState(() {
+                                _directTouchMode = !_directTouchMode;
+                              });
+                            },
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 28),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.7),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: _directTouchMode
+                                      ? const Color(0xFF34D5A0).withValues(alpha: 0.6)
+                                      : amethystAccent.withValues(alpha: 0.6),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _directTouchMode ? Icons.touch_app : Icons.mouse,
+                                    size: 13,
+                                    color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _directTouchMode ? tr('Toque Direto') : 'Trackpad',
+                                    style: TextStyle(
+                                      color: _directTouchMode ? const Color(0xFF34D5A0) : amethystAccent,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
+                  ],
                 );
               },
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget _buildScrollActionButton({
+    required Key buttonKey,
+    required IconData icon,
+    required String tooltip,
+    required int deltaY,
+  }) {
+    return GestureDetector(
+      onLongPressStart: (_) => _startContinuousScroll(deltaY),
+      onLongPressEnd: (_) => _stopContinuousScroll(),
+      onLongPressCancel: _stopContinuousScroll,
+      child: IconButton.filled(
+        key: buttonKey,
+        style: IconButton.styleFrom(
+          backgroundColor: buttonBg,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(44, 44),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: const BorderSide(color: borderColor),
+          ),
+          padding: const EdgeInsets.all(10),
+        ),
+        tooltip: tooltip,
+        icon: Icon(icon, size: 22),
+        onPressed: () => _sendMouseScroll(0, deltaY),
       ),
     );
   }
@@ -1187,26 +1334,36 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
               ),
               onPressed: () => _sendMouseClick('left'),
               child: Text(
                 tr('Clique Esquerdo'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
+          _buildScrollActionButton(
+            buttonKey: const Key('scroll-up-button'),
+            icon: Icons.keyboard_arrow_up,
+            tooltip: tr('Rolar para cima'),
+            deltaY: _scrollStepDelta,
+          ),
+          const SizedBox(width: 6),
           IconButton.filled(
             key: const Key('toggle-keyboard-button'),
             style: IconButton.styleFrom(
               backgroundColor: _showKeyboardPanel ? amethystAccent : buttonBg,
               foregroundColor: _showKeyboardPanel ? Colors.black : Colors.white,
+              minimumSize: const Size(44, 44),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
                 side: const BorderSide(color: borderColor),
               ),
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(12),
             ),
             tooltip: tr('Alternar Teclado'),
             icon: const Icon(Icons.keyboard, size: 20),
@@ -1219,7 +1376,14 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
               });
             },
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
+          _buildScrollActionButton(
+            buttonKey: const Key('scroll-down-button'),
+            icon: Icons.keyboard_arrow_down,
+            tooltip: tr('Rolar para baixo'),
+            deltaY: -_scrollStepDelta,
+          ),
+          const SizedBox(width: 6),
           Expanded(
             child: ElevatedButton(
               key: const Key('right-click-button'),
@@ -1230,11 +1394,13 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
               ),
               onPressed: () => _sendMouseClick('right'),
               child: Text(
                 tr('Clique Direito'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
             ),

@@ -22,12 +22,14 @@ class DeckTile extends StatefulWidget {
     this.failed = false,
     this.onTap,
     this.onLongPress,
+    this.onDoubleTap,
     this.radius,
     this.borderWidth,
     this.borderColor,
     this.haptic,
     this.semanticLabel,
     this.onLongPressHint,
+    this.onDoubleTapHint,
   });
 
   final Widget child;
@@ -45,6 +47,7 @@ class DeckTile extends StatefulWidget {
   final bool failed;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final VoidCallback? onDoubleTap;
 
   /// Nulo usa o canto do tema. 0 é quadrado.
   final double? radius;
@@ -55,6 +58,7 @@ class DeckTile extends StatefulWidget {
   final String? haptic;
   final String? semanticLabel;
   final String? onLongPressHint;
+  final String? onDoubleTapHint;
 
   static const pressedOverlayKey = ValueKey('deck_tile_pressed_overlay');
   static const errorIndicatorKey = ValueKey('deck_tile_error_indicator');
@@ -94,7 +98,10 @@ class _DeckTileState extends State<DeckTile> {
   @override
   void didUpdateWidget(DeckTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.onTap == null && widget.onLongPress == null && _pressed) {
+    if (widget.onTap == null &&
+        widget.onLongPress == null &&
+        widget.onDoubleTap == null &&
+        _pressed) {
       _pressed = false;
     }
   }
@@ -270,7 +277,11 @@ class _DeckTileState extends State<DeckTile> {
       child: tile,
     );
 
-    if (widget.onTap == null && widget.onLongPress == null) return animatedTile;
+    if (widget.onTap == null &&
+        widget.onLongPress == null &&
+        widget.onDoubleTap == null) {
+      return animatedTile;
+    }
     final focusRadius = BorderRadius.circular(
       widget.radius ?? (deck.tileStyle == DeckTileStyle.outline ? 10 : 8),
     );
@@ -280,10 +291,14 @@ class _DeckTileState extends State<DeckTile> {
       onTapCancel: () => _setPressed(false),
       onTap: widget.onTap,
       onLongPress: widget.onLongPress == null ? null : _handleLongPress,
+      onDoubleTap: widget.onDoubleTap,
       toggled: widget.active,
       semanticLabel: widget.semanticLabel,
       onLongPressHint: widget.onLongPress != null
           ? (widget.onLongPressHint ?? tr('Editar botão'))
+          : null,
+      onDoubleTapHint: widget.onDoubleTap != null
+          ? (widget.onDoubleTapHint ?? tr('Executar ação de toque duplo'))
           : null,
       borderRadius: focusRadius,
       focusBackgroundColor: deck.background,

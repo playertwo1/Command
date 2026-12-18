@@ -126,6 +126,100 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'supports onDoubleTap via Shift+Enter, CustomSemanticsAction, and touch while omitting handler when null',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        var taps = 0;
+        var doubleTaps = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: Scaffold(
+              body: Row(
+                children: [
+                  AccessibleSurface(
+                    key: const Key('double-tap-surface'),
+                    semanticLabel: 'Botão com duplo toque',
+                    onTap: () => taps++,
+                    onDoubleTap: () => doubleTaps++,
+                    onDoubleTapHint: 'Executar ação secundária',
+                    child: const SizedBox(width: 48, height: 48),
+                  ),
+                  AccessibleSurface(
+                    key: const Key('single-tap-only-surface'),
+                    semanticLabel: 'Botão simples',
+                    onTap: () => taps++,
+                    child: const SizedBox(width: 48, height: 48),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        // Single-tap-only surface must NOT register GestureDetector.onDoubleTap (preserves 300ms latency).
+        final singleDetector = tester.widget<GestureDetector>(
+          find.descendant(
+            of: find.byKey(const Key('single-tap-only-surface')),
+            matching: find.byType(GestureDetector),
+          ),
+        );
+        expect(singleDetector.onDoubleTap, isNull);
+
+        // Double-tap surface registers GestureDetector.onDoubleTap and CustomSemanticsAction.
+        final doubleDetector = tester.widget<GestureDetector>(
+          find.descendant(
+            of: find.byKey(const Key('double-tap-surface')),
+            matching: find.byType(GestureDetector),
+          ),
+        );
+        expect(doubleDetector.onDoubleTap, isNotNull);
+
+        final node = tester.getSemantics(
+          find.byKey(const Key('double-tap-surface')),
+        );
+        final customIds = node.getSemanticsData().customSemanticsActionIds;
+        expect(customIds, isNotNull);
+        expect(customIds, isNotEmpty);
+        final actionId = customIds!.single;
+        final action = CustomSemanticsAction.getAction(actionId);
+        expect(action?.label, 'Executar ação secundária');
+
+        // Invoke CustomSemanticsAction via SemanticsOwner.
+        tester.binding.pipelineOwner.semanticsOwner!.performAction(
+          node.id,
+          SemanticsAction.customAction,
+          actionId,
+        );
+        await tester.pumpAndSettle();
+        expect(doubleTaps, 1);
+
+        // Tab to focus the double-tap surface and press Shift+Enter.
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+        expect(doubleTaps, 2);
+        expect(taps, 0);
+
+        // Touch double-tap still works.
+        final center = tester.getCenter(
+          find.byKey(const Key('double-tap-surface')),
+        );
+        await tester.tapAt(center);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tapAt(center);
+        await tester.pumpAndSettle();
+        expect(doubleTaps, 3);
+
+        semantics.dispose();
+      },
+    );
   });
 
   group('DeckTile & DeckEmptyTile accessibility', () {
@@ -255,6 +349,75 @@ void main() {
         await tester.longPress(find.byKey(const Key('deck-tile-1')));
         await tester.pumpAndSettle();
         expect(tileLongPresses, 2);
+
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'DeckTile forwards onDoubleTap to AccessibleSurface and omits handler when null',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        var doubleTaps = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: Scaffold(
+              body: Row(
+                children: [
+                  SizedBox(
+                    width: 96,
+                    height: 96,
+                    child: DeckTile(
+                      key: const Key('deck-tile-double'),
+                      semanticLabel: 'Cena OBS',
+                      onTap: () {},
+                      onDoubleTap: () => doubleTaps++,
+                      child: const Text('Cena'),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 96,
+                    height: 96,
+                    child: DeckTile(
+                      key: const Key('deck-tile-single'),
+                      semanticLabel: 'Apenas toque',
+                      onTap: () {},
+                      child: const Text('Simples'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        final singleDetector = tester.widget<GestureDetector>(
+          find.descendant(
+            of: find.byKey(const Key('deck-tile-single')),
+            matching: find.byType(GestureDetector),
+          ),
+        );
+        expect(singleDetector.onDoubleTap, isNull);
+
+        final node = tester.getSemantics(
+          find.byKey(const Key('deck-tile-double')),
+        );
+        final customIds = node.getSemanticsData().customSemanticsActionIds;
+        expect(customIds, isNotNull);
+        expect(
+          CustomSemanticsAction.getAction(customIds!.single)?.label,
+          'Executar ação de toque duplo',
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+        expect(doubleTaps, 1);
 
         semantics.dispose();
       },

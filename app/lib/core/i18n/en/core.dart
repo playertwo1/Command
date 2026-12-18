@@ -111,4 +111,5 @@ const Map<String, String> enCore = {
   'Espaço entre botões': 'Button spacing',
   'Margem da tela': 'Screen margin',
   'Volume do soundboard': 'Soundboard volume',
+  'Ação de toque duplo': 'Double-tap action',
 };

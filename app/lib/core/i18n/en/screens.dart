@@ -486,4 +486,9 @@ const Map<String, String> enScreens = {
   'Modo: Toque Direto. Alternar para Trackpad': 'Mode: Direct Touch. Switch to Trackpad',
   'Modo: Trackpad. Alternar para Toque Direto': 'Mode: Trackpad. Switch to Direct Touch',
   'Executar comando rápido': 'Run quick command',
+  'Abrir tela ao vivo em tela cheia': 'Open live screen in full screen',
+  'Rolar para cima': 'Scroll up',
+  'Rolar para baixo': 'Scroll down',
+  'Superfície do trackpad': 'Trackpad surface',
+  'Use PageUp e PageDown para rolar': 'Use PageUp and PageDown to scroll',
 };

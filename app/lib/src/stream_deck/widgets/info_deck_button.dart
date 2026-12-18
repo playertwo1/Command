@@ -16,6 +16,9 @@ class InfoDeckButton extends StatefulWidget {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback? onDoubleTap;
+  final String? onLongPressHint;
+  final String? onDoubleTapHint;
   final Color? color;
   final bool failed;
 
@@ -24,6 +27,9 @@ class InfoDeckButton extends StatefulWidget {
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.onDoubleTap,
+    this.onLongPressHint,
+    this.onDoubleTapHint,
     this.color,
     this.failed = false,
   });
@@ -61,6 +67,9 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
       failed: widget.failed,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
+      onDoubleTap: widget.onDoubleTap,
+      onLongPressHint: widget.onLongPressHint,
+      onDoubleTapHint: widget.onDoubleTapHint,
       radius: widget.button.cornerRadius?.toDouble(),
       borderWidth: widget.button.borderWidth?.toDouble(),
       borderColor: parseHexColor(widget.button.borderColor),

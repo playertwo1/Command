@@ -1134,6 +1134,117 @@ void main() {
       expect(callCount, 4);
       expect(find.text('Rate limit #4'), findsOneWidget);
     });
+
+    testWidgets(
+      'single-pointer scroll-up and scroll-down buttons meet >= 24x24 target and send vertical scroll events',
+      (tester) async {
+        final client = MockRemoteInputClient();
+        await tester.pumpWidget(
+          buildTestableWidget(
+            TrackpadPage(
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final scrollUpFinder = find.byKey(const Key('scroll-up-button'));
+        final scrollDownFinder = find.byKey(const Key('scroll-down-button'));
+        expect(scrollUpFinder, findsOneWidget);
+        expect(scrollDownFinder, findsOneWidget);
+
+        // Hit targets >= 24x24 logical pixels (WCAG 2.2 SC 2.5.8).
+        final upSize = tester.getSize(scrollUpFinder);
+        final downSize = tester.getSize(scrollDownFinder);
+        expect(upSize.width, greaterThanOrEqualTo(24.0));
+        expect(upSize.height, greaterThanOrEqualTo(24.0));
+        expect(downSize.width, greaterThanOrEqualTo(24.0));
+        expect(downSize.height, greaterThanOrEqualTo(24.0));
+
+        await tester.tap(scrollUpFinder);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(client.scrollCalls, hasLength(1));
+        expect(client.scrollCalls.last['deltaX'], 0);
+        expect(client.scrollCalls.last['deltaY'], greaterThan(0));
+
+        await tester.tap(scrollDownFinder);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(client.scrollCalls, hasLength(2));
+        expect(client.scrollCalls.last['deltaX'], 0);
+        expect(client.scrollCalls.last['deltaY'], lessThan(0));
+      },
+    );
+
+    testWidgets(
+      'focusing trackpad surface shows >= 3.0:1 focus ring and PageUp/PageDown send vertical scroll events',
+      (tester) async {
+        final client = MockRemoteInputClient();
+        final theme = buildAppTheme(const ThemeSettings(), Brightness.dark);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: TrackpadPage(
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final focusSurface = find.byKey(const Key('trackpad-focus-surface'));
+        expect(focusSurface, findsOneWidget);
+
+        // Tab to focus the trackpad surface so keyboard focus highlight is shown.
+        final trackpadFocus = Focus.of(
+          tester.element(
+            find.descendant(
+              of: focusSurface,
+              matching: find.byKey(const Key('trackpad-gesture-area')),
+            ),
+          ),
+        );
+        for (var i = 0; i < 15 && !trackpadFocus.hasFocus; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(trackpadFocus.hasFocus, isTrue);
+
+        final decoratedBox = tester.widget<DecoratedBox>(
+          find.descendant(
+            of: focusSurface,
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is DecoratedBox &&
+                  w.position == DecorationPosition.foreground,
+            ),
+          ),
+        );
+        final decoration = decoratedBox.decoration as BoxDecoration;
+        expect(decoration.border, isNotNull);
+        final ringColor = (decoration.border! as Border).top.color;
+        expect(
+          AccessibleSurface.contrastRatio(ringColor, const Color(0xFF0F0D17)),
+          greaterThanOrEqualTo(3.0),
+        );
+
+        // PageUp sends positive vertical scroll, PageDown sends negative vertical scroll.
+        await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(client.scrollCalls, hasLength(1));
+        expect(client.scrollCalls.last['deltaX'], 0);
+        expect(client.scrollCalls.last['deltaY'], greaterThan(0));
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(client.scrollCalls, hasLength(2));
+        expect(client.scrollCalls.last['deltaX'], 0);
+        expect(client.scrollCalls.last['deltaY'], lessThan(0));
+      },
+    );
   });
 
   group('RemoteInputCard Widget', () {

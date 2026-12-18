@@ -323,4 +323,7 @@ const Map<String, String> enDeck = {
   'Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.':
       'Start quickly with a starter template, import a profile (.command, .droiddeck, or .streamDeckProfile), or tap + to create a button.',
   'Adicionar botão': 'Add button',
+  'Executar ação de toque duplo': 'Run double-tap action',
+  'Executar ação de toque longo': 'Run long-press action',
+  'Opções do botão': 'Button options',
 };

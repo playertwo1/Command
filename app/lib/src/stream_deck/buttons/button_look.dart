@@ -34,12 +34,18 @@ class ButtonLook {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback? onDoubleTap;
+  final String? onLongPressHint;
+  final String? onDoubleTapHint;
   final bool failed;
 
   ButtonLook({
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.onDoubleTap,
+    this.onLongPressHint,
+    this.onDoubleTapHint,
     this.failed = false,
   });
 
@@ -124,6 +130,9 @@ class ButtonLook {
       failed: failed,
       onTap: onTap,
       onLongPress: onLongPress,
+      onDoubleTap: onDoubleTap,
+      onLongPressHint: onLongPressHint,
+      onDoubleTapHint: onDoubleTapHint,
       radius: button.cornerRadius?.toDouble(),
       borderWidth: button.borderWidth?.toDouble(),
       borderColor: parseHexColor(button.borderColor),
