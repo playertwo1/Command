@@ -11,7 +11,7 @@ import 'package:command/src/services/android_shortcut_service.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';

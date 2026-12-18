@@ -7,7 +7,7 @@ import 'package:command/src/routines/routine_builder_page.dart';
 import 'package:command/src/routines/routine_execution_sheet.dart';
 import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Card `Rotinas do PC` exibido na aba `Ações` para visualizar, criar, editar,
 /// excluir, vincular ao Atalho Android e executar rotinas com confirmação e PIN.

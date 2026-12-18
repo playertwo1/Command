@@ -2,7 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Troca o PC em uso e reabre o app nele (deck, catálogo e estados vêm do novo PC).
 Future<void> switchToPc(BuildContext context, SavedPc pc) async {

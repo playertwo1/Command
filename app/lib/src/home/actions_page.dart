@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:command/core/core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../connection/pc_store.dart';
@@ -838,6 +838,7 @@ class _ActionsPageState extends State<ActionsPage>
                 SecurityCenterCard(
                   client: overviewController.targetClient,
                   guardService: widget.guardService,
+                  currentDeviceId: targetPc?.controlDeviceId,
                 ),
               ],
             ),
