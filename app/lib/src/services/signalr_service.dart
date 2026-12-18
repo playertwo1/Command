@@ -143,6 +143,29 @@ class SystemStats {
     return '${minutes}m';
   }
 
+  SystemStats withHistory(List<MetricSample> history) {
+    return SystemStats(
+      cpuUsage: cpuUsage,
+      ramUsage: ramUsage,
+      ramTotal: ramTotal,
+      ramAvailable: ramAvailable,
+      netUp: netUp,
+      netDown: netDown,
+      gpuUsage: gpuUsage,
+      diskUsage: diskUsage,
+      diskTotalGb: diskTotalGb,
+      diskAvailableGb: diskAvailableGb,
+      uptimeSeconds: uptimeSeconds,
+      cpuTempC: cpuTempC,
+      gpuTempC: gpuTempC,
+      batteryPercent: batteryPercent,
+      isCharging: isCharging,
+      hasBattery: hasBattery,
+      history: history,
+      disks: disks,
+    );
+  }
+
   factory SystemStats.fromJson(Map<String, dynamic> json) {
     int? parseNullableInt(dynamic val) {
       if (val == null) return null;
@@ -229,6 +252,9 @@ class SignalRService {
     lastSeen.value = timestamp;
   }
 
+  static const int maxHistorySamples = 60;
+  final List<MetricSample> _historyBuffer = [];
+
   _StatsDebugState _statsDebugState = _StatsDebugState.none;
   Object? _lastStatsDebugPayload;
 
@@ -247,6 +273,66 @@ class SignalRService {
     }
   }
 
+  void _replaceHistoryBuffer(List<MetricSample> samples) {
+    _historyBuffer.clear();
+    for (final sample in samples) {
+      _appendHistorySample(sample);
+    }
+  }
+
+  void _appendHistorySample(MetricSample sample) {
+    final sampleUtc = sample.timestampUtc.toUtc();
+    final existingIndex = _historyBuffer.indexWhere(
+      (s) => s.timestampUtc.toUtc() == sampleUtc,
+    );
+    if (existingIndex >= 0) {
+      _historyBuffer[existingIndex] = sample;
+    } else {
+      _historyBuffer.add(sample);
+      if (_historyBuffer.length > maxHistorySamples) {
+        _historyBuffer.removeRange(
+          0,
+          _historyBuffer.length - maxHistorySamples,
+        );
+      }
+    }
+  }
+
+  List<MetricSample> _mergeIncomingHistory(List<MetricSample> incoming) {
+    if (incoming.length > 1) {
+      // Compatibilidade com servidores CommandPC antigos que enviam o histórico completo.
+      _replaceHistoryBuffer(incoming);
+    } else if (incoming.length == 1) {
+      _appendHistorySample(incoming.first);
+    }
+    return List<MetricSample>.unmodifiable(_historyBuffer);
+  }
+
+  @visibleForTesting
+  void handleReceiveSystemStatsHistory(List<Object?>? arguments) {
+    if (arguments == null || arguments.isEmpty) return;
+    try {
+      final raw = arguments[0];
+      if (raw is! List) return;
+      final incoming = raw
+          .whereType<Map>()
+          .map(
+            (item) => MetricSample.fromJson(
+              item is Map<String, dynamic>
+                  ? item
+                  : Map<String, dynamic>.from(item),
+            ),
+          )
+          .toList();
+      _replaceHistoryBuffer(incoming);
+      systemStats.value = systemStats.value.withHistory(
+        List<MetricSample>.unmodifiable(_historyBuffer),
+      );
+    } catch (e) {
+      _logger.warning('Error parsing system stats history: $e');
+    }
+  }
+
   @visibleForTesting
   void handleReceiveSystemStats(List<Object?>? arguments) {
     if (arguments != null && arguments.isNotEmpty) {
@@ -254,7 +340,9 @@ class SignalRService {
         final raw = arguments[0];
         // SignalR parses JSON for us roughly, but we check type
         final data = raw as Map<String, dynamic>;
-        recordSystemStats(SystemStats.fromJson(data));
+        final parsed = SystemStats.fromJson(data);
+        final mergedHistory = _mergeIncomingHistory(parsed.history);
+        recordSystemStats(parsed.withHistory(mergedHistory));
         _statsDebugState = _StatsDebugState.data;
         _lastStatsDebugPayload = raw;
       } catch (e) {
@@ -552,6 +640,10 @@ class SignalRService {
     }
 
     _hubConnection?.on('ReceiveSystemStats', handleReceiveSystemStats);
+    _hubConnection?.on(
+      'ReceiveSystemStatsHistory',
+      handleReceiveSystemStatsHistory,
+    );
 
     // NEW: Listen for Volume updates
     _hubConnection?.on('ReceiveVolumeChange', (arguments) {
@@ -769,6 +861,10 @@ class SignalRService {
   Future<void> updateUrl(String baseUrl, {String? apiKey}) async {
     lastSeen.value = null;
     isRevoked.value = false;
+    _historyBuffer.clear();
+    if (systemStats.value.history.isNotEmpty) {
+      systemStats.value = systemStats.value.withHistory(const []);
+    }
     // Marca como parada deliberada para o onclose do stop() abaixo nao agendar
     // uma reconexao para a URL ANTIGA; o init() em seguida limpa a flag.
     _stopped = true;
