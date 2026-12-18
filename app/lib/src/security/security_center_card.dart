@@ -2,7 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 /// Card Amethyst para o Centro de Segurança, RBAC, Backups e Integridade do Sistema (Ondas P0, P1 e P2).
