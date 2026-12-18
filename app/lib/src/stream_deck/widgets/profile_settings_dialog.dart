@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:command/src/stream_deck/widgets/editor/look_pickers.dart';
@@ -249,11 +247,15 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
               if (_image != null)
                 SizedBox(
                   height: 48,
-                  child: Image.memory(
-                    base64Decode(_image!),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined),
-                  ),
+                  child: switch (Base64ImageCache.decode(_image)) {
+                    final bytes? => Image.memory(
+                      bytes,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined),
+                    ),
+                    null => const Icon(Icons.image_outlined),
+                  },
                 ),
               const SizedBox(height: 12),
               Text(tr('Abrir com o app em foco'),

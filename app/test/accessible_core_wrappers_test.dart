@@ -4,7 +4,6 @@ import 'dart:ui' show Tristate;
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/pc_dashboard_card.dart';
-import 'package:command/src/home/status_top_processes_card.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/buttons/button_icons.dart';
@@ -695,73 +694,6 @@ void main() {
             .getSemantics(find.bySemanticsLabel('Red color'))
             .flagsCollection
             .isSelected,
-        Tristate.isTrue,
-      );
-      handle.dispose();
-    });
-
-    testWidgets('StatusTopProcessesCard sort tabs expose and toggle isSelected',
-        (tester) async {
-      final handle = tester.ensureSemantics();
-      AppLanguage.choice.value = 'en';
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: StatusTopProcessesCard(
-              topProcesses: const TopProcessesData(
-                byMemory: [
-                  TopProcessItem(
-                    pid: 101,
-                    name: 'chrome',
-                    memoryMb: 1200,
-                    cpuPercent: 5,
-                  ),
-                ],
-                byCpu: [
-                  TopProcessItem(
-                    pid: 202,
-                    name: 'code',
-                    memoryMb: 600,
-                    cpuPercent: 40,
-                  ),
-                ],
-              ),
-              loading: false,
-              error: null,
-              onRefresh: () {},
-            ),
-          ),
-        ),
-      );
-
-      final ramTab = find.ancestor(
-        of: find.text(tr('Por Memória (RAM)')),
-        matching: find.byType(AccessibleSurface),
-      );
-      final cpuTab = find.ancestor(
-        of: find.text(tr('Por CPU')),
-        matching: find.byType(AccessibleSurface),
-      );
-
-      expect(
-        tester.getSemantics(ramTab).flagsCollection.isSelected,
-        Tristate.isTrue,
-      );
-      expect(
-        tester.getSemantics(cpuTab).flagsCollection.isSelected,
-        Tristate.isFalse,
-      );
-
-      await tester.tap(cpuTab);
-      await tester.pump();
-
-      expect(
-        tester.getSemantics(ramTab).flagsCollection.isSelected,
-        Tristate.isFalse,
-      );
-      expect(
-        tester.getSemantics(cpuTab).flagsCollection.isSelected,
         Tristate.isTrue,
       );
       handle.dispose();

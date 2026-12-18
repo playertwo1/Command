@@ -251,5 +251,16 @@ namespace Command.Tests
             Assert.True(schema.Single(s => s.Type == "hotkey").Privileged);
             Assert.False(schema.Single(s => s.Type == "obs").Privileged);
         }
+
+        [Fact]
+        public void HotkeyProvider_Describe_UsesCustomHotkeyEditorAndKeepsKeysField()
+        {
+            var provider = new HotkeyProvider(new Mock<IAppActivator>().Object);
+            var schema = provider.Describe();
+
+            Assert.Equal("hotkey", schema.Type);
+            Assert.Equal("hotkey", schema.Editor);
+            Assert.Contains(schema.Fields, f => f.Key == "keys" && f.Required);
+        }
     }
 }
