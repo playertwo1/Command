@@ -998,48 +998,49 @@ class PowerControlCardState extends State<PowerControlCard> {
       final acLabel = status.acActionLabel ?? tr('Desconhecido');
       final dcLabel = status.dcActionLabel ?? tr('Desconhecido');
 
+      final subtitleChildren = <Widget>[
+        if (status.state == 'active_by_command' &&
+            status.previousAcActionLabel != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              tr('Ao desativar, restaura: {action}', {
+                'action': status.previousAcActionLabel,
+              }),
+              style: const TextStyle(color: successGreen, fontSize: 11),
+            ),
+          ),
+        if (status.state == 'configured_externally')
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              tr('Já configurado externamente no Windows (não gerenciado pelo Command).'),
+              style: const TextStyle(color: warningAmber, fontSize: 11),
+            ),
+          ),
+      ];
+
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Na tomada: $acLabel · Na bateria: $dcLabel',
-                      style: const TextStyle(color: Colors.white70, fontSize: 11),
-                    ),
-                    if (status.state == 'active_by_command' &&
-                        status.previousAcActionLabel != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          'Ao desativar, restaura: ${status.previousAcActionLabel}',
-                          style: const TextStyle(color: successGreen, fontSize: 11),
-                        ),
-                      ),
-                    if (status.state == 'configured_externally')
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          tr('Já configurado externamente no Windows (não gerenciado pelo Command).'),
-                          style: const TextStyle(color: warningAmber, fontSize: 11),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Switch(
-                key: const ValueKey('lid-policy-switch'),
-                value: status.keepAwakeOnAc,
-                activeThumbColor: amethystAccent,
-                onChanged: isSwitchEnabled
-                    ? (val) => _handleLidPolicyToggle(val)
-                    : null,
-              ),
-            ],
+          LabeledSwitchRow(
+            switchKey: const ValueKey('lid-policy-switch'),
+            label: tr('Na tomada: {ac} · Na bateria: {dc}', {
+              'ac': acLabel,
+              'dc': dcLabel,
+            }),
+            labelStyle: const TextStyle(color: Colors.white70, fontSize: 11),
+            subtitle: subtitleChildren.isEmpty
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: subtitleChildren,
+                  ),
+            value: status.keepAwakeOnAc,
+            activeThumbColor: amethystAccent,
+            onChanged: isSwitchEnabled
+                ? (val) => _handleLidPolicyToggle(val)
+                : null,
           ),
           if (status.requiresLocalIntervention)
             Padding(

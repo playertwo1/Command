@@ -151,7 +151,12 @@ class _FakeRoutinesCommandClient extends CommandClient {
 
 class _FakeSignalRService extends SignalRService {
   @override
-  Future<void> updateUrl(String newBaseUrl, {String? apiKey}) async {
+  Future<void> updateUrl(
+    String newBaseUrl, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {
     currentUrl.value = newBaseUrl;
     connectionStatus.value = 'Connected';
   }

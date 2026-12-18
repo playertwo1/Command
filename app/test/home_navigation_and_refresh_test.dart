@@ -18,7 +18,12 @@ class _TrackingSignalRService extends SignalRService {
   final List<String?> updatedApiKeys = [];
 
   @override
-  Future<void> updateUrl(String newBaseUrl, {String? apiKey}) async {
+  Future<void> updateUrl(
+    String newBaseUrl, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {
     updatedUrls.add(newBaseUrl);
     updatedApiKeys.add(apiKey);
     currentUrl.value = newBaseUrl;

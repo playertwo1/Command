@@ -1,12 +1,21 @@
 import 'dart:io';
+import 'dart:ui' show Tristate;
 
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/home/pc_dashboard_card.dart';
 import 'package:command/src/home/status_health_alerts_banner.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/health_alert_service.dart';
+import 'package:command/src/services/signalr_service.dart';
+import 'package:command/src/stream_deck/buttons/button_icons.dart';
+import 'package:command/src/stream_deck/widgets/editor/look_pickers.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final Uint8List _transparentPngBytes = Uint8List.fromList(const <int>[
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
@@ -967,6 +976,7 @@ void main() {
       final iconButtonPattern = RegExp(r'\bIconButton(?:\.filled)?\s*\(');
       final fabPattern = RegExp(r'\bFloatingActionButton(?:\.\w+)?\s*\(');
       final sliderPattern = RegExp(r'\bSlider(?:\.\w+)?\s*\(');
+      final switchPattern = RegExp(r'\bSwitch(?:\.adaptive)?\s*\(');
 
       final violations = <String>[];
 
@@ -997,6 +1007,11 @@ void main() {
             violations.add('${file.path}: raw Slider outside LabeledSlider');
           }
         }
+        for (final _ in extractWidgetCalls(content, switchPattern)) {
+          if (!file.path.endsWith('labeled_switch_row.dart')) {
+            violations.add('${file.path}: raw Switch outside LabeledSwitchRow');
+          }
+        }
       }
 
       expect(violations, isEmpty, reason: violations.join('\n'));
@@ -1023,6 +1038,370 @@ void main() {
       }
 
       expect(violations, isEmpty, reason: violations.join('\n'));
+    });
+  });
+
+  group('AccessibleSurface extensions', () {
+    testWidgets('supports optional tooltip and ink splash without double focus',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      var tapped = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AccessibleSurface(
+              tooltip: 'Play action',
+              semanticLabel: 'Play action',
+              selected: true,
+              excludeSemantics: true,
+              enableInkSplash: true,
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => tapped = true,
+              child: const SizedBox(
+                width: 40,
+                height: 40,
+                child: Icon(Icons.play_arrow),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && w.message == 'Play action',
+        ),
+        findsOneWidget,
+      );
+      final inkWell = tester.widget<InkWell>(find.byType(InkWell));
+      expect(inkWell.canRequestFocus, isFalse);
+      expect(inkWell.excludeFromSemantics, isTrue);
+
+      final semantics = tester.getSemantics(find.byType(AccessibleSurface));
+      expect(semantics.label, 'Play action');
+      expect(semantics.flagsCollection.isButton, isTrue);
+      expect(semantics.flagsCollection.isSelected, Tristate.isTrue);
+
+      await tester.tap(find.byType(AccessibleSurface));
+      expect(tapped, isTrue);
+      handle.dispose();
+    });
+
+    test('asserts non-empty semanticLabel when excludeSemantics is true', () {
+      expect(
+        () => AccessibleSurface(
+          excludeSemantics: true,
+          onTap: () {},
+          child: const Icon(Icons.play_arrow),
+        ),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleSurface(
+          excludeSemantics: true,
+          semanticLabel: '',
+          onTap: () {},
+          child: const Icon(Icons.play_arrow),
+        ),
+        throwsAssertionError,
+      );
+    });
+  });
+
+  group('LabeledSwitchRow', () {
+    testWidgets(
+        'exposes one merged semantic toggle node with visible label, subtitle, and toggled state',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      var value = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.android),
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => LabeledSwitchRow(
+                switchKey: const Key('test_switch'),
+                label: 'Require PIN',
+                subtitle: const Text('Protects critical commands'),
+                value: value,
+                onChanged: (next) => setState(() => value = next),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final size = tester.getSize(find.byType(LabeledSwitchRow));
+      expect(size.height, greaterThanOrEqualTo(48.0));
+
+      final before = tester.getSemantics(find.byType(LabeledSwitchRow));
+      expect(before.label, contains('Require PIN'));
+      expect(before.label, contains('Protects critical commands'));
+      expect(before.flagsCollection.isToggled, Tristate.isFalse);
+
+      await tester.tap(find.byKey(const Key('test_switch')));
+      await tester.pumpAndSettle();
+
+      final after = tester.getSemantics(find.byType(LabeledSwitchRow));
+      expect(after.flagsCollection.isToggled, Tristate.isTrue);
+      handle.dispose();
+    });
+
+    test('asserts non-empty label', () {
+      expect(
+        () => LabeledSwitchRow(
+          label: '',
+          value: false,
+          onChanged: (_) {},
+        ),
+        throwsAssertionError,
+      );
+    });
+  });
+
+  group('LabeledTextField', () {
+    testWidgets('exposes non-empty labelText and hintText in semantics',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: LabeledTextField(
+              fieldKey: Key('test_labeled_field'),
+              labelText: 'PC Name',
+              hintText: 'e.g. Living Room Laptop',
+            ),
+          ),
+        ),
+      );
+
+      final field =
+          tester.widget<TextField>(find.byKey(const Key('test_labeled_field')));
+      expect(field.decoration?.labelText, 'PC Name');
+      expect(field.decoration?.hintText, 'e.g. Living Room Laptop');
+
+      final editable = find.descendant(
+        of: find.byKey(const Key('test_labeled_field')),
+        matching: find.byType(EditableText),
+      );
+      expect(
+        tester.getSemantics(editable),
+        matchesSemantics(
+          label: 'PC Name',
+          isTextField: true,
+          isEnabled: true,
+          hasEnabledState: true,
+          isFocusable: true,
+          hasFocusAction: true,
+          hasTapAction: true,
+        ),
+      );
+      handle.dispose();
+    });
+
+    test('asserts non-empty labelText or semanticLabel', () {
+      expect(
+        () => LabeledTextField(),
+        throwsAssertionError,
+      );
+      expect(
+        () => LabeledTextField(labelText: ''),
+        throwsAssertionError,
+      );
+    });
+  });
+
+  group('Migrated icon, swatch, selectable, and input controls', () {
+    testWidgets(
+        'IconGrid and ColorRow expose localized names, tooltips, button roles, and selected states',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+      String? selectedIcon = 'play';
+      Color selectedColor = ColorRow.palette[2]; // blue
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: StatefulBuilder(
+                builder: (context, setState) => Column(
+                  children: [
+                    IconGrid(
+                      selected: selectedIcon,
+                      onSelect: (icon) => setState(() => selectedIcon = icon),
+                    ),
+                    ColorRow(
+                      selected: selectedColor,
+                      onSelect: (color) =>
+                          setState(() => selectedColor = color),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(buttonIconLabel('play'), 'Play');
+      expect(
+        find.byWidgetPredicate((w) => w is Tooltip && w.message == 'No icon'),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate((w) => w is Tooltip && w.message == 'Play icon'),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && w.message == 'Blue color',
+        ),
+        findsOneWidget,
+      );
+
+      final playSemantics =
+          tester.getSemantics(find.bySemanticsLabel('Play icon'));
+      expect(playSemantics.flagsCollection.isButton, isTrue);
+      expect(playSemantics.flagsCollection.isSelected, Tristate.isTrue);
+
+      final pauseSemantics =
+          tester.getSemantics(find.bySemanticsLabel('Pause icon'));
+      expect(pauseSemantics.flagsCollection.isButton, isTrue);
+      expect(pauseSemantics.flagsCollection.isSelected, Tristate.isFalse);
+
+      await tester.tap(find.bySemanticsLabel('Pause icon'));
+      await tester.pump();
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Pause icon'))
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
+      );
+
+      final blueSemantics =
+          tester.getSemantics(find.bySemanticsLabel('Blue color'));
+      expect(blueSemantics.flagsCollection.isButton, isTrue);
+      expect(blueSemantics.flagsCollection.isSelected, Tristate.isTrue);
+
+      final redSemantics =
+          tester.getSemantics(find.bySemanticsLabel('Red color'));
+      expect(redSemantics.flagsCollection.isButton, isTrue);
+      expect(redSemantics.flagsCollection.isSelected, Tristate.isFalse);
+
+      await tester.tap(find.bySemanticsLabel('Red color'));
+      await tester.pump();
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Red color'))
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
+      );
+      handle.dispose();
+    });
+
+    testWidgets(
+        'PcDashboardCard exposes isSelected on PC target cards while preserving child status semantics',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+
+      final primaryConn = SignalRService()..connectionStatus.value = 'Connected';
+      final secondaryConn = SignalRService()
+        ..connectionStatus.value = 'Disconnected';
+      const pcOne = SavedPc(
+        id: 'pc-1',
+        name: 'Desktop',
+        ip: '192.168.0.10',
+        port: '4787',
+      );
+      const pcTwo = SavedPc(
+        id: 'pc-2',
+        name: 'Notebook',
+        ip: '192.168.0.11',
+        port: '4787',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PcDashboardCard(
+              primaryPc: pcOne,
+              secondaryPc: pcTwo,
+              primaryConnection: primaryConn,
+              secondaryConnection: secondaryConn,
+              targetPcId: pcOne.id,
+              onTargetSelected: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      final pc1 = tester.getSemantics(find.byKey(const ValueKey('pc-target-pc-1')));
+      final pc2 = tester.getSemantics(find.byKey(const ValueKey('pc-target-pc-2')));
+
+      expect(pc1.flagsCollection.isSelected, Tristate.isTrue);
+      expect(pc2.flagsCollection.isSelected, Tristate.isFalse);
+      handle.dispose();
+    });
+
+    testWidgets(
+        'BiometricGuardService PIN dialog exposes localized labelText and hintText',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      AppLanguage.choice.value = 'en';
+
+      final guard = BiometricGuardService(
+        secureStorage: const FlutterSecureStorage(),
+        prefsProvider: SharedPreferences.getInstance,
+      );
+      await guard.setPin('7391');
+      await guard.setGuardEnabled(true);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () {
+                  guard.confirmCriticalAction(
+                    context,
+                    actionTitle: 'Shutdown PC',
+                  );
+                },
+                child: const Text('Trigger'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Trigger'));
+      await tester.pumpAndSettle();
+
+      final pinField =
+          tester.widget<TextField>(find.byKey(const Key('field_pin_verify')));
+      expect(pinField.decoration?.labelText, '4-digit PIN');
+      expect(pinField.decoration?.hintText, 'Enter 4 digits');
+
+      final pinEditable = find.descendant(
+        of: find.byKey(const Key('field_pin_verify')),
+        matching: find.byType(EditableText),
+      );
+      final pinSemantics = tester.getSemantics(pinEditable);
+      expect(pinSemantics.label, contains('4-digit PIN'));
+      expect(pinSemantics.flagsCollection.isTextField, isTrue);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      handle.dispose();
     });
   });
 }

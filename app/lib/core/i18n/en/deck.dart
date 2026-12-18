@@ -338,4 +338,12 @@ const Map<String, String> enDeck = {
   'Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.':
       'Start quickly with a starter template, import a profile (.command, .droiddeck, or .streamDeckProfile), or tap + to create a button.',
   'Adicionar botão': 'Add button',
+  'Importando backup para o PC...': 'Importing backup to the PC...',
+  'Importando botões seguros para o PC...':
+      'Importing safe buttons to the PC...',
+  'Carregando modelos...': 'Loading templates...',
+  'Não foi possível carregar os modelos': 'Could not load templates',
+  'Nenhum modelo disponível': 'No templates available',
+  'O PC não retornou modelos prontos no momento.':
+      'The PC did not return any starter templates right now.',
 };

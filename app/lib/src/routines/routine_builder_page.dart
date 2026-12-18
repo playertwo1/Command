@@ -523,23 +523,16 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           ),
 
           // Switch Continuar se falhar
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                tr('Continuar se falhar'),
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-              ),
-              Switch(
-                activeThumbColor: amethystAccent,
-                value: step.continueOnError,
-                onChanged: (val) {
-                  setState(() {
-                    _steps[index] = step.copyWith(continueOnError: val);
-                  });
-                },
-              ),
-            ],
+          LabeledSwitchRow(
+            label: tr('Continuar se falhar'),
+            labelStyle: const TextStyle(color: Colors.white, fontSize: 13),
+            activeThumbColor: amethystAccent,
+            value: step.continueOnError,
+            onChanged: (val) {
+              setState(() {
+                _steps[index] = step.copyWith(continueOnError: val);
+              });
+            },
           ),
         ],
       ),

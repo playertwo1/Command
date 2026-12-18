@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
@@ -61,7 +62,7 @@ class BackgroundActionExecutor {
   final Future<bool> Function() _isPinGuardEnabled;
 
   static CommandClient _defaultClientFactory(SavedPc pc) =>
-      CommandClient(baseUrl: pc.baseUrl)..setApiKey(pc.apiKey);
+      createCommandClientForPc(pc);
 
   static Future<String?> _defaultLoadBoundRoutineId(String pcId) =>
       RoutineShortcutStore.getBoundRoutineId(pcId: pcId);

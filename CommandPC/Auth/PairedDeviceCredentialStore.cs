@@ -16,6 +16,8 @@ namespace Command.Auth
 
         private readonly object _sync = new();
         private readonly string _path;
+        private readonly Func<string, string> _readAllText;
+        private readonly Action<string, string> _writeAllText;
         private readonly TimeProvider _timeProvider;
         private readonly TimeSpan _lastSeenWriteInterval;
         private readonly Dictionary<string, DateTimeOffset> _lastPersistedSeenUtc = new(StringComparer.OrdinalIgnoreCase);
@@ -29,8 +31,18 @@ namespace Command.Auth
             string path,
             TimeProvider? timeProvider = null,
             TimeSpan? lastSeenWriteInterval = null)
+            : this(path, SecretFile.ReadAllText, SecretFile.WriteAllText, timeProvider, lastSeenWriteInterval) { }
+
+        internal PairedDeviceCredentialStore(
+            string path,
+            Func<string, string> readAllText,
+            Action<string, string> writeAllText,
+            TimeProvider? timeProvider = null,
+            TimeSpan? lastSeenWriteInterval = null)
         {
             _path = path;
+            _readAllText = readAllText;
+            _writeAllText = writeAllText;
             _timeProvider = timeProvider ?? TimeProvider.System;
             _lastSeenWriteInterval = lastSeenWriteInterval ?? DefaultLastSeenWriteInterval;
         }
@@ -206,7 +218,7 @@ namespace Command.Auth
             if (!File.Exists(_path)) return _records = new List<DeviceCredentialRecord>();
             try
             {
-                _records = JsonSerializer.Deserialize<List<DeviceCredentialRecord>>(SecretFile.ReadAllText(_path)) ?? new();
+                _records = JsonSerializer.Deserialize<List<DeviceCredentialRecord>>(_readAllText(_path)) ?? new();
             }
 #pragma warning disable CA1031 // Fail closed with empty store if credential file is corrupt or unreadable
             catch (Exception ex)
@@ -221,7 +233,7 @@ namespace Command.Auth
 
         private void Save(List<DeviceCredentialRecord> records)
         {
-            SecretFile.WriteAllText(_path, JsonSerializer.Serialize(records));
+            _writeAllText(_path, JsonSerializer.Serialize(records));
             _records = records;
         }
 

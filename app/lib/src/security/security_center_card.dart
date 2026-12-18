@@ -260,46 +260,31 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                         horizontal: 14,
                         vertical: 10,
                       ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.lock_outline,
-                            color: amethystAccent,
-                            size: 22,
+                      child: LabeledSwitchRow(
+                        switchKey: const Key('switch_biometric_guard'),
+                        leading: const Icon(
+                          Icons.lock_outline,
+                          color: amethystAccent,
+                          size: 22,
+                        ),
+                        label: tr('Exigir PIN em Ações Críticas'),
+                        labelStyle: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                        subtitle: Text(
+                          tr('Protege comandos de sessão, backups e rotinas'),
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 11,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  tr('Exigir PIN em Ações Críticas'),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  tr('Protege comandos de sessão, backups e rotinas'),
-                                  style: const TextStyle(
-                                    color: Colors.white60,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Switch(
-                            key: const Key('switch_biometric_guard'),
-                            value: _guard.isGuardEnabled,
-                            activeThumbColor: amethystAccent,
-                            activeTrackColor:
-                                amethystAccent.withValues(alpha: 0.35),
-                            onChanged: _handleTogglePinGuard,
-                          ),
-                        ],
+                        ),
+                        value: _guard.isGuardEnabled,
+                        activeThumbColor: amethystAccent,
+                        activeTrackColor:
+                            amethystAccent.withValues(alpha: 0.35),
+                        onChanged: _handleTogglePinGuard,
                       ),
                     ),
                     if (_guard.isGuardEnabled) ...[
