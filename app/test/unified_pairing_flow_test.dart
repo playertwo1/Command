@@ -22,7 +22,8 @@ void main() {
       final unifiedQr =
           'command://control-pair?ip=192.168.10.20&httpPort=4787&port=4788&ticket=OneTimeTicket_1234567890123&pin=$pin';
       String? appliedUrl;
-      String? appliedKey;
+      String? appliedCredential;
+      String? appliedPin;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -42,9 +43,10 @@ void main() {
                   );
                 },
                 fetchName: (_) async {},
-                applyConnection: (url, key) async {
+                applyConnection: (url, credential, {certificatePin}) async {
                   appliedUrl = url;
-                  appliedKey = key;
+                  appliedCredential = credential;
+                  appliedPin = certificatePin;
                 },
               ),
             ),
@@ -58,8 +60,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('home-route'), findsOneWidget);
-      expect(appliedUrl, 'http://192.168.10.20:4787');
-      expect(appliedKey, 'pc-api-key-unified');
+      expect(appliedUrl, 'https://192.168.10.20:4788');
+      expect(appliedCredential, 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB');
+      expect(appliedPin, pin);
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(Constants.ipAddrKey), '192.168.10.20');
@@ -101,7 +104,8 @@ void main() {
                   exchangeTicket: (_) async =>
                       throw StateError('Should not call HTTPS exchange'),
                   fetchName: (_) async {},
-                  applyConnection: (_, key) async => appliedKey = key,
+                  applyConnection: (_, key, {certificatePin}) async =>
+                      appliedKey = key,
                 ),
               ),
               '/home': (_) => const Scaffold(body: Text('home-route')),
@@ -137,7 +141,7 @@ void main() {
               pairingFlow: PairingFlow(
                 exchangeTicket: (_) async => throw Exception('401 Unauthorized'),
                 fetchName: (_) async {},
-                applyConnection: (_, __) async {},
+                applyConnection: (_, __, {certificatePin}) async {},
               ),
             ),
             '/home': (_) => const Scaffold(body: Text('home-route')),
@@ -189,7 +193,7 @@ void main() {
                   apiKey: 'mdns-paired-api-key',
                 ),
                 fetchName: (_) async {},
-                applyConnection: (_, __) async {},
+                applyConnection: (_, __, {certificatePin}) async {},
               ),
             ),
             '/home': (_) => const Scaffold(body: Text('home-route')),
