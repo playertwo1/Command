@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/editors/discord_action_editor.dart';
+import 'package:command/src/stream_deck/actions/editors/hotkey_action_editor.dart';
 import 'package:command/src/stream_deck/actions/editors/mixer_action_editor.dart';
 import 'package:command/src/stream_deck/actions/editors/multi_action_editor.dart';
 import 'package:command/src/stream_deck/actions/editors/open_profile_action_editor.dart';
@@ -45,6 +46,8 @@ Widget? buildCustomActionEditor(String editor, ActionEditorArgs args) {
   switch (editor) {
     case 'discord':
       return DiscordActionEditor(args: args);
+    case 'hotkey':
+      return HotkeyActionEditor(args: args);
     case 'mixer':
       return MixerActionEditor(args: args);
     case 'multi':

@@ -8,6 +8,7 @@ import '../services/health_report_generator.dart';
 import '../services/signalr_service.dart';
 import 'metric_sparkline.dart';
 import 'pc_overview_controller.dart';
+import 'pc_overview_controller_owner_mixin.dart';
 import 'thermal_color.dart';
 
 /// Dedicated PC Detail sub-page opened from Início.
@@ -31,32 +32,26 @@ class PcDetailPage extends StatefulWidget {
   State<PcDetailPage> createState() => _PcDetailPageState();
 }
 
-class _PcDetailPageState extends State<PcDetailPage> {
-  PcOverviewController? _ownedController;
-
-  PcOverviewController get _controller =>
-      widget.controller ?? _ownedController!;
+class _PcDetailPageState extends State<PcDetailPage>
+    with PcOverviewControllerOwnerMixin<PcDetailPage> {
+  @override
+  PcOverviewController? get externalOverviewController => widget.controller;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.controller == null) {
-      _ownedController = PcOverviewController(
-        signalRServiceOverride: widget.signalRService,
-        clientOverride: widget.client,
-        clientForPc: widget.clientForPc,
-      );
-      _ownedController!.initialize();
-    } else if (widget.controller!.topProcesses == null &&
-        !widget.controller!.loadingProcesses) {
-      widget.controller!.fetchTopProcesses();
+  SignalRService? get overviewSignalRService => widget.signalRService;
+
+  @override
+  CommandClient? get overviewClient => widget.client;
+
+  @override
+  CommandClient Function(SavedPc pc)? get overviewClientForPc =>
+      widget.clientForPc;
+
+  @override
+  void onExternalOverviewControllerAttached(PcOverviewController controller) {
+    if (controller.topProcesses == null && !controller.loadingProcesses) {
+      controller.fetchTopProcesses();
     }
-  }
-
-  @override
-  void dispose() {
-    _ownedController?.dispose();
-    super.dispose();
   }
 
   void _showExportReportDialog(BuildContext context, SystemStats? stats) {
@@ -71,13 +66,14 @@ class _PcDetailPageState extends State<PcDetailPage> {
         return StatefulBuilder(
           builder: (context, setModalState) {
             final theme = Theme.of(context);
-            final activePc = _controller.targetPc ?? _controller.currentPc;
+            final activePc =
+                overviewController.targetPc ?? overviewController.currentPc;
             final input = HealthReportInput(
               pc: activePc,
               stats: stats,
-              topProcesses: _controller.topProcesses,
-              latencyMs: _controller.latencyMs,
-              jitterMs: _controller.jitterMs,
+              topProcesses: overviewController.topProcesses,
+              latencyMs: overviewController.latencyMs,
+              jitterMs: overviewController.jitterMs,
               sanitize: sanitize,
             );
             final reportText = isMarkdown
@@ -677,8 +673,8 @@ class _PcDetailPageState extends State<PcDetailPage> {
   }
 
   Widget _buildTopProcessesCard(ThemeData theme) {
-    final sortIndex = _controller.processSortIndex;
-    final topProcesses = _controller.topProcesses;
+    final sortIndex = overviewController.processSortIndex;
+    final topProcesses = overviewController.topProcesses;
     final procs = sortIndex == 0
         ? (topProcesses?.byMemory ?? const <TopProcessItem>[])
         : (topProcesses?.byCpu ?? const <TopProcessItem>[]);
@@ -719,9 +715,9 @@ class _PcDetailPageState extends State<PcDetailPage> {
                 IconButton(
                   icon: const Icon(Icons.refresh, size: 18),
                   tooltip: tr('Atualizar processos'),
-                  onPressed: _controller.loadingProcesses
+                  onPressed: overviewController.loadingProcesses
                       ? null
-                      : _controller.fetchTopProcesses,
+                      : overviewController.fetchTopProcesses,
                 ),
               ],
             ),
@@ -738,7 +734,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                 children: [
                   Expanded(
                     child: InkWell(
-                      onTap: () => _controller.setProcessSortIndex(0),
+                      onTap: () => overviewController.setProcessSortIndex(0),
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -774,7 +770,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
                   ),
                   Expanded(
                     child: InkWell(
-                      onTap: () => _controller.setProcessSortIndex(1),
+                      onTap: () => overviewController.setProcessSortIndex(1),
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -812,7 +808,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
               ),
             ),
             const SizedBox(height: 12),
-            if (_controller.loadingProcesses && topProcesses == null)
+            if (overviewController.loadingProcesses && topProcesses == null)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
@@ -821,8 +817,8 @@ class _PcDetailPageState extends State<PcDetailPage> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Text(
-                  _controller.processesError != null
-                      ? '${tr('Erro ao carregar processos:')} ${_controller.processesError}'
+                  overviewController.processesError != null
+                      ? '${tr('Erro ao carregar processos:')} ${overviewController.processesError}'
                       : tr('Nenhum processo retornado pelo PC.'),
                   style: TextStyle(
                     fontSize: 12,
@@ -945,12 +941,12 @@ class _PcDetailPageState extends State<PcDetailPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final signalR = _controller.signalR;
+    final signalR = overviewController.signalR;
 
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: overviewController,
       builder: (context, _) {
-        final targetPc = _controller.targetPc;
+        final targetPc = overviewController.targetPc;
         return Scaffold(
           appBar: AppBar(
             title: Column(
@@ -979,7 +975,7 @@ class _PcDetailPageState extends State<PcDetailPage> {
             ],
           ),
           body: RefreshIndicator(
-            onRefresh: _controller.refreshAll,
+            onRefresh: overviewController.refreshAll,
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [

@@ -13,8 +13,6 @@ namespace Command.Services
 {
     public class LegacyDataMigrationService : ILegacyDataMigrationService
     {
-        private const string SecretHeader = "DDSECRET1\n";
-
         // Chave de leitura do formato legado.
         private static readonly byte[] LegacyEntropy = Encoding.UTF8.GetBytes("DroidDeck.SecretFile.v1");
 

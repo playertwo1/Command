@@ -148,7 +148,9 @@ namespace Command
             return ch;
         }
 
-        public MixerMaster? SetOptions(string id, MixerData data)
+        public MixerMaster? SetOptions(string id, MixerData data) => ApplyOptions(id, data);
+
+        public static MixerMaster? ApplyOptions(string id, MixerData data)
         {
             using var devices = new MMDeviceEnumerator();
             MMDevice? device;
@@ -158,6 +160,8 @@ namespace Command
 
             using (device)
             {
+                if (device.State != DeviceState.Active) return null;
+
                 float volume;
                 volume = (data.Volume ?? -1.0f) / 100.0f;
                 bool mute = data.Mute == true;
