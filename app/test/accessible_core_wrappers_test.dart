@@ -2,8 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final Uint8List _transparentPngBytes = Uint8List.fromList(const <int>[
@@ -211,7 +211,7 @@ void main() {
         });
       }
 
-      visit(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+      visit(tester.getSemantics(find.byType(MaterialApp)));
       expect(hasImageSemanticsNode, isFalse);
       expect(find.bySemanticsLabel('Spotify'), findsOneWidget);
       handle.dispose();

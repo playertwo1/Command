@@ -2,7 +2,7 @@ import 'package:command/src/binding/app_binding.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
 import 'src/pages/splash/splash_page.dart';

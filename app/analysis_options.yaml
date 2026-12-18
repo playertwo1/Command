@@ -15,9 +15,6 @@ analyzer:
     - web/**
   errors:
     empty_catches: error
-    # Flutter 3.47+ deprecou package:flutter/material.dart em favor de package:material_ui/material_ui.dart;
-    # a migracao de imports fica para uma PR dedicada.
-    deprecated_member_use: ignore
 include: package:flutter_lints/flutter.yaml
 
 linter:

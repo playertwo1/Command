@@ -2,7 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/pairing_flow.dart';
 import 'package:command/src/config/qr_scan_page.dart';
 import 'package:command/src/connection/constants.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';

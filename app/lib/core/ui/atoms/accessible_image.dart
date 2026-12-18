@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Image wrapper that enforces WCAG 2.2 SC 1.1.1 (Non-text Content) by
 /// requiring either a non-empty [semanticLabel] for informative images or
