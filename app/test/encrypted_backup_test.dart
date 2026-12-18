@@ -8,6 +8,8 @@ class FakeBackupClient extends CommandClient {
   String? lastExportPassphrase;
   EncryptedBackupEnvelopeModel? lastRestoreEnvelope;
   String? lastRestorePassphrase;
+  bool? lastStripPrivileged;
+  bool blockPrivilegedFirstCall = false;
 
   FakeBackupClient() : super(baseUrl: 'http://localhost:4787');
 
@@ -15,7 +17,7 @@ class FakeBackupClient extends CommandClient {
   Future<EncryptedBackupEnvelopeModel> exportEncryptedBackup(String passphrase) async {
     lastExportPassphrase = passphrase;
     return const EncryptedBackupEnvelopeModel(
-      formatVersion: 1,
+      formatVersion: 2,
       app: 'Command',
       version: '1.0.0',
       createdAtUtc: '2026-10-18T16:00:00Z',
@@ -30,10 +32,12 @@ class FakeBackupClient extends CommandClient {
   @override
   Future<EncryptedBackupRestoreResultModel> restoreEncryptedBackup(
     EncryptedBackupEnvelopeModel envelope,
-    String passphrase,
-  ) async {
+    String passphrase, {
+    bool stripPrivileged = false,
+  }) async {
     lastRestoreEnvelope = envelope;
     lastRestorePassphrase = passphrase;
+    lastStripPrivileged = stripPrivileged;
 
     if (passphrase == 'wrong_pass') {
       return const EncryptedBackupRestoreResultModel(
@@ -43,8 +47,39 @@ class FakeBackupClient extends CommandClient {
       );
     }
 
+    if (blockPrivilegedFirstCall && !stripPrivileged) {
+      return const EncryptedBackupRestoreResultModel(
+        success: false,
+        errorCode: 'PRIVILEGED_ACTIONS_BLOCKED',
+        errorMessage: 'O backup tem botões que abrem programas.',
+        canStripPrivileged: true,
+        privilegedCount: 1,
+        safeButtonCount: 3,
+        privilegedButtons: ['Abrir Terminal'],
+      );
+    }
+
+    if (blockPrivilegedFirstCall && stripPrivileged) {
+      return const EncryptedBackupRestoreResultModel(
+        success: true,
+        restoredProfilesCount: 2,
+        restoredRoutinesCount: 4,
+        restoredPermissionsCount: 2,
+        strippedPrivilegedCount: 1,
+        skippedActions: [
+          SkippedImportItem(
+            profileName: 'Streaming',
+            buttonLabel: 'Abrir Terminal',
+            actionType: 'launchapp',
+            reason: 'privileged_remote_stripped',
+          ),
+        ],
+      );
+    }
+
     return const EncryptedBackupRestoreResultModel(
       success: true,
+      restoredProfilesCount: 3,
       restoredRoutinesCount: 4,
       restoredPermissionsCount: 2,
     );
@@ -259,8 +294,183 @@ void main() {
 
       expect(fakeClient.lastRestorePassphrase, 'senha_correta');
       expect(find.textContaining('Restauração concluída com sucesso!'), findsOneWidget);
+      expect(find.textContaining('Perfis restaurados: 3'), findsOneWidget);
       expect(find.textContaining('Rotinas restauradas: 4'), findsOneWidget);
       expect(find.textContaining('Permissões restauradas: 2'), findsOneWidget);
+    });
+
+    test('EncryptedBackupRestoreResultModel: parsing de perfis e botões privilegiados removidos', () {
+      final parsed = EncryptedBackupRestoreResultModel.fromJson({
+        'Success': true,
+        'RestoredProfilesCount': 2,
+        'RestoredRoutinesCount': 3,
+        'RestoredPermissionsCount': 1,
+        'StrippedPrivilegedCount': 2,
+        'CanStripPrivileged': false,
+        'SkippedActions': [
+          {
+            'ProfileName': 'Gaming',
+            'ButtonLabel': 'Abrir CMD',
+            'ActionType': 'launchapp',
+            'Reason': 'privileged_remote_stripped',
+          },
+        ],
+      });
+
+      expect(parsed.success, isTrue);
+      expect(parsed.restoredProfilesCount, 2);
+      expect(parsed.restoredRoutinesCount, 3);
+      expect(parsed.restoredPermissionsCount, 1);
+      expect(parsed.strippedPrivilegedCount, 2);
+      expect(parsed.skippedActions, hasLength(1));
+      expect(parsed.skippedActions.first.buttonLabel, 'Abrir CMD');
+    });
+
+    testWidgets('Exporta backup criptografado como arquivo com MIME application/json', (tester) async {
+      List<int>? savedBytes;
+      String? savedName;
+      String? savedMime;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EncryptedBackupSheet(
+              client: fakeClient,
+              saveFile: (bytes, name, {String mimeType = 'application/zip'}) async {
+                savedBytes = bytes;
+                savedName = name;
+                savedMime = mimeType;
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.enterText(find.byType(TextField).first, 'senha_export_2026');
+      await tester.tap(find.byKey(const Key('btn_generate_encrypted_backup')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('btn_share_backup_file')));
+      await tester.pumpAndSettle();
+
+      expect(savedBytes, isNotNull);
+      expect(savedName, endsWith('.command.json'));
+      expect(savedMime, 'application/json');
+      final decoded = jsonDecode(utf8.decode(savedBytes!)) as Map<String, dynamic>;
+      expect(decoded['formatVersion'], 2);
+    });
+
+    testWidgets('Importa backup criptografado via arquivo e exibe resumo estruturado', (tester) async {
+      const sampleEnvelope = EncryptedBackupEnvelopeModel(
+        formatVersion: 2,
+        createdAtUtc: '2026-10-18T16:00:00Z',
+        saltBase64: 'c2FsdA==',
+        nonceBase64: 'bm9uY2U=',
+        tagBase64: 'dGFn',
+        ciphertextBase64: 'Y2lwaGVy',
+        plaintextSha256: 'sha256',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EncryptedBackupSheet(
+              client: fakeClient,
+              pickFile: () async => utf8.encode(jsonEncode(sampleEnvelope.toJson())),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Restaurar Backup'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('btn_pick_encrypted_backup_file')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('loaded_backup_file_badge')), findsOneWidget);
+      expect(find.textContaining('formato v2'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('input_restore_passphrase')), 'senha_correta');
+      final restoreBtn = find.byKey(const Key('btn_execute_encrypted_restore'));
+      await tester.ensureVisible(restoreBtn);
+      await tester.tap(restoreBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('encrypted_restore_summary_card')), findsOneWidget);
+      expect(find.textContaining('Perfis restaurados: 3'), findsOneWidget);
+      expect(find.textContaining('Rotinas restauradas: 4'), findsOneWidget);
+      expect(find.textContaining('Permissões restauradas: 2'), findsOneWidget);
+    });
+
+    testWidgets('Rejeita arquivo maior que 50 MB com erro localizado', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EncryptedBackupSheet(
+              client: fakeClient,
+              pickFile: () async => throw const FormatException('Arquivo grande demais (máximo 50 MB).'),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Restaurar Backup'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('btn_pick_encrypted_backup_file')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Arquivo grande demais (máximo 50 MB).'), findsOneWidget);
+    });
+
+    testWidgets('Exibe aviso de botões privilegiados e permite restaurar apenas botões seguros', (tester) async {
+      fakeClient.blockPrivilegedFirstCall = true;
+      const sampleEnvelope = EncryptedBackupEnvelopeModel(
+        formatVersion: 2,
+        createdAtUtc: '2026-10-18T16:00:00Z',
+        saltBase64: 'c2FsdA==',
+        nonceBase64: 'bm9uY2U=',
+        tagBase64: 'dGFn',
+        ciphertextBase64: 'Y2lwaGVy',
+        plaintextSha256: 'sha256',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EncryptedBackupSheet(
+              client: fakeClient,
+              pickFile: () async => utf8.encode(jsonEncode(sampleEnvelope.toJson())),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Restaurar Backup'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('btn_pick_encrypted_backup_file')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('input_restore_passphrase')), 'senha_correta');
+      final restoreBtn = find.byKey(const Key('btn_execute_encrypted_restore'));
+      await tester.ensureVisible(restoreBtn);
+      await tester.tap(restoreBtn);
+      await tester.pumpAndSettle();
+
+      // Dialog de aviso de botões privilegiados
+      expect(find.text('Botões que exigem o PC'), findsOneWidget);
+      expect(find.text('Abrir Terminal'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('btn_confirm_strip_privileged_restore')));
+      await tester.pumpAndSettle();
+
+      expect(fakeClient.lastStripPrivileged, isTrue);
+      expect(find.byKey(const Key('encrypted_restore_summary_card')), findsOneWidget);
+      expect(find.textContaining('Perfis restaurados: 2'), findsOneWidget);
+      expect(find.textContaining('Botões privilegiados removidos (use o PC para restaurar): 1'), findsOneWidget);
+      expect(find.textContaining('Abrir Terminal: launchapp'), findsOneWidget);
     });
   });
 }

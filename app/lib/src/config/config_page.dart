@@ -10,6 +10,8 @@ import 'package:command/src/config/integrations_page.dart';
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
+import 'package:command/src/security/encrypted_backup_sheet.dart';
+import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -623,7 +625,28 @@ class ConfigPageState extends State<ConfigPage> {
                   ),
                 ),
               ),
-              // F7-01: Controles de backup/macros não entregues removidos da interface de configurações
+              const Divider(height: 32),
+              Text(
+                tr('Backup'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 4),
+              ListTile(
+                key: const Key('config_encrypted_backup_tile'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.lock_outline),
+                title: Text(tr('Backup Criptografado (AES-256)')),
+                subtitle: Text(
+                  tr('Perfis, ícones, rotinas e permissões em um arquivo protegido por senha'),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => EncryptedBackupSheet.show(
+                  context,
+                  Injector.get<CommandClient>(),
+                ),
+              ),
+              const BackupButtons(dense: false),
+              const Divider(height: 32),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.extension_outlined),

@@ -78,6 +78,7 @@ namespace Command.Actions.Providers
             Title = "Atalho de teclado",
             Icon = "keyboard",
             Category = "Sistema",
+            Editor = "hotkey",
             Fields =
             {
                 ActionField.Text("keys", "Teclas", "^C", "^ = Ctrl, + = Shift, % = Alt, # = Win, {ENTER}, {F5}…", required: true),

@@ -8,9 +8,10 @@ import 'package:command/src/connection/connection_troubleshooter_service.dart';
 import 'package:command/src/connection/connection_troubleshooter_sheet.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/export_health_report_sheet.dart';
-import 'package:command/src/home/status_connection_section.dart';
+import 'package:command/src/home/status_page.dart';
 import 'package:command/src/services/health_report_generator.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
+import 'package:command/src/services/signalr_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -274,38 +275,25 @@ void main() {
   });
 
   group('UI Triggers for Connection Troubleshooter', () {
-    testWidgets('StatusConnectionSection offline banner shows Troubleshoot button',
+    testWidgets('StatusPage offline banner shows Troubleshoot button',
         (tester) async {
-      var troubleshootTapped = false;
+      final signalR = SignalRService();
+      signalR.connectionStatus.value = 'Disconnected';
+
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: StatusConnectionSection(
-              isConnected: false,
-              activePc: const SavedPc(
-                id: '1',
-                name: 'MyPC',
-                ip: '192.168.1.5',
-                port: '4787',
-              ),
-              currentUrl: 'http://192.168.1.5:4787',
-              canSwitchPc: false,
-              latencyMs: null,
-              jitterMs: null,
-              onReconnect: () {},
-              onOpenSettings: () {},
-              onTroubleshoot: () => troubleshootTapped = true,
-              onOpenPcSwitcher: null,
-              onMeasureLatency: () {},
-            ),
+          home: StatusPage(
+            isFullscreen: false,
+            onToggleFullscreen: () {},
+            signalRService: signalR,
           ),
         ),
       );
+      await tester.pump();
 
-      final btn = find.byKey(const ValueKey('troubleshoot_connection_button'));
+      final btn = find.byKey(const ValueKey('troubleshoot_bridge_button'));
       expect(btn, findsOneWidget);
-      await tester.tap(btn);
-      expect(troubleshootTapped, isTrue);
+      expect(find.text('Diagnosticar'), findsOneWidget);
     });
 
     testWidgets(

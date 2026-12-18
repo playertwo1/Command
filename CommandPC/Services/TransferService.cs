@@ -165,12 +165,12 @@ namespace Command.Services
             try
             {
                 using (var fileStream = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                using (var sha = SHA256.Create())
+                using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
                 {
                     byte[] buffer = new byte[81920];
                     int bytesRead;
 
-                    while ((bytesRead = await contentStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                    while ((bytesRead = await contentStream.ReadAsync(buffer.AsMemory())) > 0)
                     {
                         totalBytes += bytesRead;
                         if (totalBytes > MaxFileSizeBytes)
@@ -185,12 +185,11 @@ namespace Command.Services
                             };
                         }
 
-                        await fileStream.WriteAsync(buffer, 0, bytesRead);
-                        sha.TransformBlock(buffer, 0, bytesRead, null, 0);
+                        await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead));
+                        sha.AppendData(buffer, 0, bytesRead);
                     }
 
-                    sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-                    computedSha256 = BitConverter.ToString(sha.Hash!).Replace("-", "").ToLowerInvariant();
+                    computedSha256 = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
                 }
 
                 // Verifica integridade com hash esperado
@@ -785,9 +784,9 @@ namespace Command.Services
                 {
                     byte[] buffer = new byte[81920];
                     int read;
-                    while ((read = await chunkStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                    while ((read = await chunkStream.ReadAsync(buffer.AsMemory())) > 0)
                     {
-                        await fs.WriteAsync(buffer, 0, read);
+                        await fs.WriteAsync(buffer.AsMemory(0, read));
                         if (fs.Position > MaxFileSizeBytes)
                         {
                             fs.Close();
@@ -982,7 +981,17 @@ namespace Command.Services
             long remaining = _limit - _readBytes;
             if (remaining <= 0) return 0;
             int toRead = (int)Math.Min(count, remaining);
-            int read = await _inner.ReadAsync(buffer, offset, toRead, cancellationToken);
+            int read = await _inner.ReadAsync(buffer.AsMemory(offset, toRead), cancellationToken);
+            _readBytes += read;
+            return read;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            long remaining = _limit - _readBytes;
+            if (remaining <= 0) return 0;
+            int toRead = (int)Math.Min(buffer.Length, remaining);
+            int read = await _inner.ReadAsync(buffer[..toRead], cancellationToken);
             _readBytes += read;
             return read;
         }
