@@ -326,6 +326,7 @@ namespace Command.Lib
             ["Escaneie este QR no app Command para parear deck, telemetria e controle remoto."] = "Scan this QR code in the Command app to pair deck, telemetry, and remote control.",
             ["Expira em {remaining}"] = "Expires in {remaining}",
             ["QR expirado. Clique em Atualizar QR para gerar um novo código."] = "QR expired. Click Refresh QR to generate a new code.",
+            ["Dispositivo pareado com sucesso!"] = "Device paired successfully!",
             ["HTTPS: {ip}:{httpsPort}  ·  HTTP: {httpPort}"] = "HTTPS: {ip}:{httpsPort}  ·  HTTP: {httpPort}",
             ["Atualizar QR"] = "Refresh QR",
             ["No app Command, vá em Configurar → Parear (QR)\ne escaneie este código para conectar com segurança."] = "In the Command app, go to Settings → Pair (QR)\nand scan this code to connect securely.",
