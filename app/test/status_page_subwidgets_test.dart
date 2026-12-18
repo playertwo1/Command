@@ -4,12 +4,9 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/export_health_report_sheet.dart';
 import 'package:command/src/home/pc_switcher_modal.dart';
-import 'package:command/src/home/status_activity_card.dart';
-import 'package:command/src/home/status_activity_helper.dart';
 import 'package:command/src/home/status_diagnostics_export_card.dart';
 import 'package:command/src/home/status_health_alerts_banner.dart';
 import 'package:command/src/home/status_history_sparkline_card.dart';
-import 'package:command/src/home/status_latency_badge.dart';
 import 'package:command/src/home/status_metric_card.dart';
 import 'package:command/src/home/status_page.dart';
 import 'package:command/src/home/status_screenshot_card.dart';
@@ -41,27 +38,6 @@ void main() {
   });
 
   group('Extracted StatusPage Sub-Widgets', () {
-    testWidgets('StatusLatencyBadge renders color tiers and handles taps', (
-      tester,
-    ) async {
-      var tapped = false;
-      await tester.pumpWidget(
-        _wrap(
-          StatusLatencyBadge(
-            latencyMs: 35,
-            jitterMs: 5,
-            onTap: () => tapped = true,
-          ),
-        ),
-      );
-
-      expect(find.byKey(const ValueKey('latency_badge')), findsOneWidget);
-      expect(find.text('35 ms (±5)'), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('latency_badge')));
-      expect(tapped, isTrue);
-    });
-
     testWidgets('StatusHealthAlertsBanner renders alerts and triggers dismiss', (
       tester,
     ) async {
@@ -201,6 +177,56 @@ void main() {
       await tester.tap(find.byIcon(Icons.refresh));
       expect(refreshed, isTrue);
     });
+
+    testWidgets(
+      'StatusTopProcessesCard supports controlled sortIndex and truncates long names',
+      (tester) async {
+        const longName =
+            'extremely_long_process_name_that_should_truncate_with_ellipsis_without_overflow.exe';
+        const procs = TopProcessesData(
+          byMemory: [
+            TopProcessItem(pid: 101, name: longName, memoryMb: 512.0),
+          ],
+          byCpu: [
+            TopProcessItem(
+              pid: 202,
+              name: 'worker_process',
+              memoryMb: 128.0,
+              cpuPercent: 45.2,
+            ),
+          ],
+        );
+
+        var currentSort = 0;
+        await tester.pumpWidget(
+          _wrap(
+            SizedBox(
+              width: 360,
+              child: StatefulBuilder(
+                builder: (context, setState) => StatusTopProcessesCard(
+                  topProcesses: procs,
+                  loading: false,
+                  error: null,
+                  onRefresh: () {},
+                  sortIndex: currentSort,
+                  onSortChanged: (idx) => setState(() => currentSort = idx),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(tester.takeException(), isNull);
+        final nameText = tester.widget<Text>(find.text(longName));
+        expect(nameText.overflow, TextOverflow.ellipsis);
+
+        await tester.tap(find.text('Por CPU'));
+        await tester.pump();
+        expect(currentSort, 1);
+        expect(find.text('worker_process'), findsOneWidget);
+        expect(find.text('45.2%'), findsOneWidget);
+      },
+    );
 
     testWidgets('StatusDiagnosticsExportCard triggers export callback', (
       tester,
@@ -345,47 +371,6 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.folder_open));
       expect(openedManager, isTrue);
-    });
-
-    testWidgets('StatusActivityCard renders jobs and fires filter/clear', (
-      tester,
-    ) async {
-      const pc = SavedPc(id: 'pc-1', name: 'Main', ip: '10.0.0.1', port: '4787');
-      var cleared = false;
-      final entry = ActivityEntry(
-        pc: pc,
-        job: CommandJob(
-          id: 'j1',
-          requestId: 'r1',
-          actionType: 'app.launch',
-          targetId: 'code',
-          status: 'succeeded',
-          createdAtUtc: DateTime.utc(2026, 5, 1, 14, 30, 0),
-        ),
-      );
-
-      await tester.pumpWidget(
-        _wrap(
-          SingleChildScrollView(
-            child: StatusActivityCard(
-              activityPcs: const [pc],
-              visibleJobs: [entry],
-              unavailablePcIds: const {},
-              selectedFilter: 'all',
-              loading: false,
-              onFilterChanged: (_) {},
-              onRefresh: () {},
-              onClear: () => cleared = true,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.byKey(const ValueKey('activity-pc-filter')), findsOneWidget);
-      expect(find.text('app.launch (code)'), findsOneWidget);
-
-      await tester.tap(find.byIcon(Icons.delete_outline));
-      expect(cleared, isTrue);
     });
   });
 

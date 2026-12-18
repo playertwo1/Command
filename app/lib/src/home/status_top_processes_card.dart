@@ -7,6 +7,8 @@ class StatusTopProcessesCard extends StatefulWidget {
   final bool loading;
   final String? error;
   final VoidCallback onRefresh;
+  final int? sortIndex;
+  final ValueChanged<int>? onSortChanged;
 
   const StatusTopProcessesCard({
     super.key,
@@ -14,6 +16,8 @@ class StatusTopProcessesCard extends StatefulWidget {
     required this.loading,
     required this.error,
     required this.onRefresh,
+    this.sortIndex,
+    this.onSortChanged,
   });
 
   @override
@@ -22,6 +26,15 @@ class StatusTopProcessesCard extends StatefulWidget {
 
 class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
   int _sortIndex = 0;
+
+  int get _effectiveSortIndex => widget.sortIndex ?? _sortIndex;
+
+  void _selectSortIndex(int index) {
+    widget.onSortChanged?.call(index);
+    if (widget.sortIndex == null) {
+      setState(() => _sortIndex = index);
+    }
+  }
 
   Widget _buildTopProcessRow(
     TopProcessItem proc,
@@ -39,35 +52,44 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  'PID ${proc.pid}',
-                  style: TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 10,
-                    color: theme.colorScheme.onSurfaceVariant,
+          Expanded(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    'PID ${proc.pid}',
+                    style: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 10,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                proc.name,
-                style: const TextStyle(
-                  fontFamily: 'monospace',
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    proc.name,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
+          const SizedBox(width: 8),
           Text(
             valStr,
             style: TextStyle(
@@ -87,7 +109,8 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final procs = _sortIndex == 0
+    final sortIndex = _effectiveSortIndex;
+    final procs = sortIndex == 0
         ? (widget.topProcesses?.byMemory ?? const <TopProcessItem>[])
         : (widget.topProcesses?.byCpu ?? const <TopProcessItem>[]);
 
@@ -144,16 +167,16 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                 children: [
                   Expanded(
                     child: InkWell(
-                      onTap: () => setState(() => _sortIndex = 0),
+                      onTap: () => _selectSortIndex(0),
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
-                          color: _sortIndex == 0
+                          color: sortIndex == 0
                               ? const Color(0xFFA78BFA).withValues(alpha: 0.25)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
-                          border: _sortIndex == 0
+                          border: sortIndex == 0
                               ? Border.all(
                                   color: const Color(
                                     0xFFA78BFA,
@@ -166,10 +189,10 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                             tr('Por Memória (RAM)'),
                             style: TextStyle(
                               fontSize: 12,
-                              fontWeight: _sortIndex == 0
+                              fontWeight: sortIndex == 0
                                   ? FontWeight.bold
                                   : FontWeight.normal,
-                              color: _sortIndex == 0
+                              color: sortIndex == 0
                                   ? const Color(0xFFA78BFA)
                                   : theme.colorScheme.onSurfaceVariant,
                             ),
@@ -180,16 +203,16 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                   ),
                   Expanded(
                     child: InkWell(
-                      onTap: () => setState(() => _sortIndex = 1),
+                      onTap: () => _selectSortIndex(1),
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
-                          color: _sortIndex == 1
+                          color: sortIndex == 1
                               ? const Color(0xFFA78BFA).withValues(alpha: 0.25)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
-                          border: _sortIndex == 1
+                          border: sortIndex == 1
                               ? Border.all(
                                   color: const Color(
                                     0xFFA78BFA,
@@ -202,10 +225,10 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                             tr('Por CPU'),
                             style: TextStyle(
                               fontSize: 12,
-                              fontWeight: _sortIndex == 1
+                              fontWeight: sortIndex == 1
                                   ? FontWeight.bold
                                   : FontWeight.normal,
-                              color: _sortIndex == 1
+                              color: sortIndex == 1
                                   ? const Color(0xFFA78BFA)
                                   : theme.colorScheme.onSurfaceVariant,
                             ),
@@ -241,7 +264,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                 _buildTopProcessRow(
                   proc,
                   theme,
-                  isMemory: _sortIndex == 0,
+                  isMemory: sortIndex == 0,
                 ),
                 if (proc != procs.last)
                   Divider(
