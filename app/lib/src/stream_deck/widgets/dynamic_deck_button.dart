@@ -206,16 +206,16 @@ class DynamicDeckButton extends StatelessWidget {
     return '${kbps.toStringAsFixed(0)}K';
   }
 
-  Color _usageColor(double pct, {bool heat = false}) {
+  Color _usageColor(double pct, StatusTheme status, {bool heat = false}) {
     if (heat) {
-      if (pct > 80) return const Color(0xFFF87171);
-      if (pct > 75) return const Color(0xFFF0B65F);
-      if (pct <= 60) return const Color(0xFF34D5A0);
-      return const Color(0xFFF0B65F);
+      if (pct > 80) return status.error;
+      if (pct > 75) return status.warning;
+      if (pct <= 60) return status.success;
+      return status.warning;
     }
-    if (pct > 85) return Colors.redAccent;
-    if (pct > 60) return Colors.orangeAccent;
-    return Colors.greenAccent;
+    if (pct > 85) return status.error;
+    if (pct > 60) return status.warning;
+    return status.success;
   }
 
   /// Medidor circular: anel colorido pela faixa de uso + ícone/valor/label no centro.
@@ -227,9 +227,9 @@ class DynamicDeckButton extends StatelessWidget {
     bool heat = false,
   }) {
     final p = (percent / 100).clamp(0.0, 1.0);
-    final color = _usageColor(percent, heat: heat);
     return LayoutBuilder(
       builder: (context, c) {
+        final color = _usageColor(percent, StatusTheme.of(context), heat: heat);
         final fg = DeckTile.foregroundOf(context);
         final side = math.min(c.maxWidth, c.maxHeight);
         final small = side < 70;

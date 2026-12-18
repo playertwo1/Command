@@ -69,6 +69,17 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
+    final shareBtnFg =
+        contrastRatio(Colors.white, status.accent) >=
+            contrastRatio(Colors.black, status.accent)
+        ? Colors.white
+        : Colors.black;
+    final copySnackFg =
+        contrastRatio(Colors.white, status.success) >=
+            contrastRatio(Colors.black, status.success)
+        ? Colors.white
+        : Colors.black;
     final input = HealthReportInput(
       pc: widget.pc,
       stats: widget.stats,
@@ -99,7 +110,7 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
             top: Radius.circular(20),
           ),
           border: Border.all(
-            color: const Color(0xFFA78BFA).withValues(alpha: 0.3),
+            color: status.accent.withValues(alpha: 0.3),
             width: 1,
           ),
         ),
@@ -111,9 +122,9 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.health_and_safety_outlined,
-                      color: Color(0xFFA78BFA),
+                      color: status.accent,
                       size: 24,
                     ),
                     const SizedBox(width: 8),
@@ -181,7 +192,7 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                 ),
               ),
               value: _sanitize,
-              activeThumbColor: const Color(0xFFA78BFA),
+              activeThumbColor: status.accent,
               onChanged: (val) {
                 setState(() => _sanitize = val);
               },
@@ -231,8 +242,9 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                             tr(
                               'Relatório copiado para a área de transferência!',
                             ),
+                            style: TextStyle(color: copySnackFg),
                           ),
-                          backgroundColor: const Color(0xFF10B981),
+                          backgroundColor: status.success,
                           duration: const Duration(seconds: 2),
                         ),
                       );
@@ -244,8 +256,8 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                   child: FilledButton.icon(
                     key: const ValueKey('export_dialog_share_button'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFA78BFA),
-                      foregroundColor: Colors.black,
+                      backgroundColor: status.accent,
+                      foregroundColor: shareBtnFg,
                     ),
                     icon: const Icon(Icons.share, size: 16),
                     label: Text(tr('Compartilhar')),

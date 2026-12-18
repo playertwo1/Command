@@ -220,12 +220,19 @@ class _ActionsPageState extends State<ActionsPage>
         _capturedViaShortcut = false;
         _routinesRefreshTick++;
       });
+      final status = StatusTheme.of(context);
+      final snackFg =
+          contrastRatio(Colors.white, status.success) >=
+              contrastRatio(Colors.black, status.success)
+          ? Colors.white
+          : Colors.black;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             tr('Alternado com sucesso para "{name}".', {'name': pc.name}),
+            style: TextStyle(color: snackFg),
           ),
-          backgroundColor: const Color(0xFF34D5A0),
+          backgroundColor: status.success,
           duration: const Duration(seconds: 2),
         ),
       );
@@ -311,6 +318,11 @@ class _ActionsPageState extends State<ActionsPage>
   Future<void> _handleDownloadFile(TransferItem file) async {
     final result = await overviewController.downloadFile(file);
     if (!mounted || result == null) return;
+    final status = StatusTheme.of(context);
+    Color onBg(Color bg) =>
+        contrastRatio(Colors.white, bg) >= contrastRatio(Colors.black, bg)
+        ? Colors.white
+        : Colors.black;
     if (result.errorMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -318,8 +330,9 @@ class _ActionsPageState extends State<ActionsPage>
             tr('Falha ao baixar o arquivo: {error}', {
               'error': result.errorMessage,
             }),
+            style: TextStyle(color: onBg(status.error)),
           ),
-          backgroundColor: const Color(0xFFF87171),
+          backgroundColor: status.error,
         ),
       );
       return;
@@ -332,8 +345,9 @@ class _ActionsPageState extends State<ActionsPage>
               '{fileName}: Download concluído! SHA-256 verificado ({v}...)',
               {'fileName': result.fileName, 'v': result.shaPrefix ?? ''},
             ),
+            style: TextStyle(color: onBg(status.success)),
           ),
-          backgroundColor: const Color(0xFF34D5A0),
+          backgroundColor: status.success,
         ),
       );
     } else {
@@ -344,8 +358,9 @@ class _ActionsPageState extends State<ActionsPage>
               'AVISO DE SEGURANÇA: Divergência de checksum SHA-256 no arquivo {fileName}!',
               {'fileName': result.fileName},
             ),
+            style: TextStyle(color: onBg(status.error)),
           ),
-          backgroundColor: Colors.redAccent,
+          backgroundColor: status.error,
         ),
       );
     }
@@ -386,6 +401,7 @@ class _ActionsPageState extends State<ActionsPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
     final signalR = overviewController.signalR;
 
     return ListenableBuilder(
@@ -425,16 +441,16 @@ class _ActionsPageState extends State<ActionsPage>
                                       targetPc?.name ?? tr('Selecione um PC'),
                                       overflow: TextOverflow.ellipsis,
                                       style: theme.textTheme.bodySmall?.copyWith(
-                                        color: const Color(0xFFA78BFA),
+                                        color: status.accent,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ),
                                   const SizedBox(width: 2),
-                                  const Icon(
+                                  Icon(
                                     Icons.keyboard_arrow_down,
                                     size: 16,
-                                    color: Color(0xFFA78BFA),
+                                    color: status.accent,
                                   ),
                                 ],
                               ),

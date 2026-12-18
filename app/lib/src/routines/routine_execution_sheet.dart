@@ -109,11 +109,16 @@ class RoutineConfirmationSheet extends StatelessWidget {
   static const Color _surfaceBg = Color(0xFF161424);
   static const Color _stepBg = Color(0xFF1E1B2E);
   static const Color _borderColor = Color(0xFF2E2A4A);
-  static const Color _amethyst = Color(0xFFA78BFA);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final accent = ensureMinContrast(
+      StatusTheme.of(context).accent,
+      _surfaceBg,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final onAccent = bestForegroundColor(accent);
     final stepCountLabel = routine.steps.length == 1
         ? tr('1 passo')
         : tr('{count} passos', {'count': routine.steps.length});
@@ -151,12 +156,12 @@ class RoutineConfirmationSheet extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: _amethyst.withValues(alpha: 0.16),
+                      color: accent.withValues(alpha: 0.16),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.auto_awesome,
-                      color: _amethyst,
+                      color: accent,
                       size: 22,
                     ),
                   ),
@@ -168,7 +173,7 @@ class RoutineConfirmationSheet extends StatelessWidget {
                         Text(
                           tr('Confirmar execução'),
                           style: theme.textTheme.labelMedium?.copyWith(
-                            color: _amethyst,
+                            color: accent,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -239,7 +244,7 @@ class RoutineConfirmationSheet extends StatelessWidget {
                             Icon(
                               iconForRoutineStep(routine.steps[i].actionType),
                               size: 16,
-                              color: _amethyst,
+                              color: accent,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -279,7 +284,7 @@ class RoutineConfirmationSheet extends StatelessWidget {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    const Icon(Icons.lock_outline, size: 16, color: _amethyst),
+                    Icon(Icons.lock_outline, size: 16, color: accent),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -316,8 +321,8 @@ class RoutineConfirmationSheet extends StatelessWidget {
                     child: FilledButton.icon(
                       key: const Key('btn_routine_confirm_execute'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: _amethyst,
-                        foregroundColor: const Color(0xFF161424),
+                        backgroundColor: accent,
+                        foregroundColor: onAccent,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(999),
@@ -354,6 +359,11 @@ class _MetaChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = ensureMinContrast(
+      StatusTheme.of(context).accent,
+      const Color(0xFF1E1B2E),
+      minRatio: kWcagMinNonTextContrast,
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -364,7 +374,7 @@ class _MetaChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: const Color(0xFFA78BFA)),
+          Icon(icon, size: 13, color: accent),
           const SizedBox(width: 5),
           Text(
             label,
