@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../i18n/i18n.dart';
 import '../../theme/color_contrast.dart';
@@ -22,12 +24,14 @@ class DeckTile extends StatefulWidget {
     this.failed = false,
     this.onTap,
     this.onLongPress,
+    this.onDoubleTap,
     this.radius,
     this.borderWidth,
     this.borderColor,
     this.haptic,
     this.semanticLabel,
     this.onLongPressHint,
+    this.onDoubleTapHint,
   });
 
   final Widget child;
@@ -45,6 +49,7 @@ class DeckTile extends StatefulWidget {
   final bool failed;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final VoidCallback? onDoubleTap;
 
   /// Nulo usa o canto do tema. 0 é quadrado.
   final double? radius;
@@ -55,6 +60,7 @@ class DeckTile extends StatefulWidget {
   final String? haptic;
   final String? semanticLabel;
   final String? onLongPressHint;
+  final String? onDoubleTapHint;
 
   static const pressedOverlayKey = ValueKey('deck_tile_pressed_overlay');
   static const errorIndicatorKey = ValueKey('deck_tile_error_indicator');
@@ -94,9 +100,35 @@ class _DeckTileState extends State<DeckTile> {
   @override
   void didUpdateWidget(DeckTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.onTap == null && widget.onLongPress == null && _pressed) {
+    if (widget.onTap == null &&
+        widget.onLongPress == null &&
+        widget.onDoubleTap == null &&
+        _pressed) {
       _pressed = false;
     }
+    if (!oldWidget.failed && widget.failed) {
+      _announceFailure();
+    }
+  }
+
+  void _announceFailure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.failed) return;
+      final view = View.maybeOf(context);
+      if (view == null) return;
+      final label = widget.semanticLabel?.trim();
+      final message = (label != null && label.isNotEmpty)
+          ? tr('{label}: falha ao executar ação.', {'label': label})
+          : tr('Falha ao executar ação.');
+      unawaited(
+        SemanticsService.sendAnnouncement(
+          view,
+          message,
+          Directionality.of(context),
+          assertiveness: Assertiveness.assertive,
+        ),
+      );
+    });
   }
 
   @override
@@ -270,20 +302,34 @@ class _DeckTileState extends State<DeckTile> {
       child: tile,
     );
 
-    if (widget.onTap == null && widget.onLongPress == null) return animatedTile;
+    if (widget.onTap == null &&
+        widget.onLongPress == null &&
+        widget.onDoubleTap == null) {
+      return animatedTile;
+    }
     final focusRadius = BorderRadius.circular(
       widget.radius ?? (deck.tileStyle == DeckTileStyle.outline ? 10 : 8),
     );
+    final baseLabel = widget.semanticLabel?.trim();
+    final effectiveSemanticLabel = widget.failed
+        ? (baseLabel != null && baseLabel.isNotEmpty
+            ? '$baseLabel, ${tr('Erro na execução')}'
+            : tr('Erro na execução'))
+        : widget.semanticLabel;
     return AccessibleSurface(
       onTapDown: _handleTapDown,
       onTapUp: (_) => _setPressed(false),
       onTapCancel: () => _setPressed(false),
       onTap: widget.onTap,
       onLongPress: widget.onLongPress == null ? null : _handleLongPress,
+      onDoubleTap: widget.onDoubleTap,
       toggled: widget.active,
-      semanticLabel: widget.semanticLabel,
+      semanticLabel: effectiveSemanticLabel,
       onLongPressHint: widget.onLongPress != null
           ? (widget.onLongPressHint ?? tr('Editar botão'))
+          : null,
+      onDoubleTapHint: widget.onDoubleTap != null
+          ? (widget.onDoubleTapHint ?? tr('Executar ação de toque duplo'))
           : null,
       borderRadius: focusRadius,
       focusBackgroundColor: deck.background,

@@ -9,7 +9,9 @@ import 'transfer_upload_coordinator.dart';
 
 export 'clients/clients.dart';
 export 'command_http_transport.dart';
+export 'control_certificate_pin.dart';
 export 'models/models.dart';
+export 'pinned_tls_client.dart';
 export 'transfer_upload_coordinator.dart';
 
 /// Fachada fina sobre os módulos de domínio do cliente HTTP do Command.
@@ -30,6 +32,7 @@ class CommandClient {
   late final PowerClient power = PowerClient(transport);
   late final SecurityUpdatesClient security = SecurityUpdatesClient(transport);
   late final RemoteInputClient remoteInput = RemoteInputClient(transport);
+  late final PairingClient pairing = PairingClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
       : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -38,6 +41,20 @@ class CommandClient {
   String get currentBaseUrl => transport.currentBaseUrl;
   void setApiKey(String? key) => transport.setApiKey(key);
   String? get apiKey => transport.apiKey;
+  void setBearerToken(String? token) => transport.setBearerToken(token);
+  String? get bearerToken => transport.bearerToken;
+  void setCertificatePin(String? pin, {String? baseUrl}) =>
+      transport.setCertificatePin(pin, baseUrl: baseUrl);
+  String? get certificatePin => transport.certificatePin;
+  void configurePinnedHttps({
+    required String baseUrl,
+    required String bearerToken,
+    required String certificatePin,
+  }) => transport.configurePinnedHttps(
+    baseUrl: baseUrl,
+    bearerToken: bearerToken,
+    certificatePin: certificatePin,
+  );
 
   // ---- Mixer ----
   Future<List<MixerEntity>> getOutputs() => mixer.getOutputs();
@@ -202,4 +219,9 @@ class CommandClient {
   Future<void> sendMouseScroll(int deltaX, int deltaY, {String? deviceId}) => remoteInput.sendMouseScroll(deltaX, deltaY, deviceId: deviceId);
   Future<void> sendKeyInput(String key, {String? deviceId}) => remoteInput.sendKeyInput(key, deviceId: deviceId);
   Future<void> sendTextInput(String text, {String? deviceId}) => remoteInput.sendTextInput(text, deviceId: deviceId);
+
+  // ---- Pairing ----
+  Future<PairingSession> createPairingSession() => pairing.createPairingSession();
+  Future<PairingSessionStatus> getPairingSessionStatus(String sessionId) =>
+      pairing.getPairingSessionStatus(sessionId);
 }

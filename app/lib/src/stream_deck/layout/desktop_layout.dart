@@ -9,6 +9,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
 import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
 import 'package:command/src/stream_deck/widgets/connection_chip.dart';
+import 'package:command/src/stream_deck/widgets/pairing_qr_dialog.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
 import 'package:material_ui/material_ui.dart';
@@ -167,6 +168,22 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                         const Padding(
                           padding: EdgeInsets.symmetric(horizontal: 8),
                           child: ConnectionChip(),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: OutlinedButton.icon(
+                            key: const ValueKey('pair-device-qr-button'),
+                            onPressed: () => PairingQrDialog.show(context),
+                            icon: const Icon(Icons.qr_code_2, size: 18),
+                            label: Text(tr('Parear dispositivo (QR)')),
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                          ),
                         ),
                         IconButton(
                           icon: const Icon(Icons.extension_outlined),
@@ -470,11 +487,21 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
           borderRadius: BorderRadius.circular(12),
         );
 
-        // Slot vazio: a própria célula (InkWell) seleciona/cria um botão novo.
+        // Slot vazio: a própria célula seleciona/cria um botão novo.
         if (existing == null) {
-          return InkWell(
+          final emptySlotLabel = tr(
+            'Espaço vazio linha {row}, coluna {col}',
+            {'row': row + 1, 'col': col + 1},
+          );
+          return AccessibleSurface(
             onTap: () => select(
-                DeckButton(id: '', row: row, column: col, label: '', action: null)),
+              DeckButton(id: '', row: row, column: col, label: '', action: null),
+            ),
+            semanticLabel: emptySlotLabel,
+            tooltip: emptySlotLabel,
+            selected: isSelectedPos,
+            excludeSemantics: true,
+            borderRadius: BorderRadius.circular(12),
             child: Container(
               decoration: decoration,
               child: const DeckEmptyTile(),

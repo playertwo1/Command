@@ -37,10 +37,10 @@ class PowerControlCard extends StatefulWidget {
   });
 
   @override
-  State<PowerControlCard> createState() => _PowerControlCardState();
+  State<PowerControlCard> createState() => PowerControlCardState();
 }
 
-class _PowerControlCardState extends State<PowerControlCard> {
+class PowerControlCardState extends State<PowerControlCard> {
   bool _isProcessing = false;
   int _wakeGeneration = 0;
 
@@ -501,6 +501,10 @@ class _PowerControlCardState extends State<PowerControlCard> {
     await _sendWolAndVerify(config);
   }
 
+  /// Abre o modal de configuração do Wake-on-LAN (usado por atalho `wol_setup` e botões do card).
+  Future<void> openWakeConfigDialog({bool sendAfterSave = false}) =>
+      _openWakeConfigDialog(sendAfterSave: sendAfterSave);
+
   Future<void> _openWakeConfigDialog({required bool sendAfterSave}) async {
     final pcName = _effectivePcName;
     final existing = _effectiveWolConfig;
@@ -716,46 +720,74 @@ class _PowerControlCardState extends State<PowerControlCard> {
       key: const ValueKey('wol-config-summary'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: buttonBg,
+        color: configured ? buttonBg : errorRed.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: configured
               ? successGreen.withValues(alpha: 0.35)
-              : Colors.white.withValues(alpha: 0.1),
+              : errorRed.withValues(alpha: 0.35),
         ),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(
-            configured ? Icons.verified_outlined : Icons.settings_ethernet,
-            size: 16,
-            color: configured ? successGreen : Colors.white60,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              configured
-                  ? tr('WoL configurado: {macAddress}{ifaceSuffix}', {'macAddress': config.macAddress, 'ifaceSuffix': ifaceSuffix})
-                  : tr('WoL não configurado para {effectivePcName}', {'effectivePcName': _effectivePcName}),
-              style: TextStyle(
-                color: configured ? Colors.white : Colors.white70,
-                fontSize: 11,
-                fontWeight: configured ? FontWeight.w600 : FontWeight.normal,
+          Row(
+            children: [
+              Icon(
+                configured ? Icons.verified_outlined : Icons.warning_amber_rounded,
+                size: 16,
+                color: configured ? successGreen : errorRed,
               ),
-              overflow: TextOverflow.ellipsis,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  configured
+                      ? tr('WoL configurado: {macAddress}{ifaceSuffix}', {'macAddress': config.macAddress, 'ifaceSuffix': ifaceSuffix})
+                      : tr('WoL não configurado para {effectivePcName}', {'effectivePcName': _effectivePcName}),
+                  style: TextStyle(
+                    color: configured ? Colors.white : errorRed,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('wol-configure-icon'),
+                tooltip: tr('Configurar Wake-on-LAN'),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                icon: const Icon(Icons.tune, size: 16, color: amethystAccent),
+                onPressed: _isProcessing || _isWakeActive
+                    ? null
+                    : () => _openWakeConfigDialog(sendAfterSave: false),
+              ),
+            ],
+          ),
+          if (!configured) ...[
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              key: const ValueKey('wol-configure-cta'),
+              style: FilledButton.styleFrom(
+                backgroundColor: amethystAccent.withValues(alpha: 0.18),
+                foregroundColor: amethystAccent,
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.settings_ethernet, size: 16),
+              label: Text(
+                tr('Configurar Wake-on-LAN'),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              onPressed: _isProcessing || _isWakeActive
+                  ? null
+                  : () => _openWakeConfigDialog(sendAfterSave: false),
             ),
-          ),
-          IconButton(
-            key: const ValueKey('wol-configure-icon'),
-            tooltip: tr('Configurar Wake-on-LAN'),
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            icon: const Icon(Icons.tune, size: 16, color: amethystAccent),
-            onPressed: _isProcessing || _isWakeActive
-                ? null
-                : () => _openWakeConfigDialog(sendAfterSave: false),
-          ),
+          ],
         ],
       ),
     );
@@ -966,48 +998,49 @@ class _PowerControlCardState extends State<PowerControlCard> {
       final acLabel = status.acActionLabel ?? tr('Desconhecido');
       final dcLabel = status.dcActionLabel ?? tr('Desconhecido');
 
+      final subtitleChildren = <Widget>[
+        if (status.state == 'active_by_command' &&
+            status.previousAcActionLabel != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              tr('Ao desativar, restaura: {action}', {
+                'action': status.previousAcActionLabel,
+              }),
+              style: const TextStyle(color: successGreen, fontSize: 11),
+            ),
+          ),
+        if (status.state == 'configured_externally')
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              tr('Já configurado externamente no Windows (não gerenciado pelo Command).'),
+              style: const TextStyle(color: warningAmber, fontSize: 11),
+            ),
+          ),
+      ];
+
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Na tomada: $acLabel · Na bateria: $dcLabel',
-                      style: const TextStyle(color: Colors.white70, fontSize: 11),
-                    ),
-                    if (status.state == 'active_by_command' &&
-                        status.previousAcActionLabel != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          'Ao desativar, restaura: ${status.previousAcActionLabel}',
-                          style: const TextStyle(color: successGreen, fontSize: 11),
-                        ),
-                      ),
-                    if (status.state == 'configured_externally')
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          tr('Já configurado externamente no Windows (não gerenciado pelo Command).'),
-                          style: const TextStyle(color: warningAmber, fontSize: 11),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Switch(
-                key: const ValueKey('lid-policy-switch'),
-                value: status.keepAwakeOnAc,
-                activeThumbColor: amethystAccent,
-                onChanged: isSwitchEnabled
-                    ? (val) => _handleLidPolicyToggle(val)
-                    : null,
-              ),
-            ],
+          LabeledSwitchRow(
+            switchKey: const ValueKey('lid-policy-switch'),
+            label: tr('Na tomada: {ac} · Na bateria: {dc}', {
+              'ac': acLabel,
+              'dc': dcLabel,
+            }),
+            labelStyle: const TextStyle(color: Colors.white70, fontSize: 11),
+            subtitle: subtitleChildren.isEmpty
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: subtitleChildren,
+                  ),
+            value: status.keepAwakeOnAc,
+            activeThumbColor: amethystAccent,
+            onChanged: isSwitchEnabled
+                ? (val) => _handleLidPolicyToggle(val)
+                : null,
           ),
           if (status.requiresLocalIntervention)
             Padding(
@@ -1396,10 +1429,10 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
     final diagColor = info == null
         ? Colors.white60
         : info.readiness == 'ready'
-            ? _PowerControlCardState.successGreen
+            ? PowerControlCardState.successGreen
             : info.readiness == 'warning'
-                ? _PowerControlCardState.warningAmber
-                : _PowerControlCardState.errorRed;
+                ? PowerControlCardState.warningAmber
+                : PowerControlCardState.errorRed;
 
     return AlertDialog(
       backgroundColor: const Color(0xFF1A1829),
@@ -1463,7 +1496,7 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
               Text(
                 widget.inspectError!,
                 style: const TextStyle(
-                  color: _PowerControlCardState.warningAmber,
+                  color: PowerControlCardState.warningAmber,
                   fontSize: 11,
                 ),
               ),
@@ -1514,7 +1547,7 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
               Text(
                 _validationError!,
                 style: const TextStyle(
-                  color: _PowerControlCardState.errorRed,
+                  color: PowerControlCardState.errorRed,
                   fontSize: 12,
                 ),
               ),
@@ -1531,13 +1564,13 @@ class _WakeConfigDialogState extends State<_WakeConfigDialog> {
           onPressed: () => _submit(wakeNow: false),
           child: Text(
             tr('Confirmar MAC'),
-            style: const TextStyle(color: _PowerControlCardState.amethystAccent),
+            style: const TextStyle(color: PowerControlCardState.amethystAccent),
           ),
         ),
         if (widget.sendAfterSave)
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: _PowerControlCardState.amethystAccent,
+              backgroundColor: PowerControlCardState.amethystAccent,
               foregroundColor: Colors.black,
             ),
             onPressed: () => _submit(wakeNow: true),

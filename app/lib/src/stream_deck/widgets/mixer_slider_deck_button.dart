@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -12,6 +13,9 @@ class MixerSliderDeckButton extends StatefulWidget {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback? onDoubleTap;
+  final String? onLongPressHint;
+  final String? onDoubleTapHint;
   final bool failed;
 
   const MixerSliderDeckButton({
@@ -19,6 +23,9 @@ class MixerSliderDeckButton extends StatefulWidget {
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.onDoubleTap,
+    this.onLongPressHint,
+    this.onDoubleTapHint,
     this.failed = false,
   });
 
@@ -94,7 +101,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
           client = Injector.get<CommandClient>();
           _ownerPcId = PcStore.currentId;
         } else {
-          client = CommandClient(baseUrl: pc.baseUrl)..setApiKey(pc.apiKey);
+          client = createCommandClientForPc(pc);
           _ownerPcId = pc.id;
         }
       }
@@ -191,6 +198,9 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
       failed: widget.failed,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
+      onDoubleTap: widget.onDoubleTap,
+      onLongPressHint: widget.onLongPressHint,
+      onDoubleTapHint: widget.onDoubleTapHint,
       radius: widget.button.cornerRadius?.toDouble(),
       borderWidth: widget.button.borderWidth?.toDouble(),
       borderColor: parseHexColor(widget.button.borderColor),

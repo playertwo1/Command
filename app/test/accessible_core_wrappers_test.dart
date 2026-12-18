@@ -1,8 +1,33 @@
 import 'dart:io';
+import 'dart:ui' show Tristate;
 
 import 'package:command/core/core.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/home/pc_dashboard_card.dart';
+import 'package:command/src/home/status_health_alerts_banner.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
+import 'package:command/src/services/health_alert_service.dart';
+import 'package:command/src/services/signalr_service.dart';
+import 'package:command/src/stream_deck/buttons/button_icons.dart';
+import 'package:command/src/stream_deck/widgets/editor/look_pickers.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final Uint8List _transparentPngBytes = Uint8List.fromList(const <int>[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+  0x42, 0x60, 0x82,
+]);
 
 void main() {
   tearDown(() {
@@ -77,6 +102,181 @@ void main() {
         ),
         throwsAssertionError,
       );
+    });
+  });
+
+  group('AccessibleImage', () {
+    testWidgets('exposes semanticLabel and forwards parameters for memory image',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AccessibleImage.memory(
+              _transparentPngBytes,
+              semanticLabel: 'PC screenshot',
+              width: 120,
+              height: 80,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              errorBuilder: (_, __, ___) => const Icon(Icons.broken_image),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        tester.getSemantics(find.byType(AccessibleImage)),
+        matchesSemantics(
+          label: 'PC screenshot',
+          isImage: true,
+        ),
+      );
+
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(image.width, 120);
+      expect(image.height, 80);
+      expect(image.fit, BoxFit.contain);
+      expect(image.gaplessPlayback, isTrue);
+      expect(image.errorBuilder, isNotNull);
+      expect(image.excludeFromSemantics, isFalse);
+      expect(image.semanticLabel, 'PC screenshot');
+      handle.dispose();
+    });
+
+    testWidgets('exposes semanticLabel for informative asset image',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: AccessibleImage.asset(
+              'assets/images/logo.png',
+              semanticLabel: 'Command logo',
+              height: 88,
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        tester.getSemantics(find.byType(AccessibleImage)),
+        matchesSemantics(
+          label: 'Command logo',
+          isImage: true,
+        ),
+      );
+
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(image.height, 88);
+      expect(image.excludeFromSemantics, isFalse);
+      expect(image.semanticLabel, 'Command logo');
+      handle.dispose();
+    });
+
+    testWidgets('excludes decorative images from the semantics tree',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                AccessibleImage.memory(
+                  _transparentPngBytes,
+                  decorative: true,
+                  width: 32,
+                  height: 32,
+                ),
+                const AccessibleImage.asset(
+                  'assets/images/logo.png',
+                  decorative: true,
+                  width: 24,
+                  height: 24,
+                ),
+                const Text('Spotify'),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final images = tester.widgetList<Image>(find.byType(Image)).toList();
+      expect(images, hasLength(2));
+      for (final image in images) {
+        expect(image.excludeFromSemantics, isTrue);
+        expect(image.semanticLabel, isNull);
+      }
+
+      var hasImageSemanticsNode = false;
+      void visit(SemanticsNode node) {
+        if (node.getSemanticsData().flagsCollection.isImage) {
+          hasImageSemanticsNode = true;
+        }
+        node.visitChildren((child) {
+          visit(child);
+          return true;
+        });
+      }
+
+      visit(tester.getSemantics(find.byType(MaterialApp)));
+      expect(hasImageSemanticsNode, isFalse);
+      expect(find.bySemanticsLabel('Spotify'), findsOneWidget);
+      handle.dispose();
+    });
+
+    test('asserts on missing, empty, or conflicting arguments', () {
+      expect(
+        () => AccessibleImage.asset('assets/images/logo.png'),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleImage.memory(_transparentPngBytes),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleImage.asset('assets/images/logo.png', semanticLabel: ''),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleImage.memory(_transparentPngBytes, semanticLabel: ''),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleImage.asset(
+          'assets/images/logo.png',
+          semanticLabel: 'Command logo',
+          decorative: true,
+        ),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleImage.memory(
+          _transparentPngBytes,
+          semanticLabel: 'Album cover',
+          decorative: true,
+        ),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets('asserts on whitespace-only semanticLabel when built',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AccessibleImage.memory(
+              _transparentPngBytes,
+              semanticLabel: '   ',
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isA<AssertionError>());
     });
   });
 
@@ -352,6 +552,382 @@ void main() {
     });
   });
 
+  group('AccessibleStatusRegion', () {
+    List<Map<String, dynamic>> captureAnnouncements(WidgetTester tester) {
+      final announcements = <Map<String, dynamic>>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+        SystemChannels.accessibility,
+        (dynamic message) async {
+          if (message is Map && message['type'] == 'announce') {
+            announcements.add(
+              Map<String, dynamic>.from(message['data'] as Map),
+            );
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          null,
+        );
+      });
+      return announcements;
+    }
+
+    testWidgets('exposes liveRegion semantics flag without stealing focus',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      final announcements = captureAnnouncements(tester);
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+
+      var statusText = 'Connected';
+      late StateSetter updateState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              updateState = setState;
+              return Scaffold(
+                body: Column(
+                  children: [
+                    ElevatedButton(
+                      focusNode: focusNode,
+                      onPressed: () {},
+                      child: const Text('Keep Focus'),
+                    ),
+                    AccessibleStatusRegion(
+                      announcement: statusText,
+                      child: Text(statusText),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      focusNode.requestFocus();
+      await tester.pump();
+      expect(focusNode.hasFocus, isTrue);
+
+      final semantics =
+          tester.getSemantics(find.byType(AccessibleStatusRegion));
+      expect(
+        semantics,
+        matchesSemantics(
+          label: 'Connected',
+          isLiveRegion: true,
+        ),
+      );
+      expect(announcements, hasLength(1));
+      expect(announcements.single['message'], 'Connected');
+      expect(announcements.single['assertiveness'], isNull);
+
+      updateState(() => statusText = 'Disconnected');
+      await tester.pump();
+      expect(focusNode.hasFocus, isTrue);
+      expect(announcements, hasLength(2));
+      expect(announcements.last['message'], 'Disconnected');
+
+      handle.dispose();
+    });
+
+    testWidgets(
+        'deduplicates announcements on identical rebuilds and supports assertive mode',
+        (tester) async {
+      final announcements = captureAnnouncements(tester);
+      String? message = 'PC offline';
+      var assertiveness = Assertiveness.assertive;
+      var rebuildCounter = 0;
+      late StateSetter updateState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              updateState = setState;
+              return Scaffold(
+                body: AccessibleStatusRegion(
+                  announcement: message,
+                  assertiveness: assertiveness,
+                  child: Text('${message ?? ''} ($rebuildCounter)'),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.pump();
+      expect(announcements, hasLength(1));
+      expect(announcements.single['message'], 'PC offline');
+      expect(
+        announcements.single['assertiveness'],
+        Assertiveness.assertive.index,
+      );
+
+      // Identical text rebuild must not repeat speech.
+      updateState(() => rebuildCounter++);
+      await tester.pump();
+      expect(announcements, hasLength(1));
+
+      // Whitespace-only variation of identical text must not repeat speech.
+      updateState(() => message = '  PC offline  ');
+      await tester.pump();
+      expect(announcements, hasLength(1));
+
+      // Changed text announces with updated assertiveness.
+      updateState(() {
+        message = 'Reconnecting...';
+        assertiveness = Assertiveness.polite;
+      });
+      await tester.pump();
+      expect(announcements, hasLength(2));
+      expect(announcements.last['message'], 'Reconnecting...');
+      expect(announcements.last['assertiveness'], isNull);
+
+      // Clearing and later re-displaying the same text announces again.
+      updateState(() => message = null);
+      await tester.pump();
+      expect(announcements, hasLength(2));
+
+      updateState(() => message = 'Reconnecting...');
+      await tester.pump();
+      expect(announcements, hasLength(3));
+      expect(announcements.last['message'], 'Reconnecting...');
+    });
+
+    testWidgets(
+        'StatusHealthAlertsBanner wraps alert cards in live regions by severity',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+      final announcements = captureAnnouncements(tester);
+
+      final alerts = [
+        HealthAlert(
+          id: 'cpu_hot',
+          severity: AlertSeverity.critical,
+          title: 'CPU overheating',
+          message: 'CPU reached 95 C',
+          timestamp: DateTime(2026),
+        ),
+        HealthAlert(
+          id: 'low_battery',
+          severity: AlertSeverity.warning,
+          title: 'Low battery',
+          message: 'Battery at 15%',
+          timestamp: DateTime(2026),
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatusHealthAlertsBanner(
+              alerts: alerts,
+              onDismiss: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(AccessibleStatusRegion), findsNWidgets(2));
+      expect(
+        tester.getSemantics(find.byKey(const ValueKey('health_alert_cpu_hot'))),
+        matchesSemantics(
+          isLiveRegion: true,
+          label: 'CPU overheating\nCPU reached 95 C',
+          children: [
+            matchesSemantics(
+              isButton: true,
+              isEnabled: true,
+              hasEnabledState: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              tooltip: 'Dismiss alert',
+            ),
+          ],
+        ),
+      );
+      expect(announcements, hasLength(2));
+      expect(announcements[0]['message'], 'CPU overheating. CPU reached 95 C');
+      expect(
+        announcements[0]['assertiveness'],
+        Assertiveness.assertive.index,
+      );
+      expect(announcements[1]['message'], 'Low battery. Battery at 15%');
+      expect(announcements[1]['assertiveness'], isNull);
+
+      handle.dispose();
+    });
+  });
+
+  group('DeckTile error semantics', () {
+    testWidgets(
+        'announces localized failure once on false->true transition, updates label, and avoids liveRegion on button',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+
+      final announcements = <Map<String, dynamic>>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+        SystemChannels.accessibility,
+        (dynamic message) async {
+          if (message is Map && message['type'] == 'announce') {
+            announcements.add(
+              Map<String, dynamic>.from(message['data'] as Map),
+            );
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          null,
+        );
+      });
+
+      var failed = false;
+      var rebuildTick = 0;
+      late StateSetter updateState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              updateState = setState;
+              return Scaffold(
+                body: SizedBox(
+                  width: 110,
+                  height: 110,
+                  child: DeckTile(
+                    failed: failed,
+                    semanticLabel: 'Record OBS',
+                    haptic: 'off',
+                    onTap: () {},
+                    child: Text('OBS $rebuildTick'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(announcements, isEmpty);
+      final initialNode = tester.getSemantics(find.byType(DeckTile));
+      expect(initialNode.label, isNot(contains('Action failed')));
+      expect(
+        initialNode.flagsCollection.isLiveRegion,
+        isFalse,
+      );
+
+      // Transition failed: false -> true announces once and updates label.
+      updateState(() => failed = true);
+      await tester.pump();
+
+      expect(announcements, hasLength(1));
+      expect(announcements.single['message'], 'Record OBS: failed to run action.');
+      expect(
+        announcements.single['assertiveness'],
+        Assertiveness.assertive.index,
+      );
+      final failedNode = tester.getSemantics(find.byType(DeckTile));
+      expect(failedNode.label, contains('Record OBS, Action failed'));
+      expect(failedNode.flagsCollection.isLiveRegion, isFalse);
+
+      // Rebuilding while failed remains true must not repeat announcement.
+      updateState(() => rebuildTick++);
+      await tester.pump();
+      expect(announcements, hasLength(1));
+
+      // Clearing failed removes error state from semantic label.
+      updateState(() => failed = false);
+      await tester.pump();
+      expect(
+        tester.getSemantics(find.byType(DeckTile)).label,
+        isNot(contains('Action failed')),
+      );
+      expect(announcements, hasLength(1));
+
+      handle.dispose();
+    });
+
+    testWidgets('uses Portuguese error semantics when AppLanguage is pt',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'pt';
+
+      final announcements = <Map<String, dynamic>>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+        SystemChannels.accessibility,
+        (dynamic message) async {
+          if (message is Map && message['type'] == 'announce') {
+            announcements.add(
+              Map<String, dynamic>.from(message['data'] as Map),
+            );
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          null,
+        );
+      });
+
+      var failed = false;
+      late StateSetter updateState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              updateState = setState;
+              return Scaffold(
+                body: SizedBox(
+                  width: 110,
+                  height: 110,
+                  child: DeckTile(
+                    failed: failed,
+                    haptic: 'off',
+                    onTap: () {},
+                    child: const Text('Mutar'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      updateState(() => failed = true);
+      await tester.pump();
+
+      expect(announcements, hasLength(1));
+      expect(announcements.single['message'], 'Falha ao executar ação.');
+      expect(
+        tester.getSemantics(find.byType(DeckTile)).label,
+        contains('Erro na execução'),
+      );
+
+      handle.dispose();
+    });
+  });
+
   group('Static accessibility audit across lib/', () {
     List<String> extractWidgetCalls(String source, RegExp pattern) {
       final calls = <String>[];
@@ -400,6 +976,7 @@ void main() {
       final iconButtonPattern = RegExp(r'\bIconButton(?:\.filled)?\s*\(');
       final fabPattern = RegExp(r'\bFloatingActionButton(?:\.\w+)?\s*\(');
       final sliderPattern = RegExp(r'\bSlider(?:\.\w+)?\s*\(');
+      final switchPattern = RegExp(r'\bSwitch(?:\.adaptive)?\s*\(');
 
       final violations = <String>[];
 
@@ -430,9 +1007,401 @@ void main() {
             violations.add('${file.path}: raw Slider outside LabeledSlider');
           }
         }
+        for (final _ in extractWidgetCalls(content, switchPattern)) {
+          if (!file.path.endsWith('labeled_switch_row.dart')) {
+            violations.add('${file.path}: raw Switch outside LabeledSwitchRow');
+          }
+        }
       }
 
       expect(violations, isEmpty, reason: violations.join('\n'));
+    });
+
+    test('zero raw Image widgets remain outside AccessibleImage', () {
+      final files = Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .toList();
+
+      final imagePattern =
+          RegExp(r'\bImage\.(?:asset|memory|network|file)\s*\(');
+      final violations = <String>[];
+
+      for (final file in files) {
+        final content = file.readAsStringSync();
+        for (final _ in extractWidgetCalls(content, imagePattern)) {
+          if (!file.path.endsWith('accessible_image.dart')) {
+            violations.add('${file.path}: raw Image outside AccessibleImage');
+          }
+        }
+      }
+
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    });
+  });
+
+  group('AccessibleSurface extensions', () {
+    testWidgets('supports optional tooltip and ink splash without double focus',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      var tapped = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AccessibleSurface(
+              tooltip: 'Play action',
+              semanticLabel: 'Play action',
+              selected: true,
+              excludeSemantics: true,
+              enableInkSplash: true,
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => tapped = true,
+              child: const SizedBox(
+                width: 40,
+                height: 40,
+                child: Icon(Icons.play_arrow),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && w.message == 'Play action',
+        ),
+        findsOneWidget,
+      );
+      final inkWell = tester.widget<InkWell>(find.byType(InkWell));
+      expect(inkWell.canRequestFocus, isFalse);
+      expect(inkWell.excludeFromSemantics, isTrue);
+
+      final semantics = tester.getSemantics(find.byType(AccessibleSurface));
+      expect(semantics.label, 'Play action');
+      expect(semantics.flagsCollection.isButton, isTrue);
+      expect(semantics.flagsCollection.isSelected, Tristate.isTrue);
+
+      await tester.tap(find.byType(AccessibleSurface));
+      expect(tapped, isTrue);
+      handle.dispose();
+    });
+
+    test('asserts non-empty semanticLabel when excludeSemantics is true', () {
+      expect(
+        () => AccessibleSurface(
+          excludeSemantics: true,
+          onTap: () {},
+          child: const Icon(Icons.play_arrow),
+        ),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleSurface(
+          excludeSemantics: true,
+          semanticLabel: '',
+          onTap: () {},
+          child: const Icon(Icons.play_arrow),
+        ),
+        throwsAssertionError,
+      );
+    });
+  });
+
+  group('LabeledSwitchRow', () {
+    testWidgets(
+        'exposes one merged semantic toggle node with visible label, subtitle, and toggled state',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      var value = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.android),
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => LabeledSwitchRow(
+                switchKey: const Key('test_switch'),
+                label: 'Require PIN',
+                subtitle: const Text('Protects critical commands'),
+                value: value,
+                onChanged: (next) => setState(() => value = next),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final size = tester.getSize(find.byType(LabeledSwitchRow));
+      expect(size.height, greaterThanOrEqualTo(48.0));
+
+      final before = tester.getSemantics(find.byType(LabeledSwitchRow));
+      expect(before.label, contains('Require PIN'));
+      expect(before.label, contains('Protects critical commands'));
+      expect(before.flagsCollection.isToggled, Tristate.isFalse);
+
+      await tester.tap(find.byKey(const Key('test_switch')));
+      await tester.pumpAndSettle();
+
+      final after = tester.getSemantics(find.byType(LabeledSwitchRow));
+      expect(after.flagsCollection.isToggled, Tristate.isTrue);
+      handle.dispose();
+    });
+
+    test('asserts non-empty label', () {
+      expect(
+        () => LabeledSwitchRow(
+          label: '',
+          value: false,
+          onChanged: (_) {},
+        ),
+        throwsAssertionError,
+      );
+    });
+  });
+
+  group('LabeledTextField', () {
+    testWidgets('exposes non-empty labelText and hintText in semantics',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: LabeledTextField(
+              fieldKey: Key('test_labeled_field'),
+              labelText: 'PC Name',
+              hintText: 'e.g. Living Room Laptop',
+            ),
+          ),
+        ),
+      );
+
+      final field =
+          tester.widget<TextField>(find.byKey(const Key('test_labeled_field')));
+      expect(field.decoration?.labelText, 'PC Name');
+      expect(field.decoration?.hintText, 'e.g. Living Room Laptop');
+
+      final editable = find.descendant(
+        of: find.byKey(const Key('test_labeled_field')),
+        matching: find.byType(EditableText),
+      );
+      expect(
+        tester.getSemantics(editable),
+        matchesSemantics(
+          label: 'PC Name',
+          isTextField: true,
+          isEnabled: true,
+          hasEnabledState: true,
+          isFocusable: true,
+          hasFocusAction: true,
+          hasTapAction: true,
+        ),
+      );
+      handle.dispose();
+    });
+
+    test('asserts non-empty labelText or semanticLabel', () {
+      expect(
+        () => LabeledTextField(),
+        throwsAssertionError,
+      );
+      expect(
+        () => LabeledTextField(labelText: ''),
+        throwsAssertionError,
+      );
+    });
+  });
+
+  group('Migrated icon, swatch, selectable, and input controls', () {
+    testWidgets(
+        'IconGrid and ColorRow expose localized names, tooltips, button roles, and selected states',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+      String? selectedIcon = 'play';
+      Color selectedColor = ColorRow.palette[2]; // blue
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: StatefulBuilder(
+                builder: (context, setState) => Column(
+                  children: [
+                    IconGrid(
+                      selected: selectedIcon,
+                      onSelect: (icon) => setState(() => selectedIcon = icon),
+                    ),
+                    ColorRow(
+                      selected: selectedColor,
+                      onSelect: (color) =>
+                          setState(() => selectedColor = color),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(buttonIconLabel('play'), 'Play');
+      expect(
+        find.byWidgetPredicate((w) => w is Tooltip && w.message == 'No icon'),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate((w) => w is Tooltip && w.message == 'Play icon'),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && w.message == 'Blue color',
+        ),
+        findsOneWidget,
+      );
+
+      final playSemantics =
+          tester.getSemantics(find.bySemanticsLabel('Play icon'));
+      expect(playSemantics.flagsCollection.isButton, isTrue);
+      expect(playSemantics.flagsCollection.isSelected, Tristate.isTrue);
+
+      final pauseSemantics =
+          tester.getSemantics(find.bySemanticsLabel('Pause icon'));
+      expect(pauseSemantics.flagsCollection.isButton, isTrue);
+      expect(pauseSemantics.flagsCollection.isSelected, Tristate.isFalse);
+
+      await tester.tap(find.bySemanticsLabel('Pause icon'));
+      await tester.pump();
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Pause icon'))
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
+      );
+
+      final blueSemantics =
+          tester.getSemantics(find.bySemanticsLabel('Blue color'));
+      expect(blueSemantics.flagsCollection.isButton, isTrue);
+      expect(blueSemantics.flagsCollection.isSelected, Tristate.isTrue);
+
+      final redSemantics =
+          tester.getSemantics(find.bySemanticsLabel('Red color'));
+      expect(redSemantics.flagsCollection.isButton, isTrue);
+      expect(redSemantics.flagsCollection.isSelected, Tristate.isFalse);
+
+      await tester.tap(find.bySemanticsLabel('Red color'));
+      await tester.pump();
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Red color'))
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
+      );
+      handle.dispose();
+    });
+
+    testWidgets(
+        'PcDashboardCard exposes isSelected on PC target cards while preserving child status semantics',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+
+      final primaryConn = SignalRService()..connectionStatus.value = 'Connected';
+      final secondaryConn = SignalRService()
+        ..connectionStatus.value = 'Disconnected';
+      const pcOne = SavedPc(
+        id: 'pc-1',
+        name: 'Desktop',
+        ip: '192.168.0.10',
+        port: '4787',
+      );
+      const pcTwo = SavedPc(
+        id: 'pc-2',
+        name: 'Notebook',
+        ip: '192.168.0.11',
+        port: '4787',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PcDashboardCard(
+              primaryPc: pcOne,
+              secondaryPc: pcTwo,
+              primaryConnection: primaryConn,
+              secondaryConnection: secondaryConn,
+              targetPcId: pcOne.id,
+              onTargetSelected: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      final pc1 = tester.getSemantics(find.byKey(const ValueKey('pc-target-pc-1')));
+      final pc2 = tester.getSemantics(find.byKey(const ValueKey('pc-target-pc-2')));
+
+      expect(pc1.flagsCollection.isSelected, Tristate.isTrue);
+      expect(pc2.flagsCollection.isSelected, Tristate.isFalse);
+      handle.dispose();
+    });
+
+    testWidgets(
+        'BiometricGuardService PIN dialog exposes localized labelText and hintText',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      AppLanguage.choice.value = 'en';
+
+      final guard = BiometricGuardService(
+        secureStorage: const FlutterSecureStorage(),
+        prefsProvider: SharedPreferences.getInstance,
+      );
+      await guard.setPin('7391');
+      await guard.setGuardEnabled(true);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () {
+                  guard.confirmCriticalAction(
+                    context,
+                    actionTitle: 'Shutdown PC',
+                  );
+                },
+                child: const Text('Trigger'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Trigger'));
+      await tester.pumpAndSettle();
+
+      final pinField =
+          tester.widget<TextField>(find.byKey(const Key('field_pin_verify')));
+      expect(pinField.decoration?.labelText, '4-digit PIN');
+      expect(pinField.decoration?.hintText, 'Enter 4 digits');
+
+      final pinEditable = find.descendant(
+        of: find.byKey(const Key('field_pin_verify')),
+        matching: find.byType(EditableText),
+      );
+      final pinSemantics = tester.getSemantics(pinEditable);
+      expect(pinSemantics.label, contains('4-digit PIN'));
+      expect(pinSemantics.flagsCollection.isTextField, isTrue);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      handle.dispose();
     });
   });
 }

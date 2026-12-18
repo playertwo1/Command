@@ -44,6 +44,21 @@ const Map<String, String> enDeck = {
   'Perfil (nome e troca automática)': 'Profile (name and auto switch)',
   'Sair da tela cheia': 'Exit full screen',
   'Tela cheia': 'Full screen',
+  'Parear dispositivo (QR)': 'Pair device (QR)',
+  'Código QR de pareamento': 'Pairing QR code',
+  'Escaneie este QR no app Command para parear deck, telemetria e controle remoto.':
+      'Scan this QR code in the Command app to pair deck, telemetry, and remote control.',
+  'Expira em {remaining}': 'Expires in {remaining}',
+  'QR expirado. Clique em Atualizar QR para gerar um novo código.':
+      'QR expired. Click Refresh QR to generate a new code.',
+  'Dispositivo pareado com sucesso!': 'Device paired successfully!',
+  'Atualizar QR': 'Refresh QR',
+  'HTTPS: {ip}:{httpsPort}  ·  HTTP: {httpPort}':
+      'HTTPS: {ip}:{httpsPort}  ·  HTTP: {httpPort}',
+  'O pareamento por QR só está disponível no navegador aberto no próprio PC.':
+      'QR pairing is only available in a browser opened on the PC itself.',
+  'Não foi possível gerar o QR de pareamento.':
+      'Could not generate the pairing QR code.',
   'Selecione um botão para editar': 'Select a button to edit',
   'Grade do celular: {cols} × {rows} (definida pelo aparelho)  ·  arraste para mover/trocar':
       'Phone grid: {cols} × {rows} (set by the device)  ·  drag to move/swap',
@@ -323,4 +338,15 @@ const Map<String, String> enDeck = {
   'Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.':
       'Start quickly with a starter template, import a profile (.command, .droiddeck, or .streamDeckProfile), or tap + to create a button.',
   'Adicionar botão': 'Add button',
+  'Executar ação de toque duplo': 'Run double-tap action',
+  'Executar ação de toque longo': 'Run long-press action',
+  'Opções do botão': 'Button options',
+  'Importando backup para o PC...': 'Importing backup to the PC...',
+  'Importando botões seguros para o PC...':
+      'Importing safe buttons to the PC...',
+  'Carregando modelos...': 'Loading templates...',
+  'Não foi possível carregar os modelos': 'Could not load templates',
+  'Nenhum modelo disponível': 'No templates available',
+  'O PC não retornou modelos prontos no momento.':
+      'The PC did not return any starter templates right now.',
 };

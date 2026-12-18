@@ -18,6 +18,11 @@
     <string name="qs_tile_label">Command PC</string>
     <string name="qs_tile_subtitle_idle">Wake-on-LAN</string>
     <string name="qs_tile_subtitle_running">Executando…</string>
+    <string name="qs_tile_prefs_title">Ação do Tile Command</string>
+    <string name="qs_tile_prefs_cancel">Cancelar</string>
+    <string name="qs_tile_action_wol">Wake-on-LAN</string>
+    <string name="qs_tile_action_capture">Capturar Tela</string>
+    <string name="qs_tile_action_work_mode">Modo Trabalho</string>
     <string name="bg_engine_unavailable">Motor em segundo plano indisponível.</string>
     <string name="bg_action_timeout">Tempo limite excedido ao executar ação.</string>
     <string name="bg_action_completed">Ação concluída.</string>

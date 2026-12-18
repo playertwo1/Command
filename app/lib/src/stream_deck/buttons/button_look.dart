@@ -34,12 +34,18 @@ class ButtonLook {
   final DeckButton button;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback? onDoubleTap;
+  final String? onLongPressHint;
+  final String? onDoubleTapHint;
   final bool failed;
 
   ButtonLook({
     required this.button,
     required this.onTap,
     required this.onLongPress,
+    this.onDoubleTap,
+    this.onLongPressHint,
+    this.onDoubleTapHint,
     this.failed = false,
   });
 
@@ -124,6 +130,9 @@ class ButtonLook {
       failed: failed,
       onTap: onTap,
       onLongPress: onLongPress,
+      onDoubleTap: onDoubleTap,
+      onLongPressHint: onLongPressHint,
+      onDoubleTapHint: onDoubleTapHint,
       radius: button.cornerRadius?.toDouble(),
       borderWidth: button.borderWidth?.toDouble(),
       borderColor: parseHexColor(button.borderColor),
@@ -178,8 +187,9 @@ class ButtonLook {
             height: side,
             child: bytes == null
                 ? Icon(fallback)
-                : Image.memory(
+                : AccessibleImage.memory(
                     bytes,
+                    decorative: true,
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     errorBuilder: (_, __, ___) => Icon(fallback),
@@ -201,8 +211,9 @@ class ButtonLook {
         fit: BoxFit.contain,
       );
     }
-    return Image.memory(
+    return AccessibleImage.memory(
       bytes,
+      decorative: true,
       width: size,
       height: size,
       gaplessPlayback: true,

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:ui' as ui;
+import 'package:command/core/command_client/pinned_tls_client.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -108,6 +109,8 @@ class DesktopStreamController extends ChangeNotifier {
   Future<void> start({
     required String baseUrl,
     String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
     http.Client? clientOverride,
   }) async {
     final stopping = stop();
@@ -120,7 +123,13 @@ class DesktopStreamController extends ChangeNotifier {
     _fps = 0;
     notifyListeners();
 
-    _httpClient = clientOverride ?? http.Client();
+    final pinnedConfig = !kIsWeb
+        ? PinnedTlsConfig.tryFromBaseUrl(baseUrl, certificatePin)
+        : null;
+    _httpClient = clientOverride ??
+        (pinnedConfig != null
+            ? createPinnedHttpClient(pinnedConfig)
+            : http.Client());
 
     final cleanBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
     final sizeLimit = _preset == StreamQualityPreset.fluid ? '&maxShortSide=720' : '';
@@ -130,7 +139,9 @@ class DesktopStreamController extends ChangeNotifier {
 
     try {
       final request = http.Request('GET', uri);
-      if (apiKey != null && apiKey.isNotEmpty) {
+      if (bearerToken != null && bearerToken.isNotEmpty) {
+        request.headers['Authorization'] = 'Bearer $bearerToken';
+      } else if (apiKey != null && apiKey.isNotEmpty) {
         request.headers['X-API-KEY'] = apiKey;
       }
       request.headers['Accept'] = 'multipart/x-mixed-replace';
