@@ -50,7 +50,8 @@ namespace Command.Tests
                     Directory.Delete(_testBaseDir, recursive: true);
                 }
             }
-            catch { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         private static string CalcSha256(byte[] data)

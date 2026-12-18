@@ -43,11 +43,14 @@ namespace Command.Auth
                     SecretFile.WriteAllText(path, generated);
                     return _cached = generated;
                 }
-                catch
+#pragma warning disable CA1031 // Fallback to ephemeral in-memory API key if persistence fails
+                catch (Exception ex)
                 {
                     // Se não der pra persistir, mantém uma chave só em memória (sessão atual).
+                    Log.Warning(ex, "ApiKeyProvider: falha ao ler/persistir chave da API; usando chave em memoria");
                     return _cached ??= Generate();
                 }
+#pragma warning restore CA1031
             }
         }
 

@@ -93,11 +93,14 @@ namespace Command.Audio
                 }
                 return new NAudioDeviceAdapter(dev);
             }
-            catch
+#pragma warning disable CA1031 // COM device lookup by ID may fail if device is disconnected
+            catch (Exception ex)
             {
                 dev?.Dispose();
+                Lib.Log.Debug(ex, "NAudioAdapters: falha ao obter dispositivo de audio {Id}", id);
                 return null;
             }
+#pragma warning restore CA1031
         }
     }
 }

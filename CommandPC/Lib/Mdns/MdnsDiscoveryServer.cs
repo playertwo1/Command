@@ -15,6 +15,15 @@ namespace Command.Lib.Mdns
         public const int MdnsPort = 5353;
         private static readonly IPAddress MulticastAddress = IPAddress.Parse("224.0.0.251");
 
+        private static volatile bool _isCurrentlyBound;
+        private static volatile string? _lastBindError;
+
+        /// <summary>Indica se o servidor mDNS conseguiu vincular a porta UDP 5353 nesta execução.</summary>
+        public static bool IsCurrentlyBound => _isCurrentlyBound;
+
+        /// <summary>Último erro de bind/multicast do servidor mDNS, se houver.</summary>
+        public static string? LastBindError => _lastBindError;
+
         private readonly ILogger<MdnsDiscoveryServer> _logger;
         private Socket? _socket;
         private readonly string _machineName;
@@ -36,6 +45,8 @@ namespace Command.Lib.Mdns
                 _socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
                 _socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 _socket.Bind(new IPEndPoint(IPAddress.Any, MdnsPort));
+                _isCurrentlyBound = true;
+                _lastBindError = null;
 
                 try
                 {
@@ -43,10 +54,13 @@ namespace Command.Lib.Mdns
                         new MulticastOption(MulticastAddress, IPAddress.Any));
                     _socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 255);
                 }
+#pragma warning disable CA1031 // Multicast membership is best-effort on systems without multicast-capable interfaces
                 catch (Exception ex)
                 {
+                    _lastBindError = ex.Message;
                     _logger.LogWarning(ex, "[mDNS] Não foi possível ingressar no grupo multicast 224.0.0.251");
                 }
+#pragma warning restore CA1031
 
                 _logger.LogInformation("[mDNS] Servidor iniciado na porta {Port} para serviço {Service}", MdnsPort, ServiceType);
 
@@ -77,23 +91,32 @@ namespace Command.Lib.Mdns
                     {
                         break;
                     }
+#pragma warning disable CA1031 // Receive loop stays resilient to transient network errors
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "[mDNS] Erro transitório recebendo pacote; continuando");
-                        try { await Task.Delay(500, stoppingToken); } catch { break; }
+                        try { await Task.Delay(500, stoppingToken); } catch (OperationCanceledException) { break; }
                     }
+#pragma warning restore CA1031
                 }
             }
             catch (SocketException ex)
             {
+                _isCurrentlyBound = false;
+                _lastBindError = ex.Message;
                 _logger.LogWarning(ex, "[mDNS] Falha ao vincular socket mDNS na porta 5353 (pode estar em uso por outro serviço). mDNS desativado localmente.");
             }
+#pragma warning disable CA1031 // Top-level background service fault boundary
             catch (Exception ex)
             {
+                _isCurrentlyBound = false;
+                _lastBindError = ex.Message;
                 _logger.LogError(ex, "[mDNS] Erro inesperado no serviço mDNS");
             }
+#pragma warning restore CA1031
             finally
             {
+                _isCurrentlyBound = false;
                 // Envia pacote de adeus (TTL=0) informando que o serviço saiu da rede
                 try
                 {
@@ -102,14 +125,20 @@ namespace Command.Lib.Mdns
                         await SendAnnouncementAsync(ttl: 0, target: new IPEndPoint(MulticastAddress, MdnsPort));
                     }
                 }
-                catch { }
+#pragma warning disable CA1031 // Best-effort goodbye packet during shutdown
+                catch (Exception ex)
+                {
+                    Log.Debug(ex, "[mDNS] Falha ao enviar pacote de despedida (TTL=0)");
+                }
+#pragma warning restore CA1031
 
                 try
                 {
                     _socket?.Close();
                     _socket?.Dispose();
                 }
-                catch { }
+                catch (SocketException) { }
+                catch (ObjectDisposedException) { }
             }
         }
 
@@ -149,10 +178,12 @@ namespace Command.Lib.Mdns
                 await _socket.SendToAsync(bytes, SocketFlags.None, target);
                 _logger.LogDebug("[mDNS] Anúncio enviado para {Target} (TTL={Ttl})", target, ttl);
             }
+#pragma warning disable CA1031 // Best-effort multicast announcement send
             catch (Exception ex)
             {
                 _logger.LogDebug(ex, "[mDNS] Falha enviando anúncio para {Target}", target);
             }
+#pragma warning restore CA1031
         }
 
         public MdnsPacket BuildResponsePacket(uint ttl, ushort queryId = 0)
@@ -185,7 +216,13 @@ namespace Command.Lib.Mdns
 
             // 3. Resposta TXT com metadados higienizados (sem credenciais ou segredos)
             string certPin = string.Empty;
-            try { certPin = BridgeCertificateProvider.GetSha256Pin(); } catch { }
+            try { certPin = BridgeCertificateProvider.GetSha256Pin(); }
+#pragma warning disable CA1031 // Best-effort TLS certificate pin inclusion in TXT record
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "[mDNS] Falha ao obter fingerprint SHA-256 do certificado");
+            }
+#pragma warning restore CA1031
 
             var txtDict = new Dictionary<string, string>
             {
@@ -216,7 +253,12 @@ namespace Command.Lib.Mdns
                     localIp = ip;
                 }
             }
-            catch { }
+#pragma warning disable CA1031 // Best-effort local IPv4 lookup for mDNS A record
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "[mDNS] Falha ao obter IPv4 local para registro A");
+            }
+#pragma warning restore CA1031
 
             if (localIp != null && localIp.AddressFamily == AddressFamily.InterNetwork)
             {

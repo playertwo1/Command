@@ -43,16 +43,30 @@ namespace Command.Lib
                     NLog.LogManager.Configuration = config;
                 }
             }
+#pragma warning disable CA1031 // Bootstrap logging fallback: NLog is not ready yet and must never crash startup
             catch
             {
                 // Swallow - fallback to NLog default configuration
             }
+#pragma warning restore CA1031
 
             _logger = NLog.LogManager.GetCurrentClassLogger();
         }
         #endregion // Constructors
 
         #region Methods
+
+        #region Debug
+        public static void Debug(string message, params object[] parameters)
+        {
+            _logger.Debug(message, parameters);
+        }
+
+        public static void Debug(Exception exception, string message, params object[] parameters)
+        {
+            _logger.Debug(exception, message, parameters);
+        }
+        #endregion // Debug
 
         #region Info
         public static void Info(string message, params object[] parameters)
@@ -107,11 +121,31 @@ namespace Command.Lib
                 var file = new FileInfo(path);
                 if (file.Exists && file.Length > 10 * MaxLogSize) file.Delete();
             }
+#pragma warning disable CA1031 // Bootstrap pre-NLog cleanup: best-effort legacy log removal before logger initialization
             catch
             {
                 // Em uso por outra instância ou sem permissão: fica para a próxima.
             }
+#pragma warning restore CA1031
         }
+
+        public static string GetLogFilePath()
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "Library",
+                    "Preferences",
+                    "Command.log");
+
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Command.log");
+        }
+
+        public static string GetLogDirectory() =>
+            Path.GetDirectoryName(GetLogFilePath())
+            ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
         private static string GetPlaformFolder()
         {

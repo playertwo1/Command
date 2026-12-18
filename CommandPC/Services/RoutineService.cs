@@ -83,10 +83,12 @@ namespace Command.Services
                         }
                     }
                 }
+#pragma warning disable CA1031 // Fallback to default presets when routines file is unreadable
                 catch (Exception ex)
                 {
                     _logger?.LogWarning(ex, "Falha ao carregar rotinas de {Path}. Inicializando presets padrão.", _storagePath);
                 }
+#pragma warning restore CA1031
             }
 
             InitializeDefaultPresets();
@@ -116,10 +118,12 @@ namespace Command.Services
                     File.WriteAllText(_storagePath, json);
                 }
             }
+#pragma warning disable CA1031 // Best-effort routines persistence
             catch (Exception ex)
             {
                 _logger?.LogError(ex, "Falha ao salvar rotinas em {Path}", _storagePath);
             }
+#pragma warning restore CA1031
         }
 
         private void InitializeDefaultPresets()
@@ -329,6 +333,7 @@ namespace Command.Services
             {
                 ValidateRoutineSteps(routine.Steps);
             }
+#pragma warning disable CA1031 // Validacao da allowlist traduz qualquer falha de validacao em resposta de bloqueio
             catch (Exception ex)
             {
                 _logger?.LogError(ex, "Execução da rotina '{Id}' bloqueada por violação da allowlist", id);
@@ -352,6 +357,7 @@ namespace Command.Services
                     CompletedAtUtc = DateTime.UtcNow
                 };
             }
+#pragma warning restore CA1031
 
             var results = new List<RoutineStepResultDto>();
             bool hadFailure = false;
@@ -389,11 +395,13 @@ namespace Command.Services
                 {
                     await ExecuteSingleStepAsync(step, stepResult, deviceId, ct);
                 }
+#pragma warning disable CA1031 // Step execution fault isolation records step failure
                 catch (Exception ex)
                 {
                     stepResult.Status = "failed";
                     stepResult.ErrorMessage = ex.Message;
                 }
+#pragma warning restore CA1031
                 finally
                 {
                     sw.Stop();
@@ -451,7 +459,12 @@ namespace Command.Services
                         string body = $"Execução concluída com status '{overallStatus}'. Passos com sucesso: {succeededCount}/{results.Count}.";
                         await _webhookService.SendNotificationAsync(title, body, ct);
                     }
-                    catch { }
+#pragma warning disable CA1031 // Best-effort async webhook notification after routine completion
+                    catch (Exception ex)
+                    {
+                        Lib.Log.Debug(ex, "Routine: falha ao enviar notificacao webhook para rotina {RoutineId}", id);
+                    }
+#pragma warning restore CA1031
                 }, ct);
             }
 

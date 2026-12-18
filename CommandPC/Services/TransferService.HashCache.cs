@@ -235,11 +235,13 @@ namespace Command.Services
                 CleanupFailedEntry(key, entry);
                 entry.Tcs.TrySetCanceled(oce.CancellationToken);
             }
+#pragma warning disable CA1031 // Propaga qualquer excecao do calculo de hash para o TaskCompletionSource compartilhado
             catch (Exception ex)
             {
                 CleanupFailedEntry(key, entry);
                 entry.Tcs.TrySetException(ex);
             }
+#pragma warning restore CA1031
         }
 
         private void CleanupFailedEntry(FileHashCacheKey key, Sha256CacheEntry entry)

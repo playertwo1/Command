@@ -78,7 +78,12 @@ namespace Command.Services
         {
             if (_hub == null) return;
             try { await _hub.Clients.All.SendAsync(Event, GetState()); }
-            catch { }
+#pragma warning disable CA1031 // Best-effort SignalR broadcast
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "ButtonToggle: falha ao transmitir estado ({Event})", Event);
+            }
+#pragma warning restore CA1031
         }
 
         private Dictionary<string, bool> Load()
@@ -88,10 +93,12 @@ namespace Command.Services
                 if (File.Exists(FilePath))
                     return JsonSerializer.Deserialize<Dictionary<string, bool>>(File.ReadAllText(FilePath)) ?? new();
             }
+#pragma warning disable CA1031 // Fallback to empty toggle state on corrupt or unreadable file
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "toggles.json ilegivel, botoes voltam desligados");
             }
+#pragma warning restore CA1031
             return new();
         }
 
@@ -103,10 +110,12 @@ namespace Command.Services
                 File.WriteAllText(tmp, JsonSerializer.Serialize(_states));
                 File.Move(tmp, FilePath, overwrite: true);
             }
+#pragma warning disable CA1031 // Best-effort toggle persistence
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Falha ao gravar toggles.json");
             }
+#pragma warning restore CA1031
         }
     }
 }

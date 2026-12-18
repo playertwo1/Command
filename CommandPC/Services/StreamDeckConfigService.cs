@@ -65,7 +65,9 @@ namespace Command.Services
                     Columns = System.Math.Clamp(layout.Columns, 1, 20)
                 };
                 try { File.WriteAllText(_layoutPath, JsonSerializer.Serialize(_layout, _jsonOptions)); }
+#pragma warning disable CA1031 // Persistencia de layout e best-effort com log de erro
                 catch (Exception ex) { _logger.LogError(ex, "Error saving layout"); }
+#pragma warning restore CA1031
             }
         }
 
@@ -79,7 +81,9 @@ namespace Command.Services
                         _layout = JsonSerializer.Deserialize<DeviceLayout>(File.ReadAllText(_layoutPath), _jsonOptions)
                                   ?? new DeviceLayout();
                 }
+#pragma warning disable CA1031 // Leitura de layout usa defaults em caso de arquivo corrompido ou erro de IO
                 catch (Exception ex) { _logger.LogError(ex, "Error loading layout"); }
+#pragma warning restore CA1031
             }
         }
 
