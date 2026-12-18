@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+export 'trackpad_keyboard_panel.dart' show KeyboardInputMode;
 export 'trackpad_session_coordinator.dart' show RemoteInputStatus;
 
 final trackpadRouteObserver = RouteObserver<PageRoute<dynamic>>();
@@ -75,15 +76,11 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   late final DesktopStreamController _streamController;
   late final TrackpadSessionCoordinator _sessionCoordinator;
   late final TrackpadGestureController _gestureController;
+  late final TrackpadKeyboardController _keyboardController;
   late final Listenable _controllersListenable;
 
   PageRoute<dynamic>? _route;
   bool _createdLocalController = false;
-  bool _showKeyboardPanel = false;
-
-  final TextEditingController _textController = TextEditingController();
-  final FocusNode _textFocusNode = FocusNode();
-  final Set<String> _activeModifiers = <String>{};
 
   @override
   void initState() {
@@ -116,9 +113,18 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       getAspectRatio: () => _streamController.aspectRatio,
     );
 
+    _keyboardController = TrackpadKeyboardController(
+      isInputBlocked: () => _sessionCoordinator.isInputBlocked,
+      onSendKey: _sessionCoordinator.sendKey,
+      onEnqueueText: _sessionCoordinator.enqueueText,
+      onSendComposeText: _sessionCoordinator.sendText,
+      onResetQueue: _sessionCoordinator.resetKeyboardQueue,
+    );
+
     _controllersListenable = Listenable.merge([
       _sessionCoordinator,
       _gestureController,
+      _keyboardController,
     ]);
 
     unawaited(_sessionCoordinator.bootstrapAndStartSession());
@@ -151,13 +157,12 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   void dispose() {
     trackpadRouteObserver.unsubscribe(this);
     _TrackpadOrientation.update(this, false);
+    _keyboardController.dispose();
     _gestureController.dispose();
     _sessionCoordinator.dispose();
     if (_createdLocalController) {
       _streamController.dispose();
     }
-    _textController.dispose();
-    _textFocusNode.dispose();
     super.dispose();
   }
 
@@ -177,53 +182,11 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     );
   }
 
-  void _handleShortcutTap(String key) {
-    final combo = buildTrackpadKeyCombo(key, _activeModifiers);
-    if (_activeModifiers.isNotEmpty) {
-      setState(() {
-        _activeModifiers.clear();
-      });
-    }
-    unawaited(_sessionCoordinator.sendKey(combo));
-  }
-
-  Future<void> _sendText() async {
-    final sent = await _sessionCoordinator.sendText(_textController.text);
-    if (sent && mounted) {
-      _textController.clear();
-      _textFocusNode.unfocus();
-    }
-  }
-
-  void _toggleKeyboardPanel() {
-    setState(() {
-      _showKeyboardPanel = !_showKeyboardPanel;
-      if (!_showKeyboardPanel) {
-        _activeModifiers.clear();
-      }
-    });
-  }
-
-  void _handleModifierChanged(String modifier, bool isSelected) {
-    setState(() {
-      if (isSelected) {
-        _activeModifiers.add(modifier);
-      } else {
-        _activeModifiers.remove(modifier);
-      }
-    });
-  }
-
   Widget _buildKeyboardPanel({bool wrapShortcuts = false}) {
-    if (!_showKeyboardPanel) return const SizedBox.shrink();
+    if (!_keyboardController.showPanel) return const SizedBox.shrink();
     return TrackpadKeyboardPanel(
-      textController: _textController,
-      textFocusNode: _textFocusNode,
-      activeModifiers: _activeModifiers,
+      controller: _keyboardController,
       wrapShortcuts: wrapShortcuts,
-      onSendText: _sendText,
-      onModifierChanged: _handleModifierChanged,
-      onShortcutTap: _handleShortcutTap,
     );
   }
 
@@ -234,6 +197,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       builder: (context, _) {
         final streamEnabled = _sessionCoordinator.streamEnabled;
         final directTouchMode = _gestureController.directTouchMode;
+        final showKeyboardPanel = _keyboardController.showPanel;
 
         return Scaffold(
           backgroundColor: TrackpadPalette.background,
@@ -252,7 +216,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
           body: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final sideKeyboard = _showKeyboardPanel &&
+                final sideKeyboard = showKeyboardPanel &&
                     (constraints.maxWidth >= 600 || constraints.maxHeight < 300);
                 final trackpad = Column(
                   children: [
@@ -283,17 +247,17 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                         ),
                       ),
                     ),
-                    if (!sideKeyboard && _showKeyboardPanel)
+                    if (!sideKeyboard && showKeyboardPanel)
                       ConstrainedBox(
                         constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.45),
                         child: SingleChildScrollView(child: _buildKeyboardPanel()),
                       ),
                     if (constraints.maxHeight >= 100)
                       TrackpadBottomActions(
-                        showKeyboardPanel: _showKeyboardPanel,
+                        showKeyboardPanel: showKeyboardPanel,
                         onLeftClick: () => unawaited(_sessionCoordinator.sendMouseClick('left')),
                         onRightClick: () => unawaited(_sessionCoordinator.sendMouseClick('right')),
-                        onToggleKeyboard: _toggleKeyboardPanel,
+                        onToggleKeyboard: _keyboardController.togglePanel,
                       ),
                   ],
                 );

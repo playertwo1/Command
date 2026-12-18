@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/remote_input/keyboard_input_queue.dart';
 import 'package:command/src/remote_input/pointer_input_queue.dart';
 import 'package:flutter/foundation.dart';
 
@@ -50,6 +51,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   List<SavedPc> _availablePcs;
 
   late final PointerInputQueue _pointerQueue;
+  late final KeyboardInputQueue _keyboardQueue;
   bool _switchingPc = false;
   Future<void>? _sessionStart;
   bool _streamEnabled = true;
@@ -70,6 +72,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     Future<SavedPc?> Function()? loadCurrentPc,
     this.rateLimitFeedbackCooldown = defaultRateLimitFeedbackCooldown,
     Duration pointerQueueMinDispatchInterval = PointerInputQueue.defaultMinDispatchInterval,
+    Duration keyboardQueueMinDispatchInterval = KeyboardInputQueue.defaultMinDispatchInterval,
   })  : _client = client,
         _activePc = initialPc,
         _availablePcs = availablePcs != null ? List<SavedPc>.from(availablePcs) : <SavedPc>[],
@@ -83,6 +86,12 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       onSendScroll: _dispatchMouseScroll,
       onError: handleException,
       minDispatchInterval: pointerQueueMinDispatchInterval,
+    );
+    _keyboardQueue = KeyboardInputQueue(
+      onSendText: _dispatchTextInput,
+      onSendKey: _dispatchKeyInput,
+      onError: handleException,
+      minDispatchInterval: keyboardQueueMinDispatchInterval,
     );
   }
 
@@ -199,6 +208,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       }
     } on RemoteInputLockedException catch (e) {
       _pointerQueue.reset();
+      _keyboardQueue.reset();
       if (!_disposed) {
         _status = RemoteInputStatus.locked;
         _statusMessage = e.message;
@@ -206,6 +216,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       }
     } on RemoteInputForbiddenException catch (e) {
       _pointerQueue.reset();
+      _keyboardQueue.reset();
       if (!_disposed) {
         _status = RemoteInputStatus.forbidden;
         _statusMessage = e.message;
@@ -213,6 +224,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       }
     } on RemoteInputSessionExpiredException catch (e) {
       _pointerQueue.reset();
+      _keyboardQueue.reset();
       if (!_disposed) {
         _status = RemoteInputStatus.expired;
         _statusMessage = _formatExpiredMessage(e.message);
@@ -220,6 +232,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       }
     } on RemoteInputConflictException catch (e) {
       _pointerQueue.reset();
+      _keyboardQueue.reset();
       if (!_disposed) {
         _status = RemoteInputStatus.conflict;
         _statusMessage = e.message;
@@ -247,6 +260,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     if (_switchingPc || pc.id == _activePc?.id) return;
     _switchingPc = true;
     _pointerQueue.reset();
+    _keyboardQueue.reset();
     _rateLimitSnackBarTimer?.cancel();
     _rateLimitSnackBarTimer = null;
     try {
@@ -271,21 +285,25 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     if (_disposed) return;
     if (e is RemoteInputLockedException) {
       _pointerQueue.reset();
+      _keyboardQueue.reset();
       _status = RemoteInputStatus.locked;
       _statusMessage = e.message;
       _notify();
     } else if (e is RemoteInputForbiddenException) {
       _pointerQueue.reset();
+      _keyboardQueue.reset();
       _status = RemoteInputStatus.forbidden;
       _statusMessage = e.message;
       _notify();
     } else if (e is RemoteInputSessionExpiredException) {
       _pointerQueue.reset();
+      _keyboardQueue.reset();
       _status = RemoteInputStatus.expired;
       _statusMessage = _formatExpiredMessage(e.message);
       _notify();
     } else if (e is RemoteInputConflictException) {
       _pointerQueue.reset();
+      _keyboardQueue.reset();
       _status = RemoteInputStatus.conflict;
       _statusMessage = e.message;
       _notify();
@@ -377,19 +395,38 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     }
   }
 
-  Future<void> sendKey(String key) async {
+  Future<void> _dispatchKeyInput(String key) async {
+    final client = _client;
+    if (client == null || !canSendInput) return;
+    await client.sendKeyInput(key, deviceId: _activePc?.id);
+  }
+
+  Future<void> _dispatchTextInput(String text) async {
+    final client = _client;
+    if (client == null || !canSendInput) return;
+    await client.sendTextInput(text, deviceId: _activePc?.id);
+  }
+
+  void resetKeyboardQueue() {
+    _keyboardQueue.reset();
+  }
+
+  void sendKey(String key) {
     if (isInputBlocked) {
       return;
     }
-    try {
-      await _client!.sendKeyInput(key, deviceId: _activePc?.id);
-    } catch (e) {
-      handleException(e);
-    }
+    _keyboardQueue.enqueueKey(key);
   }
 
-  Future<bool> sendText(String text) async {
-    if (text.isEmpty) return false;
+  void enqueueText(String text) {
+    if (isInputBlocked) {
+      return;
+    }
+    _keyboardQueue.enqueueText(text);
+  }
+
+  bool sendText(String text) {
+    if (text.isEmpty || isInputBlocked) return false;
     if (text.length > 500) {
       _onFeedback?.call(
         TrackpadFeedbackMessage(
@@ -399,15 +436,8 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       );
       return false;
     }
-    if (_client == null) return false;
-
-    try {
-      await _client!.sendTextInput(text, deviceId: _activePc?.id);
-      return true;
-    } catch (e) {
-      handleException(e);
-      return false;
-    }
+    _keyboardQueue.enqueueText(text);
+    return true;
   }
 
   void _notify() {
@@ -421,6 +451,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _pointerQueue.dispose();
+    _keyboardQueue.dispose();
     _rateLimitSnackBarTimer?.cancel();
     _rateLimitSnackBarTimer = null;
     _streamController.stop();

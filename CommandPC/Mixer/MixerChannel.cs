@@ -1,5 +1,6 @@
 using NAudio.CoreAudioApi;
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -16,6 +17,12 @@ namespace Command
     /// </summary>
     public class MixerChannel
     {
+        internal const int MaxIconCacheEntries = 256;
+        private static readonly ConcurrentDictionary<string, string> _iconCache = new(StringComparer.OrdinalIgnoreCase);
+
+        internal static void ClearIconCache() => _iconCache.Clear();
+        internal static int IconCacheCount => _iconCache.Count;
+
         public MixerChannel() { }
 
         public MixerChannel(AudioSessionControl session, float masterVolume)
@@ -43,9 +50,12 @@ namespace Command
         /// Um único GetProcessById (antes eram dois: ProcessExists + este). Se o processo
         /// morreu entre a enumeração e aqui, lança e o canal fica no default. O
         /// Process/Icon/Bitmap são descartados (using) pra não vazar handle de kernel e
-        /// GDI (HICON/HBITMAP).
+        /// GDI (HICON/HBITMAP). O ícone é cacheado por caminho do executável; a descrição
+        /// continua sempre fresca para acompanhar títulos dinâmicos (ex.: faixas do Spotify).
         /// </summary>
-        public void DescribeFromProcess(int pid)
+        public void DescribeFromProcess(int pid) => DescribeFromProcess(pid, null);
+
+        internal void DescribeFromProcess(int pid, Func<string, string?>? iconExtractor)
         {
             try
             {
@@ -56,20 +66,44 @@ namespace Command
                 var moduleFile = process.MainModule?.FileName;
                 if (!string.IsNullOrEmpty(moduleFile))
                 {
-                    using var icon = System.Drawing.Icon.ExtractAssociatedIcon(moduleFile!);
-                    if (icon != null)
-                    {
-                        using var bmp = icon.ToBitmap();
-                        using var ms = new MemoryStream();
-                        bmp.Save(ms, ImageFormat.Png);
-                        Icon = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
-                    }
+                    Icon = GetOrExtractIconDataUri(moduleFile, iconExtractor);
                 }
             }
             catch
             {
                 // Descrição/ícone são best-effort; ficam no default se falhar.
             }
+        }
+
+        internal static string? GetOrExtractIconDataUri(string moduleFile, Func<string, string?>? extractor = null)
+        {
+            if (string.IsNullOrEmpty(moduleFile))
+                return null;
+
+            if (_iconCache.TryGetValue(moduleFile, out var cached))
+                return cached;
+
+            var extracted = (extractor ?? ExtractIconDataUri)(moduleFile);
+            if (string.IsNullOrEmpty(extracted))
+                return null;
+
+            if (_iconCache.Count >= MaxIconCacheEntries)
+                _iconCache.Clear();
+
+            _iconCache.TryAdd(moduleFile, extracted);
+            return extracted;
+        }
+
+        private static string? ExtractIconDataUri(string moduleFile)
+        {
+            using var icon = System.Drawing.Icon.ExtractAssociatedIcon(moduleFile);
+            if (icon == null)
+                return null;
+
+            using var bmp = icon.ToBitmap();
+            using var ms = new MemoryStream();
+            bmp.Save(ms, ImageFormat.Png);
+            return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
         }
 
         /// <summary>

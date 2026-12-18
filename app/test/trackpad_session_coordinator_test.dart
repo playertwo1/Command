@@ -16,6 +16,7 @@ class _FakeSessionClient extends CommandClient {
   Exception? startException;
   Completer<void>? startGate;
   Future<void> Function(double dx, double dy)? onMove;
+  Future<void> Function(String text)? onText;
   Exception? inputException;
 
   @override
@@ -86,6 +87,9 @@ class _FakeSessionClient extends CommandClient {
   @override
   Future<void> sendTextInput(String text, {String? deviceId}) async {
     calls.add('text:$text');
+    if (onText != null) {
+      await onText!(text);
+    }
     if (inputException != null) {
       throw inputException!;
     }
@@ -328,17 +332,51 @@ void main() {
       coordinator.toggleStream();
       await coordinator.startSession();
 
-      expect(await coordinator.sendText(''), isFalse);
+      expect(coordinator.sendText(''), isFalse);
       expect(client.textCalls, isEmpty);
       expect(feedbacks, isEmpty);
 
-      expect(await coordinator.sendText('a' * 501), isFalse);
+      expect(coordinator.sendText('a' * 501), isFalse);
       expect(client.textCalls, isEmpty);
       expect(feedbacks, hasLength(1));
       expect(feedbacks.last.severity, TrackpadFeedbackSeverity.error);
 
-      expect(await coordinator.sendText('hello'), isTrue);
+      expect(coordinator.sendText('hello'), isTrue);
+      await Future<void>.delayed(Duration.zero);
       expect(client.textCalls, ['hello']);
+    });
+
+    test('keyboard queue preserves FIFO order and resets pending items on resetKeyboardQueue', () async {
+      final inFlightGate = Completer<void>();
+      final client = _FakeSessionClient();
+      final coordinator = TrackpadSessionCoordinator(
+        client: client,
+        initialPc: pcA,
+        availablePcs: const [pcA],
+        streamController: streamController,
+      );
+      addTearDown(coordinator.dispose);
+      coordinator.toggleStream();
+      await coordinator.startSession();
+
+      coordinator.enqueueText('abc');
+      coordinator.sendKey('Backspace');
+      coordinator.enqueueText('d');
+      await Future<void>.delayed(Duration.zero);
+      expect(client.calls, ['start:pc-1', 'text:abc', 'key:Backspace', 'text:d']);
+
+      // Verify resetKeyboardQueue drops buffered items while a request is in flight.
+      client.onText = (text) async {
+        if (text == 'first') {
+          await inFlightGate.future;
+        }
+      };
+      coordinator.enqueueText('first');
+      coordinator.enqueueText('dropped');
+      coordinator.resetKeyboardQueue();
+      inFlightGate.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(client.textCalls, ['abc', 'd', 'first']);
     });
 
     test('dispose discards buffered pointer deltas and serializes endSession', () async {

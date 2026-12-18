@@ -1,6 +1,12 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/remote_input/keyboard_input_queue.dart';
 import 'package:command/src/remote_input/trackpad_header_widgets.dart';
 import 'package:flutter/material.dart';
+
+enum KeyboardInputMode {
+  live,
+  compose,
+}
 
 class _ShortcutItem {
   final String key;
@@ -33,6 +39,253 @@ String buildTrackpadKeyCombo(String key, Set<String> activeModifiers) {
 
   if (orderedMods.isEmpty) return key;
   return '${orderedMods.join('+')}+$baseKey';
+}
+
+/// Manages keyboard panel state: Live vs Compose mode, sentinel buffer for
+/// real-time Backspace/character detection, sticky modifier chips, and focus.
+class TrackpadKeyboardController extends ChangeNotifier {
+  static const String liveSentinel = '\u200B';
+  static const TextEditingValue _initialLiveValue = TextEditingValue(
+    text: liveSentinel,
+    selection: TextSelection.collapsed(offset: 1),
+  );
+
+  final bool Function() _isInputBlocked;
+  final void Function(String key) _onSendKey;
+  final void Function(String text) _onEnqueueText;
+  final bool Function(String text) _onSendComposeText;
+  final VoidCallback _onResetQueue;
+
+  final TextEditingController liveTextController =
+      TextEditingController.fromValue(_initialLiveValue);
+  final TextEditingController composeTextController = TextEditingController();
+  final FocusNode textFocusNode = FocusNode();
+  final Set<String> _activeModifiers = <String>{};
+
+  bool _showPanel = false;
+  KeyboardInputMode _mode = KeyboardInputMode.live;
+  bool _isUpdatingLiveController = false;
+  bool _disposed = false;
+
+  TrackpadKeyboardController({
+    required bool Function() isInputBlocked,
+    required void Function(String key) onSendKey,
+    required void Function(String text) onEnqueueText,
+    required bool Function(String text) onSendComposeText,
+    required VoidCallback onResetQueue,
+  })  : _isInputBlocked = isInputBlocked,
+        _onSendKey = onSendKey,
+        _onEnqueueText = onEnqueueText,
+        _onSendComposeText = onSendComposeText,
+        _onResetQueue = onResetQueue {
+    liveTextController.addListener(_ensureLiveCursorAfterSentinel);
+  }
+
+  bool get showPanel => _showPanel;
+  KeyboardInputMode get mode => _mode;
+  Set<String> get activeModifiers => Set<String>.unmodifiable(_activeModifiers);
+
+  void togglePanel() {
+    final opening = !_showPanel;
+    _showPanel = opening;
+    if (!opening) {
+      _activeModifiers.clear();
+    }
+    _notify();
+
+    if (!opening) {
+      _onResetQueue();
+      resetLiveBuffer();
+      textFocusNode.unfocus();
+    } else if (_mode == KeyboardInputMode.live) {
+      resetLiveBuffer();
+      _focusLiveInputPostFrame();
+    }
+  }
+
+  void setMode(KeyboardInputMode mode) {
+    if (_mode == mode) return;
+    _mode = mode;
+    _notify();
+    if (mode == KeyboardInputMode.live) {
+      resetLiveBuffer();
+      _focusLiveInputPostFrame();
+    }
+  }
+
+  void setModifier(String modifier, bool selected) {
+    final changed = selected
+        ? _activeModifiers.add(modifier)
+        : _activeModifiers.remove(modifier);
+    if (changed) {
+      _notify();
+    }
+  }
+
+  void resetLiveBuffer() {
+    if (_disposed) return;
+    _isUpdatingLiveController = true;
+    liveTextController.value = _initialLiveValue;
+    _isUpdatingLiveController = false;
+  }
+
+  void _ensureLiveCursorAfterSentinel() {
+    if (_isUpdatingLiveController || _disposed) return;
+    final value = liveTextController.value;
+    if (value.text == liveSentinel &&
+        value.selection.isCollapsed &&
+        value.selection.baseOffset == 0 &&
+        (!value.composing.isValid || value.composing.isCollapsed)) {
+      resetLiveBuffer();
+    }
+  }
+
+  void _focusLiveInputPostFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed && _showPanel && _mode == KeyboardInputMode.live) {
+        textFocusNode.requestFocus();
+      }
+    });
+  }
+
+  String _consumeModifiersForKey(String key) {
+    final combo = buildTrackpadKeyCombo(key, _activeModifiers);
+    if (_activeModifiers.isNotEmpty) {
+      _activeModifiers.clear();
+      _notify();
+    }
+    return combo;
+  }
+
+  void handleShortcutTap(String key) {
+    final combo = _consumeModifiersForKey(key);
+    _onSendKey(combo);
+  }
+
+  void handleLiveEnter() {
+    if (!_isInputBlocked()) {
+      final combo = _consumeModifiersForKey('Enter');
+      _onSendKey(combo);
+    }
+    resetLiveBuffer();
+    if (!_disposed &&
+        _showPanel &&
+        _mode == KeyboardInputMode.live &&
+        !textFocusNode.hasFocus) {
+      textFocusNode.requestFocus();
+    }
+  }
+
+  void handleLiveTextChanged(String newText) {
+    if (_isUpdatingLiveController || _disposed) return;
+    final value = liveTextController.value;
+    if (value.composing.isValid && !value.composing.isCollapsed) {
+      return;
+    }
+
+    if (newText == liveSentinel) {
+      return;
+    }
+
+    if (newText.isEmpty) {
+      if (!_isInputBlocked()) {
+        final combo = _consumeModifiersForKey('Backspace');
+        _onSendKey(combo);
+      }
+      resetLiveBuffer();
+      return;
+    }
+
+    final inserted = newText.replaceAll(liveSentinel, '');
+    resetLiveBuffer();
+
+    if (inserted.isEmpty || _isInputBlocked()) {
+      return;
+    }
+
+    _processLiveInsertedText(inserted);
+  }
+
+  void _processLiveInsertedText(String inserted) {
+    if (_activeModifiers.isNotEmpty && inserted.length == 1) {
+      if (inserted == '\n' || inserted == '\r') {
+        _onSendKey(_consumeModifiersForKey('Enter'));
+        return;
+      }
+      if (inserted == '\t') {
+        _onSendKey(_consumeModifiersForKey('Tab'));
+        return;
+      }
+      if (inserted == ' ') {
+        _onSendKey(_consumeModifiersForKey('Space'));
+        return;
+      }
+      if (KeyboardInputQueue.isAllowlistedSingleKeyChar(inserted)) {
+        _onSendKey(_consumeModifiersForKey(inserted));
+        return;
+      }
+      _activeModifiers.clear();
+      _notify();
+      if (!KeyboardInputQueue.containsControlCharacter(inserted)) {
+        _onEnqueueText(inserted);
+      }
+      return;
+    }
+
+    final buffer = StringBuffer();
+    void flushBuffer() {
+      if (buffer.isNotEmpty) {
+        _onEnqueueText(buffer.toString());
+        buffer.clear();
+      }
+    }
+
+    for (var i = 0; i < inserted.length; i++) {
+      final code = inserted.codeUnitAt(i);
+      if (code == 0x0D) {
+        flushBuffer();
+        _onSendKey('Enter');
+        if (i + 1 < inserted.length && inserted.codeUnitAt(i + 1) == 0x0A) {
+          i++;
+        }
+      } else if (code == 0x0A) {
+        flushBuffer();
+        _onSendKey('Enter');
+      } else if (code == 0x09) {
+        flushBuffer();
+        _onSendKey('Tab');
+      } else if (code <= 0x1F || code == 0x7F) {
+        // Skip unsupported control characters.
+      } else {
+        buffer.writeCharCode(code);
+      }
+    }
+    flushBuffer();
+  }
+
+  void sendComposeText() {
+    final text = composeTextController.text;
+    if (_onSendComposeText(text)) {
+      composeTextController.clear();
+    }
+  }
+
+  void _notify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    liveTextController.removeListener(_ensureLiveCursorAfterSentinel);
+    liveTextController.dispose();
+    composeTextController.dispose();
+    textFocusNode.dispose();
+    super.dispose();
+  }
 }
 
 class TrackpadKeyboardPanel extends StatelessWidget {
@@ -82,22 +335,12 @@ class TrackpadKeyboardPanel extends StatelessWidget {
     _ShortcutItem('F12'),
   ];
 
-  final TextEditingController textController;
-  final FocusNode textFocusNode;
-  final Set<String> activeModifiers;
+  final TrackpadKeyboardController controller;
   final bool wrapShortcuts;
-  final VoidCallback onSendText;
-  final void Function(String modifier, bool selected) onModifierChanged;
-  final ValueChanged<String> onShortcutTap;
 
   const TrackpadKeyboardPanel({
     super.key,
-    required this.textController,
-    required this.textFocusNode,
-    required this.activeModifiers,
-    required this.onSendText,
-    required this.onModifierChanged,
-    required this.onShortcutTap,
+    required this.controller,
     this.wrapShortcuts = false,
   });
 
@@ -160,13 +403,16 @@ class TrackpadKeyboardPanel extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         ),
-        onPressed: () => onShortcutTap(item.key),
+        onPressed: () => controller.handleShortcutTap(item.key),
       );
     }).toList();
   }
 
   @override
   Widget build(BuildContext context) {
+    final activeModifiers = controller.activeModifiers;
+    final keyboardMode = controller.mode;
+
     final modifierChips = trackpadModifierOrder.map((modifier) {
       final selected = activeModifiers.contains(modifier);
       return FilterChip(
@@ -192,7 +438,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         ),
-        onSelected: (isSelected) => onModifierChanged(modifier, isSelected),
+        onSelected: (isSelected) => controller.setModifier(modifier, isSelected),
       );
     }).toList();
 
@@ -207,24 +453,108 @@ class TrackpadKeyboardPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('remote-text-input'),
-                  controller: textController,
-                  focusNode: textFocusNode,
-                  maxLength: 500,
-                  maxLines: 2,
-                  minLines: 1,
+              ChoiceChip(
+                key: const Key('keyboard-mode-live'),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                showCheckmark: false,
+                selected: keyboardMode == KeyboardInputMode.live,
+                backgroundColor: TrackpadPalette.buttonBg,
+                selectedColor: TrackpadPalette.amethystAccent.withValues(alpha: 0.25),
+                side: BorderSide(
+                  color: keyboardMode == KeyboardInputMode.live
+                      ? TrackpadPalette.amethystAccent
+                      : TrackpadPalette.borderColor,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                avatar: Icon(
+                  Icons.bolt,
+                  size: 14,
+                  color: keyboardMode == KeyboardInputMode.live
+                      ? TrackpadPalette.amethystAccent
+                      : Colors.white70,
+                ),
+                label: Text(
+                  tr('Ao vivo'),
+                  style: TextStyle(
+                    color: keyboardMode == KeyboardInputMode.live
+                        ? TrackpadPalette.amethystAccent
+                        : Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onSelected: (_) => controller.setMode(KeyboardInputMode.live),
+              ),
+              const SizedBox(width: 6),
+              ChoiceChip(
+                key: const Key('keyboard-mode-compose'),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                showCheckmark: false,
+                selected: keyboardMode == KeyboardInputMode.compose,
+                backgroundColor: TrackpadPalette.buttonBg,
+                selectedColor: TrackpadPalette.amethystAccent.withValues(alpha: 0.25),
+                side: BorderSide(
+                  color: keyboardMode == KeyboardInputMode.compose
+                      ? TrackpadPalette.amethystAccent
+                      : TrackpadPalette.borderColor,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                avatar: Icon(
+                  Icons.edit_note,
+                  size: 14,
+                  color: keyboardMode == KeyboardInputMode.compose
+                      ? TrackpadPalette.amethystAccent
+                      : Colors.white70,
+                ),
+                label: Text(
+                  tr('Compor'),
+                  style: TextStyle(
+                    color: keyboardMode == KeyboardInputMode.compose
+                        ? TrackpadPalette.amethystAccent
+                        : Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onSelected: (_) => controller.setMode(KeyboardInputMode.compose),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (keyboardMode == KeyboardInputMode.live)
+            Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                TextField(
+                  key: const Key('live-text-input'),
+                  controller: controller.liveTextController,
+                  focusNode: controller.textFocusNode,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
+                  maxLines: 1,
+                  textInputAction: TextInputAction.send,
+                  onChanged: controller.handleLiveTextChanged,
+                  onEditingComplete: () {},
+                  onSubmitted: (_) => controller.handleLiveEnter(),
                   style: const TextStyle(color: Colors.white, fontSize: 14),
                   decoration: InputDecoration(
-                    hintText: tr('Digite o texto para enviar ao PC...'),
-                    hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                    prefixIcon: const Icon(
+                      Icons.bolt,
+                      size: 18,
+                      color: TrackpadPalette.amethystAccent,
+                    ),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                     filled: true,
                     fillColor: TrackpadPalette.trackpadColor,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    counterStyle: const TextStyle(color: Colors.white38, fontSize: 11),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: const BorderSide(color: TrackpadPalette.borderColor),
@@ -239,24 +569,87 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                key: const Key('send-text-button'),
-                style: IconButton.styleFrom(
-                  backgroundColor: TrackpadPalette.amethystAccent,
-                  foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: controller.liveTextController,
+                      builder: (context, value, _) {
+                        if (value.text != TrackpadKeyboardController.liveSentinel) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(left: 38, right: 12),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              tr('Digite aqui — enviado em tempo real ao PC...'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white54,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                  padding: const EdgeInsets.all(12),
                 ),
-                tooltip: tr('Enviar texto'),
-                icon: const Icon(Icons.send, size: 18),
-                onPressed: onSendText,
-              ),
-            ],
-          ),
+              ],
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('remote-text-input'),
+                    controller: controller.composeTextController,
+                    focusNode: controller.textFocusNode,
+                    maxLength: 500,
+                    maxLines: 2,
+                    minLines: 1,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    decoration: InputDecoration(
+                      hintText: tr('Digite o texto para enviar ao PC...'),
+                      hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                      filled: true,
+                      fillColor: TrackpadPalette.trackpadColor,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      counterStyle: const TextStyle(color: Colors.white38, fontSize: 11),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: TrackpadPalette.borderColor),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: TrackpadPalette.borderColor),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: TrackpadPalette.amethystAccent),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  key: const Key('send-text-button'),
+                  style: IconButton.styleFrom(
+                    backgroundColor: TrackpadPalette.amethystAccent,
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    padding: const EdgeInsets.all(12),
+                  ),
+                  tooltip: tr('Enviar texto'),
+                  icon: const Icon(Icons.send, size: 18),
+                  onPressed: controller.sendComposeText,
+                ),
+              ],
+            ),
           const SizedBox(height: 8),
           _buildShortcutGroup(
             title: tr('Modificadores'),
