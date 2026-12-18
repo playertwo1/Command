@@ -1,6 +1,6 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-12-12 · **Marco ativo:** Onda v1.6 (release 1.15.1) · **Estado:** IN_PROGRESS
+**Atualizado:** 2026-12-12 · **Marco ativo:** Onda v1.6 (release 1.16.0) · **Estado:** IN_PROGRESS
 
 ## Textos em inglês e erros legíveis no app (2026-12-12)
 
@@ -31,6 +31,14 @@
 - Build local de release deve usar o mesmo código: `flutter build apk --release --build-name=X.Y.Z --build-number=$(python scripts/android_version_code.py X.Y.Z)`. O `+1017` do `pubspec.yaml` não serve mais para releases depois da próxima publicada pelo CI.
 - Evidência: `python scripts/test_android_version_code.py` 5/5 PASS; `actionlint` 1.7.7 sem achados em `release.yml`; `python scripts/check.py . --strict` PASS. Execução real do `Command Release` e atualização do APK 1.15.0 no S25: NOT_RUN.
 - Achado fora do escopo: as releases desde a `command-v1.12.1` não têm `releases.win.json`, `assets.win.json`, `RELEASES` nem o `.nupkg`; o `AppUpdater` (Velopack `GithubSource`) não encontra feed nessas releases. Os nomes `Command.apk` e `Command-win-x64.zip` do workflow também diferem dos assets publicados localmente (ver PR #29).
+
+## Release 1.16.0 (2026-12-18)
+
+- Versão decidida pelo semantic-release a partir dos commits desde `command-v1.15.1`: 28 `feat`, sem `BREAKING`, logo minor 1.15.1 -> 1.16.0. Inclui as PRs já em `main` (rotinas na aba Ações com atalho Android e PIN de 4 dígitos, PIN guard, conexão pareada por HTTPS fixado, troubleshooter, backup v2 cifrado, Now Playing, unificação i18n Flutter/Android, migração para `material_ui`).
+- Android `1.16.0+1016000` (fórmula de `scripts/android_version_code.py`, 1.16.0 -> 1016000); `CommandPC.csproj` segue com `<Version>` próprio e é sobrescrito pelo `-p:Version` do workflow.
+- Commit de bump em branch local `release/1.16.0`, sem push e sem tag. Publicação pelo `Command Release` (workflow_dispatch) quando aprovado.
+- Evidência: `python scripts/test_android_version_code.py` 5/5 PASS; `flutter analyze --no-fatal-infos` 0 erros, 0 avisos ("No issues found").
+- NOT_RUN: execução real do `Command Release` e atualização do APK 1.15.1 no aparelho.
 
 ## Release 1.15.1 (2026-12-14)
 

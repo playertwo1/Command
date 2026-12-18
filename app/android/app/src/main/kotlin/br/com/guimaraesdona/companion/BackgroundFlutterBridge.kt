@@ -24,6 +24,8 @@ object BackgroundFlutterBridge {
     data class ActionResult(
         val ok: Boolean,
         val message: String,
+        val requiresForeground: Boolean = false,
+        val routineId: String? = null,
         val errorCode: String? = null,
         val launchUri: String? = null,
     )
@@ -152,9 +154,20 @@ object BackgroundFlutterBridge {
                         ?: appContext.getString(
                             if (ok) R.string.bg_action_completed else R.string.bg_action_failed,
                         )
+                    val requiresForeground = map?.get("requiresForeground") as? Boolean ?: false
+                    val routineId = map?.get("routineId") as? String
                     val errorCode = map?.get("errorCode") as? String
                     val launchUri = map?.get("launchUri") as? String
-                    next.callback(ActionResult(ok, message, errorCode, launchUri))
+                    next.callback(
+                        ActionResult(
+                            ok = ok,
+                            message = message,
+                            requiresForeground = requiresForeground,
+                            routineId = routineId,
+                            errorCode = errorCode,
+                            launchUri = launchUri,
+                        ),
+                    )
                     drainNext(appContext)
                 }
 

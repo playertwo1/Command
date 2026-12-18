@@ -12,6 +12,7 @@
     <string name="widget_label">Command — Quick Actions</string>
     <string name="widget_description">Wake your PC, take a screenshot, or run a routine in 1 tap.</string>
     <string name="widget_status_ready">Tap an action to run on your PC</string>
+    <string name="widget_status_bound_routine">Routine: %1$s</string>
     <string name="widget_btn_wol">Wake PC</string>
     <string name="widget_btn_capture">Screen</string>
     <string name="widget_btn_routine">Routine</string>
