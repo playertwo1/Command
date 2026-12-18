@@ -303,10 +303,12 @@ namespace Command.Services
                         return double.IsFinite(endTime) && endTime > 0 ? endTime : 0.0;
                     }
                     catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+#pragma warning disable CA1031 // Timeline do SMTC indisponível devolve 0 em vez de derrubar a leitura
                     catch
                     {
                         return 0.0;
                     }
+#pragma warning restore CA1031
                 }
             }
 

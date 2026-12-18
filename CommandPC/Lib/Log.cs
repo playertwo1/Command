@@ -56,6 +56,18 @@ namespace Command.Lib
 
         #region Methods
 
+        #region Debug
+        public static void Debug(string message, params object[] parameters)
+        {
+            _logger.Debug(message, parameters);
+        }
+
+        public static void Debug(Exception exception, string message, params object[] parameters)
+        {
+            _logger.Debug(exception, message, parameters);
+        }
+        #endregion // Debug
+
         #region Info
         public static void Info(string message, params object[] parameters)
         {

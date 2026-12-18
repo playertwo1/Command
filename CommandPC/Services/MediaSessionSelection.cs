@@ -221,11 +221,13 @@ namespace Command.Services
                 };
             }
             catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+#pragma warning disable CA1031 // Falha de sessão de mídia do SMTC vira resultado de erro, nunca derruba o serviço
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Mídia: a sessão '{Id}' sumiu durante o seek.", id);
                 return Fail(MediaErrors.SessionGone, id);
             }
+#pragma warning restore CA1031
         }
 
         private static MediaCommandResult Fail(string error, string? id = null, int candidates = 0) =>
