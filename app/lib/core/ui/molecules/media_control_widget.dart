@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:command/core/core.dart';
 import 'package:flutter/material.dart';
 
@@ -195,43 +194,32 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
   }
 
   Widget _buildAlbumArt() {
-    try {
-      String base64String = widget.session.thumbnailBase64!;
-      if (base64String.startsWith('data:image')) {
-        base64String = base64String.split(',')[1];
-      }
-
-      final bytes = base64Decode(base64String);
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Image.memory(
-          bytes,
+    Widget fallback(BuildContext context) => Container(
           width: 56,
           height: 56,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) {
-            return Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(Icons.music_note, size: 32, color: Theme.of(context).colorScheme.onSurfaceVariant),
-            );
-          },
-        ),
-      );
-    } catch (e) {
-      return Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            Icons.music_note,
+            size: 32,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        );
+
+    final bytes = Base64ImageCache.decode(widget.session.thumbnailBase64);
+    if (bytes == null) return fallback(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.memory(
+        bytes,
         width: 56,
         height: 56,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(Icons.music_note, size: 32, color: Theme.of(context).colorScheme.onSurfaceVariant),
-      );
-    }
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (context, error, stackTrace) => fallback(context),
+      ),
+    );
   }
 }

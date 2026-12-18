@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -258,6 +257,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
 
   Widget _qrCard() {
     final colors = CommandColors.of(context);
+    final qrBytes = Base64ImageCache.decode(_qrBase64);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -273,7 +273,14 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
             ),
             const SizedBox(height: 12),
             // O PNG vem pronto do backend (QRCoder): o app não tem lib de gerar QR.
-            Image.memory(base64Decode(_qrBase64!), width: 240, height: 240),
+            if (qrBytes != null)
+              Image.memory(qrBytes, width: 240, height: 240, gaplessPlayback: true)
+            else
+              const SizedBox(
+                width: 240,
+                height: 240,
+                child: Icon(Icons.broken_image),
+              ),
             const SizedBox(height: 8),
             Text(
               _secondsLeft > 0

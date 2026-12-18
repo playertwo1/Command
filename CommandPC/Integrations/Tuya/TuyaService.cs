@@ -142,7 +142,7 @@ namespace Command.Services
         /// <summary>Passo 1: gera o QR que o usuario escaneia com o app Smart Life / Tuya Smart.</summary>
         public async Task<object> StartPairingAsync(string userCode)
         {
-            var auth = new TuyaAuth(_http, _logger);
+            var auth = new TuyaAuth(_http);
             var (token, payload) = await auth.RequestQrCodeAsync(userCode, _config.ClientId, _config.Schema);
 
             _pendingPairing = (token, userCode, DateTime.UtcNow.AddMinutes(2));
@@ -171,7 +171,7 @@ namespace Command.Services
             int epoch;
             lock (_sessionLock) epoch = _sessionEpoch;
 
-            var auth = new TuyaAuth(_http, _logger);
+            var auth = new TuyaAuth(_http);
             var token = await auth.TryCompleteLoginAsync(pending.Token, pending.UserCode, _config.ClientId);
             if (token == null) return false;
 
