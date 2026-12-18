@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'color_contrast.dart';
 import 'command_colors.dart';
 import 'deck_theme.dart';
+import 'status_theme.dart';
 
 /// Tema nomeado: define o visual escuro inteiro (fundo, superfícies, destaque e
 /// estilo dos botões). O claro deriva da cor de destaque.
@@ -188,6 +189,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
 
   DeckTheme deck;
   CommandColors commandColors;
+  StatusTheme status;
   Color scaffold;
   Color cardBorderColor;
   if (dark) {
@@ -197,6 +199,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       preset.background,
       preset.surface,
       preset.tile,
+      step(0.14),
     ].reduce((a, b) => a.computeLuminance() >= b.computeLuminance() ? a : b);
     final outlineStroke = ensureMinContrast(
       preset.outline.withValues(alpha: 0.45),
@@ -225,6 +228,10 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       accent: accent,
       activeColor: const Color(0xFFB71C1C),
     );
+    status = StatusTheme.fromScheme(
+      scheme,
+      referenceSurface: darkReferenceSurface,
+    );
   } else {
     final lightReferenceSurface = [
       scheme.surface,
@@ -241,6 +248,10 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     scaffold = scheme.surface;
     commandColors = CommandColors.fromScheme(scheme);
     deck = DeckTheme.fromScheme(scheme, style: style);
+    status = StatusTheme.fromScheme(
+      scheme,
+      referenceSurface: lightReferenceSurface,
+    );
   }
 
   return ThemeData(
@@ -260,6 +271,6 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       backgroundColor: scaffold,
       surfaceTintColor: Colors.transparent,
     ),
-    extensions: [deck, commandColors],
+    extensions: [deck, commandColors, status],
   );
 }

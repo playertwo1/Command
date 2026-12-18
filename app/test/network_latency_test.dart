@@ -118,9 +118,14 @@ void main() {
 
       final container = tester.widget<Container>(latencyFinder);
       final decoration = container.decoration as BoxDecoration;
+      final status = StatusTheme.of(tester.element(latencyFinder));
+      final surface = Theme.of(tester.element(latencyFinder)).colorScheme.surface;
+      expect(decoration.color, status.success.withValues(alpha: 0.15));
       final border = decoration.border as Border;
-      final lightColors = CommandColors.fromScheme(ThemeData.light().colorScheme);
-      expect(border.top.color, lightColors.success.withValues(alpha: 0.4));
+      expect(
+        contrastRatio(border.top.color, surface),
+        greaterThanOrEqualTo(kWcagMinNonTextContrast),
+      );
     });
 
     testWidgets('calcula jitter e exibe cor âmbar para RTT entre 51ms e 150ms',
@@ -150,11 +155,17 @@ void main() {
 
       expect(find.text('85 ms (±45)'), findsOneWidget);
 
-      final container = tester.widget<Container>(find.byKey(const ValueKey('latency_badge')));
+      final latencyFinder = find.byKey(const ValueKey('latency_badge'));
+      final container = tester.widget<Container>(latencyFinder);
       final decoration = container.decoration as BoxDecoration;
+      final status = StatusTheme.of(tester.element(latencyFinder));
+      final surface = Theme.of(tester.element(latencyFinder)).colorScheme.surface;
+      expect(decoration.color, status.warning.withValues(alpha: 0.15));
       final border = decoration.border as Border;
-      final lightColors = CommandColors.fromScheme(ThemeData.light().colorScheme);
-      expect(border.top.color, lightColors.warning.withValues(alpha: 0.4));
+      expect(
+        contrastRatio(border.top.color, surface),
+        greaterThanOrEqualTo(kWcagMinNonTextContrast),
+      );
     });
 
     testWidgets('exibe cor vermelha para RTT > 150ms', (tester) async {
@@ -181,9 +192,14 @@ void main() {
 
       final container = tester.widget<Container>(latencyFinder);
       final decoration = decorationOf(container);
+      final status = StatusTheme.of(tester.element(latencyFinder));
+      final surface = Theme.of(tester.element(latencyFinder)).colorScheme.surface;
+      expect(decoration.color, status.error.withValues(alpha: 0.15));
       final border = decoration.border as Border;
-      final lightColors = CommandColors.fromScheme(ThemeData.light().colorScheme);
-      expect(border.top.color, lightColors.danger.withValues(alpha: 0.4));
+      expect(
+        contrastRatio(border.top.color, surface),
+        greaterThanOrEqualTo(kWcagMinNonTextContrast),
+      );
     });
 
     testWidgets('não exibe badge de latência quando desconectado (Offline)',

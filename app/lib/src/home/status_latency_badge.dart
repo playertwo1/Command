@@ -17,15 +17,26 @@ class StatusLatencyBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = CommandColors.of(context);
+    final status = StatusTheme.of(context);
+    final surface = Theme.of(context).colorScheme.surface;
     final Color badgeColor;
     if (latencyMs <= 50) {
-      badgeColor = colors.success;
+      badgeColor = status.success;
     } else if (latencyMs <= 150) {
-      badgeColor = colors.warning;
+      badgeColor = status.warning;
     } else {
-      badgeColor = colors.danger;
+      badgeColor = status.error;
     }
+    final fgColor = StatusTheme.onTintedSurface(
+      badgeColor,
+      surface,
+      tintAlpha: 0.15,
+    );
+    final borderColor = ensureMinContrast(
+      badgeColor.withValues(alpha: 0.4),
+      surface,
+      minRatio: kWcagMinNonTextContrast,
+    );
 
     final jitterText = jitterMs != null ? ' (±$jitterMs)' : '';
     final tooltipMessage = 'RTT: ${latencyMs}ms | Jitter: ${jitterMs ?? 0}ms';
@@ -47,21 +58,21 @@ class StatusLatencyBadge extends StatelessWidget {
             color: badgeColor.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: badgeColor.withValues(alpha: 0.4),
+              color: borderColor,
               width: 0.8,
             ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.wifi, size: 12, color: badgeColor),
+              Icon(Icons.wifi, size: 12, color: fgColor),
               const SizedBox(width: 4),
               Text(
                 '$latencyMs ms$jitterText',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: badgeColor,
+                  color: fgColor,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),

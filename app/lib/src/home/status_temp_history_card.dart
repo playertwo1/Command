@@ -24,7 +24,7 @@ class StatusTempHistoryCard extends StatelessWidget {
     double? now,
     List<double> values,
   ) {
-    final color = thermalColor(now, colors: colors);
+    final color = thermalColor(now, colors);
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

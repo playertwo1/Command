@@ -254,7 +254,11 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                                 Icon(
                                                   Icons.touch_app,
                                                   size: 40,
-                                                  color: scheme.primary.withValues(alpha: 0.35),
+                                                  color: ensureMinContrast(
+                                                    scheme.primary,
+                                                    colors.surface,
+                                                    minRatio: kWcagMinNonTextContrast,
+                                                  ),
                                                 ),
                                                 const SizedBox(height: 8),
                                                 Text(

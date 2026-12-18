@@ -132,10 +132,10 @@ void main() {
       expect(thermalColor(null), CommandColors.darkDefault.neutral);
 
       final light = CommandColors.fromScheme(ThemeData.light().colorScheme);
-      expect(thermalColor(50, colors: light), light.success);
-      expect(thermalColor(75, colors: light), light.warning);
-      expect(thermalColor(90, colors: light), light.danger);
-      expect(thermalColor(null, colors: light), light.neutral);
+      expect(thermalColor(50, light), light.success);
+      expect(thermalColor(75, light), light.warning);
+      expect(thermalColor(90, light), light.danger);
+      expect(thermalColor(null, light), light.neutral);
     });
   });
 

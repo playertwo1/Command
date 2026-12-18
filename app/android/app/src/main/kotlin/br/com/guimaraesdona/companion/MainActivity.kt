@@ -43,6 +43,23 @@ class MainActivity : FlutterActivity() {
                     pendingShortcutUri = null
                     result.success(uri)
                 }
+                "updateWidgetRoutineBinding" -> {
+                    val routineId = call.argument<String>("routineId")
+                    val routineName = call.argument<String>("routineName")
+                    val requiresConfirmation =
+                        call.argument<Boolean>("requiresConfirmation") ?: true
+                    val pinGuardEnabled =
+                        call.argument<Boolean>("pinGuardEnabled") ?: false
+                    CommandWidgetProvider.saveRoutineBinding(
+                        context = this,
+                        routineId = routineId,
+                        routineName = routineName,
+                        requiresConfirmation = requiresConfirmation,
+                        pinGuardEnabled = pinGuardEnabled,
+                    )
+                    CommandWidgetProvider.updateWidgets(this)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }

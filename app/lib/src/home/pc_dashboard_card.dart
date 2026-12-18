@@ -173,7 +173,7 @@ class PcDashboardCard extends StatelessWidget {
   bool _critical(double? celsius) => celsius != null && celsius > 85;
 
   Widget _tempChip(String label, double? celsius, CommandColors colors) {
-    final color = thermalColor(celsius, colors: colors);
+    final color = thermalColor(celsius, colors);
     final text = celsius == null ? 'N/D' : '${celsius.toStringAsFixed(0)}°';
     return Text(
       '$label $text',

@@ -56,7 +56,7 @@ class StatusMetricCard extends StatelessWidget {
         : 'N/D';
     final Color color = muted
         ? theme.colorScheme.onSurfaceVariant
-        : thermalColor(effectiveTemp, colors: colors);
+        : thermalColor(effectiveTemp, colors);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
