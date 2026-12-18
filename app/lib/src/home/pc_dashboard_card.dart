@@ -42,6 +42,7 @@ class PcDashboardCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
     final hasBoth = primaryPc != null && secondaryPc != null;
     final hasOnlyPrimary = primaryPc != null && secondaryPc == null;
     final hasNoSavedPcs = primaryPc == null && secondaryPc == null;
@@ -90,7 +91,7 @@ class PcDashboardCard extends StatelessWidget {
                                   'targetName': targetName,
                                 }),
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: const Color(0xFFA78BFA),
+                            color: status.accent,
                           ),
                         ),
                       ],
@@ -154,7 +155,7 @@ class PcDashboardCard extends StatelessWidget {
                   onPressed: onOpenAllPcs,
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
-                    foregroundColor: const Color(0xFFA78BFA),
+                    foregroundColor: status.accent,
                   ),
                   icon: const Icon(Icons.devices_other, size: 15),
                   label: Text(
@@ -172,8 +173,8 @@ class PcDashboardCard extends StatelessWidget {
 
   bool _critical(double? celsius) => celsius != null && celsius > 85;
 
-  Widget _tempChip(String label, double? celsius) {
-    final color = thermalColor(celsius);
+  Widget _tempChip(String label, double? celsius, StatusTheme status) {
+    final color = thermalColor(celsius, status);
     final text = celsius == null ? 'N/D' : '${celsius.toStringAsFixed(0)}°';
     return Text(
       '$label $text',
@@ -181,12 +182,20 @@ class PcDashboardCard extends StatelessWidget {
     );
   }
 
-  Widget _buildStatusPill({
+  Widget _buildStatusPill(
+    BuildContext context, {
     required bool online,
     required bool revoked,
     bool showWolHint = false,
   }) {
-    final color = online ? const Color(0xFF34D5A0) : const Color(0xFFF87171);
+    final status = StatusTheme.of(context);
+    final surface = Theme.of(context).colorScheme.surface;
+    final color = online ? status.success : status.error;
+    final fgColor = StatusTheme.onTintedSurface(
+      color,
+      surface,
+      tintAlpha: 0.14,
+    );
     final label = online
         ? tr('Online')
         : revoked
@@ -203,18 +212,18 @@ class PcDashboardCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (online)
-            Icon(Icons.check_circle, size: 13, color: color)
+            Icon(Icons.check_circle, size: 13, color: fgColor)
           else
             Container(
               width: 6,
               height: 6,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: fgColor, shape: BoxShape.circle),
             ),
           const SizedBox(width: 4),
           Text(
             label,
             style: TextStyle(
-              color: color,
+              color: fgColor,
               fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
@@ -223,7 +232,7 @@ class PcDashboardCard extends StatelessWidget {
             Text(
               ' · WoL',
               style: TextStyle(
-                color: color,
+                color: fgColor,
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
               ),
@@ -234,12 +243,19 @@ class PcDashboardCard extends StatelessWidget {
     );
   }
 
-  Widget _buildBatteryPill(SystemStats stats) {
+  Widget _buildBatteryPill(BuildContext context, SystemStats stats) {
+    final status = StatusTheme.of(context);
+    final surface = Theme.of(context).colorScheme.surface;
     final isCharging = stats.isCharging == true;
     final pct = stats.batteryPercent!;
     final color = isCharging
-        ? const Color(0xFF34D5A0)
-        : (pct <= 20 ? const Color(0xFFF87171) : const Color(0xFFA78BFA));
+        ? status.success
+        : (pct <= 20 ? status.error : status.accent);
+    final fgColor = StatusTheme.onTintedSurface(
+      color,
+      surface,
+      tintAlpha: 0.15,
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
@@ -256,7 +272,7 @@ class PcDashboardCard extends StatelessWidget {
                 ? Icons.bolt
                 : (pct <= 20 ? Icons.battery_alert : Icons.battery_std),
             size: 12,
-            color: color,
+            color: fgColor,
           ),
           const SizedBox(width: 2),
           Text(
@@ -264,7 +280,7 @@ class PcDashboardCard extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.bold,
-              color: color,
+              color: fgColor,
             ),
           ),
         ],
@@ -280,6 +296,7 @@ class PcDashboardCard extends StatelessWidget {
       final currentUrl = connection?.currentUrl.value ?? '';
       final online = status == 'Connected';
       final theme = Theme.of(context);
+      final statusTheme = StatusTheme.of(context);
       final endpoint =
           currentUrl.isNotEmpty && currentUrl != 'Not Initialized'
           ? currentUrl
@@ -292,8 +309,8 @@ class PcDashboardCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: online
-                ? const Color(0xFFA78BFA).withValues(alpha: 0.55)
-                : const Color(0xFFF87171).withValues(alpha: 0.55),
+                ? statusTheme.accent.withValues(alpha: 0.55)
+                : statusTheme.error.withValues(alpha: 0.55),
             width: 1.2,
           ),
         ),
@@ -313,12 +330,12 @@ class PcDashboardCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                _buildStatusPill(online: online, revoked: revoked),
+                _buildStatusPill(context, online: online, revoked: revoked),
                 if (stats != null &&
                     stats.hasBattery &&
                     stats.batteryPercent != null) ...[
                   const SizedBox(width: 6),
-                  _buildBatteryPill(stats),
+                  _buildBatteryPill(context, stats),
                 ],
               ],
             ),
@@ -401,6 +418,7 @@ class PcDashboardCard extends StatelessWidget {
       final stats = connection?.systemStats.value;
       final online = status == 'Connected';
       final theme = Theme.of(context);
+      final statusTheme = StatusTheme.of(context);
       final selected = pc.id == targetPcId;
 
       return Card(
@@ -413,7 +431,7 @@ class PcDashboardCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
             color: selected
-                ? const Color(0xFFA78BFA).withValues(alpha: 0.65)
+                ? statusTheme.accent.withValues(alpha: 0.65)
                 : theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
             width: selected ? 1.5 : 0.8,
           ),
@@ -449,6 +467,7 @@ class PcDashboardCard extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         _buildStatusPill(
+                          context,
                           online: online,
                           revoked: revoked,
                           showWolHint: !showInlineTelemetry && pc.hasWakeOnLan,
@@ -457,7 +476,7 @@ class PcDashboardCard extends StatelessWidget {
                             stats != null &&
                             stats.hasBattery &&
                             stats.batteryPercent != null)
-                          _buildBatteryPill(stats),
+                          _buildBatteryPill(context, stats),
                       ],
                     ),
                     if (showInlineTelemetry && online && stats != null) ...[
@@ -471,16 +490,16 @@ class PcDashboardCard extends StatelessWidget {
                         spacing: 8,
                         runSpacing: 2,
                         children: [
-                          _tempChip('CPU', stats.cpuTempC),
-                          _tempChip('GPU', stats.gpuTempC),
+                          _tempChip('CPU', stats.cpuTempC, statusTheme),
+                          _tempChip('GPU', stats.gpuTempC, statusTheme),
                         ],
                       ),
                       if (_critical(stats.cpuTempC) ||
                           _critical(stats.gpuTempC))
                         Text(
                           tr('Temperatura crítica'),
-                          style: const TextStyle(
-                            color: Color(0xFFF87171),
+                          style: TextStyle(
+                            color: statusTheme.error,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),
@@ -533,7 +552,7 @@ class PcDashboardCard extends StatelessWidget {
                         key: ValueKey('pc-wol-status-${pc.id}'),
                         style: TextStyle(
                           color: pc.hasWakeOnLan
-                              ? const Color(0xFF34D5A0)
+                              ? statusTheme.success
                               : theme.colorScheme.onSurfaceVariant,
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
@@ -548,7 +567,7 @@ class PcDashboardCard extends StatelessWidget {
                         key: ValueKey('pc-wol-status-${pc.id}'),
                         style: TextStyle(
                           color: pc.hasWakeOnLan
-                              ? const Color(0xFF34D5A0)
+                              ? statusTheme.success
                               : theme.colorScheme.onSurfaceVariant,
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
@@ -558,8 +577,8 @@ class PcDashboardCard extends StatelessWidget {
                     if (showInlineTelemetry && selected)
                       Text(
                         tr('Alvo'),
-                        style: const TextStyle(
-                          color: Color(0xFFA78BFA),
+                        style: TextStyle(
+                          color: statusTheme.accent,
                           fontSize: 11,
                         ),
                       ),

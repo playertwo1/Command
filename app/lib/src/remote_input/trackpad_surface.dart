@@ -54,6 +54,24 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
 
   @override
   Widget build(BuildContext context) {
+    final status = StatusTheme.of(context);
+    final accent = TrackpadPalette.onDark(
+      status.accent,
+      TrackpadPalette.trackpadColor,
+    );
+    final accentIcon = TrackpadPalette.onDark(
+      status.accent,
+      TrackpadPalette.trackpadColor,
+      minRatio: kWcagMinNonTextContrast,
+    );
+    final successOnOverlay = TrackpadPalette.onDark(
+      status.success,
+      Colors.black,
+    );
+    final accentOnOverlay = TrackpadPalette.onDark(
+      status.accent,
+      Colors.black,
+    );
     final directTouchMode = widget.gestureController.directTouchMode;
     final tapRipplePosition = widget.gestureController.tapRipplePosition;
 
@@ -207,14 +225,14 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                             height: 36,
                                             decoration: BoxDecoration(
                                               shape: BoxShape.circle,
-                                              color: TrackpadPalette.amethystAccent.withValues(alpha: 0.4),
+                                              color: accent.withValues(alpha: 0.4),
                                               border: Border.all(
-                                                color: TrackpadPalette.amethystAccent,
+                                                color: accent,
                                                 width: 2,
                                               ),
                                               boxShadow: [
                                                 BoxShadow(
-                                                  color: TrackpadPalette.amethystAccent.withValues(alpha: 0.6),
+                                                  color: accent.withValues(alpha: 0.6),
                                                   blurRadius: 10,
                                                   spreadRadius: 2,
                                                 ),
@@ -233,12 +251,12 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               if (widget.streamEnabled && widget.streamController.isPlaying) ...[
-                                                const SizedBox(
+                                                SizedBox(
                                                   width: 28,
                                                   height: 28,
                                                   child: CircularProgressIndicator(
                                                     strokeWidth: 2.5,
-                                                    color: TrackpadPalette.amethystAccent,
+                                                    color: accentIcon,
                                                   ),
                                                 ),
                                                 const SizedBox(height: 12),
@@ -253,7 +271,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                                 Icon(
                                                   Icons.touch_app,
                                                   size: 40,
-                                                  color: TrackpadPalette.amethystAccent.withValues(alpha: 0.35),
+                                                  color: accentIcon,
                                                 ),
                                                 const SizedBox(height: 8),
                                                 Text(
@@ -307,7 +325,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                               color: Colors.black.withValues(alpha: 0.6),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: const Color(0xFF34D5A0).withValues(alpha: 0.4),
+                                color: successOnOverlay.withValues(alpha: 0.4),
                               ),
                             ),
                             child: Text(
@@ -317,8 +335,8 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                       'received': widget.streamController.fps,
                                     })
                                   : '${widget.streamController.fps} FPS',
-                              style: const TextStyle(
-                                color: Color(0xFF34D5A0),
+                              style: TextStyle(
+                                color: successOnOverlay,
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -343,8 +361,8 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
                                 color: directTouchMode
-                                    ? const Color(0xFF34D5A0).withValues(alpha: 0.6)
-                                    : TrackpadPalette.amethystAccent.withValues(alpha: 0.6),
+                                    ? successOnOverlay.withValues(alpha: 0.6)
+                                    : accentOnOverlay.withValues(alpha: 0.6),
                               ),
                             ),
                             child: Row(
@@ -354,16 +372,16 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                   directTouchMode ? Icons.touch_app : Icons.mouse,
                                   size: 13,
                                   color: directTouchMode
-                                      ? const Color(0xFF34D5A0)
-                                      : TrackpadPalette.amethystAccent,
+                                      ? successOnOverlay
+                                      : accentOnOverlay,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   directTouchMode ? tr('Toque Direto') : 'Trackpad',
                                   style: TextStyle(
                                     color: directTouchMode
-                                        ? const Color(0xFF34D5A0)
-                                        : TrackpadPalette.amethystAccent,
+                                        ? successOnOverlay
+                                        : accentOnOverlay,
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                   ),

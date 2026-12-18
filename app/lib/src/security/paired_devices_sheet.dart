@@ -34,7 +34,6 @@ class PairedDevicesSheet extends StatefulWidget {
 }
 
 class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
-  static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color sheetBg = Color(0xFF161424);
   static const Color surfaceBg = Color(0xFF1E1B2E);
   static const Color borderColor = Color(0xFF2E2A4A);
@@ -258,6 +257,11 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final amethystAccent = ensureMinContrast(
+      StatusTheme.of(context).accent,
+      surfaceBg,
+      minRatio: kWcagMinNormalTextContrast,
+    );
 
     return Container(
       constraints: BoxConstraints(
@@ -286,7 +290,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
           const SizedBox(height: 16),
           Row(
             children: [
-              const Icon(Icons.devices_outlined, color: amethystAccent, size: 24),
+              Icon(Icons.devices_outlined, color: amethystAccent, size: 24),
               const SizedBox(width: 10),
               const Expanded(
                 child: Text(
@@ -346,8 +350,8 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
             const SizedBox(height: 12),
           ],
           if (_isLoading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
               child: Center(
                 child: CircularProgressIndicator(color: amethystAccent),
               ),

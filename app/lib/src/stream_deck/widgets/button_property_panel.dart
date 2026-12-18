@@ -82,7 +82,8 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   late bool _hideLabel = widget.button.hideLabel;
   late int _radius = widget.button.cornerRadius ?? -1;
   late double _border = (widget.button.borderWidth ?? 0).toDouble();
-  late Color _borderColor = parseHexColor(widget.button.borderColor) ?? const Color(0xFFA78BFA);
+  late Color _borderColor =
+      parseHexColor(widget.button.borderColor) ?? kThemePresets.first.accent;
   late String _haptic = widget.button.haptic ?? '';
 
   /// Ações que refletem um estado ligado/desligado (e portanto têm "cor de ativo").
