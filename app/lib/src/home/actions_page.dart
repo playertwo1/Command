@@ -14,12 +14,17 @@ import '../dock/dock_dashboard_page.dart';
 import '../power/power_control_card.dart';
 import '../remote_input/remote_input_card.dart';
 import '../remote_input/trackpad_page.dart';
+import '../routines/routine_builder_page.dart';
 import '../security/security_center_card.dart';
+import '../services/android_shortcut_service.dart';
+import '../services/biometric_guard_service.dart';
 import '../services/signalr_service.dart';
 import '../transfers/remote_file_manager_page.dart';
 import '../transfers/share_receiver_sheet.dart';
+import 'friendly_pc_error.dart';
 import 'local_quick_command_bar.dart';
 import 'pc_overview_controller.dart';
+import 'pc_switcher_modal.dart';
 import 'screenshot_viewer.dart';
 
 /// Dedicated Ações tab containing quick commands, power controls, remote input,
@@ -33,6 +38,8 @@ class ActionsPage extends StatefulWidget {
     this.signalRService,
     this.client,
     this.clientForPc,
+    this.shortcutRequestNotifier,
+    this.guardService,
   });
 
   final bool isFullscreen;
@@ -41,6 +48,8 @@ class ActionsPage extends StatefulWidget {
   final SignalRService? signalRService;
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
+  final ValueNotifier<AndroidShortcutRequest?>? shortcutRequestNotifier;
+  final BiometricGuardService? guardService;
 
   @override
   State<ActionsPage> createState() => _ActionsPageState();
@@ -50,9 +59,14 @@ class _ActionsPageState extends State<ActionsPage> {
   static const _shareUpload = MethodChannel('command/share_upload');
 
   PcOverviewController? _ownedController;
+  final GlobalKey _screenshotCardKey = GlobalKey();
+  bool _shortcutReady = false;
 
   PcOverviewController get _controller =>
       widget.controller ?? _ownedController!;
+
+  BiometricGuardService get _guard =>
+      widget.guardService ?? BiometricGuardService.instance;
 
   @override
   void initState() {
@@ -63,14 +77,394 @@ class _ActionsPageState extends State<ActionsPage> {
         clientOverride: widget.client,
         clientForPc: widget.clientForPc,
       );
-      _ownedController!.initialize();
+    }
+    widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    await _controller.initialize();
+    _shortcutReady = true;
+    unawaited(_controller.ensureRoutinesLoaded());
+    _consumePendingShortcutRequest();
+  }
+
+  @override
+  void didUpdateWidget(covariant ActionsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shortcutRequestNotifier != widget.shortcutRequestNotifier) {
+      oldWidget.shortcutRequestNotifier?.removeListener(
+        _onShortcutRequestChanged,
+      );
+      widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
+      if (_shortcutReady) _consumePendingShortcutRequest();
     }
   }
 
   @override
   void dispose() {
+    widget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
     _ownedController?.dispose();
     super.dispose();
+  }
+
+  void _onShortcutRequestChanged() {
+    if (!_shortcutReady) return;
+    _consumePendingShortcutRequest();
+  }
+
+  void _consumePendingShortcutRequest() {
+    final notifier = widget.shortcutRequestNotifier;
+    final request = notifier?.value;
+    if (request == null || !mounted) return;
+    if (request.action != AndroidShortcutAction.captureScreen) return;
+    notifier!.value = null;
+    unawaited(_handleScreenshotShortcut());
+  }
+
+  Future<void> _handleScreenshotShortcut() async {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _screenshotCardKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          alignment: 0.1,
+        );
+      }
+    });
+    await _controller.captureScreenshot();
+  }
+
+  Future<void> _handleSwitchPc(SavedPc pc) async {
+    final switched = await _controller.switchPc(pc);
+    if (switched && mounted) {
+      unawaited(_controller.fetchRoutines());
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Alternado com sucesso para "{name}".', {'name': pc.name}),
+          ),
+          backgroundColor: const Color(0xFF34D5A0),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _openPcSwitcher(BuildContext context) {
+    showPcSwitcherModal(
+      context: context,
+      savedPcs: _controller.savedPcs,
+      currentPc: _controller.targetPc ?? _controller.currentPc,
+      onSelectPc: _handleSwitchPc,
+      onManagePcs: () async {
+        await Navigator.of(context).pushNamed('/config');
+        await _controller.loadPc();
+      },
+    );
+  }
+
+  Future<void> _openRoutineBuilder({
+    RoutineDefinitionData? initialRoutine,
+  }) async {
+    final client = _controller.targetClient;
+    if (client == null) {
+      _showShareError(tr('Nenhum PC conectado está selecionado.'));
+      return;
+    }
+    var refreshed = false;
+    final saved = await Navigator.of(context).push<RoutineDefinitionData>(
+      MaterialPageRoute(
+        builder: (_) => RoutineBuilderPage(
+          client: client,
+          initialRoutine: initialRoutine,
+          onSaved: (_) {
+            refreshed = true;
+            unawaited(_controller.fetchRoutines());
+          },
+        ),
+      ),
+    );
+    if (mounted && saved != null && !refreshed) {
+      await _controller.fetchRoutines();
+    }
+  }
+
+  Future<void> _handleRunRoutine(RoutineDefinitionData routine) async {
+    final authorized = await _guard.confirmCriticalAction(
+      context,
+      actionTitle: '${tr('Executar Rotina')}: ${routine.name}',
+    );
+    if (!authorized || !mounted) return;
+
+    try {
+      await _controller.executeRoutine(routine);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('Rotina "{name}" executada.', {'name': routine.name}),
+            ),
+            backgroundColor: const Color(0xFF34D5A0),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('Falha ao executar rotina: {error}', {
+                'error': friendlyPcError(e),
+              }),
+            ),
+            backgroundColor: const Color(0xFFF87171),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildRoutinesCard(ThemeData theme) {
+    final hasTargetClient = _controller.targetClient != null;
+    final routines = _controller.routines;
+    final loadingRoutines = _controller.loadingRoutines;
+    final routinesError = _controller.routinesError;
+    final runningRoutineId = _controller.runningRoutineId;
+
+    return Card(
+      key: const ValueKey('actions_routines_card'),
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.auto_mode,
+                        size: 20,
+                        color: Color(0xFFA78BFA),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          tr('Rotinas'),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.refresh, size: 18),
+                  tooltip: tr('Atualizar lista'),
+                  onPressed: (!hasTargetClient || loadingRoutines)
+                      ? null
+                      : _controller.fetchRoutines,
+                ),
+                IconButton(
+                  key: const ValueKey('actions_add_routine_button'),
+                  icon: const Icon(
+                    Icons.add_circle_outline,
+                    size: 20,
+                    color: Color(0xFFA78BFA),
+                  ),
+                  tooltip: tr('Nova Rotina'),
+                  onPressed: hasTargetClient
+                      ? () => _openRoutineBuilder()
+                      : null,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (!hasTargetClient)
+              Text(
+                tr('Nenhum PC conectado está selecionado.'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              )
+            else ...[
+              if (routinesError != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: const Color(0xFFF87171).withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline,
+                        color: Color(0xFFF87171),
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          routinesError,
+                          style: const TextStyle(
+                            color: Color(0xFFF87171),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (loadingRoutines && routines.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Center(
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              else if (routines.isEmpty)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        tr('Nenhuma rotina salva neste PC.'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      key: const ValueKey('actions_empty_add_routine_button'),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      onPressed: () => _openRoutineBuilder(),
+                      icon: const Icon(Icons.add, size: 16),
+                      label: Text(tr('Nova Rotina')),
+                    ),
+                  ],
+                )
+              else
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: routines.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 8, thickness: 0.3),
+                  itemBuilder: (context, index) {
+                    final routine = routines[index];
+                    final isRunning = runningRoutineId == routine.id;
+                    final anyRunning = runningRoutineId != null;
+                    final stepCount = routine.steps.length;
+                    final subtitleText = routine.description.isNotEmpty
+                        ? routine.description
+                        : (stepCount == 1
+                              ? tr('1 passo')
+                              : tr('{count} passos', {'count': stepCount}));
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(
+                        routine.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      subtitle: Text(
+                        subtitleText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            key: ValueKey('edit_routine_${routine.id}'),
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            tooltip: tr('Editar Rotina'),
+                            onPressed: anyRunning
+                                ? null
+                                : () => _openRoutineBuilder(
+                                    initialRoutine: routine,
+                                  ),
+                          ),
+                          SizedBox(
+                            height: 32,
+                            child: OutlinedButton.icon(
+                              key: ValueKey('run_routine_${routine.id}'),
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              icon: isRunning
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.play_arrow_rounded,
+                                      size: 16,
+                                    ),
+                              label: Text(
+                                isRunning
+                                    ? tr('Executando...')
+                                    : tr('Executar'),
+                              ),
+                              onPressed: anyRunning
+                                  ? null
+                                  : () => _handleRunRoutine(routine),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   void _showShareError(String message) {
@@ -266,12 +660,14 @@ class _ActionsPageState extends State<ActionsPage> {
   }
 
   Widget _buildScreenshotCard(ThemeData theme) {
+    final hasTargetClient = _controller.targetClient != null;
     final lastScreenshot = _controller.lastScreenshot;
     final lastScreenshotBytes = _controller.lastScreenshotBytes;
     final capturing = _controller.capturingScreenshot;
     final screenshotError = _controller.screenshotError;
 
     return Card(
+      key: _screenshotCardKey,
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
       shape: RoundedRectangleBorder(
@@ -486,7 +882,9 @@ class _ActionsPageState extends State<ActionsPage> {
                         : tr('Capturar Tela Agora'),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  onPressed: capturing ? null : _controller.captureScreenshot,
+                  onPressed: (!hasTargetClient || capturing)
+                      ? null
+                      : _controller.captureScreenshot,
                 ),
               ),
             ],
@@ -785,11 +1183,38 @@ class _ActionsPageState extends State<ActionsPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(tr('Ações')),
-                      if (targetPc != null)
-                        Text(
-                          targetPc.name,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: const Color(0xFFA78BFA),
+                      if (targetPc != null || _controller.savedPcs.isNotEmpty)
+                        Semantics(
+                          button: true,
+                          label: tr('Alternar PC ativo'),
+                          child: InkWell(
+                            key: const ValueKey('actions_pc_switcher_button'),
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => _openPcSwitcher(context),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      targetPc?.name ?? tr('Selecione um PC'),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: const Color(0xFFA78BFA),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  const Icon(
+                                    Icons.keyboard_arrow_down,
+                                    size: 16,
+                                    color: Color(0xFFA78BFA),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                     ],
@@ -806,69 +1231,84 @@ class _ActionsPageState extends State<ActionsPage> {
                   ],
                 ),
           body: RefreshIndicator(
-            onRefresh: _controller.refreshAll,
-            child: ListView(
+            onRefresh: () async {
+              await Future.wait([
+                _controller.refreshAll(),
+                _controller.fetchRoutines(),
+              ]);
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
-              children: [
-                LocalQuickCommandBar(
-                  targetPcName: targetPc?.name ?? tr('Nenhum PC selecionado'),
-                  onTriggerAction: _controller.executeConfirmedQuickCommand,
-                ),
-                const SizedBox(height: 12),
-                PowerControlCard(
-                  client: _controller.targetClient,
-                  targetPc: targetPc,
-                  targetPcName: targetPc?.name,
-                  savedMacAddress: targetPc?.wolConfig?.macAddress,
-                  onWakeConfigSaved: (_) => _controller.loadPc(),
-                  onOpenDockMode: () {
-                    final hasTargetClient = _controller.targetClient != null;
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => DockDashboardPage(
-                          initialStats: signalR?.systemStats.value,
-                          signalRService: signalR,
-                          pcName:
-                              targetPc?.name ?? activePc?.name ?? 'Command PC',
-                          onLockPc: hasTargetClient
-                              ? _controller.lockTargetPc
-                              : null,
-                          onCaptureScreen: hasTargetClient
-                              ? () => _controller.captureScreenshot(
-                                  rethrowOnError: true,
-                                )
-                              : null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LocalQuickCommandBar(
+                    targetPcName: targetPc?.name ?? tr('Nenhum PC selecionado'),
+                    onTriggerAction: _controller.executeConfirmedQuickCommand,
+                  ),
+                  const SizedBox(height: 12),
+                  _buildRoutinesCard(theme),
+                  const SizedBox(height: 12),
+                  PowerControlCard(
+                    client: _controller.targetClient,
+                    targetPc: targetPc,
+                    targetPcName: targetPc?.name,
+                    savedMacAddress: targetPc?.wolConfig?.macAddress,
+                    guardService: widget.guardService,
+                    onWakeConfigSaved: (_) => _controller.loadPc(),
+                    onOpenDockMode: () {
+                      final hasTargetClient = _controller.targetClient != null;
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => DockDashboardPage(
+                            initialStats: signalR?.systemStats.value,
+                            signalRService: signalR,
+                            pcName:
+                                targetPc?.name ?? activePc?.name ?? 'Command PC',
+                            onLockPc: hasTargetClient
+                                ? _controller.lockTargetPc
+                                : null,
+                            onCaptureScreen: hasTargetClient
+                                ? () => _controller.captureScreenshot(
+                                    rethrowOnError: true,
+                                  )
+                                : null,
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                RemoteInputCard(
-                  client: _controller.targetClient,
-                  targetPc: targetPc,
-                  onOpenTrackpad: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => TrackpadPage(
-                          client: _controller.targetClient,
-                          initialPc: targetPc,
-                          availablePcs: _controller.activityPcs,
-                          clientForPc: _controller.clientForPc,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  RemoteInputCard(
+                    client: _controller.targetClient,
+                    targetPc: targetPc,
+                    onOpenTrackpad: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => TrackpadPage(
+                            client: _controller.targetClient,
+                            initialPc: targetPc,
+                            availablePcs: _controller.activityPcs,
+                            clientForPc: _controller.clientForPc,
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                _buildLiveStreamCard(),
-                const SizedBox(height: 12),
-                _buildScreenshotCard(theme),
-                const SizedBox(height: 12),
-                _buildTransferCard(theme),
-                const SizedBox(height: 12),
-                SecurityCenterCard(client: _controller.targetClient),
-              ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _buildLiveStreamCard(),
+                  const SizedBox(height: 12),
+                  _buildScreenshotCard(theme),
+                  const SizedBox(height: 12),
+                  _buildTransferCard(theme),
+                  const SizedBox(height: 12),
+                  SecurityCenterCard(
+                    client: _controller.targetClient,
+                    guardService: widget.guardService,
+                  ),
+                ],
+              ),
             ),
           ),
         );

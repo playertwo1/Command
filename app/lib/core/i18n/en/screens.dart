@@ -486,4 +486,9 @@ const Map<String, String> enScreens = {
   'Modo: Toque Direto. Alternar para Trackpad': 'Mode: Direct Touch. Switch to Trackpad',
   'Modo: Trackpad. Alternar para Toque Direto': 'Mode: Trackpad. Switch to Direct Touch',
   'Executar comando rápido': 'Run quick command',
+  'Rotinas': 'Routines',
+  '1 passo': '1 step',
+  '{count} passos': '{count} steps',
+  'Executando...': 'Running...',
+  'Já existe uma rotina em execução.': 'A routine is already running.',
 };

@@ -46,6 +46,8 @@ class HomePageState extends State<HomePage> {
   final PageController _pageController = PageController();
   final ValueNotifier<AndroidShortcutRequest?> _shortcutRequestNotifier =
       ValueNotifier<AndroidShortcutRequest?>(null);
+  final ValueNotifier<AndroidShortcutRequest?> _actionsShortcutNotifier =
+      ValueNotifier<AndroidShortcutRequest?>(null);
   PcOverviewController? _ownedOverviewController;
   int selectedIndex = 0;
   void Function()? _deckOnlyCleanup;
@@ -104,19 +106,34 @@ class HomePageState extends State<HomePage> {
 
   void _handleShortcutRequest(AndroidShortcutRequest request) {
     if (!mounted) return;
-    if (selectedIndex != 0) {
+    final isScreenshot = request.action == AndroidShortcutAction.captureScreen;
+    final targetIndex = isScreenshot ? 1 : 0;
+    if (selectedIndex != targetIndex) {
       if (_pageController.hasClients) {
-        _pageController.jumpToPage(0);
+        _pageController.jumpToPage(targetIndex);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _pageController.hasClients &&
+              selectedIndex == targetIndex) {
+            _pageController.jumpToPage(targetIndex);
+          }
+        });
       }
-      setState(() => selectedIndex = 0);
+      setState(() => selectedIndex = targetIndex);
     }
-    _shortcutRequestNotifier.value = request;
+    if (isScreenshot) {
+      _actionsShortcutNotifier.value = request;
+    } else {
+      _shortcutRequestNotifier.value = request;
+    }
   }
 
   @override
   void dispose() {
     _shortcutSub?.cancel();
     _shortcutRequestNotifier.dispose();
+    _actionsShortcutNotifier.dispose();
     _deckOnlyCleanup?.call();
     if (_ownsController) controller.dispose();
     _ownedOverviewController?.dispose();
@@ -207,6 +224,7 @@ class HomePageState extends State<HomePage> {
             controller: overviewController,
             isFullscreen: controller.isFullscreen.value,
             onToggleFullscreen: controller.toggleFullscreen,
+            shortcutRequestNotifier: _actionsShortcutNotifier,
           ),
           StreamDeckPage(
             onToggleFullscreen: controller.toggleFullscreen,

@@ -73,11 +73,18 @@ class PcOverviewController extends ChangeNotifier {
   int _targetGeneration = 0;
   int _jobsGeneration = -1;
   int _transfersGeneration = -1;
+  int _routinesGeneration = -1;
+  int _routinesLoadedGeneration = -1;
 
   List<ActivityEntry> _jobs = [];
   Set<String> _unavailableActivityPcIds = {};
   String _activityPcFilter = 'all';
   bool _loadingJobs = false;
+
+  List<RoutineDefinitionData> _routines = [];
+  bool _loadingRoutines = false;
+  String? _routinesError;
+  String? _runningRoutineId;
 
   ScreenshotInfo? _lastScreenshot;
   Uint8List? _lastScreenshotBytes;
@@ -99,7 +106,7 @@ class PcOverviewController extends ChangeNotifier {
   int? _previousLatencyMs;
   bool _measuringLatency = false;
 
-  bool _initialized = false;
+  Future<void>? _initFuture;
   bool _disposed = false;
 
   SavedPc? get currentPc => _currentPc;
@@ -109,6 +116,11 @@ class PcOverviewController extends ChangeNotifier {
   List<ActivityEntry> get jobs => _jobs;
   Set<String> get unavailableActivityPcIds => _unavailableActivityPcIds;
   bool get loadingJobs => _loadingJobs;
+
+  List<RoutineDefinitionData> get routines => _routines;
+  bool get loadingRoutines => _loadingRoutines;
+  String? get routinesError => _routinesError;
+  String? get runningRoutineId => _runningRoutineId;
 
   ScreenshotInfo? get lastScreenshot => _lastScreenshot;
   Uint8List? get lastScreenshotBytes => _lastScreenshotBytes;
@@ -259,9 +271,11 @@ class PcOverviewController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> initialize() async {
-    if (_initialized) return;
-    _initialized = true;
+  Future<void> initialize() {
+    return _initFuture ??= _runInitialize();
+  }
+
+  Future<void> _runInitialize() async {
     unawaited(healthAlertService.loadThresholds());
     await loadPc();
     await loadAppsAndJobs();
@@ -352,6 +366,13 @@ class PcOverviewController extends ChangeNotifier {
     if (_switchingPc || pc.id == _currentPc?.id) return false;
     _switchingPc = true;
     _targetGeneration++;
+    _routines = [];
+    _routinesError = null;
+    _runningRoutineId = null;
+    _routinesLoadedGeneration = -1;
+    _lastScreenshot = null;
+    _lastScreenshotBytes = null;
+    _screenshotError = null;
     _outboundFiles = [];
     _topProcesses = null;
     _processesError = null;
@@ -473,11 +494,88 @@ class PcOverviewController extends ChangeNotifier {
     );
   }
 
+  Future<void> ensureRoutinesLoaded() async {
+    if (_routinesLoadedGeneration == _targetGeneration) return;
+    await fetchRoutines();
+  }
+
+  Future<void> fetchRoutines() async {
+    final c = targetClient;
+    if (c == null) {
+      if (_routines.isNotEmpty || _routinesError != null || _loadingRoutines) {
+        _routines = [];
+        _routinesError = null;
+        _loadingRoutines = false;
+        _notify();
+      }
+      return;
+    }
+    final generation = _targetGeneration;
+    if (_loadingRoutines && _routinesGeneration == generation) return;
+    _routinesGeneration = generation;
+    _loadingRoutines = true;
+    _routinesError = null;
+    _notify();
+    try {
+      final list = await c.getRoutines();
+      if (!_disposed && generation == _targetGeneration) {
+        _routines = list;
+        _routinesError = null;
+        _routinesLoadedGeneration = generation;
+      }
+    } catch (e) {
+      if (!_disposed && generation == _targetGeneration) {
+        _routinesError = friendlyPcError(e);
+        _routinesLoadedGeneration = generation;
+      }
+    } finally {
+      if (!_disposed && generation == _targetGeneration) {
+        _loadingRoutines = false;
+        _notify();
+      }
+    }
+  }
+
+  Future<RoutineExecutionResult> executeRoutine(
+    RoutineDefinitionData routine,
+  ) async {
+    final c = targetClient;
+    if (c == null) {
+      throw StateError(tr('Nenhum PC conectado está selecionado.'));
+    }
+    if (_runningRoutineId != null) {
+      throw StateError(tr('Já existe uma rotina em execução.'));
+    }
+    _runningRoutineId = routine.id;
+    _notify();
+    try {
+      final result = await c.executeRoutine(
+        routine.id,
+        confirmed: true,
+        deviceId: targetPc?.id,
+      );
+      if (!_disposed) {
+        unawaited(fetchJobs());
+      }
+      return result;
+    } finally {
+      if (!_disposed) {
+        _runningRoutineId = null;
+        _notify();
+      }
+    }
+  }
+
   Future<void> captureScreenshot({bool rethrowOnError = false}) async {
     final c = targetClient;
     if (c == null) {
+      final message = tr('Nenhum PC conectado está selecionado.');
+      if (!_disposed) {
+        _screenshotError = message;
+        _notify();
+      }
       if (rethrowOnError) {
-        throw StateError(tr('Nenhum PC conectado está selecionado.'));
+        throw StateError(message);
       }
       return;
     }

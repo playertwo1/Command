@@ -292,14 +292,19 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  tr('Passos da Sequência ({length})', {'length': _steps.length}),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+                Expanded(
+                  child: Text(
+                    tr('Passos da Sequência ({length})', {
+                      'length': _steps.length,
+                    }),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 ElevatedButton.icon(
                   icon: const Icon(Icons.add, size: 18),
                   label: Text(tr('Adicionar Passo')),
