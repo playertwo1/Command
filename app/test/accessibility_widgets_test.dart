@@ -1,4 +1,4 @@
-import 'dart:ui' show SemanticsFlag;
+import 'dart:ui' show Tristate;
 
 import 'package:command/core/core.dart';
 import 'package:command/src/config/appearance_settings_page.dart';
@@ -9,7 +9,7 @@ import 'package:command/src/home/status_page.dart';
 import 'package:command/src/power/power_control_card.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/widgets/connection_chip.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -233,17 +233,22 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        Finder swatchTooltip(String message) => find.byWidgetPredicate(
+              (w) => w is Tooltip && w.message == message,
+              description: 'Tooltip("$message")',
+            );
+
         // Scroll down to the accent color swatches section.
         await tester.scrollUntilVisible(
-          find.byTooltip(tr('Do tema')),
+          swatchTooltip(tr('Do tema')),
           200,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
 
-        expect(find.byTooltip(tr('Do tema')), findsOneWidget);
+        expect(swatchTooltip(tr('Do tema')), findsOneWidget);
         for (final choice in kAccentChoices) {
-          final swatchFinder = find.byTooltip(choice.name);
+          final swatchFinder = swatchTooltip(choice.name);
           expect(swatchFinder, findsOneWidget);
           final size = tester.getSize(swatchFinder);
           expect(size.width, greaterThanOrEqualTo(48));
@@ -254,19 +259,19 @@ void main() {
         final defaultSemantics =
             tester.getSemantics(find.bySemanticsLabel(tr('Do tema')));
         expect(defaultSemantics.label, tr('Do tema'));
-        expect(defaultSemantics.hasFlag(SemanticsFlag.isButton), isTrue);
-        expect(defaultSemantics.hasFlag(SemanticsFlag.isSelected), isTrue);
+        expect(defaultSemantics.flagsCollection.isButton, isTrue);
+        expect(defaultSemantics.flagsCollection.isSelected, Tristate.isTrue);
 
         // Tap a named accent color and verify selected state updates.
         final blueChoice = kAccentChoices[1];
-        await tester.tap(find.byTooltip(blueChoice.name));
+        await tester.tap(swatchTooltip(blueChoice.name));
         await tester.pumpAndSettle();
 
         final blueSemantics =
             tester.getSemantics(find.bySemanticsLabel(blueChoice.name));
         expect(blueSemantics.label, blueChoice.name);
-        expect(blueSemantics.hasFlag(SemanticsFlag.isButton), isTrue);
-        expect(blueSemantics.hasFlag(SemanticsFlag.isSelected), isTrue);
+        expect(blueSemantics.flagsCollection.isButton, isTrue);
+        expect(blueSemantics.flagsCollection.isSelected, Tristate.isTrue);
 
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

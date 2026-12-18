@@ -1,5 +1,5 @@
 import 'package:command/core/i18n/i18n.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shared mini FloatingActionButton for toggling fullscreen mode with
 /// localized enter/exit tooltips and toggled semantics.
