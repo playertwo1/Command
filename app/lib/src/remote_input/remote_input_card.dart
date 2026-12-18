@@ -1,7 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Card elegante no tema Ametista para acesso rápido ao Trackpad e Teclado Remoto (Fase R1).
 class RemoteInputCard extends StatelessWidget {

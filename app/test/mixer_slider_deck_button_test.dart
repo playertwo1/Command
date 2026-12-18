@@ -2,7 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/stream_deck/widgets/editor/info_section.dart';
 import 'package:command/src/stream_deck/widgets/mixer_slider_deck_button.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';

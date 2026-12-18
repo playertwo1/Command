@@ -8,8 +8,8 @@ import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/buttons/button_icons.dart';
 import 'package:command/src/stream_deck/widgets/editor/look_pickers.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -478,7 +478,12 @@ void main() {
         ),
       );
 
-      expect(find.byTooltip('Play action'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && w.message == 'Play action',
+        ),
+        findsOneWidget,
+      );
       final inkWell = tester.widget<InkWell>(find.byType(InkWell));
       expect(inkWell.canRequestFocus, isFalse);
       expect(inkWell.excludeFromSemantics, isTrue);
@@ -653,9 +658,20 @@ void main() {
       );
 
       expect(buttonIconLabel('play'), 'Play');
-      expect(find.byTooltip('No icon'), findsOneWidget);
-      expect(find.byTooltip('Play icon'), findsOneWidget);
-      expect(find.byTooltip('Blue color'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is Tooltip && w.message == 'No icon'),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate((w) => w is Tooltip && w.message == 'Play icon'),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && w.message == 'Blue color',
+        ),
+        findsOneWidget,
+      );
 
       final playSemantics =
           tester.getSemantics(find.bySemanticsLabel('Play icon'));

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum _DockAction { lock, capture }
 
@@ -815,16 +815,22 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
             const SizedBox(width: 4),
             AccessibleIconButton(
               key: const ValueKey('dock_feedback_dismiss'),
-              tooltip: tr('Fechar aviso'),
-              onPressed: () => setState(() => _feedback = null),
               icon: const Icon(
                 Icons.close,
                 color: DockDashboardPage.mutedText,
               ),
-              iconSize: 16,
-              padding: const EdgeInsets.all(2),
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              tooltip: tr('Fechar aviso'),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                minWidth: 44,
+                minHeight: 44,
+              ),
+              style: IconButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () => setState(() => _feedback = null),
             ),
           ],
         ),

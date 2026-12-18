@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Switch row wrapper that requires a non-empty visible [label], merges label,
 /// optional [subtitle], and [Switch] state into a single accessible toggle node

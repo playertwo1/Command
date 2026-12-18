@@ -1,7 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/buttons/button_icons.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Diálogo para visualizar e aplicar um modelo inicial (starter template) pronto.
 class StarterTemplatesDialog extends StatefulWidget {
