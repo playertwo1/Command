@@ -85,6 +85,18 @@ namespace Command.Hubs
                     _logger.LogWarning(ex, "Falha ao enviar perfil em foco inicial ({Event}) para cliente {ConnectionId}", Services.ForegroundWatcher.Event, connectionId);
                 }
             }
+            // Historico recente de telemetria (60s) para sparklines imediatos ao conectar/reconectar.
+            if (_services.GetService(typeof(Services.SystemMonitorService)) is Services.SystemMonitorService monitor)
+            {
+                try
+                {
+                    await Clients.Caller.SendAsync(Services.SystemMonitorService.HistoryEvent, monitor.GetHistorySnapshot());
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao enviar historico de telemetria inicial ({Event}) para cliente {ConnectionId}", Services.SystemMonitorService.HistoryEvent, connectionId);
+                }
+            }
             await base.OnConnectedAsync();
         }
 
