@@ -51,7 +51,7 @@ class HealthReportGenerator {
       'generatedAt': input.generatedAt.toIso8601String(),
       'sanitized': sanitize,
       'pc': {
-        'name': pc?.name ?? 'Desconhecido',
+        'name': pc?.name ?? tr('Desconhecido'),
         'host': pcHost,
         'port': pc?.port ?? 'N/A',
         'latencyMs': input.latencyMs,
@@ -122,52 +122,54 @@ class HealthReportGenerator {
     final pcHost = sanitize ? maskIp(pc?.ip) : (pc?.ip ?? 'N/A');
 
     final sb = StringBuffer();
-    sb.writeln('# Relatório de Saúde do Sistema — Command');
+    sb.writeln('# ${tr('Relatório de Saúde do Sistema — Command')}');
     sb.writeln();
-    sb.writeln('- **Gerado em:** ${input.generatedAt.toIso8601String()}');
-    sb.writeln('- **Computador:** ${pc?.name ?? "Desconhecido"}');
-    sb.writeln('- **Endereço:** $pcHost:${pc?.port ?? "N/A"}');
+    sb.writeln('- **${tr('Gerado em:')}** ${input.generatedAt.toIso8601String()}');
+    sb.writeln('- **${tr('Computador:')}** ${pc?.name ?? tr('Desconhecido')}');
+    sb.writeln('- **${tr('Endereço:')}** $pcHost:${pc?.port ?? "N/A"}');
     if (input.latencyMs != null) {
       final jitterStr = input.jitterMs != null ? ' (±${input.jitterMs} ms)' : '';
-      sb.writeln('- **Latência RTT:** ${input.latencyMs} ms$jitterStr');
+      sb.writeln('- **${tr('Latência RTT:')}** ${input.latencyMs} ms$jitterStr');
     }
-    sb.writeln('- **Modo:** ${sanitize ? "Sanitizado (Sem credenciais/IPs privados)" : "Completo"}');
+    sb.writeln(
+      '- **${tr('Modo:')}** ${sanitize ? tr('Sanitizado (Sem credenciais/IPs privados)') : tr('Completo')}',
+    );
     sb.writeln();
 
-    sb.writeln('## 1. Telemetria de Hardware');
+    sb.writeln('## ${tr('1. Telemetria de Hardware')}');
     sb.writeln();
-    sb.writeln('| Métrica | Valor |');
+    sb.writeln('| ${tr('Métrica')} | ${tr('Valor')} |');
     sb.writeln('| :--- | :--- |');
-    sb.writeln('| **CPU Uso** | ${stats != null ? "${stats.cpuUsage.toStringAsFixed(1)}%" : "N/A"} |');
-    sb.writeln('| **CPU Temp** | ${stats?.cpuTempC != null ? "${stats!.cpuTempC!.toStringAsFixed(1)} °C" : "N/A"} |');
-    sb.writeln('| **RAM Uso** | ${stats != null ? "${stats.ramUsedPercent.toStringAsFixed(1)}% (${stats.ramUsedGb.toStringAsFixed(1)} GB / ${stats.ramTotalGb.toStringAsFixed(1)} GB)" : "N/A"} |');
-    sb.writeln('| **GPU Uso** | ${stats != null ? "${stats.gpuUsage.toStringAsFixed(1)}%" : "N/A"} |');
-    sb.writeln('| **GPU Temp** | ${stats?.gpuTempC != null ? "${stats!.gpuTempC!.toStringAsFixed(1)} °C" : "N/A"} |');
+    sb.writeln('| **${tr('CPU Uso')}** | ${stats != null ? "${stats.cpuUsage.toStringAsFixed(1)}%" : "N/A"} |');
+    sb.writeln('| **${tr('CPU Temp')}** | ${stats?.cpuTempC != null ? "${stats!.cpuTempC!.toStringAsFixed(1)} °C" : "N/A"} |');
+    sb.writeln('| **${tr('RAM Uso')}** | ${stats != null ? "${stats.ramUsedPercent.toStringAsFixed(1)}% (${stats.ramUsedGb.toStringAsFixed(1)} GB / ${stats.ramTotalGb.toStringAsFixed(1)} GB)" : "N/A"} |');
+    sb.writeln('| **${tr('GPU Uso')}** | ${stats != null ? "${stats.gpuUsage.toStringAsFixed(1)}%" : "N/A"} |');
+    sb.writeln('| **${tr('GPU Temp')}** | ${stats?.gpuTempC != null ? "${stats!.gpuTempC!.toStringAsFixed(1)} °C" : "N/A"} |');
     if (stats != null && stats.hasBattery) {
-      sb.writeln('| **Bateria** | ${stats.batteryPercent ?? "N/A"}% (${stats.isCharging == true ? "Carregando" : "Bateria"}) |');
+      sb.writeln('| **${tr('Bateria')}** | ${stats.batteryPercent ?? "N/A"}% (${stats.isCharging == true ? tr('Carregando') : tr('Bateria')}) |');
     }
-    sb.writeln('| **Uptime** | ${stats?.formattedUptime ?? "N/A"} |');
+    sb.writeln('| **${tr('Uptime')}** | ${stats?.formattedUptime ?? "N/A"} |');
     sb.writeln();
 
-    sb.writeln('## 2. Armazenamento & Volumes');
+    sb.writeln('## ${tr('2. Armazenamento & Volumes')}');
     sb.writeln();
     if (stats != null && stats.disks.isNotEmpty) {
-      sb.writeln('| Unidade | Nome | Total (GB) | Disponível (GB) | Uso (%) |');
+      sb.writeln('| ${tr('Unidade')} | ${tr('Nome')} | ${tr('Total (GB)')} | ${tr('Disponível (GB)')} | ${tr('Uso (%)')} |');
       sb.writeln('| :--- | :--- | :--- | :--- | :--- |');
       for (final disk in stats.disks) {
         sb.writeln('| `${disk.name}` | ${disk.label.isNotEmpty ? disk.label : "-"} | ${disk.totalGb.toStringAsFixed(1)} | ${disk.availableGb.toStringAsFixed(1)} | ${disk.usagePercent.toStringAsFixed(1)}% |');
       }
     } else {
-      sb.writeln('_Nenhum disco detectado ou telemetria indisponível._');
+      sb.writeln('_${tr('Nenhum disco detectado ou telemetria indisponível.')}_');
     }
     sb.writeln();
 
-    sb.writeln('## 3. Top Processos em Execução');
+    sb.writeln('## ${tr('3. Top Processos em Execução')}');
     sb.writeln();
     final topMemory = input.topProcesses?.byMemory ?? [];
     if (topMemory.isNotEmpty) {
-      sb.writeln('### Por Memória (RAM)');
-      sb.writeln('| PID | Processo | Memória (MB) | CPU (%) |');
+      sb.writeln('### ${tr('Por Memória (RAM)')}');
+      sb.writeln('| PID | ${tr('Processo')} | ${tr('Memória (MB)')} | CPU (%) |');
       sb.writeln('| :--- | :--- | :--- | :--- |');
       for (final p in topMemory) {
         final cpuStr = p.cpuPercent != null ? '${p.cpuPercent!.toStringAsFixed(1)}%' : '-';
@@ -178,8 +180,8 @@ class HealthReportGenerator {
 
     final topCpu = input.topProcesses?.byCpu ?? [];
     if (topCpu.isNotEmpty) {
-      sb.writeln('### Por Processador (CPU)');
-      sb.writeln('| PID | Processo | Memória (MB) | CPU (%) |');
+      sb.writeln('### ${tr('Por Processador (CPU)')}');
+      sb.writeln('| PID | ${tr('Processo')} | ${tr('Memória (MB)')} | CPU (%) |');
       sb.writeln('| :--- | :--- | :--- | :--- |');
       for (final p in topCpu) {
         final cpuStr = p.cpuPercent != null ? '${p.cpuPercent!.toStringAsFixed(1)}%' : '-';
@@ -189,7 +191,7 @@ class HealthReportGenerator {
     }
 
     sb.writeln('---');
-    sb.writeln('_Relatório gerado pelo Command Mobile v0.2.0 · 100% IA-Independente_');
+    sb.writeln('_${tr('Relatório gerado pelo Command Mobile v0.2.0 · 100% IA-Independente')}_');
 
     return sb.toString();
   }
