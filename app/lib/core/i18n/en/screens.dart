@@ -519,6 +519,15 @@ const Map<String, String> enScreens = {
   'Carregando atividade...': 'Loading activity...',
   'Mostrando {shown} de {total}': 'Showing {shown} of {total}',
   'Carregar mais ({remaining} restantes)': 'Load more ({remaining} remaining)',
+
+  // Sugestões de comandos rápidos locais
+  'abrir obsidian': 'Open Obsidian',
+  'capturar tela': 'Take screenshot',
+  'abrir bloco de notas': 'Open Notepad',
+  'fechar bloco de notas': 'Close Notepad',
+  'abrir orbit': 'Open Orbit',
+
+  // Centro de Segurança e Integridade
   'PIN atualizado com sucesso.': 'PIN updated successfully.',
   'Guardião de PIN redefinido. A proteção foi desativada.':
       'PIN Guard reset. Protection has been disabled.',
@@ -537,6 +546,12 @@ const Map<String, String> enScreens = {
   'Verificar Atualizações e Estabilidade': 'Check Updates and Stability',
   'Bridge atualizada: {version} ({channel})':
       'Bridge up to date: {version} ({channel})',
+
+  // Guardião de Segurança (PIN)
+  'O PIN deve conter exatamente 4 dígitos numéricos.':
+      'The PIN must contain exactly 4 numeric digits.',
+  'Configure um PIN antes de ativar a proteção.':
+      'Set up a PIN before enabling protection.',
   'Configurar PIN de Segurança': 'Set up Security PIN',
   'Crie um PIN de 4 dígitos para proteger comandos de sessão, backups e rotinas:':
       'Create a 4-digit PIN to protect session commands, backups, and routines:',
@@ -577,4 +592,148 @@ const Map<String, String> enScreens = {
       'Confirm that you want to erase the PIN keys and disable Security Guard now. You can set up a new PIN later.',
   'Continuar': 'Continue',
   'Confirmar redefinição': 'Confirm reset',
+
+  // Notificações OS e Controles de Mídia
+  'Alertas Críticos do PC': 'Critical PC Alerts',
+  'Alertas de temperatura, CPU, RAM, disco e bateria do PC.':
+      'PC temperature, CPU, RAM, disk, and battery alerts.',
+  'Transferências e Ações': 'Transfers & Actions',
+  'Conclusão de transferências de arquivos, rotinas e ações rápidas.':
+      'Completion of file transfers, routines, and quick actions.',
+  'Mídia no PC': 'PC Media',
+  'Reproduzindo no PC': 'Playing on PC',
+  'Pausado no PC': 'Paused on PC',
+  'Controles de Mídia do PC': 'PC Media Controls',
+  'Controles de reprodução da mídia ativa no PC conectado.':
+      'Playback controls for active media on the connected PC.',
+
+  // Ponte de ações em segundo plano (Android)
+  'Nenhum PC pareado. Abra o Command para parear seu PC.':
+      'No paired PC. Open Command to pair your PC.',
+  'Command — Ação rápida': 'Command — Quick Action',
+  'Ação desconhecida: {action}': 'Unknown action: {action}',
+  'Não foi possível concluir a ação em {name}.':
+      'Could not complete the action on {name}.',
+  'Tela capturada em {name}.': 'Screenshot captured on {name}.',
+  'Nenhuma rotina salva encontrada em {name}.':
+      'No saved routines found on {name}.',
+  'Modo Trabalho': 'Work Mode',
+  'Rotina "{routine}" executada em {name}.':
+      'Routine "{routine}" executed on {name}.',
+  'Rotina executada': 'Routine executed',
+
+  // Alertas de Saúde
+  'CPU Crítica': 'Critical CPU',
+  'Uso de CPU atingiu {value}% (limiar: {threshold}%)':
+      'CPU usage reached {value}% (threshold: {threshold}%)',
+  'RAM Elevada': 'High RAM',
+  'Uso de memória RAM atingiu {value}% (limiar: {threshold}%)':
+      'RAM usage reached {value}% (threshold: {threshold}%)',
+  'Superaquecimento': 'Overheating',
+  'Temperatura de hardware atingiu {value}°C (limiar: {threshold}°C)':
+      'Hardware temperature reached {value}°C (threshold: {threshold}°C)',
+  'Disco Quase Cheio': 'Disk Almost Full',
+  'Armazenamento atingiu {value}% (limiar: {threshold}%)':
+      'Storage reached {value}% (threshold: {threshold}%)',
+  'Bateria Baixa no PC': 'Low PC Battery',
+  'Bateria restante do PC está em {value}% (limiar: {threshold}%)':
+      'Remaining PC battery is at {value}% (threshold: {threshold}%)',
+
+  // Relatório de Saúde
+  'Relatório de Saúde do Sistema — Command': 'System Health Report — Command',
+  'Gerado em:': 'Generated at:',
+  'Computador:': 'Computer:',
+  'Endereço:': 'Address:',
+  'Latência RTT:': 'RTT Latency:',
+  'Modo:': 'Mode:',
+  'Sanitizado (Sem credenciais/IPs privados)':
+      'Sanitized (No credentials/private IPs)',
+  'Completo': 'Full',
+  '1. Telemetria de Hardware': '1. Hardware Telemetry',
+  'Métrica': 'Metric',
+  'CPU Uso': 'CPU Usage',
+  'CPU Temp': 'CPU Temp',
+  'RAM Uso': 'RAM Usage',
+  'GPU Uso': 'GPU Usage',
+  'GPU Temp': 'GPU Temp',
+  'Bateria': 'Battery',
+  'Carregando': 'Charging',
+  'Uptime': 'Uptime',
+  '2. Armazenamento & Volumes': '2. Storage & Volumes',
+  'Unidade': 'Drive',
+  'Total (GB)': 'Total (GB)',
+  'Disponível (GB)': 'Available (GB)',
+  'Uso (%)': 'Usage (%)',
+  'Nenhum disco detectado ou telemetria indisponível.':
+      'No disks detected or telemetry unavailable.',
+  '3. Top Processos em Execução': '3. Top Running Processes',
+  'Processo': 'Process',
+  'Memória (MB)': 'Memory (MB)',
+  'Por Processador (CPU)': 'By Processor (CPU)',
+  'Relatório gerado pelo Command Mobile v0.2.0 · 100% IA-Independente':
+      'Report generated by Command Mobile v0.2.0 · 100% AI-Independent',
+
+  // Wake-on-LAN: diagnósticos, validação e verificação
+  'Endereço MAC inválido (deve conter 6 octetos hexadecimais): "{mac}"':
+      'Invalid MAC address (must contain 6 hexadecimal octets): "{mac}"',
+  'Octeto inválido "{part}" no MAC "{mac}"':
+      'Invalid octet "{part}" in MAC "{mac}"',
+  'Valor hex inválido "{part}" no MAC "{mac}"':
+      'Invalid hex value "{part}" in MAC "{mac}"',
+  'Endereço MAC reservado ou inválido para Wake-on-LAN: "{mac}"':
+      'Reserved or invalid MAC address for Wake-on-LAN: "{mac}"',
+  'Tailscale não transporta broadcast do segmento LAN. Conecte o celular na mesma rede local conhecida do PC.':
+      'Tailscale does not carry LAN segment broadcasts. Connect your phone to the same known local network as the PC.',
+  'O celular parece estar em outra rede Wi-Fi/sub-rede diferente do PC salvo. Volte ao Wi-Fi da LAN do PC e tente novamente.':
+      'Your phone appears to be on a different Wi-Fi network/subnet than the saved PC. Switch back to the PC\'s LAN Wi-Fi and try again.',
+  'O MAC salvo é de uma interface Wi-Fi. Prefira cabo Ethernet: despertar por Wi-Fi depende do hardware e nem sempre funciona.':
+      'The saved MAC belongs to a Wi-Fi interface. Prefer an Ethernet cable: waking over Wi-Fi depends on hardware and may not work.',
+  'Confira se o PC está conectado via cabo Ethernet e na mesma rede local conhecida.':
+      'Check that the PC is connected via Ethernet cable and on the same known local network.',
+  'Confira na BIOS/UEFI se Wake-on-LAN / PME está habilitado (e se ErP não corta energia da placa de rede).':
+      'Check in BIOS/UEFI that Wake-on-LAN / PME is enabled (and that ErP does not cut power to the network adapter).',
+  'Confira a placa de rede e o driver no Windows (Gerenciamento de Energia > permitir Magic Packet).':
+      'Check the network adapter and driver in Windows (Power Management > allow Magic Packet).',
+  'Confira o estado de energia suportado: teste primeiro em repouso (S3) na tomada. Despertar por Wi-Fi, notebook fora da tomada, hibernação ou PC desligado depende do hardware e configuração.':
+      'Check the supported power state: test sleep (S3) while plugged in first. Waking over Wi-Fi, on battery, from hibernation, or while powered off depends on hardware and configuration.',
+  'Wake-on-LAN não configurado': 'Wake-on-LAN not configured',
+  'Nenhum endereço MAC salvo para "{targetName}". Valide a interface e confirme o MAC antes de tentar acordar este PC.':
+      'No MAC address saved for "{targetName}". Validate the interface and confirm the MAC before trying to wake this PC.',
+  'MAC inválido': 'Invalid MAC',
+  'O endereço MAC "{mac}" de "{targetName}" é inválido. Use 6 octetos hexadecimais (ex.: 02:1A:2B:3C:4D:5E).':
+      'The MAC address "{mac}" for "{targetName}" is invalid. Use 6 hexadecimal octets (e.g. 02:1A:2B:3C:4D:5E).',
+  'Porta WoL inválida': 'Invalid WoL port',
+  'A porta UDP {port} é inválida. Use uma porta entre 1 e 65535 (padrão: 9).':
+      'UDP port {port} is invalid. Use a port between 1 and 65535 (default: 9).',
+  'Rede Tailscale / VPN detectada': 'Tailscale / VPN network detected',
+  'Tailscale não transporta broadcast Wake-on-LAN do segmento local. O pacote pode não alcançar "{targetName}" fora da LAN conhecida.':
+      'Tailscale does not carry local-segment Wake-on-LAN broadcasts. The packet may not reach "{targetName}" outside the known LAN.',
+  'Possível mudança de Wi-Fi': 'Possible Wi-Fi change',
+  'O IP atual do celular ({currentClientIp}) está em uma sub-rede diferente da LAN salva de "{targetName}" ({effectiveTargetIp}).':
+      'Your phone\'s current IP ({currentClientIp}) is on a different subnet than the saved LAN of "{targetName}" ({effectiveTargetIp}).',
+  'Interface Wi-Fi detectada': 'Wi-Fi interface detected',
+  'O MAC de "{targetName}" pertence a uma interface Wi-Fi. Wake-on-LAN sem fio depende do hardware/driver; Ethernet é mais confiável.':
+      'The MAC for "{targetName}" belongs to a Wi-Fi interface. Wireless Wake-on-LAN depends on hardware/drivers; Ethernet is more reliable.',
+  'Pronto na LAN conhecida': 'Ready on known LAN',
+  'MAC {mac} validado para "{targetName}" na rede local.':
+      'MAC {mac} validated for "{targetName}" on the local network.',
+  'Enviando pedido Wake-on-LAN para {targetName} ({mac})...':
+      'Sending Wake-on-LAN request to {targetName} ({mac})...',
+  'Falha ao enviar Magic Packet para {targetName}: {error}':
+      'Failed to send Magic Packet to {targetName}: {error}',
+  'Não foi possível enviar o pacote Wake-on-LAN pela rede atual.':
+      'Could not send the Wake-on-LAN packet on the current network.',
+  'Verificação cancelada.': 'Verification cancelled.',
+  'Pedido enviado para {targetName} ({mac}). Aguardando o PC voltar a responder...':
+      'Request sent to {targetName} ({mac}). Waiting for the PC to respond...',
+  'Pedido enviado para {targetName}, mas sem confirmação automática da conexão pareada.':
+      'Request sent to {targetName}, without automatic confirmation from the paired connection.',
+  'Verificação cancelada ao trocar de alvo.':
+      'Verification cancelled after switching target.',
+  'Pedido enviado — verificando resposta de {targetName} ({attempt}/{maxAttempts})...':
+      'Request sent — checking response from {targetName} ({attempt}/{maxAttempts})...',
+  '{targetName} voltou a responder na conexão pareada.':
+      '{targetName} is responding again on the paired connection.',
+  'Pedido enviado para {targetName}, mas sem confirmação após {maxAttempts} verificações. Enviar o pacote não garante que o PC acordou.':
+      'Request sent to {targetName}, with no confirmation after {maxAttempts} checks. Sending the packet does not guarantee the PC woke up.',
 };
