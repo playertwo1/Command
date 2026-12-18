@@ -42,10 +42,12 @@ namespace Command.Controllers
                 await _discord.ConnectAsync();
                 return Ok(new { connected = _discord.Connected, mute = _discord.SelfMute, deaf = _discord.SelfDeaf });
             }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Discord traduz falhas RPC em 502
             catch (System.Exception ex)
             {
                 return StatusCode(502, new { error = L.T(ex.Message) });
             }
+#pragma warning restore CA1031
         }
 
         [HttpGet("state")]
@@ -55,21 +57,27 @@ namespace Command.Controllers
         public async Task<IActionResult> Guilds()
         {
             try { return Ok(await _discord.GetGuildsAsync()); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Discord traduz falhas RPC em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         [HttpGet("channels/{guildId}")]
         public async Task<IActionResult> Channels(string guildId)
         {
             try { return Ok(await _discord.GetChannelsAsync(guildId)); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Discord traduz falhas RPC em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         [HttpGet("voice-channel")]
         public async Task<IActionResult> VoiceChannel()
         {
             try { await _discord.RefreshVoiceChannelAsync(); return Ok(_discord.GetStatePayload()); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Discord traduz falhas RPC em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         [HttpPost("mute")]
@@ -80,7 +88,9 @@ namespace Command.Controllers
                 await _discord.SetMuteAsync(dto?.Mute);
                 return Ok(new { mute = _discord.SelfMute });
             }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Discord traduz falhas RPC em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         [HttpPost("deafen")]
@@ -91,7 +101,9 @@ namespace Command.Controllers
                 await _discord.SetDeafAsync(dto?.Deaf);
                 return Ok(new { deaf = _discord.SelfDeaf });
             }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Discord traduz falhas RPC em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         // ---- Soundboard nativa do Discord ----
@@ -99,7 +111,9 @@ namespace Command.Controllers
         public async Task<IActionResult> SoundboardSounds()
         {
             try { return Ok(await _discord.GetSoundboardSoundsAsync()); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Discord traduz falhas RPC em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         public class PlaySoundDto
@@ -118,7 +132,9 @@ namespace Command.Controllers
                 await _discord.PlaySoundboardSoundAsync(dto!.SoundId!, dto.GuildId);
                 return Ok();
             }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao Discord traduz falhas RPC em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
     }
 }

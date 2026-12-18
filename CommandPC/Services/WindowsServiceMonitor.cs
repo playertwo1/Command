@@ -126,6 +126,7 @@ namespace Command.Services
                 // Serviço não existe ou não está instalado no host
                 return CreateNotFound(serviceName);
             }
+#pragma warning disable CA1031 // Consulta ao ServiceController retorna status de fallback em caso de falha de permissao/Win32
             catch (Exception ex)
             {
                 _logger.LogDebug(ex, "Erro ao consultar status do serviço {ServiceName}", serviceName);
@@ -137,6 +138,7 @@ namespace Command.Services
                     IsRunning = false
                 };
             }
+#pragma warning restore CA1031
         }
 
         private static ServiceStatusDto CreateNotFound(string name) => new()

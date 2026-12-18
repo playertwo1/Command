@@ -59,11 +59,13 @@ namespace Command.Services
                     _computer.Open();
                     _logger?.LogInformation("[HardwareSensors] LibreHardwareMonitor inicializado com sucesso.");
                 }
+#pragma warning disable CA1031 // LibreHardwareMonitor initialization is optional; fall back gracefully
                 catch (Exception ex)
                 {
                     _logger?.LogWarning(ex, "[HardwareSensors] Falha ao inicializar LibreHardwareMonitor. Operando em modo fallback.");
                     _computer = null;
                 }
+#pragma warning restore CA1031
             }
         }
 
@@ -100,10 +102,12 @@ namespace Command.Services
                     return (batteryPercent, isCharging, hasBattery);
                 }
             }
+#pragma warning disable CA1031 // Best-effort Win32 battery status probe
             catch (Exception ex)
             {
                 _logger?.LogDebug(ex, "[HardwareSensors] Erro ao obter PowerStatus via Win32.");
             }
+#pragma warning restore CA1031
 
             return (null, null, false);
         }
@@ -126,10 +130,12 @@ namespace Command.Services
                 {
                     ReadLibreHardwareMonitor(ref libreCpu, ref libreGpu);
                 }
+#pragma warning disable CA1031 // Best-effort LibreHardwareMonitor update
                 catch (Exception ex)
                 {
                     _logger?.LogDebug(ex, "[HardwareSensors] Erro ao atualizar o LibreHardwareMonitor.");
                 }
+#pragma warning restore CA1031
 
                 float? acpi = null;
                 float? nvidia = null;
@@ -176,10 +182,13 @@ namespace Command.Services
                         ExtractTemperatures(sub, ref cpuTemp, ref gpuTemp);
                     }
                 }
-                catch
+#pragma warning disable CA1031 // Isolate individual hardware sensor failures
+                catch (Exception ex)
                 {
                     // Um componente quebrado não impede os outros.
+                    Lib.Log.Debug(ex, "[HardwareSensors] Falha ao atualizar componente {Name}", hardware.Name);
                 }
+#pragma warning restore CA1031
             }
         }
 
@@ -201,10 +210,12 @@ namespace Command.Services
                 }
                 if (hottest != null) return hottest;
             }
+#pragma warning disable CA1031 // Best-effort WMI thermal zone counter probe
             catch (Exception ex)
             {
                 _logger?.LogDebug(ex, "[HardwareSensors] Contador de zona térmica indisponível.");
             }
+#pragma warning restore CA1031
 
             try
             {
@@ -223,11 +234,13 @@ namespace Command.Services
                 }
                 return hottest;
             }
+#pragma warning disable CA1031 // Best-effort WMI ACPI thermal zone probe
             catch (Exception ex)
             {
                 _logger?.LogDebug(ex, "[HardwareSensors] Zona ACPI indisponível.");
                 return null;
             }
+#pragma warning restore CA1031
         }
 
         private static void ExtractTemperatures(IHardware hardware, ref float? cpuTemp, ref float? gpuTemp)
@@ -260,7 +273,9 @@ namespace Command.Services
             {
                 _computer?.Close();
             }
+#pragma warning disable CA1031 // Hardware monitor teardown must remain non-throwing
             catch { }
+#pragma warning restore CA1031
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]

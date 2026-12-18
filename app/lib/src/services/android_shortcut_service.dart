@@ -10,6 +10,9 @@ enum AndroidShortcutAction {
   captureScreen,
   workMode,
   wakeOnLan,
+  openActions,
+  openAudio,
+  wolSetup,
 }
 
 /// Requisição parseada a partir de uma URI de atalho (`command://shortcut/...`).
@@ -39,7 +42,7 @@ class AndroidShortcutRequest {
       'AndroidShortcutRequest(action: $action, routineId: $routineId, rawUri: $rawUri)';
 }
 
-/// Faz o parsing de URIs `command://shortcut/<ação>` ou `command://notification/status`.
+/// Faz o parsing de URIs `command://shortcut/<ação>` ou `command://notification/<destino>`.
 /// Retorna `null` para URIs vazias, desconhecidas ou malformadas.
 AndroidShortcutRequest? parseShortcutUri(String? rawUri) {
   if (rawUri == null) return null;
@@ -49,8 +52,8 @@ AndroidShortcutRequest? parseShortcutUri(String? rawUri) {
   final uri = Uri.tryParse(trimmed);
   if (uri == null) return null;
 
-  // Aceita esquema `command://shortcut/<id>` ou `command://notification/status`
-  // e também o identificador puro (`status_pc`, `capture_screen`, `work_mode`, `wake_on_lan`).
+  // Aceita esquema `command://shortcut/<id>` ou `command://notification/<destino>`
+  // e também o identificador puro (`status_pc`, `capture_screen`, `work_mode`, `wake_on_lan`, `wol_setup`).
   String? actionSlug;
   String? routineId;
 
@@ -63,13 +66,20 @@ AndroidShortcutRequest? parseShortcutUri(String? rawUri) {
       actionSlug = segments.isNotEmpty ? segments.first.toLowerCase() : null;
     } else if (host == 'notification') {
       final target = segments.isNotEmpty ? segments.first.toLowerCase() : 'status';
-      if (target == 'status' || target == 'status_pc') {
-        actionSlug = 'status_pc';
-      }
+      actionSlug = switch (target) {
+        'status' || 'status_pc' => 'status_pc',
+        'actions' => 'open_actions',
+        'audio' => 'open_audio',
+        'wol_setup' => 'wol_setup',
+        _ => null,
+      };
     } else if (host == 'status_pc' ||
         host == 'capture_screen' ||
         host == 'work_mode' ||
-        host == 'wake_on_lan') {
+        host == 'wake_on_lan' ||
+        host == 'wol_setup' ||
+        host == 'open_actions' ||
+        host == 'open_audio') {
       actionSlug = host;
     }
     routineId = uri.queryParameters['routineId']?.trim();
@@ -83,6 +93,9 @@ AndroidShortcutRequest? parseShortcutUri(String? rawUri) {
     'capture_screen' || 'screenshot' => AndroidShortcutAction.captureScreen,
     'work_mode' || 'routine' => AndroidShortcutAction.workMode,
     'wake_on_lan' || 'wol' => AndroidShortcutAction.wakeOnLan,
+    'open_actions' || 'actions' => AndroidShortcutAction.openActions,
+    'open_audio' || 'audio' => AndroidShortcutAction.openAudio,
+    'wol_setup' => AndroidShortcutAction.wolSetup,
     _ => null,
   };
 
