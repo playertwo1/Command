@@ -352,7 +352,7 @@ void main() {
       final workingIp = await service.resolveWorkingAddress(targetPc, discoveredDevices: discovered);
 
       expect(workingIp, equals('192.168.1.55'));
-      expect(mockHttp.requestedUris.first.toString(), equals('http://192.168.1.55:4787/api/ping'));
+      expect(mockHttp.requestedUris.first.toString(), equals('https://192.168.1.55:4788/api/ping'));
       final refreshedList = await PcStore.load();
       expect(refreshedList.first.ip, equals('192.168.1.55'));
       final prefs = await SharedPreferences.getInstance();

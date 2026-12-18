@@ -46,7 +46,17 @@ class PcConnections {
       _secondaryKey,
       pc.id,
     );
-    if (!_backgrounded) await service.init(pc.baseUrl, apiKey: pc.apiKey);
+    if (!_backgrounded) {
+      if (pc.hasPinnedControl) {
+        await service.init(
+          pc.baseUrl,
+          bearerToken: pc.controlCredential,
+          certificatePin: pc.controlCertificatePin,
+        );
+      } else {
+        await service.init(pc.baseUrl, apiKey: pc.apiKey);
+      }
+    }
   }
 
   Future<void> disconnectSecondary() async {
@@ -108,12 +118,28 @@ class PcConnections {
     _backgrounded = false;
     final current = await PcStore.current();
     if (current != null) {
-      await primary.init(current.baseUrl, apiKey: current.apiKey);
+      if (current.hasPinnedControl) {
+        await primary.init(
+          current.baseUrl,
+          bearerToken: current.controlCredential,
+          certificatePin: current.controlCertificatePin,
+        );
+      } else {
+        await primary.init(current.baseUrl, apiKey: current.apiKey);
+      }
     }
     final pc = secondaryPc;
     final service = secondary;
     if (pc != null && service != null) {
-      await service.init(pc.baseUrl, apiKey: pc.apiKey);
+      if (pc.hasPinnedControl) {
+        await service.init(
+          pc.baseUrl,
+          bearerToken: pc.controlCredential,
+          certificatePin: pc.controlCertificatePin,
+        );
+      } else {
+        await service.init(pc.baseUrl, apiKey: pc.apiKey);
+      }
     }
   }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -24,6 +25,9 @@ namespace Command.Auth
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
+            if (!Request.IsHttps && !IsLoopbackRequest())
+                return Task.FromResult(AuthenticateResult.Fail("HTTPS required for non-loopback requests"));
+
             string? provided = null;
 
             if (Request.Headers.TryGetValue(ApiKeyHeaderName, out var header) && header.Count > 0)
@@ -54,6 +58,23 @@ namespace Command.Auth
             var ticket = new AuthenticationTicket(principal, Scheme.Name);
             return Task.FromResult(AuthenticateResult.Success(ticket));
         }
+
+        private bool IsLoopbackRequest()
+        {
+            var remoteIp = Context.Connection.RemoteIpAddress;
+            if (remoteIp is not null)
+                return IsLoopbackAddress(remoteIp);
+
+            // In-memory TestServer has no TCP socket (RemoteIpAddress and LocalIpAddress are null).
+            // Treat it as loopback only when targeting localhost explicitly.
+            return Context.Connection.LocalIpAddress is null &&
+                   (string.Equals(Request.Host.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(Request.Host.Host, "127.0.0.1", StringComparison.Ordinal) ||
+                    string.Equals(Request.Host.Host, "::1", StringComparison.Ordinal));
+        }
+
+        private static bool IsLoopbackAddress(IPAddress ip) =>
+            ip.IsIPv4MappedToIPv6 ? IPAddress.IsLoopback(ip.MapToIPv4()) : IPAddress.IsLoopback(ip);
 
         private static bool FixedTimeEquals(string a, string b)
         {

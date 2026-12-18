@@ -506,6 +506,20 @@ const Map<String, String> enScreens = {
   'Modo: Toque Direto. Alternar para Trackpad': 'Mode: Direct Touch. Switch to Trackpad',
   'Modo: Trackpad. Alternar para Toque Direto': 'Mode: Trackpad. Switch to Direct Touch',
   'Executar comando rápido': 'Run quick command',
+  'Aguardando telemetria': 'Waiting for telemetry',
+  'PC offline': 'PC offline',
+  'Histórico (60s)': 'History (60s)',
+  'Conecte-se ao PC para ver os gráficos de carga e temperatura dos últimos 60s.':
+      'Connect to the PC to view load and temperature charts from the last 60s.',
+  'Coletando as primeiras amostras de CPU, RAM e temperatura (60s).':
+      'Collecting the first CPU, RAM, and temperature samples (60s).',
+  'Conecte-se ao PC para consultar o uso dos volumes de disco.':
+      'Connect to the PC to inspect disk volume usage.',
+  'Aguardando o PC enviar a lista de volumes de disco.':
+      'Waiting for the PC to send the disk volume list.',
+  'Carregando atividade...': 'Loading activity...',
+  'Mostrando {shown} de {total}': 'Showing {shown} of {total}',
+  'Carregar mais ({remaining} restantes)': 'Load more ({remaining} remaining)',
   'Diagnosticar': 'Troubleshoot',
   'Diagnóstico de Conexão': 'Connection Troubleshooter',
   'Executar Diagnóstico': 'Run Diagnostics',

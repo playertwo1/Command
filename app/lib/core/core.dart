@@ -35,9 +35,13 @@ export 'ui/atoms/accessible_image.dart';
 export 'ui/atoms/accessible_status_region.dart';
 export 'ui/atoms/fullscreen_fab.dart';
 export 'ui/atoms/labeled_slider.dart';
+export 'ui/atoms/labeled_switch_row.dart';
+export 'ui/atoms/labeled_text_field.dart';
 export 'ui/molecules/volume_control.dart';
 export 'ui/molecules/media_control_widget.dart';
 export 'ui/molecules/fullscreen_toggle_fab.dart';
+export 'ui/molecules/section_state_view.dart';
+export 'ui/molecules/blocking_progress_dialog.dart';
 
 
 export 'theme/color_contrast.dart';

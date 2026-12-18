@@ -57,6 +57,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
   /// botões cujo toque longo já tem uma ação própria.
   bool _editMode = false;
   bool _savingDrag = false;
+  bool _importingBackup = false;
 
   /// Perfil em que o usuário estava antes de o app em foco trocar de perfil sozinho.
   String? _profileBeforeAuto;
@@ -1050,6 +1051,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                         onEdit: () => setState(() => _editMode = true),
                         onChooseTemplate: _openStarterTemplates,
                         onImport: canPickBackup ? _importProfile : null,
+                        importing: _importingBackup,
                         editing: _editMode,
                       ),
                     ),
@@ -1158,10 +1160,16 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
   }
 
   Future<void> _importProfile() async {
-    await runBackupImportFlow(
-      context,
-      onImported: controller.loadProfiles,
-    );
+    if (_importingBackup) return;
+    setState(() => _importingBackup = true);
+    try {
+      await runBackupImportFlow(
+        context,
+        onImported: controller.loadProfiles,
+      );
+    } finally {
+      if (mounted) setState(() => _importingBackup = false);
+    }
   }
 
   Widget _backdropImage(String image) {
@@ -1218,12 +1226,14 @@ class _EmptyDeckHint extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onChooseTemplate;
   final VoidCallback? onImport;
+  final bool importing;
   final bool editing;
 
   const _EmptyDeckHint({
     required this.onEdit,
     required this.onChooseTemplate,
     this.onImport,
+    this.importing = false,
     required this.editing,
   });
 
@@ -1267,8 +1277,16 @@ class _EmptyDeckHint extends StatelessWidget {
                       ),
                       if (onImport != null)
                         OutlinedButton.icon(
-                          onPressed: onImport,
-                          icon: const Icon(Icons.upload_file, size: 18),
+                          onPressed: importing ? null : onImport,
+                          icon: importing
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.upload_file, size: 18),
                           label: Text(tr('Importar perfil')),
                         ),
                       TextButton.icon(
