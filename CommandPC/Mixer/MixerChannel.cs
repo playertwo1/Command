@@ -69,10 +69,13 @@ namespace Command
                     Icon = GetOrExtractIconDataUri(moduleFile, iconExtractor);
                 }
             }
-            catch
+#pragma warning disable CA1031 // Process metadata and icon extraction are best-effort
+            catch (Exception ex)
             {
                 // Descrição/ícone são best-effort; ficam no default se falhar.
+                Lib.Log.Debug(ex, "MixerChannel: falha ao obter metadados/icone do processo PID {Pid}", pid);
             }
+#pragma warning restore CA1031
         }
 
         internal static string? GetOrExtractIconDataUri(string moduleFile, Func<string, string?>? extractor = null)

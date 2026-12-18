@@ -13,7 +13,7 @@ namespace Command.Tests
         private readonly string _dir = Path.Combine(Path.GetTempPath(), "dd-cache-" + Guid.NewGuid().ToString("N"));
 
         public SoundCacheTests() => Directory.CreateDirectory(_dir);
-        public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+        public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
         [Fact]
         public void NomeDoCache_EEstavelEntreChamadas()

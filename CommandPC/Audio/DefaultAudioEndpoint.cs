@@ -38,10 +38,13 @@ namespace Command.Audio
                 using var device = en.GetDefaultAudioEndpoint(input ? DataFlow.Capture : DataFlow.Render, Role.Multimedia);
                 return device.ID;
             }
-            catch
+#pragma warning disable CA1031 // COM default audio endpoint lookup may fail when no device is present
+            catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "DefaultAudioEndpoint: falha ao obter dispositivo padrao ({Kind})", input ? "entrada" : "saida");
                 return null;
             }
+#pragma warning restore CA1031
         }
 
         /// <summary>Dispositivos ativos: (id, nome).</summary>

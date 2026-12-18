@@ -135,11 +135,13 @@ namespace Command.Integrations
                 {
                     interval += 5;
                 }
+#pragma warning disable CA1031 // Polling OAuth registra mensagem amigavel de erro no status da integracao
                 catch (Exception ex)
                 {
                     _error = ex.Message.Contains("expired") ? "O código expirou. Tente de novo." : ex.Message;
                     break;
                 }
+#pragma warning restore CA1031
             }
             _userCode = null;
             _verificationUri = null;
@@ -181,7 +183,9 @@ namespace Command.Integrations
                 {
                     _nextRefresh = DateTime.UtcNow.AddSeconds(30);
                     try { await RefreshAsync(); }
+#pragma warning disable CA1031 // Refresh periodico em background registra falha em debug e tenta novamente no proximo ciclo
                     catch (Exception ex) { Logger.LogDebug(ex, "Twitch: falha ao ler o canal"); }
+#pragma warning restore CA1031
                 }
                 await Wait(TimeSpan.FromSeconds(2), stoppingToken);
             }
