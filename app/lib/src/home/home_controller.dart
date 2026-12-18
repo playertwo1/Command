@@ -47,6 +47,7 @@ class HomeController {
     // o card de midia. Sem isto, o app so descobria a troca no poll de 60s.
     _mediaSubDispose = _signalR.mediaStateUpdates.subscribe((update) {
       if (update == null) return;
+      _applyMediaStateUpdate(update);
       _mediaRefreshDebounce?.cancel();
       _mediaRefreshDebounce =
           Timer(const Duration(milliseconds: 400), fetchMediaSessions);
@@ -347,6 +348,51 @@ class HomeController {
 
   // Media Control methods
   late final mediaSessions = signal<Map<String, MediaSession>>({});
+  late final selectedMediaSessionId = signal<String?>(null);
+
+  void selectMediaSession(String? sessionId) {
+    selectedMediaSessionId.value = sessionId;
+  }
+
+  MediaSession? get selectedMediaSession {
+    final sessions = mediaSessions.value;
+    if (sessions.isEmpty) return null;
+    final selectedId = selectedMediaSessionId.value;
+    if (selectedId != null && sessions.containsKey(selectedId)) {
+      return sessions[selectedId];
+    }
+    final fallbackId = _defaultMediaSessionId(sessions);
+    return fallbackId != null ? sessions[fallbackId] : null;
+  }
+
+  String? _defaultMediaSessionId(Map<String, MediaSession> sessions) {
+    if (sessions.isEmpty) return null;
+    for (final entry in sessions.entries) {
+      if (entry.value.isPlaying) return entry.key;
+    }
+    return sessions.keys.first;
+  }
+
+  void _applyMediaStateUpdate(Map<String, dynamic> update) {
+    final sid = update['sessionId']?.toString();
+    if (sid == null) return;
+    final known = mediaSessions.value[sid];
+    if (known == null) return;
+
+    final playing = update['playing'];
+    final position = update['position'];
+    if (playing is! bool && position is! num) return;
+
+    mediaSessions.value = {
+      ...mediaSessions.value,
+      sid: known.copyWith(
+        playbackStatus:
+            playing is bool ? (playing ? 'Playing' : 'Paused') : null,
+        position: position is num ? position.toDouble() : null,
+        positionUpdatedAtUtc: position is num ? DateTime.now().toUtc() : null,
+      ),
+    };
+  }
 
   Future<void> fetchMediaSessions() async {
     try {
@@ -362,8 +408,68 @@ class HomeController {
         }
       }
       mediaSessions.value = sessionMap;
+      final current = selectedMediaSessionId.value;
+      if (current == null || !sessionMap.containsKey(current)) {
+        selectedMediaSessionId.value = _defaultMediaSessionId(sessionMap);
+      }
     } catch (e) {
       debugPrint('DEBUG ERROR (media sessions): $e');
+    }
+  }
+
+  /// Move a posição de reprodução da sessão. Aplica atualização otimista e
+  /// desfaz em caso de erro devolvendo uma mensagem amigável.
+  Future<String?> seekMediaSession(
+    String sessionId,
+    double positionSeconds,
+  ) async {
+    final previous = mediaSessions.value[sessionId];
+    var clamped = positionSeconds.isFinite ? positionSeconds : 0.0;
+    if (clamped < 0) clamped = 0.0;
+    if (previous != null && previous.duration > 0 && clamped > previous.duration) {
+      clamped = previous.duration;
+    }
+
+    if (previous != null) {
+      mediaSessions.value = {
+        ...mediaSessions.value,
+        sessionId: previous.copyWith(
+          position: clamped,
+          positionUpdatedAtUtc: DateTime.now().toUtc(),
+        ),
+      };
+    }
+
+    try {
+      final result = await _client.seekMediaSession(sessionId, clamped);
+      final applied = result['sessionId'] as String? ?? sessionId;
+      final appliedPosition =
+          result['position'] is num ? (result['position'] as num).toDouble() : clamped;
+      final playing = result['playing'];
+      final known = mediaSessions.value[applied];
+      if (known != null) {
+        mediaSessions.value = {
+          ...mediaSessions.value,
+          applied: known.copyWith(
+            position: appliedPosition,
+            positionUpdatedAtUtc: DateTime.now().toUtc(),
+            playbackStatus:
+                playing is bool ? (playing ? 'Playing' : 'Paused') : null,
+          ),
+        };
+      }
+      unawaited(fetchMediaSessions());
+      return null;
+    } catch (e) {
+      debugPrint('DEBUG ERROR (seek media session): $e');
+      if (previous != null && mediaSessions.value.containsKey(sessionId)) {
+        mediaSessions.value = {
+          ...mediaSessions.value,
+          sessionId: previous,
+        };
+      }
+      unawaited(fetchMediaSessions());
+      return describeMediaCommandError(e);
     }
   }
 

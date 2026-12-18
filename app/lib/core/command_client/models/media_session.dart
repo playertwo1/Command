@@ -31,11 +31,17 @@ class MediaSession {
   @JsonKey(name: 'canGoPrevious')
   final bool canGoPrevious;
 
+  @JsonKey(name: 'canSeek')
+  final bool canSeek;
+
   @JsonKey(name: 'position')
   final double position;
 
   @JsonKey(name: 'duration')
   final double duration;
+
+  @JsonKey(name: 'positionUpdatedAtUtc')
+  final DateTime? positionUpdatedAtUtc;
 
   /// O backend marca true quando outra sessão tem o mesmo id (duas abas do mesmo
   /// navegador): comandos para ela são recusados em vez de adivinhar a aba.
@@ -57,8 +63,10 @@ class MediaSession {
     this.canPlayPause = false,
     this.canGoNext = false,
     this.canGoPrevious = false,
+    this.canSeek = false,
     this.position = 0.0,
     this.duration = 0.0,
+    this.positionUpdatedAtUtc,
     this.ambiguous = false,
     this.resolvedByPlaying = false,
   });
@@ -80,8 +88,10 @@ class MediaSession {
     bool? canPlayPause,
     bool? canGoNext,
     bool? canGoPrevious,
+    bool? canSeek,
     double? position,
     double? duration,
+    DateTime? positionUpdatedAtUtc,
     bool? ambiguous,
     bool? resolvedByPlaying,
   }) =>
@@ -95,8 +105,10 @@ class MediaSession {
         canPlayPause: canPlayPause ?? this.canPlayPause,
         canGoNext: canGoNext ?? this.canGoNext,
         canGoPrevious: canGoPrevious ?? this.canGoPrevious,
+        canSeek: canSeek ?? this.canSeek,
         position: position ?? this.position,
         duration: duration ?? this.duration,
+        positionUpdatedAtUtc: positionUpdatedAtUtc ?? this.positionUpdatedAtUtc,
         ambiguous: ambiguous ?? this.ambiguous,
         resolvedByPlaying: resolvedByPlaying ?? this.resolvedByPlaying,
       );
