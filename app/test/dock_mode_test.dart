@@ -5,7 +5,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/dock/dock_dashboard_page.dart';
 import 'package:command/src/home/actions_page.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeDockCommandClient extends CommandClient {

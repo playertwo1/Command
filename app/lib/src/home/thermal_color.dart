@@ -1,5 +1,5 @@
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Até 60°C verde, até 80°C âmbar, acima disso vermelho.
 Color thermalColor(double? celsius, StatusTheme status) {

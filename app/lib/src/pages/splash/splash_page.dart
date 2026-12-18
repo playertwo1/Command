@@ -5,7 +5,7 @@ import 'package:command/src/connection/constants.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/core/core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SplashPage extends StatefulWidget {

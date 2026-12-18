@@ -7,7 +7,7 @@ import 'package:command/src/remote_input/keyboard_input_queue.dart';
 import 'package:command/src/remote_input/pointer_input_queue.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 final trackpadRouteObserver = RouteObserver<PageRoute<dynamic>>();

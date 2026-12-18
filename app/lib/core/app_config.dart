@@ -5,7 +5,7 @@ import 'i18n/web_lang.dart';
 import '../src/connection/pc_connections.dart';
 import '../src/remote_input/trackpad_page.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CommandAppConfig extends StatelessWidget {
   const CommandAppConfig({
