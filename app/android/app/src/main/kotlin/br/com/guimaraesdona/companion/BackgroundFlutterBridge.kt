@@ -21,7 +21,12 @@ object BackgroundFlutterBridge {
     private const val ENTRYPOINT_FUNCTION = "commandBackgroundEntryPoint"
     private const val TIMEOUT_MS = 20_000L
 
-    data class ActionResult(val ok: Boolean, val message: String)
+    data class ActionResult(
+        val ok: Boolean,
+        val message: String,
+        val errorCode: String? = null,
+        val launchUri: String? = null,
+    )
 
     private data class QueuedAction(
         val action: String,
@@ -41,7 +46,7 @@ object BackgroundFlutterBridge {
         context: Context,
         action: String,
         routineId: String? = null,
-        showToast: Boolean = true,
+        showToast: Boolean = false,
         onComplete: (ActionResult) -> Unit = {},
     ) {
         val appContext = context.applicationContext
@@ -147,7 +152,9 @@ object BackgroundFlutterBridge {
                         ?: appContext.getString(
                             if (ok) R.string.bg_action_completed else R.string.bg_action_failed,
                         )
-                    next.callback(ActionResult(ok, message))
+                    val errorCode = map?.get("errorCode") as? String
+                    val launchUri = map?.get("launchUri") as? String
+                    next.callback(ActionResult(ok, message, errorCode, launchUri))
                     drainNext(appContext)
                 }
 
