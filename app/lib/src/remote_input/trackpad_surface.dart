@@ -56,6 +56,11 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final cmd = CommandTheme.of(context);
+    final touchIconColor = ensureMinContrast(
+      scheme.primary,
+      cmd.surface,
+      minRatio: kWcagMinNonTextContrast,
+    );
     final directTouchMode = widget.gestureController.directTouchMode;
     final tapRipplePosition = widget.gestureController.tapRipplePosition;
 
@@ -255,7 +260,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                                 Icon(
                                                   Icons.touch_app,
                                                   size: 40,
-                                                  color: scheme.primary.withValues(alpha: 0.35),
+                                                  color: touchIconColor,
                                                 ),
                                                 const SizedBox(height: 8),
                                                 Text(

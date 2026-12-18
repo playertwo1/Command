@@ -126,47 +126,54 @@ class TrackpadStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cmd = CommandTheme.of(context);
+    final statusTheme = StatusTheme.of(context);
     Color color;
     String text;
     IconData icon;
 
     switch (status) {
       case RemoteInputStatus.connecting:
-        color = cmd.warning;
+        color = statusTheme.warning;
         text = tr('Conectando');
         icon = Icons.sync;
         break;
       case RemoteInputStatus.connected:
-        color = cmd.success;
+        color = statusTheme.success;
         text = tr('Conectado');
         icon = Icons.check_circle_outline;
         break;
       case RemoteInputStatus.locked:
-        color = cmd.danger;
+        color = statusTheme.error;
         text = 'Bloqueado (423)';
         icon = Icons.lock_outline;
         break;
       case RemoteInputStatus.forbidden:
-        color = cmd.warning;
+        color = statusTheme.warning;
         text = 'ViewerOnly (403)';
         icon = Icons.visibility_outlined;
         break;
       case RemoteInputStatus.conflict:
-        color = cmd.danger;
+        color = statusTheme.error;
         text = 'Conflito (409)';
         icon = Icons.warning_amber_rounded;
         break;
       case RemoteInputStatus.expired:
-        color = cmd.warning;
+        color = statusTheme.warning;
         text = tr('Expirada');
         icon = Icons.timer_off_outlined;
         break;
       case RemoteInputStatus.error:
-        color = cmd.danger;
+        color = statusTheme.error;
         text = tr('Erro');
         icon = Icons.error_outline;
         break;
     }
+
+    final fg = StatusTheme.onTintedSurface(
+      color,
+      cmd.surface,
+      tintAlpha: 0.15,
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -178,12 +185,12 @@ class TrackpadStatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: color),
+          Icon(icon, size: 14, color: fg),
           const SizedBox(width: 4),
           Text(
             text,
             style: TextStyle(
-              color: color,
+              color: fg,
               fontSize: 11,
               fontWeight: FontWeight.bold,
             ),
@@ -321,32 +328,38 @@ class TrackpadErrorBanner extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final cmd = CommandTheme.of(context);
+    final statusTheme = StatusTheme.of(context);
     final String message;
     final Color bannerColor;
     final IconData icon;
 
     if (status == RemoteInputStatus.locked) {
-      bannerColor = cmd.danger;
+      bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.');
       icon = Icons.lock_outline;
     } else if (status == RemoteInputStatus.forbidden) {
-      bannerColor = cmd.warning;
+      bannerColor = statusTheme.warning;
       message = statusMessage ?? tr('Dispositivo com permissão somente leitura (ViewerOnly). Controle remoto não permitido.');
       icon = Icons.visibility_outlined;
     } else if (status == RemoteInputStatus.conflict) {
-      bannerColor = cmd.danger;
+      bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Outro dispositivo já está controlando esta sessão.');
       icon = Icons.warning_amber_rounded;
     } else if (status == RemoteInputStatus.expired) {
-      bannerColor = cmd.warning;
+      bannerColor = statusTheme.warning;
       message = statusMessage ?? tr('Sessão expirada por inatividade (60s). Toque para reconectar.');
       icon = Icons.timer_off_outlined;
     } else {
-      bannerColor = cmd.danger;
+      bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Ocorreu um erro na sessão remota.');
       icon = Icons.error_outline;
     }
+
+    final bannerFg = StatusTheme.onTintedSurface(
+      bannerColor,
+      Theme.of(context).scaffoldBackgroundColor,
+      tintAlpha: 0.12,
+    );
 
     return Container(
       width: double.infinity,
@@ -359,13 +372,13 @@ class TrackpadErrorBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, color: bannerColor, size: 20),
+          Icon(icon, color: bannerFg, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
               style: TextStyle(
-                color: bannerColor,
+                color: bannerFg,
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),
@@ -373,7 +386,7 @@ class TrackpadErrorBanner extends StatelessWidget {
           ),
           IconButton(
             icon: const Icon(Icons.refresh, size: 18),
-            color: bannerColor,
+            color: bannerFg,
             tooltip: tr('Tentar reconectar'),
             onPressed: onReconnect,
           ),

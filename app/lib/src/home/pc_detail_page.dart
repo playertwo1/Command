@@ -54,7 +54,16 @@ class _PcDetailPageState extends State<PcDetailPage>
     }
   }
 
-  Widget _buildDiskVolumesCard(SystemStats stats, ThemeData theme) {
+  Widget _buildDiskVolumesCard(
+    SystemStats stats,
+    ThemeData theme,
+    StatusTheme status,
+  ) {
+    final badgeFg = StatusTheme.onTintedSurface(
+      status.accent,
+      theme.colorScheme.surface,
+      tintAlpha: 0.15,
+    );
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -71,10 +80,10 @@ class _PcDetailPageState extends State<PcDetailPage>
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.dns_outlined,
                   size: 20,
-                  color: Color(0xFFA78BFA),
+                  color: status.accent,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -98,15 +107,15 @@ class _PcDetailPageState extends State<PcDetailPage>
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+                          color: status.accent.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           disk.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 11,
-                            color: Color(0xFFA78BFA),
+                            color: badgeFg,
                           ),
                         ),
                       ),
@@ -138,10 +147,10 @@ class _PcDetailPageState extends State<PcDetailPage>
                   backgroundColor: theme.colorScheme.surfaceContainerHighest,
                   valueColor: AlwaysStoppedAnimation<Color>(
                     disk.usagePercent >= 90
-                        ? const Color(0xFFEF4444)
+                        ? status.error
                         : (disk.usagePercent >= 75
-                              ? const Color(0xFFF59E0B)
-                              : const Color(0xFF10B981)),
+                              ? status.warning
+                              : status.success),
                   ),
                 ),
               ),
@@ -162,6 +171,9 @@ class _PcDetailPageState extends State<PcDetailPage>
     required String offlineMessage,
     required String awaitingMessage,
   }) {
+    final status =
+        theme.extension<StatusTheme>() ??
+        StatusTheme.fromScheme(theme.colorScheme);
     return Card(
       key: cardKey,
       elevation: 0,
@@ -179,7 +191,7 @@ class _PcDetailPageState extends State<PcDetailPage>
           children: [
             Row(
               children: [
-                Icon(headerIcon, size: 20, color: const Color(0xFFA78BFA)),
+                Icon(headerIcon, size: 20, color: status.accent),
                 const SizedBox(width: 8),
                 Text(
                   headerTitle,
@@ -210,6 +222,7 @@ class _PcDetailPageState extends State<PcDetailPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
     final signalR = overviewController.signalR;
 
     return ListenableBuilder(
@@ -226,7 +239,7 @@ class _PcDetailPageState extends State<PcDetailPage>
                   Text(
                     targetPc.name,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFFA78BFA),
+                      color: status.accent,
                     ),
                   ),
               ],
@@ -279,8 +292,8 @@ class _PcDetailPageState extends State<PcDetailPage>
                               Icons.computer,
                               size: 20,
                               color: isConnected
-                                  ? const Color(0xFF34D5A0)
-                                  : const Color(0xFFF87171),
+                                  ? status.success
+                                  : status.error,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -312,8 +325,8 @@ class _PcDetailPageState extends State<PcDetailPage>
                                       : Icons.cancel_outlined,
                                   size: 14,
                                   color: isConnected
-                                      ? const Color(0xFF34D5A0)
-                                      : const Color(0xFFF87171),
+                                      ? status.success
+                                      : status.error,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
@@ -322,8 +335,8 @@ class _PcDetailPageState extends State<PcDetailPage>
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                     color: isConnected
-                                        ? const Color(0xFF34D5A0)
-                                        : const Color(0xFFF87171),
+                                        ? status.success
+                                        : status.error,
                                   ),
                                 ),
                               ],
@@ -395,7 +408,7 @@ class _PcDetailPageState extends State<PcDetailPage>
                   }
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: _buildDiskVolumesCard(stats, theme),
+                    child: _buildDiskVolumesCard(stats, theme, status),
                   );
                 }),
                 StatusTopProcessesCard(

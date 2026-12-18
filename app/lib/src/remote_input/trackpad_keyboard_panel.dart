@@ -416,6 +416,16 @@ class TrackpadKeyboardPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final cmd = CommandTheme.of(context);
+    final hintColor = ensureMinContrast(
+      cmd.muted,
+      cmd.elevated,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final counterColor = ensureMinContrast(
+      cmd.muted,
+      cmd.surface,
+      minRatio: kWcagMinNormalTextContrast,
+    );
     final activeModifiers = controller.activeModifiers;
     final keyboardMode = controller.mode;
 
@@ -592,7 +602,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: cmd.muted,
+                                color: hintColor,
                                 fontSize: 13,
                               ),
                             ),
@@ -619,11 +629,11 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                     style: TextStyle(color: scheme.onSurface, fontSize: 14),
                     decoration: InputDecoration(
                       hintText: tr('Digite o texto para enviar ao PC...'),
-                      hintStyle: TextStyle(color: cmd.muted, fontSize: 13),
+                      hintStyle: TextStyle(color: hintColor, fontSize: 13),
                       filled: true,
                       fillColor: cmd.elevated,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      counterStyle: TextStyle(color: cmd.muted, fontSize: 11),
+                      counterStyle: TextStyle(color: counterColor, fontSize: 11),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: BorderSide(color: cmd.border),

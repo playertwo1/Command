@@ -152,6 +152,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
 
   BiometricGuardService get _guard =>
       widget.guardService ?? BiometricGuardService.instance;
+
   @override
   void dispose() {
     _controller.dispose();
