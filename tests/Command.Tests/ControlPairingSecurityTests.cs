@@ -1,12 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using Command.Auth;
 using Command.Controllers;
 using Command.Lib;
+using Command.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Moq;
 using Xunit;
 
 namespace Command.Tests
@@ -223,6 +227,147 @@ namespace Command.Tests
             finally
             {
                 CultureInfo.CurrentUICulture = originalCulture;
+            }
+        }
+
+        [Fact]
+        public void PairedDeviceStore_LegacyRecordsDeserializeCleanly_AndDisplayFallbackLabel()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"command-devices-legacy-{Guid.NewGuid():N}");
+            try
+            {
+                // Formato antigo sem DeviceName, Platform e LastSeenAtUtc
+                const string legacyJson = """
+                    [
+                      {
+                        "DeviceId": "11111111-2222-3333-4444-555555555555",
+                        "CredentialHash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+                        "Role": "FullControl",
+                        "CreatedAtUtc": "2026-01-15T10:30:00+00:00"
+                      }
+                    ]
+                    """;
+                SecretFile.WriteAllText(path, legacyJson);
+
+                var store = new PairedDeviceCredentialStore(path);
+                var list = store.List();
+                var legacy = Assert.Single(list);
+                Assert.Equal("11111111-2222-3333-4444-555555555555", legacy.DeviceId);
+                Assert.Null(legacy.DeviceName);
+                Assert.Null(legacy.Platform);
+                Assert.Null(legacy.LastSeenAtUtc);
+
+                var fallbackName = PairedDeviceCredentialStore.FormatDisplayName(legacy);
+                Assert.Contains("11111111", fallbackName, StringComparison.Ordinal);
+                Assert.Contains("2026-01-15", fallbackName, StringComparison.Ordinal);
+
+                var formattedRow = frmPairedDevices.FormatDeviceListItem(legacy, isSessionActive: false);
+                Assert.Contains("11111111", formattedRow, StringComparison.Ordinal);
+                Assert.DoesNotContain(legacy.CredentialHash, formattedRow, StringComparison.Ordinal);
+
+                Assert.True(store.Revoke(legacy.DeviceId));
+                Assert.Empty(store.List());
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void PairedDeviceStore_TouchLastSeen_ThrottlesDiskWrites()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"command-devices-throttle-{Guid.NewGuid():N}");
+            try
+            {
+                var start = new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero);
+                var clock = new TestClock(start);
+                var store = new PairedDeviceCredentialStore(path, clock, TimeSpan.FromMinutes(5));
+                var created = store.Create("Pixel 9", "Android");
+
+                // Primeiro toque persiste imediatamente
+                clock.Advance(TimeSpan.FromSeconds(10));
+                var firstSeen = clock.GetUtcNow();
+                Assert.True(store.TouchLastSeen(created.DeviceId));
+                var persisted1 = new PairedDeviceCredentialStore(path).List().Single();
+                Assert.Equal(firstSeen, persisted1.LastSeenAtUtc);
+
+                // Toque dentro da janela de 5 min atualiza em memória, mas não reescreve disco
+                clock.Advance(TimeSpan.FromMinutes(2));
+                var inMemorySeen = clock.GetUtcNow();
+                Assert.True(store.TouchLastSeen(created.DeviceId));
+                Assert.Equal(inMemorySeen, store.List().Single().LastSeenAtUtc);
+                var persisted2 = new PairedDeviceCredentialStore(path).List().Single();
+                Assert.Equal(firstSeen, persisted2.LastSeenAtUtc);
+
+                // Após 5 min desde a última persistência, grava no disco
+                clock.Advance(TimeSpan.FromMinutes(3));
+                var secondPersistedSeen = clock.GetUtcNow();
+                Assert.True(store.TouchLastSeen(created.DeviceId));
+                var persisted3 = new PairedDeviceCredentialStore(path).List().Single();
+                Assert.Equal(secondPersistedSeen, persisted3.LastSeenAtUtc);
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void PairingController_ListAndRevoke_ExposeMetadataExcludeHashAndEndActiveSession()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"command-devices-ctrl-{Guid.NewGuid():N}");
+            try
+            {
+                var tickets = new ControlPairingTicketStore();
+                var credentials = new PairedDeviceCredentialStore(path);
+                var sessionMock = new Mock<IRemoteControlSessionService>();
+
+                var controller = new PairingController(tickets, credentials, () => "api-key", sessionMock.Object)
+                {
+                    ControllerContext = new ControllerContext
+                    {
+                        HttpContext = new DefaultHttpContext
+                        {
+                            Request = { Scheme = "https" }
+                        }
+                    }
+                };
+
+                var ticket = tickets.Issue();
+                var exchangeResult = controller.Exchange(
+                    new ExchangeControlTicketRequest(ticket, "Galaxy S25", "Android"));
+                var okExchange = Assert.IsType<OkObjectResult>(exchangeResult.Result);
+                var exchanged = Assert.IsType<ExchangeControlTicketResponse>(okExchange.Value);
+
+                sessionMock.SetupGet(s => s.ActiveSession)
+                    .Returns(new RemoteControlSession("sess-1", exchanged.DeviceId, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+
+                var listResult = controller.ListDevices();
+                var okList = Assert.IsType<OkObjectResult>(listResult.Result);
+                var devices = Assert.IsAssignableFrom<IReadOnlyList<PairedDeviceDto>>(okList.Value);
+                var item = Assert.Single(devices);
+                Assert.Equal(exchanged.DeviceId, item.DeviceId);
+                Assert.Equal("Galaxy S25", item.DeviceName);
+                Assert.Equal("Android", item.Platform);
+                Assert.Equal("FullControl", item.Role);
+                Assert.True(item.IsSessionActive);
+
+                // Garante que o DTO serializado nunca contém CredentialHash
+                var json = JsonSerializer.Serialize(devices);
+                Assert.DoesNotContain("CredentialHash", json, StringComparison.OrdinalIgnoreCase);
+
+                var revokeResult = controller.Revoke(exchanged.DeviceId);
+                Assert.IsType<NoContentResult>(revokeResult);
+                sessionMock.Verify(s => s.TryEndSession(exchanged.DeviceId, "DeviceRevoked"), Times.Once);
+                Assert.False(credentials.TryAuthenticate(exchanged.Credential, out _));
+
+                var missingRevoke = controller.Revoke(exchanged.DeviceId);
+                Assert.IsType<NotFoundResult>(missingRevoke);
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
             }
         }
 

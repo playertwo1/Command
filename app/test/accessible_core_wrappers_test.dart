@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:command/core/core.dart';
 import 'package:command/src/home/status_health_alerts_banner.dart';
 import 'package:command/src/services/health_alert_service.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   tearDown(() {

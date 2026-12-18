@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'friendly_pc_error.dart';
 
 class QuickCommandAction {
@@ -8,6 +9,7 @@ class QuickCommandAction {
   final String title;
   final String reason;
   final bool requiresConfirmation;
+  final bool isDestructive;
 
   const QuickCommandAction({
     required this.actionType,
@@ -15,6 +17,7 @@ class QuickCommandAction {
     required this.title,
     required this.reason,
     this.requiresConfirmation = true,
+    this.isDestructive = false,
   });
 }
 
@@ -63,6 +66,7 @@ class QuickCommandParser {
         title: tr('Encerrar Bloco de Notas'),
         reason: tr('Comando rápido local'),
         requiresConfirmation: true,
+        isDestructive: true,
       );
     }
 
@@ -84,11 +88,13 @@ class QuickCommandParser {
 class LocalQuickCommandBar extends StatefulWidget {
   final String targetPcName;
   final Future<void> Function(QuickCommandAction action)? onTriggerAction;
+  final BiometricGuardService? guardService;
 
   const LocalQuickCommandBar({
     super.key,
     required this.targetPcName,
     this.onTriggerAction,
+    this.guardService,
   });
 
   @override
@@ -98,6 +104,9 @@ class LocalQuickCommandBar extends StatefulWidget {
 class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
   final TextEditingController _controller = TextEditingController();
   bool _isProcessing = false;
+
+  BiometricGuardService get _guard =>
+      widget.guardService ?? BiometricGuardService.instance;
 
   static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color barBackground = Color(0xFF161424);
@@ -130,70 +139,101 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
   }
 
   Future<void> _confirmAndExecute(QuickCommandAction action) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1829),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          tr('Confirmar Ação Rápida'),
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              action.title,
-              style: const TextStyle(
-                color: amethystAccent,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
+    Future<bool> showConfirmDialog(BuildContext dialogHostContext) async {
+      final confirmed = await showDialog<bool>(
+        context: dialogHostContext,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF1A1829),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: Text(
+            tr('Confirmar Ação Rápida'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                action.title,
+                style: const TextStyle(
+                  color: amethystAccent,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              action.reason,
-              style: const TextStyle(color: Colors.white70, fontSize: 14),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              tr('PC-alvo: {targetPcName}', {'targetPcName': widget.targetPcName}),
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(8),
+              const SizedBox(height: 8),
+              Text(
+                action.reason,
+                style: const TextStyle(color: Colors.white70, fontSize: 14),
               ),
+              const SizedBox(height: 12),
+              Text(
+                tr('PC-alvo: {targetPcName}', {
+                  'targetPcName': widget.targetPcName,
+                }),
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  tr('Ação: {actionType} | Alvo: {targetId}', {
+                    'actionType': action.actionType,
+                    'targetId': action.targetId,
+                  }),
+                  style: const TextStyle(color: Colors.white38, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
               child: Text(
-                tr('Ação: {actionType} | Alvo: {targetId}', {'actionType': action.actionType, 'targetId': action.targetId}),
-                style: const TextStyle(color: Colors.white38, fontSize: 12),
+                tr('Cancelar'),
+                style: const TextStyle(color: Colors.white60),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: amethystAccent,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(
+                tr('Executar Agora'),
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(tr('Cancelar'), style: const TextStyle(color: Colors.white60)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: amethystAccent,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(tr('Executar Agora'), style: const TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
+      );
+      return confirmed == true;
+    }
 
-    if (confirmed == true && widget.onTriggerAction != null) {
+    final requiresPinGuard =
+        action.isDestructive || action.actionType == 'app.kill';
+    final authorized = requiresPinGuard
+        ? await _guard.confirmAndAuthorizeCriticalAction(
+            context,
+            actionTitle: action.title,
+            confirmDialog: showConfirmDialog,
+          )
+        : await showConfirmDialog(context);
+
+    if (authorized && mounted && widget.onTriggerAction != null) {
       setState(() => _isProcessing = true);
       try {
         await widget.onTriggerAction!(action);

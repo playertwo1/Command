@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using System.Linq;
+using Command.Auth;
 using Command.Controllers;
 using Command.Models;
 using Command.Services;
@@ -149,6 +151,42 @@ namespace Command.Tests
             var okAuditResult = Assert.IsType<OkObjectResult>(auditResult.Result);
             var auditList = Assert.IsAssignableFrom<System.Collections.Generic.IReadOnlyList<SecurityAuditEntryDto>>(okAuditResult.Value);
             Assert.Single(auditList);
+        }
+
+        [Fact]
+        public void SetDeviceRole_BackedByCredentialStore_PersistsAcrossBridgeRestart()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"command-policy-persist-{Guid.NewGuid():N}");
+            try
+            {
+                var storeBeforeRestart = new PairedDeviceCredentialStore(path);
+                var paired = storeBeforeRestart.Create("Work Phone", "Android");
+                var policyBeforeRestart = new SecurityPolicyService(storeBeforeRestart);
+
+                policyBeforeRestart.SetDeviceRole(paired.DeviceId, "ViewerOnly");
+                Assert.False(policyBeforeRestart.CanExecuteMutation(paired.DeviceId, "app.launch", out var reasonBefore));
+                Assert.Equal("INSUFFICIENT_DEVICE_ROLE", reasonBefore);
+
+                // Simula reinicialização completa da Bridge com novas instâncias apontando para o mesmo arquivo
+                var storeAfterRestart = new PairedDeviceCredentialStore(path);
+                var policyAfterRestart = new SecurityPolicyService(storeAfterRestart);
+
+                var persistedPermissions = policyAfterRestart.GetDevicePermissions();
+                var persisted = Assert.Single(persistedPermissions, p => p.DeviceId == paired.DeviceId);
+                Assert.Equal("ViewerOnly", persisted.Role);
+                Assert.False(policyAfterRestart.CanExecuteMutation(paired.DeviceId, "app.launch", out var reasonAfter));
+                Assert.Equal("INSUFFICIENT_DEVICE_ROLE", reasonAfter);
+
+                // Reverte para FullControl e valida novamente após outro restart
+                policyAfterRestart.SetDeviceRole(paired.DeviceId, "FullControl");
+                var policyAfterSecondRestart = new SecurityPolicyService(new PairedDeviceCredentialStore(path));
+                Assert.True(policyAfterSecondRestart.CanExecuteMutation(paired.DeviceId, "app.launch", out var reasonRestored));
+                Assert.Null(reasonRestored);
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
         }
     }
 }
