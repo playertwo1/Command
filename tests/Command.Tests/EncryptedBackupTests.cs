@@ -39,7 +39,11 @@ namespace Command.Tests
                 {
                     if (Directory.Exists(dir)) Directory.Delete(dir, true);
                 }
-                catch
+                catch (IOException)
+                {
+                    // Ignore temp cleanup errors
+                }
+                catch (UnauthorizedAccessException)
                 {
                     // Ignore temp cleanup errors
                 }
