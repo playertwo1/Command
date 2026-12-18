@@ -807,7 +807,10 @@ class _ActionsPageState extends State<ActionsPage>
                 const SizedBox(height: 12),
                 _buildTransferCard(theme),
                 const SizedBox(height: 12),
-                SecurityCenterCard(client: overviewController.targetClient),
+                SecurityCenterCard(
+                  client: overviewController.targetClient,
+                  currentDeviceId: targetPc?.controlDeviceId,
+                ),
               ],
             ),
           ),
