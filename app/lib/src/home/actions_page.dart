@@ -5,7 +5,6 @@ import 'package:command/core/core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../connection/pc_store.dart';
@@ -18,10 +17,11 @@ import '../routines/pc_routines_card.dart';
 import '../security/security_center_card.dart';
 import '../services/biometric_guard_service.dart';
 import '../services/signalr_service.dart';
+import '../transfers/android_share_upload_helper.dart';
 import '../transfers/remote_file_manager_page.dart';
-import '../transfers/share_receiver_sheet.dart';
 import 'local_quick_command_bar.dart';
 import 'pc_overview_controller.dart';
+import 'pc_overview_controller_owner_mixin.dart';
 import 'screenshot_viewer.dart';
 
 /// Dedicated Ações tab containing quick commands, power controls, remote input,
@@ -54,125 +54,53 @@ class ActionsPage extends StatefulWidget {
   State<ActionsPage> createState() => _ActionsPageState();
 }
 
-class _ActionsPageState extends State<ActionsPage> {
-  static const _shareUpload = MethodChannel('command/share_upload');
-
-  PcOverviewController? _ownedController;
+class _ActionsPageState extends State<ActionsPage>
+    with PcOverviewControllerOwnerMixin<ActionsPage> {
   int _routinesRefreshTick = 0;
 
-  PcOverviewController get _controller =>
-      widget.controller ?? _ownedController!;
+  @override
+  PcOverviewController? get externalOverviewController => widget.controller;
 
   Future<void> _handleRefresh() async {
-    await _controller.refreshAll();
+    await overviewController.refreshAll();
     if (mounted) {
       setState(() => _routinesRefreshTick++);
     }
   }
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.controller == null) {
-      _ownedController = PcOverviewController(
-        signalRServiceOverride: widget.signalRService,
-        clientOverride: widget.client,
-        clientForPc: widget.clientForPc,
-      );
-      _ownedController!.initialize();
-    }
-  }
+  SignalRService? get overviewSignalRService => widget.signalRService;
 
   @override
-  void dispose() {
-    _ownedController?.dispose();
-    super.dispose();
-  }
+  CommandClient? get overviewClient => widget.client;
 
-  void _showShareError(String message) {
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
-    }
-  }
-
-  Stream<List<int>> _readSharedFile(
-    String id,
-    int size,
-    int start,
-    int end,
-  ) async* {
-    while (start < end) {
-      final length = end - start > 1048576 ? 1048576 : end - start;
-      final bytes = await _shareUpload.invokeMethod<Uint8List>('read', {
-        'id': id,
-        'size': size,
-        'offset': start,
-        'length': length,
-      });
-      if (bytes == null || bytes.length != length) {
-        throw const FormatException('O arquivo compartilhado foi alterado.');
-      }
-      yield bytes;
-      start += length;
-    }
-  }
-
-  Future<void> _showAndroidUpload(
-    Map<String, dynamic> source,
-    CommandClient client,
-    SavedPc? target,
-  ) async {
-    final id = source['id'] as String;
-    final size = source['length'] as int;
-    try {
-      if (!mounted) return;
-      await _showUploadSheet(
-        client: client,
-        target: target,
-        name: source['name'] as String,
-        length: size,
-        openRead: (start, end) => _readSharedFile(id, size, start, end),
-      );
-    } finally {
-      await _shareUpload.invokeMethod<void>('release', {'id': id});
-    }
-  }
-
-  Future<void> _showUploadSheet({
-    required CommandClient client,
-    required SavedPc? target,
-    required String name,
-    required int length,
-    required Stream<List<int>> Function(int, int) openRead,
-  }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => ShareReceiverSheet(
-        fileName: name,
-        fileSize: length,
-        openRead: openRead,
-        client: client,
-        targetPc: target,
-        onCompleted: _controller.fetchJobs,
-      ),
-    );
-  }
+  @override
+  CommandClient Function(SavedPc pc)? get overviewClientForPc =>
+      widget.clientForPc;
 
   Future<void> _pickAndSendFile() async {
-    final client = _controller.targetClient;
-    final target = _controller.targetPc;
-    if (client == null || _controller.uploadingInbound) return;
+    final client = overviewController.targetClient;
+    final target = overviewController.targetPc;
+    if (client == null || overviewController.uploadingInbound) return;
 
-    _controller.setUploadingInbound(true);
+    overviewController.setUploadingInbound(true);
     try {
       if (!kIsWeb && Platform.isAndroid) {
-        final source =
-            await _shareUpload.invokeMapMethod<String, dynamic>('pick');
-        if (source != null) await _showAndroidUpload(source, client, target);
+        final source = await androidShareUploadChannel
+            .invokeMapMethod<String, dynamic>('pick');
+        if (source != null) {
+          if (!mounted) {
+            await releaseAndroidSharedFile(source['id'] as String);
+            return;
+          }
+          await showAndroidShareUpload(
+            context: context,
+            source: source,
+            client: client,
+            targetPc: target,
+            onCompleted: overviewController.fetchJobs,
+          );
+        }
         return;
       }
       final picked =
@@ -182,11 +110,13 @@ class _ActionsPageState extends State<ActionsPage> {
       final file = File(path);
       final original = await file.stat();
       if (!mounted) return;
-      await _showUploadSheet(
+      await showShareUploadSheet(
+        context: context,
         client: client,
-        target: target,
-        name: picked.name,
-        length: original.size,
+        targetPc: target,
+        fileName: picked.name,
+        fileSize: original.size,
+        onCompleted: overviewController.fetchJobs,
         openRead: (start, end) async* {
           final current = await file.stat();
           if (current.size != original.size ||
@@ -198,16 +128,21 @@ class _ActionsPageState extends State<ActionsPage> {
       );
     } catch (e) {
       debugPrint('[ActionsPage] Failed to upload picked file: $e');
-      _showShareError(tr('Não foi possível abrir o arquivo escolhido.'));
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          tr('Não foi possível abrir o arquivo escolhido.'),
+        );
+      }
     } finally {
       if (mounted) {
-        _controller.setUploadingInbound(false);
+        overviewController.setUploadingInbound(false);
       }
     }
   }
 
   Future<void> _handleDownloadFile(TransferItem file) async {
-    final result = await _controller.downloadFile(file);
+    final result = await overviewController.downloadFile(file);
     if (!mounted || result == null) return;
     if (result.errorMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -250,8 +185,8 @@ class _ActionsPageState extends State<ActionsPage> {
   }
 
   Widget _buildLiveStreamCard() {
-    final pc = _controller.targetPc ?? _controller.currentPc;
-    final client = _controller.targetClient ?? _controller.client;
+    final pc = overviewController.targetPc ?? overviewController.currentPc;
+    final client = overviewController.targetClient ?? overviewController.client;
     String baseUrl = '';
     if (pc != null && pc.ip.isNotEmpty) {
       baseUrl = 'http://${pc.ip}:${pc.port}';
@@ -274,7 +209,7 @@ class _ActionsPageState extends State<ActionsPage> {
     }
 
     return DesktopLiveStreamViewer(
-      controller: _controller.streamController,
+      controller: overviewController.streamController,
       baseUrl: baseUrl,
       apiKey: apiKey,
       client: client,
@@ -282,10 +217,10 @@ class _ActionsPageState extends State<ActionsPage> {
   }
 
   Widget _buildScreenshotCard(ThemeData theme) {
-    final lastScreenshot = _controller.lastScreenshot;
-    final lastScreenshotBytes = _controller.lastScreenshotBytes;
-    final capturing = _controller.capturingScreenshot;
-    final screenshotError = _controller.screenshotError;
+    final lastScreenshot = overviewController.lastScreenshot;
+    final lastScreenshotBytes = overviewController.lastScreenshotBytes;
+    final capturing = overviewController.capturingScreenshot;
+    final screenshotError = overviewController.screenshotError;
 
     return Card(
       elevation: 0,
@@ -324,7 +259,7 @@ class _ActionsPageState extends State<ActionsPage> {
                   IconButton(
                     icon: const Icon(Icons.refresh, size: 20),
                     tooltip: tr('Nova Captura'),
-                    onPressed: _controller.captureScreenshot,
+                    onPressed: overviewController.captureScreenshot,
                   ),
               ],
             ),
@@ -502,7 +437,8 @@ class _ActionsPageState extends State<ActionsPage> {
                         : tr('Capturar Tela Agora'),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  onPressed: capturing ? null : _controller.captureScreenshot,
+                  onPressed:
+                      capturing ? null : overviewController.captureScreenshot,
                 ),
               ),
             ],
@@ -513,11 +449,11 @@ class _ActionsPageState extends State<ActionsPage> {
   }
 
   Widget _buildTransferCard(ThemeData theme) {
-    final outboundFiles = _controller.outboundFiles;
-    final loadingTransfers = _controller.loadingTransfers;
-    final transferError = _controller.transferError;
-    final uploadingInbound = _controller.uploadingInbound;
-    final targetPc = _controller.targetPc;
+    final outboundFiles = overviewController.outboundFiles;
+    final loadingTransfers = overviewController.loadingTransfers;
+    final transferError = overviewController.transferError;
+    final uploadingInbound = overviewController.uploadingInbound;
+    final targetPc = overviewController.targetPc;
 
     return Card(
       elevation: 0,
@@ -565,9 +501,9 @@ class _ActionsPageState extends State<ActionsPage> {
                   ),
                   tooltip: tr('Explorador de Arquivos Remoto'),
                   onPressed: () {
-                    final pc = _controller.currentPc;
+                    final pc = overviewController.currentPc;
                     final effectiveClient =
-                        _controller.client ??
+                        overviewController.client ??
                         CommandClient(
                           baseUrl: pc != null
                               ? 'http://${pc.ip}:${pc.port}'
@@ -576,7 +512,9 @@ class _ActionsPageState extends State<ActionsPage> {
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => RemoteFileManagerPage(
-                          client: _controller.targetClient ?? effectiveClient,
+                          client:
+                              overviewController.targetClient ??
+                              effectiveClient,
                           deviceId: targetPc?.id,
                           targetPcName: targetPc?.name,
                         ),
@@ -587,8 +525,9 @@ class _ActionsPageState extends State<ActionsPage> {
                 IconButton(
                   icon: const Icon(Icons.refresh, size: 18),
                   tooltip: tr('Atualizar lista'),
-                  onPressed:
-                      loadingTransfers ? null : _controller.fetchTransfers,
+                  onPressed: loadingTransfers
+                      ? null
+                      : overviewController.fetchTransfers,
                 ),
               ],
             ),
@@ -675,8 +614,8 @@ class _ActionsPageState extends State<ActionsPage> {
                     const Divider(height: 8, thickness: 0.3),
                 itemBuilder: (context, index) {
                   final file = outboundFiles[index];
-                  final isDownloading =
-                      _controller.pendingDownloads.contains(file.fileName);
+                  final isDownloading = overviewController.pendingDownloads
+                      .contains(file.fileName);
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
                     dense: true,
@@ -781,13 +720,13 @@ class _ActionsPageState extends State<ActionsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final signalR = _controller.signalR;
+    final signalR = overviewController.signalR;
 
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: overviewController,
       builder: (context, _) {
-        final targetPc = _controller.targetPc;
-        final activePc = _controller.currentPc;
+        final targetPc = overviewController.targetPc;
+        final activePc = overviewController.currentPc;
 
         return Scaffold(
           floatingActionButton: FullscreenFab(
@@ -816,7 +755,7 @@ class _ActionsPageState extends State<ActionsPage> {
                       tooltip: tr('Configurações'),
                       onPressed: () async {
                         await Navigator.of(context).pushNamed('/config');
-                        await _controller.loadPc();
+                        await overviewController.loadPc();
                       },
                     ),
                   ],
@@ -828,17 +767,19 @@ class _ActionsPageState extends State<ActionsPage> {
               children: [
                 LocalQuickCommandBar(
                   targetPcName: targetPc?.name ?? tr('Nenhum PC selecionado'),
-                  onTriggerAction: _controller.executeConfirmedQuickCommand,
+                  onTriggerAction:
+                      overviewController.executeConfirmedQuickCommand,
                 ),
                 const SizedBox(height: 12),
                 PowerControlCard(
-                  client: _controller.targetClient,
+                  client: overviewController.targetClient,
                   targetPc: targetPc,
                   targetPcName: targetPc?.name,
                   savedMacAddress: targetPc?.wolConfig?.macAddress,
-                  onWakeConfigSaved: (_) => _controller.loadPc(),
+                  onWakeConfigSaved: (_) => overviewController.loadPc(),
                   onOpenDockMode: () {
-                    final hasTargetClient = _controller.targetClient != null;
+                    final hasTargetClient =
+                        overviewController.targetClient != null;
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => DockDashboardPage(
@@ -847,10 +788,10 @@ class _ActionsPageState extends State<ActionsPage> {
                           pcName:
                               targetPc?.name ?? activePc?.name ?? 'Command PC',
                           onLockPc: hasTargetClient
-                              ? _controller.lockTargetPc
+                              ? overviewController.lockTargetPc
                               : null,
                           onCaptureScreen: hasTargetClient
-                              ? () => _controller.captureScreenshot(
+                              ? () => overviewController.captureScreenshot(
                                   rethrowOnError: true,
                                 )
                               : null,
@@ -861,16 +802,16 @@ class _ActionsPageState extends State<ActionsPage> {
                 ),
                 const SizedBox(height: 12),
                 RemoteInputCard(
-                  client: _controller.targetClient,
+                  client: overviewController.targetClient,
                   targetPc: targetPc,
                   onOpenTrackpad: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => TrackpadPage(
-                          client: _controller.targetClient,
+                          client: overviewController.targetClient,
                           initialPc: targetPc,
-                          availablePcs: _controller.activityPcs,
-                          clientForPc: _controller.clientForPc,
+                          availablePcs: overviewController.activityPcs,
+                          clientForPc: overviewController.clientForPc,
                         ),
                       ),
                     );
@@ -884,17 +825,18 @@ class _ActionsPageState extends State<ActionsPage> {
                 _buildTransferCard(theme),
                 const SizedBox(height: 12),
                 PcRoutinesCard(
-                  client: _controller.targetClient,
+                  client: overviewController.targetClient,
                   targetPc: targetPc,
                   guardService: widget.guardService,
                   refreshTick: _routinesRefreshTick,
                   showBindingPrompt: widget.showRoutineBindingPrompt,
                   onBindingPromptHandled: widget.onRoutineBindingPromptHandled,
-                  onRoutineExecuted: () => unawaited(_controller.fetchJobs()),
+                  onRoutineExecuted: () =>
+                      unawaited(overviewController.fetchJobs()),
                 ),
                 const SizedBox(height: 12),
                 SecurityCenterCard(
-                  client: _controller.targetClient,
+                  client: overviewController.targetClient,
                   guardService: widget.guardService,
                 ),
               ],
