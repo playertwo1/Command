@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:command/src/connection/connection_event_log.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -92,6 +93,14 @@ class ReconnectionFallbackService {
 
     for (final ip in candidateList) {
       final success = await probeAddress(ip, pc.port, apiKey: pc.apiKey, timeout: probeTimeout);
+      ConnectionEventLog.instance.record(
+        category: 'reconnect',
+        level: success ? ConnectionEventLevel.info : ConnectionEventLevel.warning,
+        message: success
+            ? 'Fallback encontrou Bridge respondendo na porta ${pc.port}'
+            : 'Fallback sem resposta na porta ${pc.port}',
+        targetHost: ip,
+      );
       if (success) {
         // Se o IP funcional for diferente do salvo, atualiza o PcStore se a identidade bater
         if (ip != pc.ip) {

@@ -129,6 +129,24 @@ namespace Command.Lib
 #pragma warning restore CA1031
         }
 
+        public static string GetLogFilePath()
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "Library",
+                    "Preferences",
+                    "Command.log");
+
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Command.log");
+        }
+
+        public static string GetLogDirectory() =>
+            Path.GetDirectoryName(GetLogFilePath())
+            ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
         private static string GetPlaformFolder()
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
