@@ -23,10 +23,58 @@ class QuickCommandAction {
 
 /// Interpretador determinístico offline dos comandos rápidos locais.
 class QuickCommandParser {
-  static QuickCommandAction? parseLocalIntent(String input) {
-    final clean = input.trim().toLowerCase();
+  static const Set<String> _obsidianCommands = {
+    'abrir obsidian',
+    'open obsidian',
+    'launch obsidian',
+  };
 
-    if (clean == 'abrir obsidian') {
+  static const Set<String> _orbitCommands = {
+    'abrir orbit',
+    'open orbit',
+    'launch orbit',
+  };
+
+  static const Set<String> _openNotepadCommands = {
+    'abrir bloco de notas',
+    'abrir notepad',
+    'open notepad',
+    'launch notepad',
+  };
+
+  static const Set<String> _closeNotepadCommands = {
+    'fechar bloco de notas',
+    'encerrar notepad',
+    'fechar notepad',
+    'encerrar bloco de notas',
+    'close notepad',
+    'kill notepad',
+    'stop notepad',
+  };
+
+  static const Set<String> _screenshotCommands = {
+    'capturar tela',
+    'print',
+    'tirar print',
+    'take screenshot',
+    'screenshot',
+    'capture screen',
+    'take a screenshot',
+  };
+
+  /// Sugestões localizadas exibidas como chips tocáveis abaixo da barra.
+  static List<String> localizedSuggestions() => [
+        tr('abrir obsidian'),
+        tr('capturar tela'),
+        tr('abrir bloco de notas'),
+        tr('fechar bloco de notas'),
+        tr('abrir orbit'),
+      ];
+
+  static QuickCommandAction? parseLocalIntent(String input) {
+    final clean = input.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+    if (_obsidianCommands.contains(clean)) {
       return QuickCommandAction(
         actionType: 'app.launch',
         targetId: 'obsidian',
@@ -36,7 +84,7 @@ class QuickCommandParser {
       );
     }
 
-    if (clean == 'abrir orbit') {
+    if (_orbitCommands.contains(clean)) {
       return QuickCommandAction(
         actionType: 'app.launch',
         targetId: 'orbit',
@@ -46,7 +94,7 @@ class QuickCommandParser {
       );
     }
 
-    if (clean == 'abrir bloco de notas' || clean == 'abrir notepad') {
+    if (_openNotepadCommands.contains(clean)) {
       return QuickCommandAction(
         actionType: 'app.launch',
         targetId: 'test_notepad',
@@ -56,10 +104,7 @@ class QuickCommandParser {
       );
     }
 
-    if (clean == 'fechar bloco de notas' ||
-        clean == 'encerrar notepad' ||
-        clean == 'fechar notepad' ||
-        clean == 'encerrar bloco de notas') {
+    if (_closeNotepadCommands.contains(clean)) {
       return QuickCommandAction(
         actionType: 'app.kill',
         targetId: 'test_notepad',
@@ -70,7 +115,7 @@ class QuickCommandParser {
       );
     }
 
-    if (clean == 'capturar tela' || clean == 'print' || clean == 'tirar print') {
+    if (_screenshotCommands.contains(clean)) {
       return QuickCommandAction(
         actionType: 'screenshot.capture',
         targetId: 'primary_monitor',
@@ -262,67 +307,128 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
     }
   }
 
+  Future<void> _handleSuggestionTap(String command) async {
+    if (_isProcessing) return;
+    _controller.text = command;
+    _controller.selection = TextSelection.collapsed(offset: command.length);
+    await _handleCommand(command);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: barBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: amethystAccent.withValues(alpha: 0.2)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+    final suggestions = QuickCommandParser.localizedSuggestions();
+    final chipLabelColor = ensureMinContrast(
+      Theme.of(context).colorScheme.onSurfaceVariant,
+      const Color(0xFF1E1B2E),
+      minRatio: kWcagMinNormalTextContrast,
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: barBackground,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: amethystAccent.withValues(alpha: 0.2)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.3),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.flash_on_outlined, color: amethystAccent, size: 22),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: _controller,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
-              decoration: InputDecoration(
-                hintText: tr('Comando rápido (ex: abrir obsidian, capturar tela)...'),
-                hintStyle: TextStyle(
-                  color: ensureMinContrast(
-                    Theme.of(context).colorScheme.onSurfaceVariant,
-                    barBackground,
-                    minRatio: kWcagMinNormalTextContrast,
+          child: Row(
+            children: [
+              const Icon(Icons.flash_on_outlined, color: amethystAccent, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: tr('Comando rápido (ex: abrir obsidian, capturar tela)...'),
+                    hintStyle: TextStyle(
+                      color: ensureMinContrast(
+                        Theme.of(context).colorScheme.onSurfaceVariant,
+                        barBackground,
+                        minRatio: kWcagMinNormalTextContrast,
+                      ),
+                      fontSize: 13,
+                    ),
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
                   ),
-                  fontSize: 13,
+                  onSubmitted: _handleCommand,
                 ),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
               ),
-              onSubmitted: _handleCommand,
-            ),
+              if (_isProcessing)
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: amethystAccent),
+                )
+              else
+                AccessibleIconButton(
+                  icon: const Icon(Icons.arrow_forward_rounded, color: amethystAccent, size: 20),
+                  tooltip: tr('Executar comando rápido'),
+                  splashRadius: 20,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => _handleCommand(_controller.text),
+                ),
+            ],
           ),
-          if (_isProcessing)
-            const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2, color: amethystAccent),
-            )
-          else
-            AccessibleIconButton(
-              icon: const Icon(Icons.arrow_forward_rounded, color: amethystAccent, size: 20),
-              tooltip: tr('Executar comando rápido'),
-              splashRadius: 20,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              style: IconButton.styleFrom(
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: () => _handleCommand(_controller.text),
-            ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (int i = 0; i < suggestions.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Material(
+                  color: const Color(0xFF1E1B2E),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(
+                      color: amethystAccent.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: InkWell(
+                    key: Key('quick_command_chip_$i'),
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: _isProcessing
+                        ? null
+                        : () => _handleSuggestionTap(suggestions[i]),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        suggestions[i],
+                        style: TextStyle(
+                          color: chipLabelColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
