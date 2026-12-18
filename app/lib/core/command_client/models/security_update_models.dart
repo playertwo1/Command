@@ -2,6 +2,7 @@
 library;
 
 import 'json_parse_helpers.dart';
+import 'starter_template_models.dart';
 
 class DevicePermissionModel {
   final String deviceId;
@@ -140,38 +141,88 @@ class EncryptedBackupEnvelopeModel {
 
 class EncryptedBackupRestoreResultModel {
   final bool success;
+  final int restoredProfilesCount;
   final int restoredRoutinesCount;
   final int restoredPermissionsCount;
+  final int strippedPrivilegedCount;
+  final bool canStripPrivileged;
+  final int privilegedCount;
+  final int safeButtonCount;
+  final List<String> privilegedButtons;
+  final List<SkippedImportItem> skippedActions;
   final String? errorCode;
   final String? errorMessage;
 
   const EncryptedBackupRestoreResultModel({
     required this.success,
+    this.restoredProfilesCount = 0,
     this.restoredRoutinesCount = 0,
     this.restoredPermissionsCount = 0,
+    this.strippedPrivilegedCount = 0,
+    this.canStripPrivileged = false,
+    this.privilegedCount = 0,
+    this.safeButtonCount = 0,
+    this.privilegedButtons = const [],
+    this.skippedActions = const [],
     this.errorCode,
     this.errorMessage,
   });
 
   factory EncryptedBackupRestoreResultModel.fromJson(Map<String, dynamic> json) {
+    final rawPrivilegedButtons =
+        (json['privilegedButtons'] ?? json['PrivilegedButtons']) as List? ??
+            const [];
+    final rawSkipped =
+        (json['skippedActions'] ?? json['SkippedActions']) as List? ?? const [];
     return EncryptedBackupRestoreResultModel(
       success: json['success'] == true || json['Success'] == true,
+      restoredProfilesCount: parseJsonInt(
+        json['restoredProfilesCount'] ?? json['RestoredProfilesCount'],
+      ),
       restoredRoutinesCount: parseJsonInt(
         json['restoredRoutinesCount'] ?? json['RestoredRoutinesCount'],
       ),
       restoredPermissionsCount: parseJsonInt(
         json['restoredPermissionsCount'] ?? json['RestoredPermissionsCount'],
       ),
+      strippedPrivilegedCount: parseJsonInt(
+        json['strippedPrivilegedCount'] ?? json['StrippedPrivilegedCount'],
+      ),
+      canStripPrivileged: json['canStripPrivileged'] == true ||
+          json['CanStripPrivileged'] == true,
+      privilegedCount: parseJsonInt(
+        json['privilegedCount'] ?? json['PrivilegedCount'],
+      ),
+      safeButtonCount: parseJsonInt(
+        json['safeButtonCount'] ?? json['SafeButtonCount'],
+      ),
+      privilegedButtons: rawPrivilegedButtons
+          .where((e) => e != null)
+          .map((e) => e.toString())
+          .toList(),
+      skippedActions: rawSkipped
+          .whereType<Map>()
+          .map((m) => SkippedImportItem.fromJson(Map<String, dynamic>.from(m)))
+          .toList(),
       errorCode: json['errorCode']?.toString() ?? json['ErrorCode']?.toString(),
-      errorMessage: json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
+      errorMessage:
+          json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       'success': success,
+      'restoredProfilesCount': restoredProfilesCount,
       'restoredRoutinesCount': restoredRoutinesCount,
       'restoredPermissionsCount': restoredPermissionsCount,
+      'strippedPrivilegedCount': strippedPrivilegedCount,
+      'canStripPrivileged': canStripPrivileged,
+      'privilegedCount': privilegedCount,
+      'safeButtonCount': safeButtonCount,
+      if (privilegedButtons.isNotEmpty) 'privilegedButtons': privilegedButtons,
+      if (skippedActions.isNotEmpty)
+        'skippedActions': skippedActions.map((e) => e.toJson()).toList(),
       if (errorCode != null) 'errorCode': errorCode,
       if (errorMessage != null) 'errorMessage': errorMessage,
     };

@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../command_http_transport.dart';
 import '../models/security_update_models.dart';
 
@@ -81,17 +83,28 @@ class SecurityUpdatesClient {
   /// Restaura dados a partir de um envelope criptografado validado (Onda P1).
   Future<EncryptedBackupRestoreResultModel> restoreEncryptedBackup(
     EncryptedBackupEnvelopeModel envelope,
-    String passphrase,
-  ) async {
-    final response = await _transport.dio.post(
-      '/api/v1/backup/encrypted/restore',
-      data: {
-        'passphrase': passphrase,
-        'envelope': envelope.toJson(),
-      },
-    );
-    return EncryptedBackupRestoreResultModel.fromJson(
-        Map<String, dynamic>.from(response.data as Map));
+    String passphrase, {
+    bool stripPrivileged = false,
+  }) async {
+    try {
+      final response = await _transport.dio.post(
+        '/api/v1/backup/encrypted/restore',
+        data: {
+          'passphrase': passphrase,
+          'envelope': envelope.toJson(),
+          'stripPrivileged': stripPrivileged,
+        },
+      );
+      return EncryptedBackupRestoreResultModel.fromJson(
+          Map<String, dynamic>.from(response.data as Map));
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (e.response?.statusCode == 403 && data is Map) {
+        return EncryptedBackupRestoreResultModel.fromJson(
+            Map<String, dynamic>.from(data));
+      }
+      rethrow;
+    }
   }
 
   /// Consulta o status de atualizações e canal do sistema (Onda P2).

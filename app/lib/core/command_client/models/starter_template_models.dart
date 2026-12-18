@@ -81,11 +81,20 @@ class SkippedImportItem {
 
   factory SkippedImportItem.fromJson(Map<String, dynamic> json) {
     return SkippedImportItem(
-      profileName: json['profileName'] as String? ?? '',
-      buttonLabel: json['buttonLabel'] as String? ?? '',
-      actionType: json['actionType'] as String? ?? '',
-      reason: json['reason'] as String? ?? '',
+      profileName: (json['profileName'] ?? json['ProfileName'] ?? '').toString(),
+      buttonLabel: (json['buttonLabel'] ?? json['ButtonLabel'] ?? '').toString(),
+      actionType: (json['actionType'] ?? json['ActionType'] ?? '').toString(),
+      reason: (json['reason'] ?? json['Reason'] ?? '').toString(),
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'profileName': profileName,
+      'buttonLabel': buttonLabel,
+      'actionType': actionType,
+      'reason': reason,
+    };
   }
 }
 
