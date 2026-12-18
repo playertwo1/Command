@@ -31,6 +31,7 @@ class CommandClient {
   late final SecurityUpdatesClient security = SecurityUpdatesClient(transport);
   late final RemoteInputClient remoteInput = RemoteInputClient(transport);
   late final ClipboardClient clipboard = ClipboardClient(transport);
+  late final PairingClient pairing = PairingClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
       : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -208,4 +209,9 @@ class CommandClient {
   Future<ClipboardPayload> getClipboardText() => clipboard.getClipboardText();
   Future<ClipboardWriteResult> setClipboardText(String text, {bool openUrl = false}) =>
       clipboard.setClipboardText(text, openUrl: openUrl);
+
+  // ---- Pairing ----
+  Future<PairingSession> createPairingSession() => pairing.createPairingSession();
+  Future<PairingSessionStatus> getPairingSessionStatus(String sessionId) =>
+      pairing.getPairingSessionStatus(sessionId);
 }
