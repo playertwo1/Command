@@ -5,7 +5,7 @@ import 'package:command/src/stream_deck/widgets/mixer_slider_deck_button.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../buttons/colors.dart';
 import 'info_deck_button.dart';

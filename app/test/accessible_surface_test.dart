@@ -4,7 +4,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/appearance_settings_page.dart';
 import 'package:command/src/home/local_quick_command_bar.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -189,7 +189,7 @@ void main() {
         expect(action?.label, 'Executar ação secundária');
 
         // Invoke CustomSemanticsAction via SemanticsOwner.
-        tester.binding.pipelineOwner.semanticsOwner!.performAction(
+        node.owner!.performAction(
           node.id,
           SemanticsAction.customAction,
           actionId,

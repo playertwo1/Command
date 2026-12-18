@@ -4,7 +4,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Controle local de volume do dispositivo escolhido no perfil atual.
 /// Usa os endpoints tipados existentes do Mixer e fixa o cliente no PC atual.

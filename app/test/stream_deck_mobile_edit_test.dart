@@ -2,9 +2,9 @@ import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/stream_deck_page.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -312,7 +312,7 @@ void main() {
             CustomSemanticsAction.getAction(id)?.label ==
             'Executar ação de toque duplo',
       );
-      tester.binding.pipelineOwner.semanticsOwner!.performAction(
+      semNode.owner!.performAction(
         semNode.id,
         SemanticsAction.customAction,
         doubleTapActionId,

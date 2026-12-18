@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:command/src/config/pc_switcher.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
@@ -20,17 +21,19 @@ import 'package:command/src/stream_deck/buttons/button_look.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:collection/collection.dart';
 
 class StreamDeckPage extends StatefulWidget {
   final VoidCallback onToggleFullscreen;
   final bool isFullscreen;
+  final BiometricGuardService? guardService;
 
   const StreamDeckPage({
     super.key,
     required this.onToggleFullscreen,
     required this.isFullscreen,
+    this.guardService,
   });
 
   @override
@@ -40,6 +43,9 @@ class StreamDeckPage extends StatefulWidget {
 class _StreamDeckPageState extends State<StreamDeckPage> {
   final StreamDeckController controller = StreamDeckController();
   late PageController _pageController;
+
+  BiometricGuardService get _guard =>
+      widget.guardService ?? BiometricGuardService.instance;
   void Function()? _deckSyncCleanup;
   final List<String> _navStack = []; // pilha de pastas (perfis) abertas
   DeckProfile? _rootProfile; // perfil-raiz antes de entrar em pastas
@@ -227,8 +233,15 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     // Dois estados vai ao PC mesmo sem ação: o toque alterna o estado lá.
     if (action == null && !(gesture == 'tap' && b.toggle)) return;
     if (_needsPowerConfirm(action)) {
-      final ok = await _confirmPower(action!.parameters['operation'] ?? '');
-      if (ok != true || !mounted) return;
+      final operation = action!.parameters['operation'] ?? '';
+      final actionTitle =
+          operation == 'restart' ? tr('Reiniciar o PC') : tr('Desligar o PC');
+      final authorized = await _guard.confirmAndAuthorizeCriticalAction(
+        context,
+        actionTitle: actionTitle,
+        confirmDialog: (_) => _confirmPower(operation),
+      );
+      if (!authorized || !mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       if (controller.offline.value) {
         _offlineNotice(messenger);
