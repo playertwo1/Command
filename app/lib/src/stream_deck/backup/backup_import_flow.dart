@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/backup/backup_file.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Executa o fluxo completo de importação de backup (.command, .droiddeck, .zip)
 /// ou perfil Elgato (.streamDeckProfile), incluindo o aviso de ações privilegiadas

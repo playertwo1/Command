@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Runs [action] while displaying a non-dismissible modal progress dialog and
 /// closes it safely when [action] completes or throws.

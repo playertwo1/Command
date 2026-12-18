@@ -1,7 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/backup/backup_file.dart';
 import 'package:command/src/stream_deck/backup/backup_import_flow.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Exporta arquivos .command e importa também backups de versões anteriores.
 class BackupButtons extends StatefulWidget {

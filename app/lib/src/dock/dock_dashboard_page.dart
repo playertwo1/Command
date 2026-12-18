@@ -2,8 +2,9 @@ import 'dart:async';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum _DockAction { lock, capture }
 
@@ -27,6 +28,7 @@ class DockDashboardPage extends StatefulWidget {
   final FutureOr<void> Function()? onLockPc;
   final FutureOr<void> Function()? onCaptureScreen;
   final DateTime Function()? nowProvider;
+  final BiometricGuardService? guardService;
 
   const DockDashboardPage({
     super.key,
@@ -37,6 +39,7 @@ class DockDashboardPage extends StatefulWidget {
     this.onLockPc,
     this.onCaptureScreen,
     this.nowProvider,
+    this.guardService,
   }) : _stats = stats;
 
   SystemStats get stats => initialStats ?? _stats ?? SystemStats();
@@ -65,6 +68,9 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
   late DateTime _now;
   _DockAction? _runningAction;
   _DockFeedback? _feedback;
+
+  BiometricGuardService get _guard =>
+      widget.guardService ?? BiometricGuardService.instance;
 
   DateTime _currentTime() => widget.nowProvider?.call() ?? DateTime.now();
 
@@ -128,73 +134,82 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
     if (callback == null || _runningAction != null) return;
 
     final actionName = tr('Bloquear PC');
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1829),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          tr('Confirmar Controle de Sessão'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr(
-                'PC-alvo: {pcName}\nDeseja realmente executar "{actionName}"?',
-                {'pcName': _effectivePcName, 'actionName': actionName},
-              ),
+    final authorized = await _guard.confirmAndAuthorizeCriticalAction(
+      context,
+      actionTitle: actionName,
+      confirmDialog: (dialogHostContext) async {
+        final confirmed = await showDialog<bool>(
+          context: dialogHostContext,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: const Color(0xFF1A1829),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: Text(
+              tr('Confirmar Controle de Sessão'),
               style: const TextStyle(
-                color: DockDashboardPage.amethystAccent,
+                color: Colors.white,
                 fontWeight: FontWeight.bold,
-                fontSize: 14,
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              tr(
-                'Atenção: Ao bloquear ou suspender o PC, a captura de tela ficará indisponível até o desbloqueio local.',
-              ),
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 13,
-                height: 1.3,
-              ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr(
+                    'PC-alvo: {pcName}\nDeseja realmente executar "{actionName}"?',
+                    {'pcName': _effectivePcName, 'actionName': actionName},
+                  ),
+                  style: const TextStyle(
+                    color: DockDashboardPage.amethystAccent,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  tr(
+                    'Atenção: Ao bloquear ou suspender o PC, a captura de tela ficará indisponível até o desbloqueio local.',
+                  ),
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                    height: 1.3,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(
-              tr('Cancelar'),
-              style: const TextStyle(color: Colors.white60),
-            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: Text(
+                  tr('Cancelar'),
+                  style: const TextStyle(color: Colors.white60),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: DockDashboardPage.amethystAccent,
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: Text(
+                  tr('Confirmar Agora'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: DockDashboardPage.amethystAccent,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(
-              tr('Confirmar Agora'),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
+        );
+        return confirmed == true;
+      },
     );
 
-    if (confirmed != true || !mounted) return;
+    if (!authorized || !mounted) return;
 
     setState(() {
       _runningAction = _DockAction.lock;
@@ -813,18 +828,24 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               ),
             ),
             const SizedBox(width: 4),
-            InkWell(
+            AccessibleIconButton(
               key: const ValueKey('dock_feedback_dismiss'),
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => setState(() => _feedback = null),
-              child: const Padding(
-                padding: EdgeInsets.all(2),
-                child: Icon(
-                  Icons.close,
-                  color: DockDashboardPage.mutedText,
-                  size: 16,
-                ),
+              icon: const Icon(
+                Icons.close,
+                color: DockDashboardPage.mutedText,
               ),
+              iconSize: 18,
+              tooltip: tr('Fechar'),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                minWidth: 44,
+                minHeight: 44,
+              ),
+              style: IconButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () => setState(() => _feedback = null),
             ),
           ],
         ),

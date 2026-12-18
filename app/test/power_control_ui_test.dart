@@ -6,7 +6,7 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/pc_dashboard_card.dart';
 import 'package:command/src/power/power_control_card.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:command/src/connection/constants.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/core/core.dart';
@@ -10,7 +11,7 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -27,12 +28,14 @@ class ConfigPage extends StatefulWidget {
   final Future<String?> Function(BuildContext context, {String? hintOverride})?
       scanQr;
   final PairingFlow pairingFlow;
+  final BiometricGuardService? guardService;
 
   const ConfigPage({
     super.key,
     this.discoverDevices,
     this.scanQr,
     this.pairingFlow = const PairingFlow(),
+    this.guardService,
   });
 
   @override
@@ -45,6 +48,9 @@ class ConfigPageState extends State<ConfigPage> {
   bool _isCheckingAppUpdate = false;
   String? _appUpdateStatus;
   List<DiscoveredCommandDevice> _discoveredDevices = [];
+
+  BiometricGuardService get _guard =>
+      widget.guardService ?? BiometricGuardService.instance;
 
   @override
   void initState() {
@@ -177,6 +183,38 @@ class ConfigPageState extends State<ConfigPage> {
   }
 
   Future<void> _removePc(SavedPc pc) async {
+    final authorized = await _guard.confirmAndAuthorizeCriticalAction(
+      context,
+      actionTitle: tr('Esquecer PC: {pcName}', {'pcName': pc.name}),
+      confirmDialog: (ctx) async {
+        final confirmed = await showDialog<bool>(
+          context: ctx,
+          builder: (dialogCtx) => AlertDialog(
+            title: Text(tr('Esquecer este PC?')),
+            content: Text(
+              tr(
+                'Deseja esquecer "{pcName}"? As credenciais de pareamento deste PC serão apagadas e será necessário parear novamente para reconectar.',
+                {'pcName': pc.name},
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx, false),
+                child: Text(tr('Cancelar')),
+              ),
+              FilledButton(
+                key: const Key('btn_confirm_forget_pc'),
+                onPressed: () => Navigator.pop(dialogCtx, true),
+                child: Text(tr('Esquecer este PC')),
+              ),
+            ],
+          ),
+        );
+        return confirmed == true;
+      },
+    );
+    if (!authorized || !mounted) return;
+
     final wasCurrent = pc.id == PcStore.currentId;
     await PcStore.remove(pc.id);
     await Injector.get<PcConnections>().onPcRemoved(pc.id);

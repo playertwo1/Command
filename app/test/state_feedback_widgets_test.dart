@@ -9,9 +9,9 @@ import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:command/src/stream_deck/backup/backup_import_flow.dart';
 import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeSignalRService extends SignalRService {
