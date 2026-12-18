@@ -9,7 +9,6 @@ import 'package:logging/logging.dart';
 import 'package:signalr_netcore/errors.dart';
 import 'package:signalr_netcore/ihub_protocol.dart';
 import 'package:signalr_netcore/signalr_client.dart';
-import 'package:web_socket_channel/io.dart';
 
 HttpConnectionOptions? createPinnedSignalROptions(
   PinnedTlsConfig config, {
@@ -161,9 +160,9 @@ class PinnedWebSocketTransport implements ITransport {
   final AccessTokenFactory? _accessTokenFactory;
   final Logger? _logger;
 
-  IOWebSocketChannel? _webSocket;
+  io.WebSocket? _webSocket;
   io.HttpClient? _ioClient;
-  StreamSubscription<Object?>? _webSocketListenSub;
+  StreamSubscription<dynamic>? _webSocketListenSub;
 
   @override
   OnClose? onClose;
@@ -198,11 +197,11 @@ class PinnedWebSocketTransport implements ITransport {
         headers: headers,
         customClient: ioClient,
       );
-      _webSocket = IOWebSocketChannel(socket);
+      _webSocket = socket;
       opened = true;
       if (!completer.isCompleted) completer.complete();
 
-      _webSocketListenSub = _webSocket!.stream.listen(
+      _webSocketListenSub = socket.listen(
         (Object? message) {
           if (onReceive != null) {
             try {
@@ -244,7 +243,7 @@ class PinnedWebSocketTransport implements ITransport {
   Future<void> send(Object data) {
     if (_webSocket != null) {
       if (data is String || data is Uint8List) {
-        _webSocket!.sink.add(data);
+        _webSocket!.add(data);
         return Future<void>.value();
       }
       throw GeneralError('Content type is not handled.');
@@ -267,7 +266,7 @@ class PinnedWebSocketTransport implements ITransport {
     final ws = _webSocket;
     _webSocket = null;
     if (ws != null) {
-      await ws.sink.close();
+      await ws.close();
     }
 
     final client = _ioClient;
