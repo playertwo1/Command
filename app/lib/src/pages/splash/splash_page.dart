@@ -1,12 +1,11 @@
 import 'dart:async';
+import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_connections.dart';
 import 'package:command/src/connection/pc_store.dart';
-import 'package:command/src/connection/constants.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/core/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
@@ -42,31 +41,40 @@ class SplashPageState extends State<SplashPage> {
       return;
     }
     // Lista de PCs pareados (migra o PC único das versões antigas).
+    SavedPc? currentPc;
     try {
-      await PcStore.load();
+      currentPc = await PcStore.current();
     } catch (_) {
       // Não trava na splash se o armazenamento local falhar após atualização.
     }
-    final sp = await SharedPreferences.getInstance();
-    final ip = sp.getString(Constants.ipAddrKey);
-    final port = sp.getString(Constants.portKey) ?? Constants.defaultPort;
-    final apiKey = sp.getString(Constants.apiKeyKey);
 
-    if (ip != null && ip.isNotEmpty && mounted) {
-      final baseUrl = 'http://$ip:$port';
+    if (!mounted) return;
+
+    if (currentPc != null && currentPc.ip.isNotEmpty) {
+      if (!currentPc.hasPinnedControl) {
+        // Perfil legado sem pin de certificado/credencial por dispositivo:
+        // não envia X-API-KEY em HTTP puro; guia o usuário para re-parear via QR.
+        Navigator.of(context).pushReplacementNamed('/config');
+        return;
+      }
 
       final client = Injector.get<CommandClient>();
-      client.setBaseUrl(baseUrl);
-      client.setApiKey(apiKey);
+      configureCommandClientForPc(client, currentPc);
 
       // Conecta em segundo plano para não prender a splash quando o PC está offline.
       final signalR = Injector.get<SignalRService>();
-      unawaited(signalR.init(baseUrl, apiKey: apiKey));
+      unawaited(
+        signalR.init(
+          currentPc.baseUrl,
+          bearerToken: currentPc.controlCredential,
+          certificatePin: currentPc.controlCertificatePin,
+        ),
+      );
       unawaited(Injector.get<PcConnections>().restore()); // 2º PC não atrasa a abertura.
 
       if (!mounted) return; // o widget pode ter sido descartado durante o await
       Navigator.of(context).pushReplacementNamed('/home');
-    } else if (mounted) {
+    } else {
       // Ainda não pareou: explica que precisa do Command no PC antes de pedir o IP.
       Navigator.of(context).pushReplacementNamed('/welcome');
     }

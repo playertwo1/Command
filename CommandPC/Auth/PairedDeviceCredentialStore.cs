@@ -12,13 +12,26 @@ namespace Command.Auth
     {
         private readonly object _sync = new();
         private readonly string _path;
+        private readonly Func<string, string> _readAllText;
+        private readonly Action<string, string> _writeAllText;
         private List<DeviceCredentialRecord>? _records;
 
         public static PairedDeviceCredentialStore Shared { get; } = new();
 
         public PairedDeviceCredentialStore() : this(Path.Combine(AppPaths.LocalDir, "paired-devices")) { }
 
-        internal PairedDeviceCredentialStore(string path) => _path = path;
+        internal PairedDeviceCredentialStore(string path)
+            : this(path, SecretFile.ReadAllText, SecretFile.WriteAllText) { }
+
+        internal PairedDeviceCredentialStore(
+            string path,
+            Func<string, string> readAllText,
+            Action<string, string> writeAllText)
+        {
+            _path = path;
+            _readAllText = readAllText;
+            _writeAllText = writeAllText;
+        }
 
         public bool HasPairedDevices()
         {
@@ -81,7 +94,7 @@ namespace Command.Auth
             if (!File.Exists(_path)) return _records = new List<DeviceCredentialRecord>();
             try
             {
-                _records = JsonSerializer.Deserialize<List<DeviceCredentialRecord>>(SecretFile.ReadAllText(_path)) ?? new();
+                _records = JsonSerializer.Deserialize<List<DeviceCredentialRecord>>(_readAllText(_path)) ?? new();
             }
             catch
             {
@@ -93,7 +106,7 @@ namespace Command.Auth
 
         private void Save(List<DeviceCredentialRecord> records)
         {
-            SecretFile.WriteAllText(_path, JsonSerializer.Serialize(records));
+            _writeAllText(_path, JsonSerializer.Serialize(records));
             _records = records;
         }
 

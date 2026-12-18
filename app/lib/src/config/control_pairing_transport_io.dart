@@ -1,10 +1,7 @@
-import 'dart:io';
-
+import 'package:command/core/command_client/pinned_tls_client.dart';
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
 
 import 'control_pairing_credential.dart';
-import 'control_certificate_pin.dart';
 import 'control_pairing_qr.dart';
 
 Future<ControlPairingCredential> exchangeControlPairingTicket(
@@ -16,24 +13,18 @@ Future<ControlPairingCredential> exchangeControlPairingTicket(
     port: qr.port,
     path: '/api/v1/pairing/exchange',
   );
-  final dio = Dio(
-    BaseOptions(
+  final dio = createPinnedDio(
+    PinnedTlsConfig(
+      host: qr.ip,
+      port: qr.port,
+      certificatePin: qr.pin,
+    ),
+    options: BaseOptions(
       connectTimeout: const Duration(seconds: 5),
       receiveTimeout: const Duration(seconds: 5),
       sendTimeout: const Duration(seconds: 5),
       followRedirects: false,
     ),
-  );
-  dio.httpClientAdapter = IOHttpClientAdapter(
-    createHttpClient: () =>
-        HttpClient()
-          ..badCertificateCallback = (certificate, host, port) =>
-              host.toLowerCase() == qr.ip.toLowerCase() && port == qr.port,
-    validateCertificate: (certificate, host, port) =>
-        certificate != null &&
-        host.toLowerCase() == qr.ip.toLowerCase() &&
-        port == qr.port &&
-        matchesControlCertificatePin(certificate.der, qr.pin),
   );
 
   try {

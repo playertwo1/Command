@@ -328,4 +328,15 @@ const Map<String, String> enConfig = {
   'Nenhum app reproduzindo áudio': 'No app playing audio',
   'Nenhum dispositivo de entrada encontrado.': 'No input devices found.',
   'Nenhum dispositivo de saída encontrado.': 'No output devices found.',
+  'Este PC usa uma conexão antiga sem HTTPS. Re-pareie pelo QR para continuar com segurança.':
+      'This PC uses an older connection without HTTPS. Pair again via QR to continue safely.',
+  'Requer re-pareamento (QR)': 'Requires re-pairing (QR)',
+  'Pareie pelo QR no PC para ativar HTTPS seguro e credencial do dispositivo.':
+      'Pair via QR on the PC to enable secure HTTPS and a device credential.',
+  'Re-pareamento seguro necessário': 'Secure re-pairing required',
+  'Este perfil salvo usa uma conexão HTTP antiga sem certificado fixado. Para proteger seus comandos e credenciais na rede local, abra "Parear dispositivo (QR)" no PC e escaneie o QR novamente.':
+      'This saved profile uses an older HTTP connection without a pinned certificate. To protect your commands and credentials on the local network, open "Pair device (QR)" on the PC and scan the QR code again.',
+  'Escaneie o novo QR no PC para ativar HTTPS':
+      'Scan the new QR on the PC to enable HTTPS',
+  'Re-parear com QR': 'Re-pair with QR',
 };

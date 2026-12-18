@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/stream_deck/buttons/colors.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -94,7 +95,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
           client = Injector.get<CommandClient>();
           _ownerPcId = PcStore.currentId;
         } else {
-          client = CommandClient(baseUrl: pc.baseUrl)..setApiKey(pc.apiKey);
+          client = createCommandClientForPc(pc);
           _ownerPcId = pc.id;
         }
       }

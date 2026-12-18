@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
@@ -40,7 +41,7 @@ class BackgroundActionExecutor {
   final MobileNotificationService _notificationService;
 
   static CommandClient _defaultClientFactory(SavedPc pc) =>
-      CommandClient(baseUrl: pc.baseUrl)..setApiKey(pc.apiKey);
+      createCommandClientForPc(pc);
 
   /// Executa a ação solicitada (`wake_on_lan`, `capture_screen`, `work_mode` / `routine`).
   Future<BackgroundActionResult> execute(

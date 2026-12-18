@@ -11,16 +11,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _FakeSignalR extends SignalRService {
   String? url;
   String? key;
+  String? bearer;
+  String? pin;
   bool disposed = false;
   bool failInit = false;
   int initCount = 0;
 
   @override
-  Future<void> init(String baseUrl, {String? apiKey}) async {
+  Future<void> init(
+    String baseUrl, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {
     initCount++;
     disposed = false;
     url = baseUrl;
     key = apiKey;
+    bearer = bearerToken;
+    pin = certificatePin;
     connectionStatus.value = failInit ? 'Disconnected' : 'Connected';
   }
 

@@ -1,6 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:flutter/foundation.dart';
 
+import '../connection/pc_client_config.dart';
 import '../connection/pc_connections.dart';
 import '../connection/pc_store.dart';
 
@@ -86,13 +87,11 @@ class StatusPcClientResolver {
     if (targetPc == null || targetPc.id == currentPc?.id) {
       return resolvePrimaryClient();
     }
-    final client =
-        _targetClients.putIfAbsent(
-            targetPc.id,
-            () => CommandClient(baseUrl: targetPc.baseUrl),
-          )
-          ..setBaseUrl(targetPc.baseUrl)
-          ..setApiKey(targetPc.apiKey);
+    final client = _targetClients.putIfAbsent(
+      targetPc.id,
+      () => createCommandClientForPc(targetPc),
+    );
+    configureCommandClientForPc(client, targetPc);
     return client;
   }
 
@@ -106,21 +105,23 @@ class StatusPcClientResolver {
     }
     return _targetClients.putIfAbsent(
       pc.id,
-      () =>
-          clientForPc?.call(pc) ??
-          (CommandClient(baseUrl: pc.baseUrl)
-            ..setBaseUrl(pc.baseUrl)
-            ..setApiKey(pc.apiKey)),
+      () => clientForPc?.call(pc) ?? createCommandClientForPc(pc),
     );
   }
 
-  /// Resolves the base URL and API key for the live desktop stream card.
-  ({String baseUrl, String? apiKey, CommandClient? client})
+  /// Resolves the base URL and credential for the live desktop stream card.
+  ({
+    String baseUrl,
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+    CommandClient? client,
+  })
   resolveLiveStreamConfig({required SavedPc? currentPc}) {
     final client = resolvePrimaryClient();
     String baseUrl = '';
     if (currentPc != null && currentPc.ip.isNotEmpty) {
-      baseUrl = 'http://${currentPc.ip}:${currentPc.port}';
+      baseUrl = currentPc.baseUrl;
     } else if (client != null) {
       try {
         baseUrl = client.baseUrl;
@@ -138,6 +139,16 @@ class StatusPcClientResolver {
         apiKey = null;
       }
     }
-    return (baseUrl: baseUrl, apiKey: apiKey, client: client);
+    return (
+      baseUrl: baseUrl,
+      apiKey: currentPc?.hasPinnedControl == true ? null : apiKey,
+      bearerToken: currentPc?.hasPinnedControl == true
+          ? currentPc?.controlCredential
+          : null,
+      certificatePin: currentPc?.hasPinnedControl == true
+          ? currentPc?.controlCertificatePin
+          : null,
+      client: client,
+    );
   }
 }

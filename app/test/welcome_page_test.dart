@@ -97,7 +97,7 @@ void main() {
               apiKey: 'unified-api-key-001',
             ),
             fetchName: (_) async {},
-            applyConnection: (_, __) async {},
+            applyConnection: (_, __, {certificatePin}) async {},
           ),
         ),
       ),

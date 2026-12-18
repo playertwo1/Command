@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/desktop_stream/screen_coordinate_mapper.dart';
@@ -259,8 +260,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       if (widget.clientForPc != null) {
         _client = widget.clientForPc!(_activePc!);
       } else {
-        _client = CommandClient(baseUrl: _activePc!.baseUrl)
-          ..setApiKey(_activePc!.apiKey);
+        _client = createCommandClientForPc(_activePc!);
       }
     }
 
@@ -269,11 +269,14 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
 
   void _startStream() {
     if (!_streamEnabled || _activePc == null) return;
-    final url = _activePc!.baseUrl;
+    final pc = _activePc!;
+    final url = pc.baseUrl;
     if (url.isEmpty) return;
     _streamController.start(
       baseUrl: url,
-      apiKey: _activePc!.apiKey,
+      apiKey: pc.hasPinnedControl ? null : pc.apiKey,
+      bearerToken: pc.hasPinnedControl ? pc.controlCredential : null,
+      certificatePin: pc.hasPinnedControl ? pc.controlCertificatePin : null,
     );
   }
 
@@ -376,8 +379,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
 
       setState(() {
         _activePc = pc;
-        _client = widget.clientForPc?.call(pc) ??
-            (CommandClient(baseUrl: pc.baseUrl)..setApiKey(pc.apiKey));
+        _client = widget.clientForPc?.call(pc) ?? createCommandClientForPc(pc);
       });
     } finally {
       _switchingPc = false;

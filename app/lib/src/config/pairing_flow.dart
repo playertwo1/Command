@@ -15,8 +15,9 @@ typedef TicketExchanger = Future<ControlPairingCredential> Function(
 typedef PcNameFetcher = Future<void> Function(SavedPc pc);
 typedef ConnectionApplier = Future<void> Function(
   String baseUrl,
-  String apiKey,
-);
+  String credential, {
+  String? certificatePin,
+});
 
 /// Fluxo compartilhado de pareamento via QR usado por [WelcomePage] e [ConfigPage].
 /// Suporta o QR unificado (`command://control-pair`, que devolve API key + credencial
@@ -35,13 +36,29 @@ class PairingFlow {
 
   static Future<void> _defaultApplyConnection(
     String baseUrl,
-    String apiKey,
-  ) async {
+    String credential, {
+    String? certificatePin,
+  }) async {
     final client = Injector.get<CommandClient>();
-    client.setBaseUrl(baseUrl);
-    client.setApiKey(apiKey);
     final signalR = Injector.get<SignalRService>();
-    await signalR.updateUrl(baseUrl, apiKey: apiKey);
+    if (certificatePin != null && certificatePin.isNotEmpty) {
+      client.configurePinnedHttps(
+        baseUrl: baseUrl,
+        bearerToken: credential,
+        certificatePin: certificatePin,
+      );
+      await signalR.updateUrl(
+        baseUrl,
+        bearerToken: credential,
+        certificatePin: certificatePin,
+      );
+    } else {
+      client.setBaseUrl(baseUrl);
+      client.setCertificatePin(null);
+      client.setBearerToken(null);
+      client.setApiKey(credential);
+      await signalR.updateUrl(baseUrl, apiKey: credential);
+    }
   }
 
   /// Processa o conteúdo cru lido pelo scanner de QR.
@@ -86,15 +103,17 @@ class PairingFlow {
 
       if (apiKey != null && apiKey.isNotEmpty) {
         final httpPort = '${qr.httpPort}';
-        final baseUrl = 'http://${qr.ip}:$httpPort';
+        final controlPort = '${qr.port}';
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(Constants.ipAddrKey, qr.ip);
         await prefs.setString(Constants.portKey, httpPort);
+        await prefs.setString(Constants.controlPortKey, controlPort);
         await prefs.setString(Constants.apiKeyKey, apiKey);
 
         final pc = await PcStore.upsert(
           ip: qr.ip,
           port: httpPort,
+          controlPort: controlPort,
           apiKey: apiKey,
         );
         final stored = await PcStore.setControlCredential(
@@ -102,11 +121,23 @@ class PairingFlow {
           deviceId: credential.deviceId,
           certificatePin: qr.pin,
           credential: credential.credential,
+          controlPort: controlPort,
         );
         if (!stored) throw StateError('Saved PC disappeared during pairing.');
 
-        await fetchName(pc);
-        await applyConnection(baseUrl, apiKey);
+        final pairedPc = pc.copyWith(
+          controlPort: controlPort,
+          controlDeviceId: credential.deviceId,
+          controlCertificatePin: qr.pin,
+          controlCredential: credential.credential,
+        );
+
+        await fetchName(pairedPc);
+        await applyConnection(
+          pairedPc.baseUrl,
+          credential.credential,
+          certificatePin: qr.pin,
+        );
 
         if (!context.mounted) return true;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -135,13 +166,26 @@ class PairingFlow {
         return false;
       }
 
+      final controlPort = '${qr.port}';
       final stored = await PcStore.setControlCredential(
         pcId: matches.single.id,
         deviceId: credential.deviceId,
         certificatePin: qr.pin,
         credential: credential.credential,
+        controlPort: controlPort,
       );
       if (!stored) throw StateError('Saved PC disappeared during pairing.');
+      final upgradedPc = matches.single.copyWith(
+        controlPort: controlPort,
+        controlDeviceId: credential.deviceId,
+        controlCertificatePin: qr.pin,
+        controlCredential: credential.credential,
+      );
+      await applyConnection(
+        upgradedPc.baseUrl,
+        credential.credential,
+        certificatePin: qr.pin,
+      );
       if (onUpdated != null) await onUpdated();
       if (!context.mounted) return true;
       ScaffoldMessenger.of(context).showSnackBar(

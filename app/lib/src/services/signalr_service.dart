@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:command/core/command_client/models/json_parse_helpers.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/services/pinned_signalr_transport.dart';
 import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/signalr_client.dart';
 import 'package:signalr_netcore/iretry_policy.dart';
@@ -388,6 +390,8 @@ class SignalRService {
   // nao atualizam", porque comando e REST e todo estado ao vivo e hub.
   String? _lastBaseUrl;
   String? _lastApiKey;
+  String? _lastBearerToken;
+  String? _lastCertificatePin;
   Timer? _retryTimer;
   int _retryCount = 0;
 
@@ -397,19 +401,28 @@ class SignalRService {
   final Future<String?> Function(SavedPc pc)? _addressResolver;
   final Future<SavedPc?> Function()? _activePcLoader;
   final void Function(String baseUrl, {String? apiKey})? _onBaseUrlResolved;
+  final void Function(SavedPc pc)? _onPcResolved;
   final List<int> _retryDelaysMs;
 
   @visibleForTesting
   String? get lastBaseUrl => _lastBaseUrl;
 
+  @visibleForTesting
+  String? get lastBearerToken => _lastBearerToken;
+
+  @visibleForTesting
+  String? get lastCertificatePin => _lastCertificatePin;
+
   SignalRService({
     Future<String?> Function(SavedPc pc)? addressResolver,
     Future<SavedPc?> Function()? activePcLoader,
     void Function(String baseUrl, {String? apiKey})? onBaseUrlResolved,
+    void Function(SavedPc pc)? onPcResolved,
     List<int> retryDelaysMs = const [2000, 5000, 10000, 20000, 30000],
   }) : _addressResolver = addressResolver,
        _activePcLoader = activePcLoader,
        _onBaseUrlResolved = onBaseUrlResolved,
+       _onPcResolved = onPcResolved,
        _retryDelaysMs = retryDelaysMs;
 
   Future<String> _resolveRetryBaseUrl(String currentUrl) async {
@@ -423,16 +436,28 @@ class SignalRService {
       final resolvedIp = await _addressResolver(activePc);
       if (resolvedIp == null || resolvedIp.isEmpty) return currentUrl;
 
-      final resolvedBaseUrl = 'http://$resolvedIp:${activePc.port}';
+      final updatedPc = activePc.copyWith(ip: resolvedIp);
+      final resolvedBaseUrl = updatedPc.baseUrl;
       _lastBaseUrl = resolvedBaseUrl;
-      final apiKey = activePc.apiKey ?? _lastApiKey;
-      if (_onBaseUrlResolved != null) {
-        _onBaseUrlResolved(resolvedBaseUrl, apiKey: apiKey);
+      if (updatedPc.hasPinnedControl) {
+        _lastBearerToken = updatedPc.controlCredential;
+        _lastCertificatePin = updatedPc.controlCertificatePin;
+        _lastApiKey = null;
+      }
+      final apiKey = updatedPc.apiKey ?? _lastApiKey;
+      if (_onPcResolved != null) {
+        _onPcResolved(updatedPc);
+      } else if (_onBaseUrlResolved != null) {
+        _onBaseUrlResolved(
+          resolvedBaseUrl,
+          apiKey: updatedPc.hasPinnedControl
+              ? updatedPc.controlCredential
+              : apiKey,
+        );
       } else {
         try {
           final client = Injector.get<CommandClient>();
-          client.setBaseUrl(resolvedBaseUrl);
-          if (apiKey != null) client.setApiKey(apiKey);
+          configureCommandClientForPc(client, updatedPc);
         } catch (e) {
           // Injector pode não estar inicializado em testes isolados.
           _logger.fine(
@@ -477,7 +502,12 @@ class SignalRService {
       }
       final targetUrl = await _resolveRetryBaseUrl(_lastBaseUrl ?? url);
       if (_stopped) return;
-      await init(targetUrl, apiKey: _lastApiKey);
+      await init(
+        targetUrl,
+        apiKey: _lastApiKey,
+        bearerToken: _lastBearerToken,
+        certificatePin: _lastCertificatePin,
+      );
     });
   }
 
@@ -499,16 +529,27 @@ class SignalRService {
   }
 
   /// Mascara o access_token da URL para log/exibição (a chave é um segredo).
-  static String _redactUrl(String url) =>
-      url.replaceAll(RegExp(r'access_token=[^&]+'), 'access_token=***');
+  static String _redactUrl(String url) => url
+      .replaceAll(RegExp(r'access_token=[^&\s]+'), 'access_token=***')
+      .replaceAll(RegExp(r'Bearer\s+\S+', caseSensitive: false), 'Bearer ***');
 
-  Future<void> init(String baseUrl, {String? apiKey}) async {
+  Future<void> init(
+    String baseUrl, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {
     if (_hubConnection != null) return;
 
     // Guardado para as retentativas — sem isto nao ha como refazer a conexao.
     _lastBaseUrl = baseUrl;
     _lastApiKey = apiKey;
+    _lastBearerToken = bearerToken;
+    _lastCertificatePin = certificatePin;
     _stopped = false;
+
+    final effectiveToken =
+        (bearerToken != null && bearerToken.isNotEmpty) ? bearerToken : apiKey;
 
     // Normalize Base URL (handle relative path)
     String hubUrl = baseUrl;
@@ -527,21 +568,34 @@ class SignalRService {
     }
 
     // SignalR via WebSocket autentica pela query string (?access_token=).
-    if (apiKey != null && apiKey.isNotEmpty) {
+    if (effectiveToken != null && effectiveToken.isNotEmpty) {
       final sep = hubUrl.contains('?') ? '&' : '?';
-      hubUrl += '${sep}access_token=${Uri.encodeQueryComponent(apiKey)}';
+      hubUrl += '${sep}access_token=${Uri.encodeQueryComponent(effectiveToken)}';
     }
 
-    // SEGURANÇA: a chave vai na query string (?access_token=) por exigência do
+    // SEGURANÇA: o token vai na query string (?access_token=) por exigência do
     // WebSocket do SignalR, mas NÃO deve vazar em log nem no diálogo de debug (que
-    // mostra currentUrl). Guarda/loga só a versão com a chave mascarada.
+    // mostra currentUrl). Guarda/loga só a versão com o token mascarado.
     currentUrl.value = _redactUrl(hubUrl);
     _logger.info('Connecting to SignalR Hub at ${_redactUrl(hubUrl)}');
     connectionStatus.value = "Connecting...";
 
     try {
+      final pinnedConfig = !kIsWeb
+          ? PinnedTlsConfig.tryFromBaseUrl(baseUrl, certificatePin)
+          : null;
+      final pinnedOptions = pinnedConfig != null
+          ? createPinnedSignalROptions(
+              pinnedConfig,
+              accessTokenFactory:
+                  effectiveToken != null && effectiveToken.isNotEmpty
+                      ? () async => effectiveToken
+                      : null,
+              logger: _logger,
+            )
+          : null;
       _hubConnection = HubConnectionBuilder()
-          .withUrl(hubUrl)
+          .withUrl(hubUrl, options: pinnedOptions)
           .withAutomaticReconnect(reconnectPolicy: _InfiniteRetryPolicy())
           .build();
     } catch (e) {
@@ -766,7 +820,12 @@ class SignalRService {
     }
   }
 
-  Future<void> updateUrl(String baseUrl, {String? apiKey}) async {
+  Future<void> updateUrl(
+    String baseUrl, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {
     lastSeen.value = null;
     isRevoked.value = false;
     // Marca como parada deliberada para o onclose do stop() abaixo nao agendar
@@ -787,6 +846,11 @@ class SignalRService {
         );
       }
     }
-    await init(baseUrl, apiKey: apiKey);
+    await init(
+      baseUrl,
+      apiKey: apiKey,
+      bearerToken: bearerToken,
+      certificatePin: certificatePin,
+    );
   }
 }
