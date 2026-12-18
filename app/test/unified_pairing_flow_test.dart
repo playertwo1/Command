@@ -4,7 +4,7 @@ import 'package:command/src/config/pairing_flow.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
