@@ -462,9 +462,11 @@ class PcDashboardCard extends StatelessWidget {
             width: selected ? 1.5 : 0.8,
           ),
         ),
-        child: InkWell(
+        child: AccessibleSurface(
           key: ValueKey('pc-target-${pc.id}'),
+          selected: selected,
           borderRadius: BorderRadius.circular(12),
+          enableInkSplash: true,
           onTap: () => onTargetSelected(pc),
           child: Padding(
             padding: const EdgeInsets.all(12),

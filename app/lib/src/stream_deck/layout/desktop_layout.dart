@@ -470,11 +470,21 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
           borderRadius: BorderRadius.circular(12),
         );
 
-        // Slot vazio: a própria célula (InkWell) seleciona/cria um botão novo.
+        // Slot vazio: a própria célula seleciona/cria um botão novo.
         if (existing == null) {
-          return InkWell(
+          final emptySlotLabel = tr(
+            'Espaço vazio linha {row}, coluna {col}',
+            {'row': row + 1, 'col': col + 1},
+          );
+          return AccessibleSurface(
             onTap: () => select(
-                DeckButton(id: '', row: row, column: col, label: '', action: null)),
+              DeckButton(id: '', row: row, column: col, label: '', action: null),
+            ),
+            semanticLabel: emptySlotLabel,
+            tooltip: emptySlotLabel,
+            selected: isSelectedPos,
+            excludeSemantics: true,
+            borderRadius: BorderRadius.circular(12),
             child: Container(
               decoration: decoration,
               child: const DeckEmptyTile(),

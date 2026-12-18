@@ -193,8 +193,10 @@ class _TemplateTile extends StatelessWidget {
           ? colors.primaryContainer.withValues(alpha: 0.45)
           : colors.surfaceContainerHighest.withValues(alpha: 0.5),
       borderRadius: BorderRadius.circular(12),
-      child: InkWell(
+      child: AccessibleSurface(
+        selected: selected,
         borderRadius: BorderRadius.circular(12),
+        enableInkSplash: true,
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(12),

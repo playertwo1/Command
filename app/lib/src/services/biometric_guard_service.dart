@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:command/core/core.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -328,10 +329,12 @@ class _PinVerifyDialogState extends State<_PinVerifyDialog> {
               style: TextStyle(color: Colors.white70, fontSize: 13),
             ),
             const SizedBox(height: 16),
-            TextField(
-              key: const Key('field_pin_verify'),
+            LabeledTextField(
+              fieldKey: const Key('field_pin_verify'),
               controller: _controller,
               autofocus: true,
+              labelText: tr('PIN de 4 dígitos'),
+              hintText: tr('Digite 4 números'),
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               maxLength: 4,

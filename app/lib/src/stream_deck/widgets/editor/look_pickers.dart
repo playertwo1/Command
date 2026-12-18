@@ -41,8 +41,16 @@ class IconGrid extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     Widget option(String? name) {
       final isSelected = selected == name;
-      return InkWell(
+      final label = name == null
+          ? tr('Sem ícone')
+          : tr('Ícone {name}', {'name': buttonIconLabel(name)});
+      return AccessibleSurface(
         onTap: () => onSelect(name),
+        semanticLabel: label,
+        tooltip: label,
+        selected: isSelected,
+        excludeSemantics: true,
+        borderRadius: BorderRadius.circular(4),
         child: Container(
           width: 40,
           height: 40,
@@ -52,7 +60,9 @@ class IconGrid extends StatelessWidget {
                 ? scheme.primary.withValues(alpha: 0.3)
                 : scheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: isSelected ? scheme.primary : scheme.outlineVariant),
+            border: Border.all(
+              color: isSelected ? scheme.primary : scheme.outlineVariant,
+            ),
           ),
           child: name == null
               ? Icon(Icons.block, color: scheme.onSurfaceVariant)
@@ -208,6 +218,18 @@ class ColorRow extends StatelessWidget {
     Colors.black,
   ];
 
+  static String colorName(Color color) {
+    final argb = color.toARGB32();
+    if (argb == Colors.grey[800]!.toARGB32()) return tr('Cinza escuro');
+    if (argb == Colors.red[900]!.toARGB32()) return tr('Vermelho');
+    if (argb == Colors.blue[900]!.toARGB32()) return tr('Azul');
+    if (argb == Colors.green[900]!.toARGB32()) return tr('Verde');
+    if (argb == Colors.orange[900]!.toARGB32()) return tr('Laranja');
+    if (argb == Colors.purple[900]!.toARGB32()) return tr('Roxo');
+    if (argb == Colors.black.toARGB32()) return tr('Preto');
+    return tr('Cor personalizada');
+  }
+
   final Color selected;
   final ValueChanged<Color> onSelect;
 
@@ -217,21 +239,29 @@ class ColorRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Wrap(
       spacing: 8,
-      children: palette
-          .map((c) => InkWell(
-                onTap: () => onSelect(c),
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: c,
-                    shape: BoxShape.circle,
-                    border: selected == c ? Border.all(color: Colors.white, width: 2) : null,
-                    boxShadow: const [BoxShadow(blurRadius: 2, color: Colors.black26)],
-                  ),
-                ),
-              ))
-          .toList(),
+      children: palette.map((c) {
+        final label = tr('Cor {name}', {'name': colorName(c)});
+        return AccessibleSurface(
+          onTap: () => onSelect(c),
+          semanticLabel: label,
+          tooltip: label,
+          selected: selected == c,
+          excludeSemantics: true,
+          shape: BoxShape.circle,
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: c,
+              shape: BoxShape.circle,
+              border: selected == c
+                  ? Border.all(color: Colors.white, width: 2)
+                  : null,
+              boxShadow: const [BoxShadow(blurRadius: 2, color: Colors.black26)],
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 }

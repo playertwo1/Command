@@ -143,9 +143,11 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
               child: Row(
                 children: [
                   Expanded(
-                    child: InkWell(
+                    child: AccessibleSurface(
                       onTap: () => setState(() => _sortIndex = 0),
+                      selected: _sortIndex == 0,
                       borderRadius: BorderRadius.circular(8),
+                      enableInkSplash: true,
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
@@ -179,9 +181,11 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                     ),
                   ),
                   Expanded(
-                    child: InkWell(
+                    child: AccessibleSurface(
                       onTap: () => setState(() => _sortIndex = 1),
+                      selected: _sortIndex == 1,
                       borderRadius: BorderRadius.circular(8),
+                      enableInkSplash: true,
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(

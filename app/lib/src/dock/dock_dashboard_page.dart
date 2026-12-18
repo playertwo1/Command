@@ -813,18 +813,18 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               ),
             ),
             const SizedBox(width: 4),
-            InkWell(
+            AccessibleIconButton(
               key: const ValueKey('dock_feedback_dismiss'),
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => setState(() => _feedback = null),
-              child: const Padding(
-                padding: EdgeInsets.all(2),
-                child: Icon(
-                  Icons.close,
-                  color: DockDashboardPage.mutedText,
-                  size: 16,
-                ),
+              tooltip: tr('Fechar aviso'),
+              onPressed: () => setState(() => _feedback = null),
+              icon: const Icon(
+                Icons.close,
+                color: DockDashboardPage.mutedText,
               ),
+              iconSize: 16,
+              padding: const EdgeInsets.all(2),
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              visualDensity: VisualDensity.compact,
             ),
           ],
         ),

@@ -156,7 +156,12 @@ class ConfigPageState extends State<ConfigPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Nome do PC')),
-        content: TextField(controller: ctrl, autofocus: true),
+        content: LabeledTextField(
+          controller: ctrl,
+          autofocus: true,
+          labelText: tr('Nome do PC'),
+          hintText: tr('Ex.: Notebook Sala'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
