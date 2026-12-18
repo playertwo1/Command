@@ -19,7 +19,12 @@ class _MockCommandClient extends Mock implements CommandClient {}
 
 class _FakeSignalRService extends SignalRService {
   @override
-  Future<void> updateUrl(String newUrl, {String? apiKey}) async {}
+  Future<void> updateUrl(
+    String newUrl, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {}
 }
 
 ThemeData _lightTheme() =>

@@ -18,11 +18,27 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _MockCommandClient extends Mock implements CommandClient {}
 
 class _RecordingSignalRService extends SignalRService {
-  final List<({String baseUrl, String? apiKey})> updatedUrls = [];
+  final List<
+      ({
+        String baseUrl,
+        String? apiKey,
+        String? bearerToken,
+        String? certificatePin,
+      })> updatedUrls = [];
 
   @override
-  Future<void> updateUrl(String baseUrl, {String? apiKey}) async {
-    updatedUrls.add((baseUrl: baseUrl, apiKey: apiKey));
+  Future<void> updateUrl(
+    String baseUrl, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {
+    updatedUrls.add((
+      baseUrl: baseUrl,
+      apiKey: apiKey,
+      bearerToken: bearerToken,
+      certificatePin: certificatePin,
+    ));
   }
 }
 
@@ -281,13 +297,20 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(fallbackService.calls, equals(1));
-        verify(() => client.setBaseUrl('http://192.168.1.55:4787')).called(1);
+        verify(
+          () => client.configurePinnedHttps(
+            baseUrl: 'https://192.168.1.55:4788',
+            bearerToken: 'cred-123',
+            certificatePin: 'pin-123',
+          ),
+        ).called(1);
         expect(signalR.updatedUrls, hasLength(1));
         expect(
           signalR.updatedUrls.first.baseUrl,
-          equals('http://192.168.1.55:4787'),
+          equals('https://192.168.1.55:4788'),
         );
-        expect(signalR.updatedUrls.first.apiKey, equals('api-key-1'));
+        expect(signalR.updatedUrls.first.bearerToken, equals('cred-123'));
+        expect(signalR.updatedUrls.first.certificatePin, equals('pin-123'));
         expect((await PcStore.current())?.ip, equals('192.168.1.55'));
 
         // Tap Configurações -> navigates to /config

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/remote_input/keyboard_input_queue.dart';
@@ -139,8 +140,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       if (_clientForPc != null) {
         _client = _clientForPc(_activePc!);
       } else {
-        _client = CommandClient(baseUrl: _activePc!.baseUrl)
-          ..setApiKey(_activePc!.apiKey);
+        _client = createCommandClientForPc(_activePc!);
       }
     }
 
@@ -149,11 +149,14 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
 
   void startStream() {
     if (!_streamEnabled || _activePc == null) return;
-    final url = _activePc!.baseUrl;
+    final pc = _activePc!;
+    final url = pc.baseUrl;
     if (url.isEmpty) return;
     _streamController.start(
       baseUrl: url,
-      apiKey: _activePc!.apiKey,
+      apiKey: pc.hasPinnedControl ? null : pc.apiKey,
+      bearerToken: pc.hasPinnedControl ? pc.controlCredential : null,
+      certificatePin: pc.hasPinnedControl ? pc.controlCertificatePin : null,
     );
   }
 
@@ -270,8 +273,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       if (_disposed) return;
 
       _activePc = pc;
-      _client = _clientForPc?.call(pc) ??
-          (CommandClient(baseUrl: pc.baseUrl)..setApiKey(pc.apiKey));
+      _client = _clientForPc?.call(pc) ?? createCommandClientForPc(pc);
       _notify();
     } finally {
       _switchingPc = false;

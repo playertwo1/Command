@@ -56,7 +56,12 @@ Future<BackupImportResult?> runBackupImportFlow(
 
   BackupImportResult result;
   try {
-    result = await client.importBackupDetailed(bytes);
+    result = await runWithBlockingProgress(
+      context,
+      message: tr('Importando backup para o PC...'),
+      icon: Icons.upload_file_rounded,
+      action: () => client.importBackupDetailed(bytes!),
+    );
   } on PrivilegedImportBlockedException catch (blocked) {
     if (!context.mounted) return null;
     if (!blocked.canStripPrivileged) {
@@ -66,7 +71,12 @@ Future<BackupImportResult?> runBackupImportFlow(
     final stripSafe = await _showPrivilegedWarningDialog(context, blocked);
     if (stripSafe != true || !context.mounted) return null;
     try {
-      result = await client.importBackupDetailed(bytes, stripPrivileged: true);
+      result = await runWithBlockingProgress(
+        context,
+        message: tr('Importando botões seguros para o PC...'),
+        icon: Icons.upload_file_rounded,
+        action: () => client.importBackupDetailed(bytes!, stripPrivileged: true),
+      );
     } catch (e) {
       if (context.mounted) {
         messenger.showSnackBar(SnackBar(content: Text(_errorText(e))));
