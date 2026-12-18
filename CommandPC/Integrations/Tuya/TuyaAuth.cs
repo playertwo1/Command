@@ -24,12 +24,11 @@ namespace Command.Services.Tuya
         private const string AuthHost = "https://apigw.iotbing.com";
 
         private readonly HttpClient _http;
-        private readonly ILogger _logger;
 
         public TuyaAuth(HttpClient http, ILogger logger)
         {
             _http = http;
-            _logger = logger;
+            _ = logger;
         }
 
         /// <summary>Pede um token de QR. O conteudo a codificar no QR e o QrPayload.</summary>

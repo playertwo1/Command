@@ -278,10 +278,12 @@ namespace Command.Services
                         ReleaseDC(IntPtr.Zero, sDC);
                     }
                 }
+#pragma warning disable CA1031 // Captura excecao da thread de captura GDI para relancar na thread chamadora
                 catch (Exception ex)
                 {
                     threadEx = ex;
                 }
+#pragma warning restore CA1031
             })
             {
                 IsBackground = true

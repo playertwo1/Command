@@ -87,18 +87,20 @@ namespace Command.Services.Tuya
                     expireSeconds = await ConnectOnceAsync(ct);
                     backoff = TimeSpan.FromSeconds(1);
                 }
+#pragma warning disable CA1031 // MQTT reconnect loop retries with backoff on any connection error
                 catch (Exception ex)
                 {
                     _logger.LogWarning("Tuya MQTT: falha ao conectar ({Msg}); nova tentativa em {S}s",
                         ex.Message, backoff.TotalSeconds);
-                    try { await Task.Delay(backoff, ct); } catch { return; }
+                    try { await Task.Delay(backoff, ct); } catch (OperationCanceledException) { return; }
                     backoff = TimeSpan.FromSeconds(Math.Min(backoff.TotalSeconds * 2, 60));
                     continue;
                 }
+#pragma warning restore CA1031
 
                 // Renova ~60s antes de expirar. Credencial nova exige conexao nova.
                 var wait = TimeSpan.FromSeconds(Math.Max(expireSeconds - 60, 30));
-                try { await Task.Delay(wait, ct); } catch { return; }
+                try { await Task.Delay(wait, ct); } catch (OperationCanceledException) { return; }
             }
         }
 
@@ -165,7 +167,9 @@ namespace Command.Services.Tuya
 
             if (old != null)
             {
+#pragma warning disable CA1031 // Best-effort disconnect of superseded MQTT client during reconnect
                 try { await old.DisconnectAsync(); } catch { }
+#pragma warning restore CA1031
                 old.Dispose();
             }
 
@@ -219,20 +223,24 @@ namespace Command.Services.Tuya
 
                 if (report.Changes.Count > 0) StatusReported?.Invoke(report);
             }
+#pragma warning disable CA1031 // Isolate malformed MQTT payloads
             catch (Exception ex)
             {
                 _logger.LogWarning("Tuya MQTT: payload ilegivel: {Msg}", ex.Message);
             }
+#pragma warning restore CA1031
 
             return Task.CompletedTask;
         }
 
         public async ValueTask DisposeAsync()
         {
-            try { _cts?.Cancel(); } catch { }
+            try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
             if (_client != null)
             {
+#pragma warning disable CA1031 // Best-effort MQTT disconnect during disposal
                 try { await _client.DisconnectAsync(); } catch { }
+#pragma warning restore CA1031
                 _client.Dispose();
                 _client = null;
             }

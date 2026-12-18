@@ -83,11 +83,14 @@ namespace Command.Auth
             {
                 _records = JsonSerializer.Deserialize<List<DeviceCredentialRecord>>(SecretFile.ReadAllText(_path)) ?? new();
             }
-            catch
+#pragma warning disable CA1031 // Fail closed with empty store if credential file is corrupt or unreadable
+            catch (Exception ex)
             {
                 // Corrupt/unreadable credential storage must not authenticate devices.
+                Log.Warning(ex, "PairedDeviceCredentialStore: falha ao carregar credenciais pareadas em {Path}", _path);
                 _records = new List<DeviceCredentialRecord>();
             }
+#pragma warning restore CA1031
             return _records;
         }
 

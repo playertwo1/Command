@@ -102,10 +102,12 @@ namespace Command.Services
                 if (File.Exists(ConfigPath))
                     return JsonSerializer.Deserialize<TuyaConfig>(SecretFile.ReadAllText(ConfigPath)) ?? new TuyaConfig();
             }
+#pragma warning disable CA1031 // Fallback to empty Tuya config on unreadable file
             catch (Exception ex)
             {
                 _logger.LogWarning("Tuya: config ilegivel ({Msg}); comecando do zero", ex.Message);
             }
+#pragma warning restore CA1031
             return new TuyaConfig();
         }
 
@@ -130,11 +132,13 @@ namespace Command.Services
                 else
                     File.Move(tmp, path);
             }
+#pragma warning disable CA1031 // Best-effort Tuya config persistence
             catch (Exception ex)
             {
                 _logger.LogError("Tuya: falha ao salvar config: {Msg}", ex.Message);
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
+#pragma warning restore CA1031
         }
 
         // ---- Pareamento por QR ----
@@ -368,7 +372,9 @@ namespace Command.Services
                 if (oldMqtt != null)
                 {
                     try { await oldMqtt.DisposeAsync(); }
+#pragma warning disable CA1031 // Best-effort disposal of previous MQTT client
                     catch (Exception ex) { _logger.LogDebug("Tuya: falha ao encerrar MQTT anterior: {Msg}", ex.Message); }
+#pragma warning restore CA1031
                 }
 
                 if (committed)
@@ -535,11 +541,13 @@ namespace Command.Services
                         File.Delete(path);
                         if (File.Exists(path)) throw new IOException("O arquivo de sessão ainda existe.");
                     }
+#pragma warning disable CA1031 // Record cleanup error while continuing revocation
                     catch (Exception ex)
                     {
                         cleanupError ??= ex;
                         _logger.LogWarning("Tuya: falha ao remover arquivo da sessão local ({Msg})", ex.Message);
                     }
+#pragma warning restore CA1031
                 }
             }
 
@@ -566,11 +574,13 @@ namespace Command.Services
             if (oldMqtt != null)
             {
                 try { await oldMqtt.DisposeAsync(); }
+#pragma warning disable CA1031 // Record MQTT disposal error while continuing revocation
                 catch (Exception ex)
                 {
                     cleanupError ??= ex;
                     _logger.LogWarning("Tuya: falha ao encerrar conexão MQTT na revogação ({Msg})", ex.Message);
                 }
+#pragma warning restore CA1031
             }
 
             ConnectionChanged?.Invoke(false);
@@ -611,7 +621,9 @@ namespace Command.Services
         private async Task BroadcastButtonStateAsync(TuyaButtonState state)
         {
             try { await _hub.Clients.All.SendAsync("ReceiveTuyaButtonState", state.ToPayload()); }
+#pragma warning disable CA1031 // Best-effort SignalR broadcast
             catch (Exception ex) { _logger.LogDebug("Tuya: broadcast do botao falhou: {Msg}", ex.Message); }
+#pragma warning restore CA1031
         }
 
         public object GetStatePayload() => new
@@ -645,7 +657,9 @@ namespace Command.Services
         private async Task BroadcastStateAsync()
         {
             try { await _hub.Clients.All.SendAsync("ReceiveTuyaState", GetStatePayload()); }
+#pragma warning disable CA1031 // Best-effort SignalR broadcast
             catch (Exception ex) { _logger.LogDebug("Tuya: broadcast falhou: {Msg}", ex.Message); }
+#pragma warning restore CA1031
         }
 
         public async ValueTask DisposeAsync()

@@ -39,7 +39,7 @@ namespace Command.Services
         private async Task WatchdogAsync(CancellationToken ct)
         {
             // Nao competir com o resto do startup.
-            try { await Task.Delay(3000, ct); } catch { return; }
+            try { await Task.Delay(3000, ct); } catch (OperationCanceledException) { return; }
 
             while (!ct.IsCancellationRequested)
             {
@@ -52,6 +52,7 @@ namespace Command.Services
                         _logger.LogInformation("Tuya auto-connect: conectado.");
                     }
                 }
+#pragma warning disable CA1031 // Auto-connect watchdog retries on any transient failure
                 catch (Exception ex)
                 {
                     // Sem internet ou token revogado: tenta de novo no proximo ciclo. A
@@ -65,14 +66,15 @@ namespace Command.Services
                     else
                         _logger.LogDebug("Tuya auto-connect: {Msg}", ex.Message);
                 }
+#pragma warning restore CA1031
 
-                try { await Task.Delay(Interval, ct); } catch { return; }
+                try { await Task.Delay(Interval, ct); } catch (OperationCanceledException) { return; }
             }
         }
 
         public async Task StopAsync(CancellationToken cancellationToken)
         {
-            try { _cts?.Cancel(); } catch { }
+            try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
             await _tuya.DisposeAsync();
         }
     }

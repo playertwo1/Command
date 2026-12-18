@@ -235,6 +235,7 @@ namespace Command.Services
                     Item = dto
                 };
             }
+#pragma warning disable CA1031 // Fronteira de gravacao de upload limpa temporario, registra erro e retorna resultado estruturado
             catch (Exception ex)
             {
                 TryDeleteFile(tmpPath);
@@ -246,6 +247,7 @@ namespace Command.Services
                     ErrorMessage = $"Falha ao gravar arquivo: {ex.Message}"
                 };
             }
+#pragma warning restore CA1031
         }
 
         public async Task<FileDownloadResult> GetFileForDownloadAsync(
@@ -873,6 +875,7 @@ namespace Command.Services
                     BytesReceived = currentLength
                 };
             }
+#pragma warning disable CA1031 // Fronteira de gravacao de bloco registra erro e retorna ChunkUploadResult estruturado
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Falha durante gravação de bloco para {FileName}", cleanName);
@@ -883,6 +886,7 @@ namespace Command.Services
                     ErrorMessage = $"Falha ao gravar bloco: {ex.Message}"
                 };
             }
+#pragma warning restore CA1031
         }
 
         public ResumableUploadStatusResult GetUploadStatus(string uploadId, string rootId, string fileName)
@@ -951,7 +955,8 @@ namespace Command.Services
             {
                 if (File.Exists(path)) File.Delete(path);
             }
-            catch { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 

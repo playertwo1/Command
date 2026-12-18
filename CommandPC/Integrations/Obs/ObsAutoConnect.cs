@@ -38,7 +38,7 @@ namespace Command.Services
         private async Task WatchdogAsync(CancellationToken ct)
         {
             // Pequeno atraso pra não competir com o resto do startup.
-            try { await Task.Delay(2000, ct); } catch { return; }
+            try { await Task.Delay(2000, ct); } catch (OperationCanceledException) { return; }
 
             while (!ct.IsCancellationRequested)
             {
@@ -50,19 +50,21 @@ namespace Command.Services
                         _logger.LogInformation("OBS auto-connect: conectado.");
                     }
                 }
+#pragma warning disable CA1031 // Auto-connect watchdog retries on any transient failure
                 catch (Exception ex)
                 {
                     // OBS fechado / handshake falhou: tenta de novo no próximo ciclo.
                     _logger.LogDebug("OBS auto-connect: {Msg}", ex.Message);
                 }
+#pragma warning restore CA1031
 
-                try { await Task.Delay(Interval, ct); } catch { return; }
+                try { await Task.Delay(Interval, ct); } catch (OperationCanceledException) { return; }
             }
         }
 
         public Task StopAsync(CancellationToken cancellationToken)
         {
-            try { _cts?.Cancel(); } catch { }
+            try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
             _obs.Disconnect();
             return Task.CompletedTask;
         }

@@ -72,7 +72,12 @@ namespace Command.Services
         public ObsConfig LoadConfig()
         {
             try { if (File.Exists(ConfigPath)) return JsonSerializer.Deserialize<ObsConfig>(SecretFile.ReadAllText(ConfigPath)) ?? new ObsConfig(); }
-            catch { }
+#pragma warning disable CA1031 // Fallback to default OBS config on IO, JSON, or DPAPI read failure
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "OBS: falha ao carregar configuracao em {Path}", ConfigPath);
+            }
+#pragma warning restore CA1031
             return new ObsConfig();
         }
 
@@ -81,7 +86,13 @@ namespace Command.Services
 
         public void SaveConfig(ObsConfig c)
         {
-            try { SecretFile.WriteAllText(ConfigPath, JsonSerializer.Serialize(c)); } catch { }
+            try { SecretFile.WriteAllText(ConfigPath, JsonSerializer.Serialize(c)); }
+#pragma warning disable CA1031 // Best-effort persistence: log failure without crashing caller
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "OBS: falha ao salvar configuracao em {Path}", ConfigPath);
+            }
+#pragma warning restore CA1031
         }
 
         public object GetStatePayload() => new
@@ -157,11 +168,13 @@ namespace Command.Services
                 }
                 await SendAsync(new { op = 1, d = identify });
             }
+#pragma warning disable CA1031 // Handshake fault boundary: propagate failure via TaskCompletionSource
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "OBS: falha no handshake (Hello)");
                 _identifiedTcs?.TrySetException(ex);
             }
+#pragma warning restore CA1031
         }
 
         private static string ComputeAuth(string password, string salt, string challenge)
@@ -202,14 +215,22 @@ namespace Command.Services
                     }
                 _audioInputs = inputs;
             }
+#pragma warning disable CA1031 // Best-effort OBS state refresh
             catch (Exception ex) { _logger.LogWarning("OBS RefreshState: {Msg}", ex.Message); }
+#pragma warning restore CA1031
             await BroadcastAsync();
         }
 
         private async Task<bool> BoolReq(string req, string prop)
         {
             try { var r = await RequestAsync(req); return r.TryGetProperty(prop, out var v) && (v.ValueKind == JsonValueKind.True); }
-            catch { return false; }
+#pragma warning disable CA1031 // Best-effort OBS boolean query fallback
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "OBS: falha na consulta booleana {Request}", req);
+                return false;
+            }
+#pragma warning restore CA1031
         }
 
         // ---- Ações ----
@@ -427,7 +448,9 @@ namespace Command.Services
                         break;
                 }
             }
+#pragma warning disable CA1031 // Isolate malformed OBS WebSocket frames
             catch (Exception ex) { _logger.LogDebug(ex, "OBS: mensagem inválida"); }
+#pragma warning restore CA1031
         }
 
         private void HandleEvent(JsonElement d)
@@ -464,13 +487,19 @@ namespace Command.Services
 
         private async Task BroadcastAsync()
         {
-            try { await _hub.Clients.All.SendAsync("ReceiveObsState", GetStatePayload()); } catch { }
+            try { await _hub.Clients.All.SendAsync("ReceiveObsState", GetStatePayload()); }
+#pragma warning disable CA1031 // Best-effort SignalR broadcast
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "OBS: falha ao transmitir estado (ReceiveObsState)");
+            }
+#pragma warning restore CA1031
         }
 
         public void Disconnect()
         {
-            try { _readCts?.Cancel(); } catch { }
-            try { _ws?.Dispose(); } catch { }
+            try { _readCts?.Cancel(); } catch (ObjectDisposedException) { }
+            try { _ws?.Dispose(); } catch (ObjectDisposedException) { } catch (WebSocketException) { }
             _ws = null;
             Connected = false;
             CurrentScene = null;

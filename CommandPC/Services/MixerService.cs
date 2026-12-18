@@ -45,11 +45,13 @@ namespace Command.Services
                 using var device = en.GetDefaultAudioEndpoint(flow, Role.Multimedia);
                 return device?.ID;
             }
+#pragma warning disable CA1031 // Consulta de endpoint padrao NAudio/COM retorna null quando nao ha dispositivo
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Mixer: sem dispositivo padrao para {Flow}", flow);
                 return null;
             }
+#pragma warning restore CA1031
         }
 
         public virtual string? GetDefaultDevice(bool input)
@@ -81,11 +83,13 @@ namespace Command.Services
 
             MMDevice? device;
             try { device = en.GetDevice(deviceId); }
+#pragma warning disable CA1031 // Resolucao de dispositivo NAudio/COM retorna null quando o device nao existe
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Mixer: dispositivo '{Id}' nao encontrado", deviceId);
                 return null;
             }
+#pragma warning restore CA1031
             if (device == null) return null;
 
             // O MMDevice e um proxy COM: liberar aqui, sempre. Guardar um vivo por chamada foi

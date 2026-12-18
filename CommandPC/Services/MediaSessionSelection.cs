@@ -155,11 +155,13 @@ namespace Command.Services
             // Proxy do manager preso a outra thread: o RunAsync do serviço precisa ver isto
             // para recriar o manager.
             catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+#pragma warning disable CA1031 // Sessao WinRT pode encerrar durante o comando; retorna SessionGone com log
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Mídia: a sessão '{Id}' sumiu durante o comando '{Command}'.", id, command);
                 return Fail(MediaErrors.SessionGone, id);
             }
+#pragma warning restore CA1031
         }
 
         private static MediaCommandResult Fail(string error, string? id = null, int candidates = 0) =>

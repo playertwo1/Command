@@ -7,7 +7,6 @@ namespace Command.Lib
     public class Log
     {
         #region Constants
-        private const bool GenerateStartingLogs = true;
         private const long MaxLogSize = 5 * 1024 * 1024;
         #endregion // Constants
 
@@ -44,10 +43,12 @@ namespace Command.Lib
                     NLog.LogManager.Configuration = config;
                 }
             }
+#pragma warning disable CA1031 // Bootstrap logging fallback: NLog is not ready yet and must never crash startup
             catch
             {
                 // Swallow - fallback to NLog default configuration
             }
+#pragma warning restore CA1031
 
             _logger = NLog.LogManager.GetCurrentClassLogger();
         }
@@ -173,10 +174,12 @@ namespace Command.Lib
                 var file = new FileInfo(path);
                 if (file.Exists && file.Length > 10 * MaxLogSize) file.Delete();
             }
+#pragma warning disable CA1031 // Bootstrap pre-NLog cleanup: best-effort legacy log removal before logger initialization
             catch
             {
                 // Em uso por outra instância ou sem permissão: fica para a próxima.
             }
+#pragma warning restore CA1031
         }
 
         private static string GetPlaformFolder()

@@ -218,20 +218,25 @@ namespace Command.Services
                         subnetMask = unicast.IPv4Mask?.ToString();
                     }
                 }
-                catch
+#pragma warning disable CA1031 // Best-effort per-interface IP inspection
+                catch (Exception ex)
                 {
-                    // Ignora falha ao ler IP de uma interface específica
+                    Lib.Log.Debug(ex, "Power: falha ao ler IP da interface {Interface}", nic.Name);
                 }
+#pragma warning restore CA1031
 
                 byte[] macBytes;
                 try
                 {
                     macBytes = nic.GetPhysicalAddress().GetAddressBytes();
                 }
-                catch
+#pragma warning disable CA1031 // Best-effort per-interface MAC inspection
+                catch (Exception ex)
                 {
+                    Lib.Log.Debug(ex, "Power: falha ao ler MAC da interface {Interface}", nic.Name);
                     macBytes = Array.Empty<byte>();
                 }
+#pragma warning restore CA1031
 
                 result.Add(new WakeInterfaceSnapshot(
                     Name: nic.Name ?? string.Empty,
@@ -361,10 +366,12 @@ namespace Command.Services
                     });
                 }
             }
+#pragma warning disable CA1031 // Best-effort WoL network interface inspection
             catch (Exception ex)
             {
                 _logger?.LogWarning(ex, "Erro ao inspecionar interfaces de rede para Wake-on-LAN");
             }
+#pragma warning restore CA1031
 
             // Prioridade: Ethernet com IPv4 > Ethernet sem IP > Wi-Fi com IPv4 > Wi-Fi sem IP > Outra física
             var orderedCandidates = candidates
@@ -488,7 +495,12 @@ namespace Command.Services
                 {
                     job = _jobHistory.GetOrCreateJob(reqId, actionType, Environment.MachineName, deviceId, out _);
                 }
-                catch { }
+#pragma warning disable CA1031 // Job tracking failure must not block power action execution
+                catch (Exception ex)
+                {
+                    Lib.Log.Warning(ex, "Power: falha ao criar job de historico para {ActionType} ({RequestId})", actionType, reqId);
+                }
+#pragma warning restore CA1031
             }
 
             bool executionResult = false;
@@ -515,12 +527,14 @@ namespace Command.Services
                     executionResult = PerformExitWindows(action == "restart");
                 }
             }
+#pragma warning disable CA1031 // Power action fault boundary returns structured failure result
             catch (Exception ex)
             {
                 _logger?.LogError(ex, "Falha ao executar ação de energia '{Action}'", action);
                 executionResult = false;
                 errorMessage = ex.Message;
             }
+#pragma warning restore CA1031
 
             if (executionResult)
             {
@@ -697,7 +711,12 @@ namespace Command.Services
                     {
                         job = _jobHistory.GetOrCreateJob(reqId, actionType, Environment.MachineName, deviceId, out _);
                     }
-                    catch { }
+#pragma warning disable CA1031 // Job tracking failure must not block lid policy update
+                    catch (Exception ex)
+                    {
+                        Lib.Log.Warning(ex, "Power: falha ao criar job de historico para politica da tampa {ActionType} ({RequestId})", actionType, reqId);
+                    }
+#pragma warning restore CA1031
                 }
 
                 var result = ExecuteLidPolicyUpdateLocked(request.KeepAwakeOnAc);
@@ -1203,11 +1222,13 @@ namespace Command.Services
 
                 return JsonSerializer.Deserialize<LidPolicyPersistedState>(json);
             }
+#pragma warning disable CA1031 // Best-effort lid policy state persistence read
             catch (Exception ex)
             {
                 _logger?.LogWarning(ex, "Falha ao ler estado persistido da política da tampa.");
                 return null;
             }
+#pragma warning restore CA1031
         }
 
         private void SaveLidPersistedState(LidPolicyPersistedState state)
@@ -1233,10 +1254,12 @@ namespace Command.Services
                     File.Delete(_lidStateFilePath);
                 }
             }
+#pragma warning disable CA1031 // Best-effort lid policy state persistence cleanup
             catch (Exception ex)
             {
                 _logger?.LogWarning(ex, "Falha ao remover estado persistido da política da tampa.");
             }
+#pragma warning restore CA1031
         }
 
         private sealed class LidPolicyPersistedState
