@@ -3,8 +3,8 @@ import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
 import 'package:command/src/remote_input/trackpad_header_widgets.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 class TrackpadSurface extends StatelessWidget {
   final DesktopStreamController streamController;

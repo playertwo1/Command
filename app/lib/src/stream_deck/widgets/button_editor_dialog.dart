@@ -1,6 +1,6 @@
 import 'package:command/src/stream_deck/widgets/button_property_panel.dart';
 import 'package:command/core/core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ButtonEditorDialog extends StatelessWidget {
   final DeckButton button;

@@ -3,7 +3,7 @@ import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
 import 'package:command/src/stream_deck/stream_deck_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -403,7 +403,7 @@ void main() {
       final reorderable = tester.widget<ReorderableListView>(
         find.byType(ReorderableListView),
       );
-      reorderable.onReorder?.call(1, 0);
+      reorderable.onReorderItem?.call(1, 0);
       await tester.pumpAndSettle();
       expect(client.reorderCalls.last.take(2).toList(), ['p2', 'p1']);
 

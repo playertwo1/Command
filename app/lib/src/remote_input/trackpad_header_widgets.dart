@@ -2,7 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/remote_input/trackpad_session_coordinator.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract final class TrackpadPalette {
   static const Color amethystAccent = Color(0xFFA78BFA);

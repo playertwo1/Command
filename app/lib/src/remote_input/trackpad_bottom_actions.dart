@@ -1,6 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/remote_input/trackpad_header_widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class TrackpadBottomActions extends StatelessWidget {
   final bool showKeyboardPanel;

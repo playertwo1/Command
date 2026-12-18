@@ -9,8 +9,8 @@ import 'package:command/src/remote_input/trackpad_keyboard_panel.dart';
 import 'package:command/src/remote_input/trackpad_session_coordinator.dart';
 import 'package:command/src/remote_input/trackpad_surface.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 export 'trackpad_keyboard_panel.dart' show KeyboardInputMode;
 export 'trackpad_session_coordinator.dart' show RemoteInputStatus;

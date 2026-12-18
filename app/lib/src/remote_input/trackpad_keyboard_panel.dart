@@ -1,7 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/remote_input/keyboard_input_queue.dart';
 import 'package:command/src/remote_input/trackpad_header_widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum KeyboardInputMode {
   live,
