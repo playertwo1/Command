@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -192,10 +191,7 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
   Widget _buildNowPlaying(Map<String, dynamic> np) {
     final title = np['title'] as String?;
     final artist = np['artist'] as String?;
-    var thumb = np['thumbnailBase64'] as String?;
-    if (thumb != null && thumb.startsWith('data:')) {
-      thumb = thumb.substring(thumb.indexOf(',') + 1);
-    }
+    final thumb = np['thumbnailBase64'] as String?;
     if (title == null || title.isEmpty) {
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -206,15 +202,15 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
         ],
       );
     }
-    Widget? cover;
-    if (thumb != null && thumb.isNotEmpty) {
-      try {
-        cover = Image.memory(base64Decode(thumb),
+    final bytes = Base64ImageCache.decode(thumb);
+    final Widget? cover = bytes == null
+        ? null
+        : Image.memory(
+            bytes,
             fit: BoxFit.cover,
             gaplessPlayback: true,
-            errorBuilder: (_, __, ___) => const Icon(Icons.music_note));
-      } catch (_) {}
-    }
+            errorBuilder: (_, __, ___) => const Icon(Icons.music_note),
+          );
     return Padding(
       padding: const EdgeInsets.all(4),
       child: Column(

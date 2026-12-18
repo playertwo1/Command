@@ -339,9 +339,9 @@ namespace Command
 
                             // Telemetria de hardware (Command)
                             endpoints.MapGet("/api/metrics", (Command.Services.SystemMonitorService monitor) =>
-                                Microsoft.AspNetCore.Http.Results.Ok(monitor.LastStats.UptimeSeconds > 0 ? monitor.LastStats : monitor.SampleStats()));
+                                Microsoft.AspNetCore.Http.Results.Ok(monitor.GetMetricsSnapshot()));
                             endpoints.MapGet("/api/v1/metrics", (Command.Services.SystemMonitorService monitor) =>
-                                Microsoft.AspNetCore.Http.Results.Ok(monitor.LastStats.UptimeSeconds > 0 ? monitor.LastStats : monitor.SampleStats()));
+                                Microsoft.AspNetCore.Http.Results.Ok(monitor.GetMetricsSnapshot()));
 
                             // Serviços do Windows sob allowlist (Command v0.2 - S3)
                             endpoints.MapGet("/api/services", (Command.Services.IWindowsServiceMonitor svc, string? names) =>

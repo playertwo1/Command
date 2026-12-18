@@ -74,10 +74,8 @@ namespace Command.Tests
             fakeDevice.SetupGet(d => d.Mute).Returns(false);
             fakeDevice.Setup(d => d.Sessions).Returns(new List<Command.Audio.IAudioSession>());
 
-            mockEnum.Setup(e => e.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
-                .Returns(new List<Command.Audio.IAudioDevice> { fakeDevice.Object });
-            mockEnum.Setup(e => e.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
-                .Returns(new List<Command.Audio.IAudioDevice>());
+            mockEnum.Setup(e => e.GetDevice("out-2"))
+                .Returns(fakeDevice.Object);
 
             var mockLoggerSvc = new Mock<ILogger<MixerService>>();
             var mockService = new Mock<MixerService>(mockLoggerSvc.Object, mockEnum.Object) { CallBase = true };
@@ -105,6 +103,10 @@ namespace Command.Tests
 
             Assert.NotNull(result);
             Assert.Equal(200, result.StatusCode);
+            mockEnum.Verify(e => e.GetDevice("out-2"), Times.Once);
+            mockEnum.Verify(e => e.EnumerateAudioEndPoints(It.IsAny<DataFlow>(), It.IsAny<DeviceState>()), Times.Never);
+            fakeDevice.VerifyGet(d => d.Sessions, Times.Never);
+            fakeDevice.Verify(d => d.Dispose(), Times.Once);
             mockService.Verify(s => s.SetDefaultDevice("out-2"), Times.Once);
             mockClientProxy.Verify(
                 p => p.SendCoreAsync("ReceiveWindowsState", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()),
@@ -121,8 +123,8 @@ namespace Command.Tests
         public async Task SetDefaultDevice_UnknownDevice_ReturnsNotFound()
         {
             var mockEnum = new Mock<Command.Audio.IAudioDeviceEnumerator>();
-            mockEnum.Setup(e => e.EnumerateAudioEndPoints(It.IsAny<DataFlow>(), It.IsAny<DeviceState>()))
-                .Returns(new List<Command.Audio.IAudioDevice>());
+            mockEnum.Setup(e => e.GetDevice("missing-device"))
+                .Returns((Command.Audio.IAudioDevice?)null);
 
             var mockLoggerSvc = new Mock<ILogger<MixerService>>();
             var mockService = new Mock<MixerService>(mockLoggerSvc.Object, mockEnum.Object) { CallBase = true };
@@ -139,6 +141,8 @@ namespace Command.Tests
             var result = await controller.SetDefaultDevice("missing-device");
 
             Assert.IsType<NotFoundResult>(result);
+            mockEnum.Verify(e => e.GetDevice("missing-device"), Times.Once);
+            mockEnum.Verify(e => e.EnumerateAudioEndPoints(It.IsAny<DataFlow>(), It.IsAny<DeviceState>()), Times.Never);
             mockService.Verify(s => s.SetDefaultDevice(It.IsAny<string>()), Times.Never);
             mockClientProxy.Verify(
                 p => p.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<CancellationToken>()),
@@ -158,10 +162,8 @@ namespace Command.Tests
             fakeDevice.SetupGet(d => d.Mute).Returns(false);
             fakeDevice.Setup(d => d.Sessions).Returns(new List<Command.Audio.IAudioSession>());
 
-            mockEnum.Setup(e => e.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
-                .Returns(new List<Command.Audio.IAudioDevice>());
-            mockEnum.Setup(e => e.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
-                .Returns(new List<Command.Audio.IAudioDevice> { fakeDevice.Object });
+            mockEnum.Setup(e => e.GetDevice("in-2"))
+                .Returns(fakeDevice.Object);
 
             var mockLoggerSvc = new Mock<ILogger<MixerService>>();
             var mockService = new Mock<MixerService>(mockLoggerSvc.Object, mockEnum.Object) { CallBase = true };
@@ -179,9 +181,56 @@ namespace Command.Tests
             var result = await controller.SetDefaultDevice("in-2");
 
             Assert.IsType<BadRequestResult>(result);
+            mockEnum.Verify(e => e.GetDevice("in-2"), Times.Once);
+            mockEnum.Verify(e => e.EnumerateAudioEndPoints(It.IsAny<DataFlow>(), It.IsAny<DeviceState>()), Times.Never);
+            fakeDevice.VerifyGet(d => d.Sessions, Times.Never);
+            fakeDevice.Verify(d => d.Dispose(), Times.Once);
             mockClientProxy.Verify(
                 p => p.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<CancellationToken>()),
                 Times.Never);
+        }
+
+        [Fact]
+        public void GetOutput_UsesDirectDeviceLookup_WithoutEnumerating()
+        {
+            var mockEnum = new Mock<Command.Audio.IAudioDeviceEnumerator>();
+            var fakeDevice = new Mock<Command.Audio.IAudioDevice>();
+            fakeDevice.SetupGet(d => d.Id).Returns("out-1");
+            fakeDevice.SetupGet(d => d.FriendlyName).Returns("Speakers (USB)");
+            fakeDevice.SetupGet(d => d.DeviceFriendlyName).Returns("USB Audio");
+            fakeDevice.SetupGet(d => d.DataFlow).Returns(DataFlow.Render);
+            fakeDevice.SetupGet(d => d.MasterVolumeLevelScalar).Returns(0.6f);
+            fakeDevice.SetupGet(d => d.Mute).Returns(false);
+            fakeDevice.SetupGet(d => d.Sessions).Returns(new List<Command.Audio.IAudioSession>());
+
+            mockEnum.Setup(e => e.GetDevice("out-1")).Returns(fakeDevice.Object);
+
+            var service = new MixerService(new Mock<ILogger<MixerService>>().Object, mockEnum.Object);
+            var controller = new MixerController(service, new Mock<ILogger<MixerController>>().Object, new Mock<IHubContext<DeckHub>>().Object);
+
+            var result = controller.GetOutput("out-1") as OkObjectResult;
+
+            Assert.NotNull(result);
+            Assert.Equal(200, result.StatusCode);
+            mockEnum.Verify(e => e.GetDevice("out-1"), Times.Once);
+            mockEnum.Verify(e => e.EnumerateAudioEndPoints(It.IsAny<DataFlow>(), It.IsAny<DeviceState>()), Times.Never);
+            fakeDevice.Verify(d => d.Dispose(), Times.Once);
+        }
+
+        [Fact]
+        public void GetInput_WhenMissing_ReturnsBadRequest_WithoutEnumerating()
+        {
+            var mockEnum = new Mock<Command.Audio.IAudioDeviceEnumerator>();
+            mockEnum.Setup(e => e.GetDevice("missing-in")).Returns((Command.Audio.IAudioDevice?)null);
+
+            var service = new MixerService(new Mock<ILogger<MixerService>>().Object, mockEnum.Object);
+            var controller = new MixerController(service, new Mock<ILogger<MixerController>>().Object, new Mock<IHubContext<DeckHub>>().Object);
+
+            var result = controller.GetInput("missing-in");
+
+            Assert.IsType<BadRequestResult>(result);
+            mockEnum.Verify(e => e.GetDevice("missing-in"), Times.Once);
+            mockEnum.Verify(e => e.EnumerateAudioEndPoints(It.IsAny<DataFlow>(), It.IsAny<DeviceState>()), Times.Never);
         }
     }
 }
