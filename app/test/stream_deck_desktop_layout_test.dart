@@ -1,9 +1,26 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/services/signalr_service.dart';
+import 'package:command/src/stream_deck/layout/desktop_layout.dart';
+import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/widgets/button_property_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _tinyPngBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await GetIt.I.reset();
+  });
+
+  tearDown(() async {
+    await GetIt.I.reset();
+  });
+
   testWidgets('selection changes reset unsaved panel state', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: _PanelHarness()));
 
@@ -19,6 +36,176 @@ void main() {
     await tester.pumpAndSettle();
     expect(_labelText(tester), isEmpty);
   });
+
+  testWidgets(
+    'desktop toolbar opens PairingQrDialog and transitions to paired on poll',
+    (tester) async {
+      tester.view.physicalSize = const Size(1600, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final client = _FakePairingCommandClient(
+        statusScript: ['pending', 'paired'],
+      );
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(
+        SignalRService()..connectionStatus.value = 'Connected',
+      );
+      final controller = StreamDeckController(client: client);
+      await controller.loadProfiles();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SteamDeckDesktopLayout(
+            controller: controller,
+            onToggleFullscreen: () {},
+            isFullscreen: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final pairButton = find.byKey(const ValueKey('pair-device-qr-button'));
+      expect(pairButton, findsOneWidget);
+      expect(find.text('Parear dispositivo (QR)'), findsOneWidget);
+
+      await tester.tap(pairButton);
+      await tester.pump();
+      await tester.pump();
+
+      expect(client.createCalls, 1);
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.textContaining('192.168.1.42:4788'), findsOneWidget);
+      expect(find.textContaining('Expira em'), findsOneWidget);
+
+      // First poll (2s): still pending
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(client.statusCalls, 1);
+      expect(find.text('Dispositivo pareado com sucesso!'), findsNothing);
+
+      // Second poll (2s): transitions to paired and stops polling
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(client.statusCalls, 2);
+      expect(find.text('Dispositivo pareado com sucesso!'), findsOneWidget);
+
+      // Polling stopped once paired
+      await tester.pump(const Duration(seconds: 6));
+      expect(client.statusCalls, 2);
+
+      // Refresh QR button stays enabled for pairing another device
+      final refreshButton = find.widgetWithText(OutlinedButton, 'Atualizar QR');
+      expect(tester.widget<OutlinedButton>(refreshButton).onPressed, isNotNull);
+
+      await tester.tap(find.text('Fechar'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'PairingQrDialog transitions to expired, refreshes QR, and stops polling on close',
+    (tester) async {
+      tester.view.physicalSize = const Size(1600, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final client = _FakePairingCommandClient(
+        statusScript: ['expired', 'pending', 'pending'],
+      );
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(
+        SignalRService()..connectionStatus.value = 'Connected',
+      );
+      final controller = StreamDeckController(client: client);
+      await controller.loadProfiles();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SteamDeckDesktopLayout(
+            controller: controller,
+            onToggleFullscreen: () {},
+            isFullscreen: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('pair-device-qr-button')));
+      await tester.pump();
+      await tester.pump();
+      expect(client.createCalls, 1);
+
+      // Poll returns expired
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(
+        find.text('QR expirado. Clique em Atualizar QR para gerar um novo código.'),
+        findsOneWidget,
+      );
+
+      // Refresh QR starts a new pending session
+      await tester.tap(find.text('Atualizar QR'));
+      await tester.pump();
+      await tester.pump();
+      expect(client.createCalls, 2);
+      expect(find.textContaining('Expira em'), findsOneWidget);
+
+      // Close dialog and verify polling stops completely
+      await tester.tap(find.text('Fechar'));
+      await tester.pumpAndSettle();
+      final pollsBeforeWait = client.statusCalls;
+      await tester.pump(const Duration(seconds: 6));
+      expect(client.statusCalls, pollsBeforeWait);
+    },
+  );
+}
+
+class _FakePairingCommandClient extends CommandClient {
+  final List<String> statusScript;
+  int createCalls = 0;
+  int statusCalls = 0;
+
+  _FakePairingCommandClient({required this.statusScript})
+      : super(baseUrl: 'http://localhost:4787');
+
+  @override
+  Future<List<DeckProfile>> getProfiles() async => [
+        DeckProfile(
+          id: 'main',
+          name: 'Principal',
+          buttons: const [],
+        ),
+      ];
+
+  @override
+  Future<PairingSession> createPairingSession() async {
+    createCalls++;
+    return PairingSession(
+      sessionId: 'session-$createCalls',
+      qrPngBase64: _tinyPngBase64,
+      expiresAtUtc: DateTime.now().toUtc().add(const Duration(minutes: 2)),
+      lanIp: '192.168.1.42',
+      httpPort: 4787,
+      httpsPort: 4788,
+    );
+  }
+
+  @override
+  Future<PairingSessionStatus> getPairingSessionStatus(String sessionId) async {
+    final idx = statusCalls < statusScript.length
+        ? statusCalls
+        : statusScript.length - 1;
+    statusCalls++;
+    final status = statusScript[idx];
+    return PairingSessionStatus(
+      sessionId: sessionId,
+      status: status,
+      expiresAtUtc: DateTime.now().toUtc().add(const Duration(minutes: 2)),
+      deviceId: status == 'paired' ? 'dev-1' : null,
+      pairedAtUtc: status == 'paired' ? DateTime.now().toUtc() : null,
+    );
+  }
 }
 
 String _labelText(WidgetTester tester) =>

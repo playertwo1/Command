@@ -30,6 +30,7 @@ class CommandClient {
   late final PowerClient power = PowerClient(transport);
   late final SecurityUpdatesClient security = SecurityUpdatesClient(transport);
   late final RemoteInputClient remoteInput = RemoteInputClient(transport);
+  late final PairingClient pairing = PairingClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
       : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -192,4 +193,9 @@ class CommandClient {
   Future<void> sendMouseScroll(int deltaX, int deltaY, {String? deviceId}) => remoteInput.sendMouseScroll(deltaX, deltaY, deviceId: deviceId);
   Future<void> sendKeyInput(String key, {String? deviceId}) => remoteInput.sendKeyInput(key, deviceId: deviceId);
   Future<void> sendTextInput(String text, {String? deviceId}) => remoteInput.sendTextInput(text, deviceId: deviceId);
+
+  // ---- Pairing ----
+  Future<PairingSession> createPairingSession() => pairing.createPairingSession();
+  Future<PairingSessionStatus> getPairingSessionStatus(String sessionId) =>
+      pairing.getPairingSessionStatus(sessionId);
 }
