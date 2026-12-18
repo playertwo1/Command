@@ -843,7 +843,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                 color: colors.muted,
               ),
               iconSize: 18,
-              tooltip: tr('Fechar'),
+              tooltip: tr('Fechar aviso'),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(
                 minWidth: 44,

@@ -1,8 +1,1 @@
-import 'package:crypto/crypto.dart';
-
-bool matchesControlCertificatePin(
-  List<int>? certificateDer,
-  String expectedPin,
-) =>
-    certificateDer != null &&
-    sha256.convert(certificateDer).toString() == expectedPin;
+export 'package:command/core/command_client/control_certificate_pin.dart';

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../connection/connection_event_log.dart';
 import '../connection/pc_store.dart';
 import '../services/health_report_generator.dart';
 import '../services/signalr_service.dart';
@@ -16,6 +17,8 @@ Future<void> showExportHealthReportSheet({
   required TopProcessesData? topProcesses,
   required int? latencyMs,
   required int? jitterMs,
+  List<ConnectionCheckResult>? connectionChecks,
+  List<ConnectionEventEntry>? connectionEvents,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -27,6 +30,8 @@ Future<void> showExportHealthReportSheet({
       topProcesses: topProcesses,
       latencyMs: latencyMs,
       jitterMs: jitterMs,
+      connectionChecks: connectionChecks,
+      connectionEvents: connectionEvents,
     ),
   );
 }
@@ -38,6 +43,8 @@ class ExportHealthReportSheet extends StatefulWidget {
   final TopProcessesData? topProcesses;
   final int? latencyMs;
   final int? jitterMs;
+  final List<ConnectionCheckResult>? connectionChecks;
+  final List<ConnectionEventEntry>? connectionEvents;
 
   const ExportHealthReportSheet({
     super.key,
@@ -46,6 +53,8 @@ class ExportHealthReportSheet extends StatefulWidget {
     required this.topProcesses,
     required this.latencyMs,
     required this.jitterMs,
+    this.connectionChecks,
+    this.connectionEvents,
   });
 
   @override
@@ -68,6 +77,10 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
       latencyMs: widget.latencyMs,
       jitterMs: widget.jitterMs,
       sanitize: _sanitize,
+      connectionChecks:
+          widget.connectionChecks ?? ConnectionEventLog.instance.lastChecks,
+      connectionEvents:
+          widget.connectionEvents ?? ConnectionEventLog.instance.entries,
     );
     final reportText = _isMarkdown
         ? HealthReportGenerator.generateMarkdown(input)
