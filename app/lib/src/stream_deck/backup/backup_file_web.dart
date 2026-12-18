@@ -8,10 +8,14 @@ import 'package:web/web.dart' as web;
 const int maxBackupFileBytes = 50 * 1024 * 1024;
 
 /// Baixa o backup pelo navegador.
-Future<void> saveBackupFile(List<int> bytes, String name) async {
+Future<void> saveBackupFile(
+  List<int> bytes,
+  String name, {
+  String mimeType = 'application/zip',
+}) async {
   final blob = web.Blob(
     [Uint8List.fromList(bytes).toJS].toJS,
-    web.BlobPropertyBag(type: 'application/zip'),
+    web.BlobPropertyBag(type: mimeType),
   );
   final url = web.URL.createObjectURL(blob);
   final a = web.HTMLAnchorElement()
@@ -28,7 +32,7 @@ Future<List<int>?> pickBackupFile() {
   final completer = Completer<List<int>?>();
   final input = web.HTMLInputElement()
     ..type = 'file'
-    ..accept = '.command,.droiddeck,.zip,.streamDeckProfile';
+    ..accept = '.command,.droiddeck,.zip,.streamDeckProfile,.json';
   input.onchange = (web.Event _) {
     final file = input.files?.item(0);
     if (file == null) {

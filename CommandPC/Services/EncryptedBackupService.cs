@@ -1,25 +1,34 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Command.Lib;
 using Command.Models;
 
 namespace Command.Services
 {
     public class EncryptedBackupService : IEncryptedBackupService
     {
+        public const int CurrentFormatVersion = 2;
+
         private readonly IRoutineService _routineService;
         private readonly ISecurityPolicyService _securityPolicyService;
+        private readonly StreamDeckConfigService? _deckConfigService;
 
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             PropertyNameCaseInsensitive = true
         };
 
-        public EncryptedBackupService(IRoutineService routineService, ISecurityPolicyService securityPolicyService)
+        public EncryptedBackupService(
+            IRoutineService routineService,
+            ISecurityPolicyService securityPolicyService,
+            StreamDeckConfigService? deckConfigService = null)
         {
             _routineService = routineService ?? throw new ArgumentNullException(nameof(routineService));
             _securityPolicyService = securityPolicyService ?? throw new ArgumentNullException(nameof(securityPolicyService));
+            _deckConfigService = deckConfigService;
         }
 
         public EncryptedBackupEnvelopeDto ExportEncrypted(string passphrase)
@@ -31,9 +40,11 @@ namespace Command.Services
 
             var routines = _routineService.GetCustomRoutines();
             var permissions = _securityPolicyService.GetDevicePermissions();
+            var profiles = _deckConfigService?.GetProfilesSnapshot() ?? Array.Empty<DeckProfile>();
 
             var payload = new BackupPayload
             {
+                Profiles = new List<DeckProfile>(profiles),
                 Routines = new List<RoutineDefinitionDto>(routines),
                 Permissions = new List<DevicePermissionDto>(permissions),
                 ExportedAt = DateTime.UtcNow
@@ -55,7 +66,7 @@ namespace Command.Services
             }
 
             return new EncryptedBackupEnvelopeDto(
-                FormatVersion: 1,
+                FormatVersion: CurrentFormatVersion,
                 App: "Command",
                 Version: "1.0.0",
                 CreatedAtUtc: DateTime.UtcNow,
@@ -67,7 +78,11 @@ namespace Command.Services
             );
         }
 
-        public EncryptedBackupRestoreResponse RestoreEncrypted(EncryptedBackupEnvelopeDto envelope, string passphrase)
+        public EncryptedBackupRestoreResponse RestoreEncrypted(
+            EncryptedBackupEnvelopeDto envelope,
+            string passphrase,
+            bool isLocalRequest = true,
+            bool stripPrivileged = false)
         {
             if (envelope == null ||
                 string.IsNullOrEmpty(passphrase) ||
@@ -79,6 +94,11 @@ namespace Command.Services
                 string.IsNullOrWhiteSpace(envelope.PlaintextSha256))
             {
                 return new EncryptedBackupRestoreResponse(false, 0, 0, "INVALID_PAYLOAD", "Invalid or missing backup envelope or passphrase.");
+            }
+
+            if (envelope.FormatVersion > CurrentFormatVersion)
+            {
+                return new EncryptedBackupRestoreResponse(false, 0, 0, "UNSUPPORTED_VERSION", "Backup format version is newer than this Command version.");
             }
 
             byte[] salt;
@@ -131,6 +151,76 @@ namespace Command.Services
                 return new EncryptedBackupRestoreResponse(false, 0, 0, "DESERIALIZATION_FAILED", ex.Message);
             }
 
+            var profiles = payload?.Profiles?
+                .Where(p => p != null && StreamDeckConfigService.IsValidProfileId(p.Id))
+                .ToList() ?? new List<DeckProfile>();
+
+            int strippedPrivileged = 0;
+            var skippedActions = new List<SkippedImportItem>();
+
+            if (!isLocalRequest && profiles.Count > 0)
+            {
+                DeckProfile? FindExistingProfile(string id) =>
+                    _deckConfigService != null && _deckConfigService.TryGetProfile(id, out var existing)
+                        ? existing
+                        : null;
+
+                var hasViolation = profiles.Any(p =>
+                    ActionPolicy.FindRemoteViolation(p, FindExistingProfile(p.Id)) != null);
+
+                if (hasViolation && !stripPrivileged)
+                {
+                    var (privilegedCount, safeButtonCount, privilegedLabels) =
+                        BackupService.InspectRemoteViolations(profiles, FindExistingProfile);
+
+                    return new EncryptedBackupRestoreResponse(
+                        Success: false,
+                        RestoredRoutinesCount: 0,
+                        RestoredPermissionsCount: 0,
+                        ErrorCode: "PRIVILEGED_ACTIONS_BLOCKED",
+                        ErrorMessage: L.T("O backup tem botões que abrem programas, enviam atalhos ou fazem requisições. " +
+                                          "Importe pelo configurador no PC (http://localhost:4787)."),
+                        RestoredProfilesCount: 0,
+                        StrippedPrivilegedCount: 0,
+                        CanStripPrivileged: true,
+                        PrivilegedCount: privilegedCount,
+                        SafeButtonCount: safeButtonCount,
+                        PrivilegedButtons: privilegedLabels.Take(20).ToList(),
+                        SkippedActions: null);
+                }
+
+                if (hasViolation && stripPrivileged)
+                {
+                    strippedPrivileged = BackupService.StripPrivilegedForRemote(
+                        profiles, FindExistingProfile, skippedActions);
+
+                    // Garantia defensiva: nenhuma acao privilegiada pode passar apos o filtro.
+                    foreach (var p in profiles)
+                    {
+                        if (ActionPolicy.FindRemoteViolation(p, FindExistingProfile(p.Id)) != null)
+                        {
+                            return new EncryptedBackupRestoreResponse(
+                                Success: false,
+                                RestoredRoutinesCount: 0,
+                                RestoredPermissionsCount: 0,
+                                ErrorCode: "PRIVILEGED_ACTIONS_BLOCKED",
+                                ErrorMessage: L.T("O backup tem botões que abrem programas, enviam atalhos ou fazem requisições. " +
+                                                  "Importe pelo configurador no PC (http://localhost:4787)."));
+                        }
+                    }
+                }
+            }
+
+            int restoredProfiles = 0;
+            if (_deckConfigService != null && profiles.Count > 0)
+            {
+                foreach (var profile in profiles)
+                {
+                    _deckConfigService.SaveProfile(profile);
+                    restoredProfiles++;
+                }
+            }
+
             int restoredRoutines = 0;
             if (payload?.Routines != null)
             {
@@ -171,11 +261,24 @@ namespace Command.Services
                 }
             }
 
-            return new EncryptedBackupRestoreResponse(true, restoredRoutines, restoredPermissions, null, null);
+            return new EncryptedBackupRestoreResponse(
+                Success: true,
+                RestoredRoutinesCount: restoredRoutines,
+                RestoredPermissionsCount: restoredPermissions,
+                ErrorCode: null,
+                ErrorMessage: null,
+                RestoredProfilesCount: restoredProfiles,
+                StrippedPrivilegedCount: strippedPrivileged,
+                CanStripPrivileged: false,
+                PrivilegedCount: 0,
+                SafeButtonCount: 0,
+                PrivilegedButtons: null,
+                SkippedActions: skippedActions.Count > 0 ? skippedActions : null);
         }
 
         private class BackupPayload
         {
+            public List<DeckProfile>? Profiles { get; set; }
             public List<RoutineDefinitionDto>? Routines { get; set; }
             public List<DevicePermissionDto>? Permissions { get; set; }
             public DateTime ExportedAt { get; set; }
