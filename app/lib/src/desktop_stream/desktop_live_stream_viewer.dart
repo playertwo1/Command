@@ -152,28 +152,32 @@ class DesktopLiveStreamViewer extends StatelessWidget {
 
                 // Caixa de erro, se houver
                 if (controller.errorMessage != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF87171).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFF87171).withValues(alpha: 0.3)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.error_outline, color: Color(0xFFF87171), size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            controller.errorMessage!,
-                            style: const TextStyle(
-                              color: Color(0xFFF87171),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
+                  AccessibleStatusRegion(
+                    announcement: controller.errorMessage,
+                    assertiveness: Assertiveness.assertive,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF87171).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFF87171).withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.error_outline, color: Color(0xFFF87171), size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              controller.errorMessage!,
+                              style: const TextStyle(
+                                color: Color(0xFFF87171),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -319,6 +323,7 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
   Timer? _rippleTimer;
   String? _statusBannerMessage;
   Color _statusBannerColor = const Color(0xFFF87171);
+  bool _statusBannerIsError = true;
   bool _sessionStarted = false;
 
   @override
@@ -346,6 +351,7 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
     if (!mounted) return;
     setState(() {
       _statusBannerMessage = message;
+      _statusBannerIsError = isError;
       _statusBannerColor = isError ? const Color(0xFFF87171) : const Color(0xFF34D5A0);
     });
   }
@@ -644,28 +650,34 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                     top: 68,
                     left: 16,
                     right: 16,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: _statusBannerColor.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: _statusBannerColor.withValues(alpha: 0.5)),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.lock_outline, size: 18, color: _statusBannerColor),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _statusBannerMessage!,
-                              style: TextStyle(
-                                color: _statusBannerColor,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                    child: AccessibleStatusRegion(
+                      announcement: _statusBannerMessage,
+                      assertiveness: _statusBannerIsError
+                          ? Assertiveness.assertive
+                          : Assertiveness.polite,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: _statusBannerColor.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: _statusBannerColor.withValues(alpha: 0.5)),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.lock_outline, size: 18, color: _statusBannerColor),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _statusBannerMessage!,
+                                style: TextStyle(
+                                  color: _statusBannerColor,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

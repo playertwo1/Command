@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 
+import '../connection/connection_event_log.dart';
+
 /// Dispositivo Command descoberto na rede local via mDNS / DNS-SD ou UDP broadcast.
 class DiscoveredCommandDevice {
   final String name;
@@ -121,9 +123,23 @@ class MdnsDiscoveryService {
       });
 
       final result = await completer.future;
+      ConnectionEventLog.instance.record(
+        category: 'discovery',
+        level: result.isEmpty
+            ? ConnectionEventLevel.warning
+            : ConnectionEventLevel.info,
+        message: result.isEmpty
+            ? 'Varredura mDNS/UDP concluída: nenhum PC encontrado'
+            : 'Varredura mDNS/UDP encontrou ${result.length} PC(s): ${result.map((d) => d.name).join(", ")}',
+      );
       return result;
     } catch (e) {
       debugPrint('[Discovery] Erro na busca de dispositivos: $e');
+      ConnectionEventLog.instance.record(
+        category: 'discovery',
+        level: ConnectionEventLevel.error,
+        message: 'Erro na busca mDNS/UDP: $e',
+      );
       return devicesByEndpoint.values.toList();
     } finally {
       if (socketOverride == null) {

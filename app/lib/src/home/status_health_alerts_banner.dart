@@ -20,64 +20,71 @@ class StatusHealthAlertsBanner extends StatelessWidget {
     return Column(
       children: [
         for (final alert in alerts) ...[
-          Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: alert.severity == AlertSeverity.critical
-                  ? const Color(0xFFEF4444).withValues(alpha: 0.15)
-                  : const Color(0xFFF59E0B).withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
+          AccessibleStatusRegion(
+            key: ValueKey('health_alert_${alert.id}'),
+            announcement: '${alert.title}. ${alert.message}',
+            assertiveness: alert.severity == AlertSeverity.critical
+                ? Assertiveness.assertive
+                : Assertiveness.polite,
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
                 color: alert.severity == AlertSeverity.critical
-                    ? const Color(0xFFEF4444).withValues(alpha: 0.5)
-                    : const Color(0xFFF59E0B).withValues(alpha: 0.5),
-                width: 1.2,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  alert.severity == AlertSeverity.critical
-                      ? Icons.error_outline
-                      : Icons.warning_amber_rounded,
+                    ? const Color(0xFFEF4444).withValues(alpha: 0.15)
+                    : const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
                   color: alert.severity == AlertSeverity.critical
-                      ? const Color(0xFFEF4444)
-                      : const Color(0xFFF59E0B),
-                  size: 26,
+                      ? const Color(0xFFEF4444).withValues(alpha: 0.5)
+                      : const Color(0xFFF59E0B).withValues(alpha: 0.5),
+                  width: 1.2,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        alert.title,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: alert.severity == AlertSeverity.critical
-                              ? const Color(0xFFEF4444)
-                              : const Color(0xFFF59E0B),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        alert.message,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 12,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                    ],
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    alert.severity == AlertSeverity.critical
+                        ? Icons.error_outline
+                        : Icons.warning_amber_rounded,
+                    color: alert.severity == AlertSeverity.critical
+                        ? const Color(0xFFEF4444)
+                        : const Color(0xFFF59E0B),
+                    size: 26,
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 18),
-                  tooltip: tr('Dispensar alerta'),
-                  onPressed: () => onDismiss(alert.id),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          alert.title,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: alert.severity == AlertSeverity.critical
+                                ? const Color(0xFFEF4444)
+                                : const Color(0xFFF59E0B),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          alert.message,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 12,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    tooltip: tr('Dispensar alerta'),
+                    onPressed: () => onDismiss(alert.id),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
