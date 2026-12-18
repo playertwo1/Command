@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -577,6 +577,158 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
     });
+
+    testWidgets(
+      'Preview surface is non-focusable when paused, and when playing shows >= 3.0:1 focus ring and opens fullscreen on Enter and Space',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        final theme = buildAppTheme(const ThemeSettings(), Brightness.dark);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: DesktopLiveStreamViewer(
+                controller: controller,
+                baseUrl: 'http://192.168.1.100:5000',
+                client: mockClient,
+              ),
+            ),
+          ),
+        );
+
+        final surfaceFinder = find.byKey(
+          const ValueKey('desktop_live_stream_preview_surface'),
+        );
+        expect(surfaceFinder, findsOneWidget);
+
+        // When paused, AccessibleSurface is non-interactive (no FocusableActionDetector).
+        expect(
+          find.descendant(
+            of: surfaceFinder,
+            matching: find.byType(FocusableActionDetector),
+          ),
+          findsNothing,
+        );
+
+        // Start playing -> AccessibleSurface becomes focusable with localized semantic label.
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+        );
+        await tester.pump();
+
+        expect(
+          find.descendant(
+            of: surfaceFinder,
+            matching: find.byType(FocusableActionDetector),
+          ),
+          findsOneWidget,
+        );
+        final sem = tester.getSemantics(surfaceFinder);
+        expect(sem.flagsCollection.isButton, isTrue);
+        expect(sem.label, contains('Abrir tela ao vivo em tela cheia'));
+
+        // Focus via Tab traversal until the preview surface has focus.
+        final previewFocus = Focus.of(
+          tester.element(
+            find.descendant(
+              of: surfaceFinder,
+              matching: find.byType(GestureDetector),
+            ).first,
+          ),
+        );
+        for (var i = 0; i < 10 && !previewFocus.hasFocus; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(previewFocus.hasFocus, isTrue);
+
+        // Verify visible focus ring with >= 3.0:1 contrast ratio.
+        final decoratedBox = tester.widget<DecoratedBox>(
+          find.descendant(
+            of: surfaceFinder,
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is DecoratedBox &&
+                  w.position == DecorationPosition.foreground,
+            ),
+          ),
+        );
+        final decoration = decoratedBox.decoration as BoxDecoration;
+        expect(decoration.border, isNotNull);
+        final ringColor = (decoration.border! as Border).top.color;
+        expect(
+          AccessibleSurface.contrastRatio(
+            ringColor,
+            theme.scaffoldBackgroundColor,
+          ),
+          greaterThanOrEqualTo(3.0),
+        );
+
+        // Enter opens DesktopFullScreenViewerPage.
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.byType(DesktopFullScreenViewerPage), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'Preview surface opens fullscreen on Space when focused',
+      (tester) async {
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: Scaffold(
+              body: DesktopLiveStreamViewer(
+                controller: controller,
+                baseUrl: 'http://192.168.1.100:5000',
+                client: mockClient,
+              ),
+            ),
+          ),
+        );
+
+        final surfaceFinder = find.byKey(
+          const ValueKey('desktop_live_stream_preview_surface'),
+        );
+        final previewFocus = Focus.of(
+          tester.element(
+            find.descendant(
+              of: surfaceFinder,
+              matching: find.byType(GestureDetector),
+            ).first,
+          ),
+        );
+        for (var i = 0; i < 10 && !previewFocus.hasFocus; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(previewFocus.hasFocus, isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pumpAndSettle();
+        expect(find.byType(DesktopFullScreenViewerPage), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
   });
 
   group('DesktopFullScreenViewerPage Tap-to-Click Tests', () {
