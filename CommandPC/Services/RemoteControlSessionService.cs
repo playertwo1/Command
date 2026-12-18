@@ -214,7 +214,12 @@ namespace Command.Services
             {
                 SessionChanged?.Invoke(session);
             }
-            catch { }
+#pragma warning disable CA1031 // Isolate event subscriber exceptions during session transition
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "RemoteControl: falha no subscriber de SessionChanged");
+            }
+#pragma warning restore CA1031
         }
     }
 }

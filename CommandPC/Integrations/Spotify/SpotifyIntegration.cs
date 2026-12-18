@@ -140,11 +140,13 @@ namespace Command.Integrations
                 await BroadcastAsync();
                 return Html(L.T("Spotify conectado"), L.T("Conta {account}. Pode fechar esta aba.", ("account", _account)));
             }
+#pragma warning disable CA1031 // OAuth callback boundary returns user-facing HTML error page
             catch (Exception ex)
             {
                 _error = ex.Message;
                 return Html("Spotify", L.T("Não deu certo: {error}", ("error", L.T(ex.Message))));
             }
+#pragma warning restore CA1031
         }
 
         public override Task LogoutAsync()
@@ -180,11 +182,13 @@ namespace Command.Integrations
                     if (Connected && DeckHub.ConnectedCount > 0 && ActionsOfType(SpotifyProvider.TypeName).Any())
                         await RefreshAsync();
                 }
+#pragma warning disable CA1031 // Background polling loop stays alive on transient API errors
                 catch (Exception ex)
                 {
                     Logger.LogDebug(ex, "Spotify: falha ao ler o estado");
                     if (!_tokens.HasToken) { _account = null; await BroadcastAsync(); }
                 }
+#pragma warning restore CA1031
                 await Wait(TimeSpan.FromSeconds(3), stoppingToken);
             }
         }
@@ -241,7 +245,13 @@ namespace Command.Integrations
                 using var doc = await CallAsync(HttpMethod.Get, "/me/tracks/contains?ids=" + trackId);
                 return doc?.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement[0].GetBoolean();
             }
-            catch { return false; }
+#pragma warning disable CA1031 // Best-effort Spotify liked status probe
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Spotify: falha ao verificar se faixa esta curtida");
+                return false;
+            }
+#pragma warning restore CA1031
         }
 
         private async Task<string?> DownloadCoverAsync(string url)
@@ -251,7 +261,13 @@ namespace Command.Integrations
                 var bytes = await _http.CreateClient().GetByteArrayAsync(url);
                 return InfoService.Shrink(Convert.ToBase64String(bytes));
             }
-            catch { return null; }
+#pragma warning disable CA1031 // Best-effort album cover download
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Spotify: falha ao baixar capa do album");
+                return null;
+            }
+#pragma warning restore CA1031
         }
 
         public async Task SetLikedAsync(bool like)

@@ -46,11 +46,11 @@ namespace Command.Lib
             _ = Task.Run(async () =>
             {
                 // Deixa o servidor subir primeiro; atualizar nao tem pressa.
-                try { await Task.Delay(TimeSpan.FromSeconds(30), token); } catch { return; }
+                try { await Task.Delay(TimeSpan.FromSeconds(30), token); } catch (OperationCanceledException) { return; }
                 while (!token.IsCancellationRequested)
                 {
                     await CheckAndDownloadAsync();
-                    try { await Task.Delay(CheckInterval, token); } catch { return; }
+                    try { await Task.Delay(CheckInterval, token); } catch (OperationCanceledException) { return; }
                 }
             }, token);
         }
@@ -77,11 +77,13 @@ namespace Command.Lib
                 UpdateReady?.Invoke(version);
                 return version;
             }
+#pragma warning disable CA1031 // Background update check must never crash host
             catch (Exception ex)
             {
                 Log.Warning($"Atualizacao: falha ao checar/baixar ({ex.Message})");
                 return null;
             }
+#pragma warning restore CA1031
             finally
             {
                 _lock.Release();

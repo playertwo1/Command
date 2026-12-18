@@ -41,11 +41,13 @@ namespace Command.Actions.Providers
             {
                 steps = JsonSerializer.Deserialize<List<MultiStep>>(stepsJson, JsonOpts);
             }
+#pragma warning disable CA1031 // Deserializacao de passos de multi-acao registra erro e aborta execucao sem derrubar pipeline
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Multi-ação: JSON de passos inválido");
                 return;
             }
+#pragma warning restore CA1031
             if (steps == null) return;
 
             foreach (var step in steps)

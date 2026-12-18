@@ -194,10 +194,12 @@ namespace Command.Services
                 {
                     result = action();
                 }
+#pragma warning disable CA1031 // Capture any STA worker exception so it is marshaled and rethrown on the caller thread
                 catch (Exception ex)
                 {
                     captured = ex;
                 }
+#pragma warning restore CA1031
             })
             {
                 IsBackground = true,
