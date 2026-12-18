@@ -170,6 +170,7 @@ namespace Command.Services
                 NoteSuccess();
                 return result;
             }
+#pragma warning disable CA1031 // Fronteira WinRT/COM invalida proxy obsoleto e registra falha sem derrubar servico
             catch (Exception ex)
             {
                 // Proxy possivelmente obsoleto (serviço de mídia reiniciado, sessão sumiu):
@@ -179,6 +180,7 @@ namespace Command.Services
                 NoteFailure($"{ex.GetType().Name} 0x{ex.HResult:X8}");
                 return fallback;
             }
+#pragma warning restore CA1031
             finally
             {
                 _gate.Release();
@@ -301,10 +303,12 @@ namespace Command.Services
                         return double.IsFinite(endTime) && endTime > 0 ? endTime : 0.0;
                     }
                     catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+#pragma warning disable CA1031 // Timeline do SMTC indisponível devolve 0 em vez de derrubar a leitura
                     catch
                     {
                         return 0.0;
                     }
+#pragma warning restore CA1031
                 }
             }
 
@@ -333,7 +337,14 @@ namespace Command.Services
 
         private static string SafeId(GlobalSystemMediaTransportControlsSession s)
         {
-            try { return s.SourceAppUserModelId; } catch { return "?"; }
+            try { return s.SourceAppUserModelId; }
+#pragma warning disable CA1031 // WinRT media session may already be disposed
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Midia: falha ao ler SourceAppUserModelId da sessao");
+                return "?";
+            }
+#pragma warning restore CA1031
         }
 
         private static bool IsPlaying(GlobalSystemMediaTransportControlsSession s)
@@ -343,11 +354,14 @@ namespace Command.Services
                 return s.GetPlaybackInfo().PlaybackStatus ==
                        GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             }
-            catch
+#pragma warning disable CA1031 // WinRT media session may close between enumeration and inspection
+            catch (Exception ex)
             {
                 // A sessão pode morrer entre o GetSessions() e a leitura.
+                Lib.Log.Debug(ex, "Midia: falha ao verificar estado de reproducao da sessao");
                 return false;
             }
+#pragma warning restore CA1031
         }
 
         private async Task<MediaSessionInfo?> GetSessionInfoAsync(
@@ -407,12 +421,14 @@ namespace Command.Services
                 // Subir faz o RunAsync descartar o manager e criar outro na próxima chamada.
                 throw;
             }
+#pragma warning disable CA1031 // WinRT session read fault isolation returns null for broken session
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Mídia: falha lendo a sessão '{Id}' (thread {Thread}, {Apt})",
                     SafeId(session), Environment.CurrentManagedThreadId, Thread.CurrentThread.GetApartmentState());
                 return null;
             }
+#pragma warning restore CA1031
         }
 
         /// <summary>

@@ -114,8 +114,10 @@ class TrackpadSurface extends StatelessWidget {
                           if (preview != null)
                             RawImage(image: preview, fit: BoxFit.contain)
                           else
-                            Image.memory(
+                            AccessibleImage.memory(
                               streamController.latestFrame!,
+                              semanticLabel:
+                                  tr('Transmissão ao vivo da tela do PC'),
                               fit: BoxFit.contain,
                               gaplessPlayback: true,
                             ),

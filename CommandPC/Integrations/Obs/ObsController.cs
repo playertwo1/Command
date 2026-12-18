@@ -38,7 +38,9 @@ namespace Command.Controllers
         public async Task<IActionResult> Connect()
         {
             try { await _obs.ConnectAsync(); return Ok(_obs.GetStatePayload()); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao OBS traduz falhas WebSocket em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         [HttpGet("state")]
@@ -48,35 +50,45 @@ namespace Command.Controllers
         public async Task<IActionResult> Scenes()
         {
             try { return Ok(await _obs.GetScenesAsync()); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao OBS traduz falhas WebSocket em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         [HttpGet("sources")]
         public async Task<IActionResult> Sources()
         {
             try { return Ok(await _obs.GetSourcesAsync()); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao OBS traduz falhas WebSocket em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         [HttpGet("scene-items")]
         public async Task<IActionResult> SceneItems([FromQuery] string scene)
         {
             try { return Ok(await _obs.GetSceneItemsAsync(scene)); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao OBS traduz falhas WebSocket em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         [HttpGet("filters")]
         public async Task<IActionResult> Filters([FromQuery] string source)
         {
             try { return Ok(await _obs.GetFiltersAsync(source)); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao OBS traduz falhas WebSocket em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
 
         [HttpGet("audio-inputs")]
         public async Task<IActionResult> AudioInputs()
         {
             try { return Ok(await _obs.GetAudioInputsAsync()); }
+#pragma warning disable CA1031 // Fronteira HTTP da integracao OBS traduz falhas WebSocket em 502
             catch (System.Exception ex) { return StatusCode(502, new { error = L.T(ex.Message) }); }
+#pragma warning restore CA1031
         }
     }
 }
