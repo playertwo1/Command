@@ -13,6 +13,7 @@ import '../power/power_control_card.dart';
 import '../remote_input/remote_input_card.dart';
 import '../remote_input/trackpad_page.dart';
 import '../security/security_center_card.dart';
+import '../services/android_shortcut_service.dart';
 import '../services/signalr_service.dart';
 import '../transfers/android_share_upload_helper.dart';
 import '../transfers/remote_file_manager_page.dart';
@@ -33,6 +34,7 @@ class ActionsPage extends StatefulWidget {
     this.signalRService,
     this.client,
     this.clientForPc,
+    this.shortcutRequestNotifier,
   });
 
   final bool isFullscreen;
@@ -41,6 +43,7 @@ class ActionsPage extends StatefulWidget {
   final SignalRService? signalRService;
   final CommandClient? client;
   final CommandClient Function(SavedPc pc)? clientForPc;
+  final ValueNotifier<AndroidShortcutRequest?>? shortcutRequestNotifier;
 
   @override
   State<ActionsPage> createState() => _ActionsPageState();
@@ -48,6 +51,12 @@ class ActionsPage extends StatefulWidget {
 
 class _ActionsPageState extends State<ActionsPage>
     with PcOverviewControllerOwnerMixin<ActionsPage> {
+  final GlobalKey<PowerControlCardState> _powerCardKey =
+      GlobalKey<PowerControlCardState>();
+  final GlobalKey _screenshotCardKey = GlobalKey();
+  bool _shortcutReady = false;
+  bool _capturedViaShortcut = false;
+
   @override
   PcOverviewController? get externalOverviewController => widget.controller;
 
@@ -60,6 +69,129 @@ class _ActionsPageState extends State<ActionsPage>
   @override
   CommandClient Function(SavedPc pc)? get overviewClientForPc =>
       widget.clientForPc;
+
+  @override
+  bool get autoInitializeOwnedController => false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
+    _initialize();
+  }
+
+  @override
+  void didUpdateWidget(covariant ActionsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shortcutRequestNotifier != widget.shortcutRequestNotifier) {
+      oldWidget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
+      widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
+      if (_shortcutReady) _consumePendingShortcutRequest();
+    }
+  }
+
+  Future<void> _initialize() async {
+    await overviewController.initialize();
+    _shortcutReady = true;
+    _consumePendingShortcutRequest();
+  }
+
+  @override
+  void dispose() {
+    widget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
+    super.dispose();
+  }
+
+  static bool _isActionsShortcut(AndroidShortcutAction action) =>
+      action == AndroidShortcutAction.captureScreen ||
+      action == AndroidShortcutAction.wolSetup ||
+      action == AndroidShortcutAction.openActions;
+
+  void _onShortcutRequestChanged() {
+    if (!_shortcutReady) return;
+    _consumePendingShortcutRequest();
+  }
+
+  void _consumePendingShortcutRequest() {
+    final notifier = widget.shortcutRequestNotifier;
+    final request = notifier?.value;
+    if (request == null || !mounted || !_isActionsShortcut(request.action)) {
+      return;
+    }
+    notifier!.value = null;
+    unawaited(_executeShortcutRequest(request));
+  }
+
+  Future<void> _executeShortcutRequest(AndroidShortcutRequest request) async {
+    if (!mounted) return;
+    switch (request.action) {
+      case AndroidShortcutAction.captureScreen:
+        _scrollToKey(_screenshotCardKey);
+        if (overviewController.targetClient == null) {
+          showShareErrorSnackBar(
+            context,
+            tr('Nenhum PC conectado está selecionado.'),
+          );
+          return;
+        }
+        await overviewController.captureScreenshot();
+        if (mounted &&
+            overviewController.screenshotError == null &&
+            overviewController.lastScreenshot != null) {
+          setState(() => _capturedViaShortcut = true);
+        }
+        return;
+      case AndroidShortcutAction.wolSetup:
+        _scrollToKey(_powerCardKey);
+        await _triggerWolSetupDialog();
+        return;
+      case AndroidShortcutAction.openActions:
+        _scrollToKey(_screenshotCardKey);
+        return;
+      case AndroidShortcutAction.statusPc:
+      case AndroidShortcutAction.workMode:
+      case AndroidShortcutAction.wakeOnLan:
+      case AndroidShortcutAction.openAudio:
+        return;
+    }
+  }
+
+  void _scrollToKey(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = key.currentContext;
+      if (mounted && ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  Future<void> _triggerWolSetupDialog() async {
+    final state = _powerCardKey.currentState;
+    if (state != null) {
+      await state.openWakeConfigDialog(sendAfterSave: false);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(
+          _powerCardKey.currentState?.openWakeConfigDialog(
+            sendAfterSave: false,
+          ),
+        );
+      }
+    });
+  }
+
+  Future<void> _triggerManualScreenshot() async {
+    if (_capturedViaShortcut && mounted) {
+      setState(() => _capturedViaShortcut = false);
+    }
+    await overviewController.captureScreenshot();
+  }
 
   Future<void> _pickAndSendFile() async {
     final client = overviewController.targetClient;
@@ -254,6 +386,7 @@ class _ActionsPageState extends State<ActionsPage>
                 ),
                 const SizedBox(height: 12),
                 PowerControlCard(
+                  key: _powerCardKey,
                   client: overviewController.targetClient,
                   targetPc: targetPc,
                   targetPcName: targetPc?.name,
@@ -303,11 +436,13 @@ class _ActionsPageState extends State<ActionsPage>
                 _buildLiveStreamCard(),
                 const SizedBox(height: 12),
                 StatusScreenshotCard(
+                  key: _screenshotCardKey,
                   lastScreenshot: overviewController.lastScreenshot,
                   lastScreenshotBytes: overviewController.lastScreenshotBytes,
                   capturing: overviewController.capturingScreenshot,
                   error: overviewController.screenshotError,
-                  onCapture: overviewController.captureScreenshot,
+                  onCapture: _triggerManualScreenshot,
+                  capturedViaShortcut: _capturedViaShortcut,
                 ),
                 const SizedBox(height: 12),
                 StatusTransferCard(

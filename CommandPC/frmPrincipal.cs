@@ -79,7 +79,12 @@ namespace Command
                         }
                     });
                 }
-                catch { }
+#pragma warning disable CA1031 // Best-effort WinForms tray marshal; form may be disposing
+                catch (Exception ex)
+                {
+                    Lib.Log.Debug(ex, "Tray: falha ao atualizar menu de controle remoto na UI");
+                }
+#pragma warning restore CA1031
             };
         }
 
@@ -160,10 +165,12 @@ namespace Command
                     }
                 }
             }
+#pragma warning disable CA1031 // Best-effort legacy migration check on startup
             catch (Exception ex)
             {
                 Lib.Log.Warning($"Erro ao verificar dados legados para migração: {ex.Message}");
             }
+#pragma warning restore CA1031
         }
 
         private void AllowFirewall()
@@ -346,12 +353,14 @@ namespace Command
                     UseShellExecute = true,
                 });
             }
+#pragma warning disable CA1031 // Shell open UI boundary
             catch (Exception ex)
             {
                 Lib.Log.Error($"Falha ao abrir pasta de logs: {ex.Message}");
                 var folder = Lib.Log.GetLogDirectory();
                 OpenUrl(folder);
             }
+#pragma warning restore CA1031
         }
 
         private static void OpenWebUi() => OpenUrl(WebUrl);
@@ -362,10 +371,12 @@ namespace Command
             {
                 Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
             }
+#pragma warning disable CA1031 // Shell open UI boundary
             catch (Exception ex)
             {
                 Lib.Log.Error($"Falha ao abrir a Web UI: {ex.Message}");
             }
+#pragma warning restore CA1031
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -395,10 +406,12 @@ namespace Command
                 else
                     key.DeleteValue(AppRunName, throwOnMissingValue: false);
             }
+#pragma warning disable CA1031 // Registry autostart configuration boundary
             catch (Exception ex)
             {
                 Lib.Log.Error($"Falha ao configurar autostart: {ex.Message}");
             }
+#pragma warning restore CA1031
         }
 
         internal static void MigrateAutoStartToCommandExe()
@@ -411,10 +424,12 @@ namespace Command
                 if (key != null && current?.Trim('"').Equals(legacyExecutable, StringComparison.OrdinalIgnoreCase) == true)
                     key.SetValue(AppRunName, $"\"{Application.ExecutablePath}\"");
             }
+#pragma warning disable CA1031 // Registry autostart migration boundary
             catch (Exception ex)
             {
                 Lib.Log.Error($"Falha ao migrar autostart: {ex.Message}");
             }
+#pragma warning restore CA1031
         }
 
         /// <summary>
@@ -435,10 +450,12 @@ namespace Command
                      currentPath.Equals(legacyExecutablePath, StringComparison.OrdinalIgnoreCase)))
                     key!.DeleteValue(AppRunName, throwOnMissingValue: false);
             }
+#pragma warning disable CA1031 // Registry autostart removal boundary
             catch (Exception ex)
             {
                 Lib.Log.Error($"Falha ao remover autostart: {ex.Message}");
             }
+#pragma warning restore CA1031
         }
     }
 }

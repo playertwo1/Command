@@ -41,10 +41,12 @@ namespace Command.Services
                 // Limpeza no startup de temporários acumulados anteriormente (F5-04)
                 PurgeAllTempFiles();
             }
+#pragma warning disable CA1031 // Best-effort temp directory initialization
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Erro inicializando diretório de capturas temporárias: {StorageDir}", _storageDir);
             }
+#pragma warning restore CA1031
         }
 
         public ScreenshotCaptureResult CapturePrimaryScreen(string requestId, string? deviceId)
@@ -126,12 +128,14 @@ namespace Command.Services
 
                     return ScreenshotCaptureResult.Ok(metadata);
                 }
+#pragma warning disable CA1031 // Capture fault boundary returns structured failure result
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Erro ao capturar tela para RequestId={RequestId}", requestId);
                     RecordFailedJob(requestId, deviceId, $"CAPTURE_FAILED: {ex.Message}");
                     return ScreenshotCaptureResult.Fail("CAPTURE_FAILED", $"Falha ao capturar tela: {ex.Message}");
                 }
+#pragma warning restore CA1031
             }
         }
 
@@ -233,12 +237,19 @@ namespace Command.Services
                         var info = new FileInfo(file);
                         if (now - info.CreationTimeUtc > TimeSpan.FromMinutes(ExpirationMinutes))
                         {
-                            try { File.Delete(file); } catch { }
+                            try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                         }
                     }
                 }
             }
-            catch { }
+            catch (IOException ex)
+            {
+                Lib.Log.Debug(ex, "Screenshot: falha de IO ao limpar arquivos orfaos em {StorageDir}", _storageDir);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                Lib.Log.Debug(ex, "Screenshot: sem permissao ao limpar arquivos orfaos em {StorageDir}", _storageDir);
+            }
         }
 
         private void PurgeItem(ScreenshotMetadata meta)
@@ -254,10 +265,12 @@ namespace Command.Services
                     File.Delete(meta.FilePath);
                 }
             }
+#pragma warning disable CA1031 // Best-effort expired file cleanup
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Erro ao remover arquivo temporário expirado: {FilePath}", meta.FilePath);
             }
+#pragma warning restore CA1031
         }
 
         private void PurgeAllTempFiles()
@@ -266,7 +279,7 @@ namespace Command.Services
 
             foreach (var file in Directory.GetFiles(_storageDir))
             {
-                try { File.Delete(file); } catch { }
+                try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
         }
 
@@ -277,10 +290,12 @@ namespace Command.Services
                 var job = _jobHistory.GetOrCreateJob(requestId, "screenshot.capture", "primary_screen", deviceId, out _);
                 _jobHistory.UpdateJob(job.Id, "failed", errorMessage);
             }
+#pragma warning disable CA1031 // Best-effort failure job recording
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Erro ao registrar falha do job para RequestId={RequestId}", requestId);
             }
+#pragma warning restore CA1031
         }
 
         public static ScreenshotInfoDto ToDto(ScreenshotMetadata meta) => new()

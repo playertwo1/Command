@@ -91,6 +91,7 @@ namespace Command.Services
                 {
                     _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
                 }
+#pragma warning disable CA1031 // Inicializacao de PerformanceCounter pode falhar por idioma/registro; tenta fallback PT-BR
                 catch (Exception ex)
                 {
                     _logger.LogDebug(ex, "Contador de CPU em ingles indisponivel; tentando fallback PT-BR");
@@ -98,24 +99,29 @@ namespace Command.Services
                     try { _cpuCounter = new PerformanceCounter("Processador", "% tempo de processador", "_Total"); }
                     catch (Exception ptEx) { _logger.LogError(ptEx, "Failed to init CPU Counter"); }
                 }
+#pragma warning restore CA1031
 
                 if (_cpuCounter != null) _cpuCounter.NextValue();
             }
+#pragma warning disable CA1031 // Falha na inicializacao dos monitores e registrada sem derrubar o host
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Fatal Error initializing Monitors");
                 return;
             }
+#pragma warning restore CA1031
 
             // Amostragem inicial para que endpoints REST tenham dados imediatos
             try
             {
                 SampleStats();
             }
+#pragma warning disable CA1031 // Amostragem inicial e best-effort para aquecer cache de telemetria
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Erro na amostragem inicial de telemetria");
             }
+#pragma warning restore CA1031
 
             int tick = 0;
             while (!stoppingToken.IsCancellationRequested)
@@ -147,6 +153,7 @@ namespace Command.Services
                         {
                             // Encerramento normal do servico durante poll de midia.
                         }
+#pragma warning disable CA1031 // Poll de midia e broadcast periodico de telemetria sao best-effort no loop do servico
                         catch (Exception ex)
                         {
                             _logger.LogDebug(ex, "Falha ao consultar ou transmitir status de midia (ReceiveMediaStatus)");
@@ -157,12 +164,14 @@ namespace Command.Services
                 {
                     _logger.LogError(ex, "Error broadcasting system stats");
                 }
+#pragma warning restore CA1031
 
                 tick++;
                 await Task.Delay(1000, stoppingToken);
             }
 
             // Libera os PerformanceCounter ao encerrar o serviço.
+#pragma warning disable CA1031 // Descarte de PerformanceCounters ao encerrar servico e limpeza best-effort
             try { _cpuCounter?.Dispose(); }
             catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar contador de CPU ao encerrar servico"); }
             foreach (var c in _gpuCounters.Values)
@@ -170,6 +179,7 @@ namespace Command.Services
                 try { c.Dispose(); }
                 catch (Exception ex) { _logger.LogDebug(ex, "Falha ao descartar contador de GPU ao encerrar servico"); }
             }
+#pragma warning restore CA1031
             _gpuCounters.Clear();
         }
 
@@ -306,10 +316,12 @@ namespace Command.Services
             {
                 _logger.LogDebug(ex, "Falha ao consultar interfaces de rede em SampleNetwork");
             }
+#pragma warning disable CA1031 // Coleta de rede e sonda best-effort de telemetria
             catch (Exception ex)
             {
                 _logger.LogDebug(ex, "Erro inesperado ao coletar metricas de rede em SampleNetwork");
             }
+#pragma warning restore CA1031
 
             var now = DateTime.UtcNow;
             var elapsed = (now - _lastNetTime).TotalSeconds;
@@ -348,10 +360,12 @@ namespace Command.Services
                         {
                             logger?.LogDebug(ex, "Sem permissao para ler rotulo do volume {Drive}", drive.Name);
                         }
+#pragma warning disable CA1031 // Leitura de rotulo de volume e sonda best-effort
                         catch (Exception ex)
                         {
                             logger?.LogDebug(ex, "Erro inesperado ao ler rotulo do volume {Drive}", drive.Name);
                         }
+#pragma warning restore CA1031
                         if (string.IsNullOrWhiteSpace(label))
                         {
                             label = drive.Name.TrimEnd('\\');
@@ -368,10 +382,12 @@ namespace Command.Services
                     }
                 }
             }
+#pragma warning disable CA1031 // Enumeracao de discos e sonda best-effort de telemetria
             catch (Exception ex)
             {
                 logger?.LogDebug(ex, "Falha ao enumerar discos fixos em SampleDisks");
             }
+#pragma warning restore CA1031
             return disks;
         }
 
@@ -387,10 +403,12 @@ namespace Command.Services
                     return (primary.UsagePercent, primary.TotalGB, primary.AvailableGB);
                 }
             }
+#pragma warning disable CA1031 // Selecao de disco principal e sonda best-effort de telemetria
             catch (Exception ex)
             {
                 logger?.LogDebug(ex, "Falha ao selecionar disco principal em SampleDisk");
             }
+#pragma warning restore CA1031
             return (0, 0, 0);
         }
 
@@ -416,6 +434,7 @@ namespace Command.Services
                             {
                                 _logger.LogDebug(ex, "Instancia de GPU {Instance} encerrada durante inicializacao do contador", n);
                             }
+#pragma warning disable CA1031 // Contadores GPU Engine sao sondas best-effort e podem desaparecer dinamicamente
                             catch (Exception ex)
                             {
                                 _logger.LogDebug(ex, "Falha ao inicializar contador de GPU {Instance}", n);
@@ -451,6 +470,7 @@ namespace Command.Services
                 _logger.LogDebug(ex, "GPU Engine indisponivel neste sistema");
                 return 0; // GPU Engine indisponível neste sistema
             }
+#pragma warning restore CA1031
         }
 
         [StructLayout(LayoutKind.Sequential)]

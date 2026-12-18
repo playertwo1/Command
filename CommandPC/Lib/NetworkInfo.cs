@@ -40,9 +40,10 @@ namespace Command.Lib
                 if (socket.LocalEndPoint is IPEndPoint ep && !ep.Address.Equals(IPAddress.Any))
                     return ep.Address.ToString();
             }
-            catch
+            catch (SocketException ex)
             {
                 // sem rota para o remetente: cai no IP genérico da LAN
+                Log.Debug(ex, "NetworkInfo: sem rota UDP para {Remote}; usando IP generico da LAN", remote);
             }
             return GetLanIp();
         }
@@ -60,9 +61,10 @@ namespace Command.Lib
                 if (socket.LocalEndPoint is IPEndPoint ep && !ep.Address.Equals(IPAddress.Any))
                     return ep.Address.ToString();
             }
-            catch
+            catch (SocketException ex)
             {
                 // sem rota padrão (PC offline): procura nas interfaces
+                Log.Debug(ex, "NetworkInfo: sem rota padrao UDP; procurando nas interfaces");
             }
             return FindLanIpFromInterfaces() ?? "127.0.0.1";
         }
@@ -83,7 +85,16 @@ namespace Command.Lib
 
                     IPInterfaceProperties props;
                     try { props = nic.GetIPProperties(); }
-                    catch { continue; }
+                    catch (NetworkInformationException ex)
+                    {
+                        Log.Debug(ex, $"NetworkInfo: falha ao ler propriedades IP de {nic.Name}");
+                        continue;
+                    }
+                    catch (PlatformNotSupportedException ex)
+                    {
+                        Log.Debug(ex, $"NetworkInfo: propriedades IP nao suportadas em {nic.Name}");
+                        continue;
+                    }
 
                     var hasGateway = props.GatewayAddresses.Count > 0;
                     var category = ClassifyAdapter(nic.Name, nic.Description, nic.NetworkInterfaceType);
@@ -102,9 +113,14 @@ namespace Command.Lib
                     }
                 }
             }
-            catch
+            catch (NetworkInformationException ex)
             {
                 // Melhor esforco: nao quebra diagnosticos se a enumeracao falhar.
+                Log.Debug(ex, "NetworkInfo: falha ao enumerar interfaces de rede");
+            }
+            catch (PlatformNotSupportedException ex)
+            {
+                Log.Debug(ex, "NetworkInfo: enumeracao de interfaces nao suportada");
             }
 
             return result

@@ -142,6 +142,7 @@ const Map<String, String> enScreens = {
   'Captura sob demanda do monitor principal · expira em 10 min': 'On-demand capture of the main monitor · expires in 10 min',
   'Expirado': 'Expired',
   'Válido por 10 min': 'Valid for 10 min',
+  'Capturada agora via atalho': 'Captured just now via shortcut',
   'Visualizar': 'View',
   'Capturando tela...': 'Capturing screen...',
   'Capturar Tela Agora': 'Take Screenshot Now',

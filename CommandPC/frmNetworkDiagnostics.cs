@@ -121,11 +121,14 @@ namespace Command
                 _lastReport = report;
                 RenderReport(report);
             }
+#pragma warning disable CA1031 // Diagnostics dialog UI boundary
             catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "frmNetworkDiagnostics: falha ao executar diagnostico");
                 if (IsDisposed) return;
                 _overallLabel.Text = L.Ui("Falha ao executar diagnóstico: {error}", ("error", ex.Message));
             }
+#pragma warning restore CA1031
             finally
             {
                 if (!IsDisposed)
@@ -226,8 +229,10 @@ namespace Command
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
             }
+#pragma warning disable CA1031 // Clipboard UI boundary
             catch (Exception ex)
             {
+                Lib.Log.Debug(ex, "frmNetworkDiagnostics: falha ao copiar resumo de suporte");
                 MessageBox.Show(
                     this,
                     L.Ui("Não foi possível copiar o resumo: {error}", ("error", ex.Message)),
@@ -235,6 +240,7 @@ namespace Command
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }
+#pragma warning restore CA1031
         }
     }
 }

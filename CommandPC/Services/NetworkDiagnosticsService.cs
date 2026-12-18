@@ -337,9 +337,14 @@ namespace Command.Services
                 if (udpListeners.Any(ep => ep.Port == MdnsDiscoveryServer.MdnsPort))
                     return (true, null);
             }
-            catch
+            catch (NetworkInformationException ex)
             {
                 // Ignora se o SO restringir enumeracao de listeners UDP.
+                Log.Debug(ex, "NetworkDiagnostics: falha ao enumerar listeners UDP");
+            }
+            catch (PlatformNotSupportedException ex)
+            {
+                Log.Debug(ex, "NetworkDiagnostics: enumeracao de listeners UDP nao suportada");
             }
 
             return (false, MdnsDiscoveryServer.LastBindError);
@@ -353,9 +358,14 @@ namespace Command.Services
                 if (tcpListeners.Any(ep => ep.Port == port))
                     return true;
             }
-            catch
+            catch (NetworkInformationException ex)
             {
                 // Fallback para tentativa de conexao loopback abaixo.
+                Log.Debug(ex, $"NetworkDiagnostics: falha ao enumerar listeners TCP para porta {port}");
+            }
+            catch (PlatformNotSupportedException ex)
+            {
+                Log.Debug(ex, $"NetworkDiagnostics: enumeracao de listeners TCP nao suportada para porta {port}");
             }
 
             try
@@ -366,7 +376,16 @@ namespace Command.Services
                 await client.ConnectAsync(IPAddress.Loopback, port, probeCts.Token);
                 return client.Connected;
             }
-            catch
+            catch (SocketException ex)
+            {
+                Log.Debug(ex, $"NetworkDiagnostics: falha no probe TCP loopback porta {port}");
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            catch (ObjectDisposedException)
             {
                 return false;
             }
@@ -375,7 +394,13 @@ namespace Command.Services
         private static async Task<bool> SafeCheckAsync(Func<Task<bool>> probe)
         {
             try { return await probe(); }
-            catch { return false; }
+#pragma warning disable CA1031 // Diagnostic probe boundary
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "NetworkDiagnostics: falha ao executar probe de diagnostico");
+                return false;
+            }
+#pragma warning restore CA1031
         }
 
         private sealed class StringBufferBuilder

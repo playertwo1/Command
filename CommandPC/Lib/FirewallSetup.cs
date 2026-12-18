@@ -59,10 +59,13 @@ namespace Command.Lib
                 p.WaitForExit(5000);
                 return p.ExitCode == 0;
             }
-            catch
+#pragma warning disable CA1031 // Best-effort netsh firewall rule probe
+            catch (Exception ex)
             {
+                Log.Debug(ex, "Firewall: falha ao verificar regra {RuleName}", name);
                 return false;
             }
+#pragma warning restore CA1031
         }
 
         internal static string BuildAddCommands() =>
@@ -106,12 +109,14 @@ namespace Command.Lib
                 p.WaitForExit(30000);
                 return RulesExistAfter(commands);
             }
+#pragma warning disable CA1031 // Elevated firewall command boundary handles UAC cancellation and process failures
             catch (Exception ex)
             {
                 // ERROR_CANCELLED (1223): o usuario recusou o UAC.
                 Log.Info($"Firewall: elevacao recusada ou falhou ({ex.Message})");
                 return false;
             }
+#pragma warning restore CA1031
         }
 
         private static bool RulesExistAfter(string commands) =>

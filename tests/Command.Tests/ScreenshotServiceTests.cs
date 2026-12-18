@@ -53,7 +53,8 @@ namespace Command.Tests
                     Directory.Delete(_testDir, true);
                 }
             }
-            catch { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         [Fact]
