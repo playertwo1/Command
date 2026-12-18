@@ -271,6 +271,8 @@ const Map<String, String> enScreens = {
   'Alternar Teclado': 'Toggle Keyboard',
   'Clique Direito': 'Right Click',
   'Digite o texto para enviar ao PC...': 'Type text to send to the PC...',
+  'Digite aqui — enviado em tempo real ao PC...': 'Type here — sent live to the PC...',
+  'Compor': 'Compose',
   'Enviar texto': 'Send text',
   'Trackpad & Teclado': 'Trackpad & Keyboard',
   'Qualidade do vídeo': 'Video quality',
