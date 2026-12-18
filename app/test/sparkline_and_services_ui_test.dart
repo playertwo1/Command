@@ -252,8 +252,9 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Top Processos'), findsOneWidget);
           expect(find.text('Serviços do Windows'), findsNothing);
+          expect(client.getRoutinesCallCount, 0);
 
-          // Verifica aba Ações para PowerControlCard sem blocos removidos
+          // Verifica aba Ações para PowerControlCard e Rotinas sem Serviços do Windows
           await tester.pumpWidget(
             MaterialApp(
               key: UniqueKey(),
@@ -277,7 +278,7 @@ void main() {
           expect(find.text('Serviços do Windows'), findsNothing);
 
           expect(client.getServicesCallCount, 0);
-          expect(client.getRoutinesCallCount, 0);
+          expect(client.getRoutinesCallCount, greaterThan(0));
           expect(client.executeRoutineCallCount, 0);
           expect(client.getTopProcessesCallCount, greaterThan(0));
         }
