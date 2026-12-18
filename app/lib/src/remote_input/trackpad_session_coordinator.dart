@@ -1,0 +1,430 @@
+import 'dart:async';
+import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/remote_input/pointer_input_queue.dart';
+import 'package:flutter/foundation.dart';
+
+enum RemoteInputStatus {
+  connecting,
+  connected,
+  locked,
+  forbidden,
+  conflict,
+  expired,
+  error,
+}
+
+enum TrackpadFeedbackSeverity {
+  error,
+  warning,
+}
+
+class TrackpadFeedbackMessage {
+  final String message;
+  final TrackpadFeedbackSeverity severity;
+  final bool replaceCurrent;
+
+  const TrackpadFeedbackMessage({
+    required this.message,
+    required this.severity,
+    this.replaceCurrent = false,
+  });
+}
+
+/// Coordinates remote-input session lifecycle, PC switching, desktop stream
+/// start/stop, pointer queue flushing, and exception classification without
+/// depending on `BuildContext`.
+class TrackpadSessionCoordinator extends ChangeNotifier {
+  static const Duration defaultRateLimitFeedbackCooldown = Duration(seconds: 4);
+
+  final CommandClient Function(SavedPc pc)? _clientForPc;
+  final Future<List<SavedPc>> Function() _loadPcs;
+  final Future<SavedPc?> Function() _loadCurrentPc;
+  final DesktopStreamController _streamController;
+  final void Function(TrackpadFeedbackMessage feedback)? _onFeedback;
+  final Duration rateLimitFeedbackCooldown;
+
+  CommandClient? _client;
+  SavedPc? _activePc;
+  List<SavedPc> _availablePcs;
+
+  late final PointerInputQueue _pointerQueue;
+  bool _switchingPc = false;
+  Future<void>? _sessionStart;
+  bool _streamEnabled = true;
+  Timer? _rateLimitSnackBarTimer;
+  bool _disposed = false;
+
+  RemoteInputStatus _status = RemoteInputStatus.connecting;
+  String? _statusMessage;
+
+  TrackpadSessionCoordinator({
+    CommandClient? client,
+    SavedPc? initialPc,
+    List<SavedPc>? availablePcs,
+    CommandClient Function(SavedPc pc)? clientForPc,
+    required DesktopStreamController streamController,
+    void Function(TrackpadFeedbackMessage feedback)? onFeedback,
+    Future<List<SavedPc>> Function()? loadPcs,
+    Future<SavedPc?> Function()? loadCurrentPc,
+    this.rateLimitFeedbackCooldown = defaultRateLimitFeedbackCooldown,
+    Duration pointerQueueMinDispatchInterval = PointerInputQueue.defaultMinDispatchInterval,
+  })  : _client = client,
+        _activePc = initialPc,
+        _availablePcs = availablePcs != null ? List<SavedPc>.from(availablePcs) : <SavedPc>[],
+        _clientForPc = clientForPc,
+        _streamController = streamController,
+        _onFeedback = onFeedback,
+        _loadPcs = loadPcs ?? PcStore.load,
+        _loadCurrentPc = loadCurrentPc ?? PcStore.current {
+    _pointerQueue = PointerInputQueue(
+      onSendMove: _dispatchMouseMove,
+      onSendScroll: _dispatchMouseScroll,
+      onError: handleException,
+      minDispatchInterval: pointerQueueMinDispatchInterval,
+    );
+  }
+
+  CommandClient? get client => _client;
+  SavedPc? get activePc => _activePc;
+  List<SavedPc> get availablePcs => List<SavedPc>.unmodifiable(_availablePcs);
+  RemoteInputStatus get status => _status;
+  String? get statusMessage => _statusMessage;
+  bool get streamEnabled => _streamEnabled;
+  bool get isSwitchingPc => _switchingPc;
+
+  bool get isInputBlocked =>
+      _client == null ||
+      _switchingPc ||
+      _status == RemoteInputStatus.locked ||
+      _status == RemoteInputStatus.forbidden ||
+      _status == RemoteInputStatus.conflict ||
+      _status == RemoteInputStatus.expired;
+
+  bool get canSendInput => !isInputBlocked;
+
+  bool get shouldShowStatusBanner =>
+      _statusMessage != null ||
+      _status == RemoteInputStatus.locked ||
+      _status == RemoteInputStatus.forbidden ||
+      _status == RemoteInputStatus.conflict ||
+      _status == RemoteInputStatus.expired;
+
+  Future<void> bootstrapAndStartSession() async {
+    if (_activePc == null || _availablePcs.isEmpty) {
+      try {
+        final pcs = await _loadPcs();
+        final current = await _loadCurrentPc();
+        if (!_disposed) {
+          _availablePcs = pcs;
+          _activePc ??= current ?? (pcs.isNotEmpty ? pcs.first : null);
+          _notify();
+        }
+      } catch (_) {}
+    }
+
+    if (_disposed) return;
+
+    if (_client == null && _activePc != null) {
+      if (_clientForPc != null) {
+        _client = _clientForPc(_activePc!);
+      } else {
+        _client = CommandClient(baseUrl: _activePc!.baseUrl)
+          ..setApiKey(_activePc!.apiKey);
+      }
+    }
+
+    await startSession();
+  }
+
+  void startStream() {
+    if (!_streamEnabled || _activePc == null) return;
+    final url = _activePc!.baseUrl;
+    if (url.isEmpty) return;
+    _streamController.start(
+      baseUrl: url,
+      apiKey: _activePc!.apiKey,
+    );
+  }
+
+  void toggleStream() {
+    _streamEnabled = !_streamEnabled;
+    if (_streamEnabled) {
+      startStream();
+    } else {
+      _streamController.stop();
+    }
+    _notify();
+  }
+
+  void setStreamPreset(StreamQualityPreset preset) {
+    if (preset == _streamController.preset) return;
+    _streamController.setPreset(preset);
+    if (_status == RemoteInputStatus.connected) {
+      startStream();
+    }
+  }
+
+  Future<void> startSession() async {
+    if (_sessionStart != null || _switchingPc || _disposed) return;
+    final start = _connectSession();
+    _sessionStart = start;
+    try {
+      await start;
+    } finally {
+      _sessionStart = null;
+    }
+  }
+
+  Future<void> _connectSession() async {
+    if (_client == null) {
+      _status = RemoteInputStatus.error;
+      _statusMessage = tr('Bridge não configurada.');
+      _notify();
+      return;
+    }
+
+    _status = RemoteInputStatus.connecting;
+    _statusMessage = null;
+    _notify();
+
+    try {
+      await _client!.startRemoteInputSession(deviceId: _activePc?.id);
+      if (!_disposed) {
+        _status = RemoteInputStatus.connected;
+        _statusMessage = null;
+        _notify();
+        if (!_switchingPc) startStream();
+      }
+    } on RemoteInputLockedException catch (e) {
+      _pointerQueue.reset();
+      if (!_disposed) {
+        _status = RemoteInputStatus.locked;
+        _statusMessage = e.message;
+        _notify();
+      }
+    } on RemoteInputForbiddenException catch (e) {
+      _pointerQueue.reset();
+      if (!_disposed) {
+        _status = RemoteInputStatus.forbidden;
+        _statusMessage = e.message;
+        _notify();
+      }
+    } on RemoteInputSessionExpiredException catch (e) {
+      _pointerQueue.reset();
+      if (!_disposed) {
+        _status = RemoteInputStatus.expired;
+        _statusMessage = _formatExpiredMessage(e.message);
+        _notify();
+      }
+    } on RemoteInputConflictException catch (e) {
+      _pointerQueue.reset();
+      if (!_disposed) {
+        _status = RemoteInputStatus.conflict;
+        _statusMessage = e.message;
+        _notify();
+      }
+    } catch (_) {
+      if (!_disposed) {
+        _status = RemoteInputStatus.error;
+        _statusMessage = tr('Falha ao iniciar sessão de controle remoto.');
+        _notify();
+      }
+    }
+  }
+
+  Future<void> endSession() async {
+    final client = _client;
+    final deviceId = _activePc?.id;
+    try {
+      await _sessionStart;
+      await client?.endRemoteInputSession(deviceId: deviceId);
+    } catch (_) {}
+  }
+
+  Future<void> switchPc(SavedPc pc) async {
+    if (_switchingPc || pc.id == _activePc?.id) return;
+    _switchingPc = true;
+    _pointerQueue.reset();
+    _rateLimitSnackBarTimer?.cancel();
+    _rateLimitSnackBarTimer = null;
+    try {
+      await endSession();
+      if (_disposed) return;
+      await _streamController.stop();
+      if (_disposed) return;
+
+      _activePc = pc;
+      _client = _clientForPc?.call(pc) ??
+          (CommandClient(baseUrl: pc.baseUrl)..setApiKey(pc.apiKey));
+      _notify();
+    } finally {
+      _switchingPc = false;
+    }
+
+    if (_disposed) return;
+    await startSession();
+  }
+
+  void handleException(Object e) {
+    if (_disposed) return;
+    if (e is RemoteInputLockedException) {
+      _pointerQueue.reset();
+      _status = RemoteInputStatus.locked;
+      _statusMessage = e.message;
+      _notify();
+    } else if (e is RemoteInputForbiddenException) {
+      _pointerQueue.reset();
+      _status = RemoteInputStatus.forbidden;
+      _statusMessage = e.message;
+      _notify();
+    } else if (e is RemoteInputSessionExpiredException) {
+      _pointerQueue.reset();
+      _status = RemoteInputStatus.expired;
+      _statusMessage = _formatExpiredMessage(e.message);
+      _notify();
+    } else if (e is RemoteInputConflictException) {
+      _pointerQueue.reset();
+      _status = RemoteInputStatus.conflict;
+      _statusMessage = e.message;
+      _notify();
+    } else if (e is RemoteInputTextTooLargeException) {
+      _onFeedback?.call(
+        TrackpadFeedbackMessage(
+          message: e.message,
+          severity: TrackpadFeedbackSeverity.error,
+        ),
+      );
+    } else if (e is RemoteInputRateLimitException) {
+      if (_rateLimitSnackBarTimer != null) return;
+      _rateLimitSnackBarTimer = Timer(rateLimitFeedbackCooldown, () {
+        _rateLimitSnackBarTimer = null;
+      });
+      _onFeedback?.call(
+        TrackpadFeedbackMessage(
+          message: e.message,
+          severity: TrackpadFeedbackSeverity.warning,
+          replaceCurrent: true,
+        ),
+      );
+    }
+  }
+
+  String _formatExpiredMessage(String rawMessage) {
+    if (rawMessage.trim().isEmpty || rawMessage.toUpperCase() == 'NO_ACTIVE_SESSION') {
+      return tr('Sessão expirada por inatividade (60s). Toque para reconectar.');
+    }
+    return rawMessage;
+  }
+
+  Future<void> _dispatchMouseMove(double dx, double dy) async {
+    final client = _client;
+    if (client == null || !canSendInput) return;
+    await client.sendMouseMove(dx, dy, deviceId: _activePc?.id);
+  }
+
+  Future<void> _dispatchMouseScroll(int deltaX, int deltaY) async {
+    final client = _client;
+    if (client == null || !canSendInput) return;
+    await client.sendMouseScroll(deltaX, deltaY, deviceId: _activePc?.id);
+  }
+
+  void sendMouseMove(double dx, double dy) {
+    if (!canSendInput) return;
+    _pointerQueue.enqueueMove(dx, dy);
+  }
+
+  void sendMouseScroll(int deltaX, int deltaY) {
+    if (!canSendInput) return;
+    _pointerQueue.enqueueScroll(deltaX, deltaY);
+  }
+
+  Future<void> sendMouseClick(String button, {String action = 'click'}) async {
+    if (!canSendInput) return;
+    final targetClient = _client;
+    final targetDeviceId = _activePc?.id;
+    await _pointerQueue.flushMoves();
+    if (_disposed || !canSendInput || _client != targetClient) {
+      return;
+    }
+    try {
+      await targetClient!.sendMouseClick(
+        button,
+        action: action,
+        deviceId: targetDeviceId,
+      );
+    } catch (e) {
+      handleException(e);
+    }
+  }
+
+  Future<void> sendDirectMouseClick(
+    String button, {
+    required double normalizedX,
+    required double normalizedY,
+  }) async {
+    if (isInputBlocked) return;
+    try {
+      await _client!.sendMouseClick(
+        button,
+        normalizedX: normalizedX,
+        normalizedY: normalizedY,
+        deviceId: _activePc?.id,
+      );
+    } catch (e) {
+      handleException(e);
+    }
+  }
+
+  Future<void> sendKey(String key) async {
+    if (isInputBlocked) {
+      return;
+    }
+    try {
+      await _client!.sendKeyInput(key, deviceId: _activePc?.id);
+    } catch (e) {
+      handleException(e);
+    }
+  }
+
+  Future<bool> sendText(String text) async {
+    if (text.isEmpty) return false;
+    if (text.length > 500) {
+      _onFeedback?.call(
+        TrackpadFeedbackMessage(
+          message: tr('Texto excede o limite máximo permitido de 500 caracteres.'),
+          severity: TrackpadFeedbackSeverity.error,
+        ),
+      );
+      return false;
+    }
+    if (_client == null) return false;
+
+    try {
+      await _client!.sendTextInput(text, deviceId: _activePc?.id);
+      return true;
+    } catch (e) {
+      handleException(e);
+      return false;
+    }
+  }
+
+  void _notify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _pointerQueue.dispose();
+    _rateLimitSnackBarTimer?.cancel();
+    _rateLimitSnackBarTimer = null;
+    _streamController.stop();
+    unawaited(endSession());
+    super.dispose();
+  }
+}
