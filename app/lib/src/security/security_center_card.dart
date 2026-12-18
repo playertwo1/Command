@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
+import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/security/paired_devices_sheet.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
@@ -68,6 +69,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
     } else {
       await _guard.promptDisableGuard(context);
     }
+    await RoutineShortcutStore.syncAndroidWidget(
+      pinGuardEnabled: _guard.isGuardEnabled,
+    );
   }
 
   Future<void> _handleChangePin() async {
@@ -84,6 +88,11 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
 
   Future<void> _handleResetPinGuard() async {
     final wasReset = await _guard.promptRecoverOrResetGuard(context);
+    if (wasReset) {
+      await RoutineShortcutStore.syncAndroidWidget(
+        pinGuardEnabled: _guard.isGuardEnabled,
+      );
+    }
     if (wasReset && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -251,46 +260,31 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                         horizontal: 14,
                         vertical: 10,
                       ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.lock_outline,
-                            color: amethystAccent,
-                            size: 22,
+                      child: LabeledSwitchRow(
+                        switchKey: const Key('switch_biometric_guard'),
+                        leading: const Icon(
+                          Icons.lock_outline,
+                          color: amethystAccent,
+                          size: 22,
+                        ),
+                        label: tr('Exigir PIN em Ações Críticas'),
+                        labelStyle: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                        subtitle: Text(
+                          tr('Protege comandos de sessão, backups e rotinas'),
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 11,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  tr('Exigir PIN em Ações Críticas'),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  tr('Protege comandos de sessão, backups e rotinas'),
-                                  style: const TextStyle(
-                                    color: Colors.white60,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Switch(
-                            key: const Key('switch_biometric_guard'),
-                            value: _guard.isGuardEnabled,
-                            activeThumbColor: amethystAccent,
-                            activeTrackColor:
-                                amethystAccent.withValues(alpha: 0.35),
-                            onChanged: _handleTogglePinGuard,
-                          ),
-                        ],
+                        ),
+                        value: _guard.isGuardEnabled,
+                        activeThumbColor: amethystAccent,
+                        activeTrackColor:
+                            amethystAccent.withValues(alpha: 0.35),
+                        onChanged: _handleTogglePinGuard,
                       ),
                     ),
                     if (_guard.isGuardEnabled) ...[

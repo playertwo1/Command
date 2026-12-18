@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import '../connection/pc_client_config.dart';
 import '../connection/pc_connections.dart';
 import '../connection/reconnection_fallback_service.dart';
 import '../services/signalr_service.dart';
@@ -15,12 +16,8 @@ class AppBinding extends ApplicationBindings {
             addressResolver: (pc) =>
                 Injector.get<ReconnectionFallbackService>()
                     .resolveWorkingAddress(pc),
-            onBaseUrlResolved: (baseUrl, {apiKey}) {
-              final client = Injector.get<CommandClient>();
-              client.setBaseUrl(baseUrl);
-              if (apiKey != null) {
-                client.setApiKey(apiKey);
-              }
+            onPcResolved: (pc) {
+              configureCommandClientForPc(Injector.get<CommandClient>(), pc);
             },
           ),
         ),

@@ -9,7 +9,9 @@ import 'transfer_upload_coordinator.dart';
 
 export 'clients/clients.dart';
 export 'command_http_transport.dart';
+export 'control_certificate_pin.dart';
 export 'models/models.dart';
+export 'pinned_tls_client.dart';
 export 'transfer_upload_coordinator.dart';
 
 /// Fachada fina sobre os módulos de domínio do cliente HTTP do Command.
@@ -40,6 +42,20 @@ class CommandClient {
   String get currentBaseUrl => transport.currentBaseUrl;
   void setApiKey(String? key) => transport.setApiKey(key);
   String? get apiKey => transport.apiKey;
+  void setBearerToken(String? token) => transport.setBearerToken(token);
+  String? get bearerToken => transport.bearerToken;
+  void setCertificatePin(String? pin, {String? baseUrl}) =>
+      transport.setCertificatePin(pin, baseUrl: baseUrl);
+  String? get certificatePin => transport.certificatePin;
+  void configurePinnedHttps({
+    required String baseUrl,
+    required String bearerToken,
+    required String certificatePin,
+  }) => transport.configurePinnedHttps(
+    baseUrl: baseUrl,
+    bearerToken: bearerToken,
+    certificatePin: certificatePin,
+  );
 
   // ---- Mixer ----
   Future<List<MixerEntity>> getOutputs() => mixer.getOutputs();
@@ -163,6 +179,8 @@ class CommandClient {
 
   // ---- Routines ----
   Future<List<RoutineDefinitionData>> getRoutines() => routinesClient.getRoutines();
+  Future<RoutineDefinitionData> saveRoutine(RoutineDefinitionData routine) => routinesClient.saveRoutine(routine);
+  Future<void> deleteRoutine(String id) => routinesClient.deleteRoutine(id);
   Future<RoutineExecutionResult> executeRoutine(String id, {bool confirmed = true, String? deviceId}) =>
       routinesClient.executeRoutine(id, confirmed: confirmed, deviceId: deviceId);
 
