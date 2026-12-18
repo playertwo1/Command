@@ -16,8 +16,12 @@ MediaSession _$MediaSessionFromJson(Map<String, dynamic> json) => MediaSession(
   canPlayPause: json['canPlayPause'] as bool? ?? false,
   canGoNext: json['canGoNext'] as bool? ?? false,
   canGoPrevious: json['canGoPrevious'] as bool? ?? false,
+  canSeek: json['canSeek'] as bool? ?? false,
   position: (json['position'] as num?)?.toDouble() ?? 0.0,
   duration: (json['duration'] as num?)?.toDouble() ?? 0.0,
+  positionUpdatedAtUtc: json['positionUpdatedAtUtc'] == null
+      ? null
+      : DateTime.parse(json['positionUpdatedAtUtc'] as String),
   ambiguous: json['ambiguous'] as bool? ?? false,
   resolvedByPlaying: json['resolvedByPlaying'] as bool? ?? false,
 );
@@ -33,8 +37,10 @@ Map<String, dynamic> _$MediaSessionToJson(MediaSession instance) =>
       'canPlayPause': instance.canPlayPause,
       'canGoNext': instance.canGoNext,
       'canGoPrevious': instance.canGoPrevious,
+      'canSeek': instance.canSeek,
       'position': instance.position,
       'duration': instance.duration,
+      'positionUpdatedAtUtc': instance.positionUpdatedAtUtc?.toIso8601String(),
       'ambiguous': instance.ambiguous,
       'resolvedByPlaying': instance.resolvedByPlaying,
     };

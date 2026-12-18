@@ -123,10 +123,4 @@ namespace Command.Models
         [JsonPropertyName("notifyOnCriticalAlert")]
         public bool NotifyOnCriticalAlert { get; set; } = true;
     }
-
-    public class WebhookTestRequest
-    {
-        [JsonPropertyName("customMessage")]
-        public string? CustomMessage { get; set; }
-    }
 }
