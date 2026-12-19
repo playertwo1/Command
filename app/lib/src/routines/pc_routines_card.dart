@@ -513,74 +513,92 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
 
               // Body states
               if (widget.client == null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    tr('Nenhum PC conectado para carregar rotinas.'),
-                    style: const TextStyle(color: Colors.white60, fontSize: 13),
+                AccessibleStatusRegion(
+                  announcement: tr('Nenhum PC conectado para carregar rotinas.'),
+                  assertiveness: Assertiveness.assertive,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      tr('Nenhum PC conectado para carregar rotinas.'),
+                      style: const TextStyle(color: Colors.white60, fontSize: 13),
+                    ),
                   ),
                 )
               else if (_loading && routines.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.sync,
-                        size: 16,
-                        color: accent,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        tr('Carregando rotinas…'),
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 13,
+                AccessibleStatusRegion(
+                  announcement: tr('Carregando rotinas…'),
+                  assertiveness: Assertiveness.polite,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.sync,
+                          size: 16,
+                          color: accent,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Text(
+                          tr('Carregando rotinas…'),
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               else if (_error != null && routines.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: _itemBg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: _borderColor),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.info_outline,
-                        color: Color(0xFFFFB4AB),
-                        size: 18,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
+                AccessibleStatusRegion(
+                  announcement: _error!,
+                  assertiveness: Assertiveness.assertive,
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: _itemBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _borderColor),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.info_outline,
+                          color: Color(0xFFFFB4AB),
+                          size: 18,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
-                      ),
-                      TextButton(
-                        onPressed: _loadAll,
-                        child: Text(tr('Tentar novamente')),
-                      ),
-                    ],
+                        TextButton(
+                          onPressed: _loadAll,
+                          child: Text(tr('Tentar novamente')),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               else if (routines.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    tr(
-                      'Nenhuma rotina configurada no PC ainda. Crie a primeira com "Nova Rotina".',
+                AccessibleStatusRegion(
+                  announcement: tr(
+                    'Nenhuma rotina configurada no PC ainda. Crie a primeira com "Nova Rotina".',
+                  ),
+                  assertiveness: Assertiveness.polite,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      tr(
+                        'Nenhuma rotina configurada no PC ainda. Crie a primeira com "Nova Rotina".',
+                      ),
+                      style: const TextStyle(color: Colors.white60, fontSize: 13),
                     ),
-                    style: const TextStyle(color: Colors.white60, fontSize: 13),
                   ),
                 )
               else

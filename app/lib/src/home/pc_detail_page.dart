@@ -170,6 +170,7 @@ class _PcDetailPageState extends State<PcDetailPage>
     required bool isConnected,
     required String offlineMessage,
     required String awaitingMessage,
+    bool announce = true,
   }) {
     final status =
         theme.extension<StatusTheme>() ??
@@ -212,6 +213,7 @@ class _PcDetailPageState extends State<PcDetailPage>
                   : tr('PC offline'),
               message: isConnected ? awaitingMessage : offlineMessage,
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+              announce: announce,
             ),
           ],
         ),
@@ -403,6 +405,7 @@ class _PcDetailPageState extends State<PcDetailPage>
                         awaitingMessage: tr(
                           'Aguardando o PC enviar a lista de volumes de disco.',
                         ),
+                        announce: false,
                       ),
                     );
                   }
