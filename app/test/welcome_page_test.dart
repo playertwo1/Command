@@ -43,19 +43,17 @@ void main() {
     expect(find.text('tela de pareamento'), findsNothing);
   });
 
-  testWidgets('link secundário de IP manual abre /config no primeiro uso',
+  testWidgets('no primeiro uso mobile, oculta link de IP manual',
       (tester) async {
     await tester.pumpWidget(app());
 
-    await tester.ensureVisible(find.text('Configurar IP manualmente'));
-    await tester.tap(find.text('Configurar IP manualmente'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('tela de pareamento'), findsOneWidget);
-    expect(find.byType(WelcomePage), findsNothing);
+    expect(find.text('Configurar IP manualmente'), findsNothing);
+    expect(find.text('Voltar'), findsNothing);
+    expect(find.byType(BackButton), findsNothing);
+    expect(find.text('Já instalei no PC: parear'), findsOneWidget);
   });
 
-  testWidgets('aberta pela configuração, link de IP manual só volta',
+  testWidgets('aberta pela configuração, oculta IP manual e permite voltar',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Builder(
@@ -72,8 +70,11 @@ void main() {
 
     await tester.tap(find.text('configuração'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Configurar IP manualmente'));
-    await tester.tap(find.text('Configurar IP manualmente'));
+    expect(find.text('Configurar IP manualmente'), findsNothing);
+    expect(find.byType(BackButton), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Voltar'));
+    await tester.tap(find.text('Voltar'));
     await tester.pumpAndSettle();
 
     expect(find.text('configuração'), findsOneWidget);

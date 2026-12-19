@@ -205,9 +205,10 @@ void main() {
       await tester.tap(find.text('Pesquisar Servidor'));
       await tester.pumpAndSettle();
 
-      // IP field should NOT be filled with bare IP without API key.
-      final ipField = tester.widget<TextField>(find.byType(TextField));
-      expect(ipField.controller?.text, isEmpty);
+      // Bare manual IP field and Save button should NOT be rendered on mobile.
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('IP do Servidor'), findsNothing);
+      expect(find.text('Salvar'), findsNothing);
 
       expect(find.text('WORKSTATION-01'), findsOneWidget);
       expect(
