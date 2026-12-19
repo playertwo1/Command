@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:command/src/connection/connection_troubleshooter_service.dart';
 import 'package:command/src/connection/connection_troubleshooter_sheet.dart';
 import 'package:command/src/connection/constants.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:command/src/services/signalr_service.dart';

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:command/src/config/pc_switcher.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
