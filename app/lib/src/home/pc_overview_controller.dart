@@ -286,11 +286,11 @@ class PcOverviewController extends ChangeNotifier {
   }
 
   Future<void> loadAppsAndJobs() async {
+    unawaited(fetchDisplays());
     await Future.wait([
       fetchJobs(),
       fetchTransfers(),
       fetchTopProcesses(),
-      fetchDisplays(),
       measureLatency(),
     ]);
   }
