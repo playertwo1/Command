@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Command.Models;
 using Command.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -212,6 +213,72 @@ namespace Command.Tests
             Assert.Throws<ObjectDisposedException>(() => provider.CheckSessionState());
         }
 
+        [Fact]
+        public async Task MultiMonitor_GetDisplaysAndCaptureDisplay_SelectsRequestedOrFallsBackToPrimary()
+        {
+            var primary = new DisplayDescriptor(
+                new DisplayInfo { Id = "DISPLAY1", Index = 1, Name = "Monitor 1", IsPrimary = true, X = 0, Y = 0, Width = 1920, Height = 1080 },
+                new Rectangle(0, 0, 1920, 1080),
+                new Rectangle(0, 0, 1920, 1080));
+            var secondary = new DisplayDescriptor(
+                new DisplayInfo { Id = "DISPLAY2", Index = 2, Name = "Monitor 2", IsPrimary = false, X = -2560, Y = 0, Width = 2560, Height = 1440 },
+                new Rectangle(-2048, 0, 2048, 1152),
+                new Rectangle(-2560, 0, 2560, 1440));
+
+            var backend = new FakeCaptureBackend { Displays = new[] { primary, secondary } };
+            using var provider = new WindowsDesktopCaptureProvider(backend);
+
+            var displays = provider.GetDisplays();
+            Assert.Equal(2, displays.Count);
+            Assert.Equal("DISPLAY1", displays[0].Id);
+            Assert.True(displays[0].IsPrimary);
+            Assert.Equal("DISPLAY2", displays[1].Id);
+            Assert.Equal(-2560, displays[1].X);
+
+            // Capture secondary by ID
+            byte[] secFrame = provider.CaptureDisplay("DISPLAY2", out int secW, out int secH);
+            Assert.NotEmpty(secFrame);
+            Assert.Equal(2560, secW);
+            Assert.Equal(1440, secH);
+            Assert.Equal(new Rectangle(-2560, 0, 2560, 1440), backend.LastCapturedPhysicalBounds);
+
+            // Capture secondary by raw Windows device name
+            await provider.CapturePreviewAsync(1.0, 70, 720, @"\\.\DISPLAY2");
+            Assert.Equal(new Rectangle(-2560, 0, 2560, 1440), backend.LastCapturedPhysicalBounds);
+
+            // Capture secondary by 1-based index
+            await provider.CapturePreviewAsync(1.0, 70, 720, "2");
+            Assert.Equal(new Rectangle(-2560, 0, 2560, 1440), backend.LastCapturedPhysicalBounds);
+
+            // Invalid or disconnected displayId falls back safely to primary
+            byte[] fallbackFrame = provider.CaptureDisplay("DISPLAY99", out int fbW, out int fbH);
+            Assert.NotEmpty(fallbackFrame);
+            Assert.Equal(1920, fbW);
+            Assert.Equal(1080, fbH);
+            Assert.Equal(new Rectangle(0, 0, 1920, 1080), backend.LastCapturedPhysicalBounds);
+        }
+
+        [Fact]
+        public void TryMapCursorToDisplay_OffsetsAndScalesMixedDpiAndSuppressesOutsideCursor()
+        {
+            // Secondary monitor positioned left of primary at negative X, 125% scaling
+            var logicalBounds = new Rectangle(-2048, -100, 2048, 1152);
+            var physicalSize = new Size(2560, 1440);
+
+            // Cursor at center of secondary monitor
+            Assert.True(WindowsDesktopCaptureProvider.TryMapCursorToDisplay(
+                new Point(-1024, 476), logicalBounds, physicalSize, out var mapped));
+            Assert.Equal(new Point(1280, 720), mapped);
+
+            // Cursor on primary monitor (outside secondary) -> suppressed
+            Assert.False(WindowsDesktopCaptureProvider.TryMapCursorToDisplay(
+                new Point(500, 500), logicalBounds, physicalSize, out _));
+
+            // Cursor just at right/bottom exclusive edge -> suppressed
+            Assert.False(WindowsDesktopCaptureProvider.TryMapCursorToDisplay(
+                new Point(0, 476), logicalBounds, physicalSize, out _));
+        }
+
         private sealed class FakeCaptureBackend : IDesktopCaptureBackend
         {
             private readonly object _handleLock = new();
@@ -241,9 +308,20 @@ namespace Command.Tests
                 }
             }
 
+            public IReadOnlyList<DisplayDescriptor> Displays { get; set; } = new[]
+            {
+                new DisplayDescriptor(
+                    new DisplayInfo { Id = "DISPLAY1", Index = 1, Name = "Monitor 1", IsPrimary = true, X = 0, Y = 0, Width = 1920, Height = 1080 },
+                    new Rectangle(0, 0, 1920, 1080),
+                    new Rectangle(0, 0, 1920, 1080))
+            };
+
+            public Rectangle LastCapturedLogicalBounds { get; private set; }
+            public Rectangle LastCapturedPhysicalBounds { get; private set; }
+
             public DesktopSessionState CheckSessionState() => SessionState;
 
-            public Size GetPrimaryScreenBounds() => new(1920, 1080);
+            public IReadOnlyList<DisplayDescriptor> GetDisplays() => Displays;
 
             public IntPtr GetCurrentThreadDesktop() => InitialDesktopHandle;
 
@@ -294,13 +372,15 @@ namespace Command.Tests
                 }
             }
 
-            public CapturedFrame CaptureFromBoundDesktop(Size logicalBounds, double scale, int? quality, int maxShortSide)
+            public CapturedFrame CaptureFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide)
             {
                 OnCapture?.Invoke();
+                LastCapturedLogicalBounds = logicalBounds;
+                LastCapturedPhysicalBounds = physicalBounds;
                 CaptureThreadIds.Enqueue(Environment.CurrentManagedThreadId);
                 CaptureThreadIsBackground.Enqueue(Thread.CurrentThread.IsBackground);
                 CaptureThreadIsThreadPool.Enqueue(Thread.CurrentThread.IsThreadPoolThread);
-                return new CapturedFrame(new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 }, logicalBounds.Width, logicalBounds.Height);
+                return new CapturedFrame(new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 }, physicalBounds.Width, physicalBounds.Height);
             }
         }
     }

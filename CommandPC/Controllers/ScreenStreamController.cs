@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
+using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,10 +13,24 @@ namespace Command.Controllers
     public class ScreenStreamController : ControllerBase
     {
         private readonly IScreenStreamService _screenStreamService;
+        private readonly IDesktopCaptureProvider? _captureProvider;
 
-        public ScreenStreamController(IScreenStreamService screenStreamService)
+        public ScreenStreamController(
+            IScreenStreamService screenStreamService,
+            IDesktopCaptureProvider? captureProvider = null)
         {
             _screenStreamService = screenStreamService;
+            _captureProvider = captureProvider;
+        }
+
+        /// <summary>
+        /// Lista todos os monitores conectados na sessão interativa do Windows.
+        /// </summary>
+        [HttpGet("displays")]
+        public ActionResult<IReadOnlyList<DisplayInfo>> GetDisplays()
+        {
+            var displays = _captureProvider?.GetDisplays() ?? Array.Empty<DisplayInfo>();
+            return Ok(displays);
         }
 
         /// <summary>
@@ -26,7 +42,8 @@ namespace Command.Controllers
             [FromQuery] int fps = 10,
             [FromQuery] int quality = 70,
             [FromQuery] double scale = 0.67,
-            [FromQuery] int maxShortSide = 0)
+            [FromQuery] int maxShortSide = 0,
+            [FromQuery] string? displayId = null)
         {
             Response.ContentType = "multipart/x-mixed-replace; boundary=frame";
             Response.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
@@ -34,13 +51,27 @@ namespace Command.Controllers
 
             try
             {
-                await _screenStreamService.WriteStreamAsync(
-                    Response.Body,
-                    fps,
-                    quality,
-                    scale,
-                    HttpContext.RequestAborted,
-                    maxShortSide);
+                if (string.IsNullOrWhiteSpace(displayId))
+                {
+                    await _screenStreamService.WriteStreamAsync(
+                        Response.Body,
+                        fps,
+                        quality,
+                        scale,
+                        HttpContext.RequestAborted,
+                        maxShortSide);
+                }
+                else
+                {
+                    await _screenStreamService.WriteStreamAsync(
+                        Response.Body,
+                        fps,
+                        quality,
+                        scale,
+                        HttpContext.RequestAborted,
+                        maxShortSide,
+                        displayId);
+                }
 
                 return new EmptyResult();
             }

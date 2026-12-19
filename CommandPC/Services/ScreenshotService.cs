@@ -50,11 +50,17 @@ namespace Command.Services
         }
 
         public ScreenshotCaptureResult CapturePrimaryScreen(string requestId, string? deviceId)
+            => CaptureScreen(requestId, deviceId, null);
+
+        public ScreenshotCaptureResult CaptureScreen(string requestId, string? deviceId, string? displayId = null)
         {
             if (string.IsNullOrWhiteSpace(requestId))
             {
                 throw new ArgumentException("O campo requestId é obrigatório para idempotência e auditoria.", nameof(requestId));
             }
+
+            string? normalizedDisplayId = string.IsNullOrWhiteSpace(displayId) ? null : displayId.Trim();
+            string jobTargetId = normalizedDisplayId == null ? "primary_screen" : $"display:{normalizedDisplayId}";
 
             lock (_lock)
             {
@@ -77,25 +83,27 @@ namespace Command.Services
                 var sessionState = _captureProvider.CheckSessionState();
                 if (sessionState == DesktopSessionState.SessionLocked)
                 {
-                    RecordFailedJob(requestId, deviceId, "SESSION_LOCKED: A área de trabalho está bloqueada ou em tela segura do Windows (UAC).");
+                    RecordFailedJob(requestId, deviceId, jobTargetId, "SESSION_LOCKED: A área de trabalho está bloqueada ou em tela segura do Windows (UAC).");
                     return ScreenshotCaptureResult.Fail("SESSION_LOCKED", "A área de trabalho está bloqueada ou em tela segura do Windows (UAC). Desbloqueie o PC para capturar a tela.");
                 }
 
                 if (sessionState == DesktopSessionState.SecureDesktop)
                 {
-                    RecordFailedJob(requestId, deviceId, "SECURE_DESKTOP: Tela segura ativa (UAC/Login). Acesso negado.");
+                    RecordFailedJob(requestId, deviceId, jobTargetId, "SECURE_DESKTOP: Tela segura ativa (UAC/Login). Acesso negado.");
                     return ScreenshotCaptureResult.Fail("SECURE_DESKTOP", "Área de trabalho segura ativa (UAC/Login). Acesso negado.");
                 }
 
                 if (sessionState == DesktopSessionState.NotInteractive)
                 {
-                    RecordFailedJob(requestId, deviceId, "NOT_INTERACTIVE: Sessão do Windows não interativa ou monitor indisponível.");
+                    RecordFailedJob(requestId, deviceId, jobTargetId, "NOT_INTERACTIVE: Sessão do Windows não interativa ou monitor indisponível.");
                     return ScreenshotCaptureResult.Fail("NOT_INTERACTIVE", "Sessão do Windows não interativa ou monitor indisponível.");
                 }
 
                 try
                 {
-                    byte[] imageBytes = _captureProvider.CapturePrimaryScreen(out int width, out int height);
+                    byte[] imageBytes = normalizedDisplayId == null
+                        ? _captureProvider.CapturePrimaryScreen(out int width, out int height)
+                        : _captureProvider.CaptureDisplay(normalizedDisplayId, out width, out height);
                     string screenshotId = Guid.NewGuid().ToString("N");
                     string filePath = Path.Combine(_storageDir, $"{screenshotId}.jpg");
 
@@ -107,6 +115,7 @@ namespace Command.Services
                         Id = screenshotId,
                         RequestId = requestId,
                         DeviceId = deviceId,
+                        DisplayId = normalizedDisplayId,
                         CreatedAtUtc = now,
                         ExpiresAtUtc = now.AddMinutes(ExpirationMinutes),
                         Width = width,
@@ -119,12 +128,12 @@ namespace Command.Services
                     _byRequestId[requestId] = metadata;
 
                     // Registra sucesso no histórico de jobs auditável
-                    var job = _jobHistory.GetOrCreateJob(requestId, "screenshot.capture", "primary_screen", deviceId, out _);
+                    var job = _jobHistory.GetOrCreateJob(requestId, "screenshot.capture", jobTargetId, deviceId, out _);
                     _jobHistory.UpdateJob(job.Id, "succeeded");
 
                     // Log apenas de metadados sem imagem ou dados privados (F5-02)
-                    _logger.LogInformation("Screenshot capturada: Id={Id}, RequestId={RequestId}, Dimensões={Width}x{Height}, Tamanho={Size}B, Expira={Expires}",
-                        metadata.Id, metadata.RequestId, metadata.Width, metadata.Height, metadata.FileSizeBytes, metadata.ExpiresAtUtc);
+                    _logger.LogInformation("Screenshot capturada: Id={Id}, RequestId={RequestId}, Display={Display}, Dimensões={Width}x{Height}, Tamanho={Size}B, Expira={Expires}",
+                        metadata.Id, metadata.RequestId, jobTargetId, metadata.Width, metadata.Height, metadata.FileSizeBytes, metadata.ExpiresAtUtc);
 
                     return ScreenshotCaptureResult.Ok(metadata);
                 }
@@ -132,7 +141,7 @@ namespace Command.Services
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Erro ao capturar tela para RequestId={RequestId}", requestId);
-                    RecordFailedJob(requestId, deviceId, $"CAPTURE_FAILED: {ex.Message}");
+                    RecordFailedJob(requestId, deviceId, jobTargetId, $"CAPTURE_FAILED: {ex.Message}");
                     return ScreenshotCaptureResult.Fail("CAPTURE_FAILED", $"Falha ao capturar tela: {ex.Message}");
                 }
 #pragma warning restore CA1031
@@ -283,11 +292,11 @@ namespace Command.Services
             }
         }
 
-        private void RecordFailedJob(string requestId, string? deviceId, string errorMessage)
+        private void RecordFailedJob(string requestId, string? deviceId, string targetId, string errorMessage)
         {
             try
             {
-                var job = _jobHistory.GetOrCreateJob(requestId, "screenshot.capture", "primary_screen", deviceId, out _);
+                var job = _jobHistory.GetOrCreateJob(requestId, "screenshot.capture", targetId, deviceId, out _);
                 _jobHistory.UpdateJob(job.Id, "failed", errorMessage);
             }
 #pragma warning disable CA1031 // Best-effort failure job recording
@@ -306,7 +315,8 @@ namespace Command.Services
             Height = meta.Height,
             SizeBytes = meta.FileSizeBytes,
             CreatedAtUtc = meta.CreatedAtUtc,
-            ExpiresAtUtc = meta.ExpiresAtUtc
+            ExpiresAtUtc = meta.ExpiresAtUtc,
+            DisplayId = meta.DisplayId
         };
     }
 }

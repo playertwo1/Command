@@ -36,11 +36,14 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
   final StreamQualityPreset streamPreset;
   final SavedPc? activePc;
   final List<SavedPc> availablePcs;
+  final List<DisplayInfo> displays;
+  final String? selectedDisplayId;
   final RemoteInputStatus status;
   final ValueChanged<StreamQualityPreset> onSelectPreset;
   final VoidCallback onToggleStream;
   final VoidCallback onToggleInputMode;
   final ValueChanged<SavedPc> onSelectPc;
+  final ValueChanged<DisplayInfo>? onSelectDisplay;
 
   const TrackpadAppBar({
     super.key,
@@ -49,11 +52,14 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.streamPreset,
     required this.activePc,
     required this.availablePcs,
+    this.displays = const [],
+    this.selectedDisplayId,
     required this.status,
     required this.onSelectPreset,
     required this.onToggleStream,
     required this.onToggleInputMode,
     required this.onSelectPc,
+    this.onSelectDisplay,
   });
 
   @override
@@ -87,6 +93,15 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
         ),
       ),
       actions: [
+        if (displays.length > 1 && onSelectDisplay != null)
+          Padding(
+            padding: const EdgeInsets.only(right: 4.0),
+            child: TrackpadDisplaySelector(
+              displays: displays,
+              selectedDisplayId: selectedDisplayId,
+              onSelectDisplay: onSelectDisplay!,
+            ),
+          ),
         if (streamEnabled)
           PopupMenuButton<StreamQualityPreset>(
             tooltip: tr('Qualidade do vídeo'),
@@ -229,6 +244,101 @@ class TrackpadStatusBadge extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class TrackpadDisplaySelector extends StatelessWidget {
+  final List<DisplayInfo> displays;
+  final String? selectedDisplayId;
+  final ValueChanged<DisplayInfo> onSelectDisplay;
+
+  const TrackpadDisplaySelector({
+    super.key,
+    required this.displays,
+    required this.selectedDisplayId,
+    required this.onSelectDisplay,
+  });
+
+  DisplayInfo get _activeDisplay {
+    if (selectedDisplayId != null) {
+      for (final d in displays) {
+        if (d.id == selectedDisplayId) return d;
+      }
+    }
+    for (final d in displays) {
+      if (d.isPrimary) return d;
+    }
+    return displays.first;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = TrackpadPalette.accentOn(context, TrackpadPalette.surface);
+    final current = _activeDisplay;
+    return PopupMenuButton<DisplayInfo>(
+      key: const Key('display-selector-button'),
+      tooltip: tr('Selecionar monitor'),
+      color: TrackpadPalette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: TrackpadPalette.borderColor),
+      ),
+      onSelected: onSelectDisplay,
+      itemBuilder: (context) => displays.map((display) {
+        final isSelected = display.id == current.id;
+        return PopupMenuItem<DisplayInfo>(
+          value: display,
+          child: Row(
+            children: [
+              Icon(
+                Icons.monitor,
+                size: 16,
+                color: isSelected ? accent : Colors.white60,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  display.isPrimary
+                      ? '${display.name} (${tr("Principal")}) · ${display.resolutionLabel}'
+                      : '${display.name} · ${display.resolutionLabel}',
+                  style: TextStyle(
+                    color: isSelected ? accent : Colors.white,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              if (isSelected)
+                Icon(Icons.check, size: 16, color: accent),
+            ],
+          ),
+        );
+      }).toList(),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        decoration: BoxDecoration(
+          color: TrackpadPalette.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: TrackpadPalette.borderColor),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.monitor, size: 14, color: accent),
+            const SizedBox(width: 3),
+            Text(
+              current.shortLabel,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const Icon(Icons.arrow_drop_down, size: 14, color: Colors.white70),
+          ],
+        ),
       ),
     );
   }

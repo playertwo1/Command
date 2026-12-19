@@ -69,6 +69,7 @@ class _FakeDockCommandClient extends CommandClient {
     String? requestId,
     String? deviceId,
     int? monitorIndex,
+    String? displayId,
   }) async {
     captureCalls++;
     if (captureError != null) throw captureError!;
