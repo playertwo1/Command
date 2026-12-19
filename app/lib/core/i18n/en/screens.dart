@@ -113,6 +113,15 @@ const Map<String, String> enScreens = {
   'Dispensar alerta': 'Dismiss alert',
   'Histórico de Carga (60s)': 'Load History (60s)',
   'Histórico de Temperatura (60s)': 'Temperature History (60s)',
+  'em alta': 'rising',
+  'em queda': 'falling',
+  'estável': 'steady',
+  'Gráfico de {metric} (60s): sem dados': '{metric} 60s chart: no data',
+  'Gráfico (60s): sem dados': '60s chart: no data',
+  'Gráfico de {metric} (60s): atual {latest}, mín {min}, máx {max}, tendência {trend}':
+      '{metric} 60s chart: latest {latest}, min {min}, max {max}, trend {trend}',
+  'Gráfico (60s): atual {latest}, mín {min}, máx {max}, tendência {trend}':
+      '60s chart: latest {latest}, min {min}, max {max}, trend {trend}',
   'Top Processos': 'Top Processes',
   'Atualizar processos': 'Refresh processes',
   'Por Memória (RAM)': 'By Memory (RAM)',
