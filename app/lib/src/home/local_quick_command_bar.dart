@@ -192,9 +192,19 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
       final confirmed = await showDialog<bool>(
         context: dialogHostContext,
         builder: (ctx) {
-          final dialogAccent = _accentOn(ctx, const Color(0xFF1A1829));
+          const dialogBg = Color(0xFF1A1829);
+          final dialogAccent = _accentOn(ctx, dialogBg);
+          final metadataBg = Color.alphaBlend(
+            Colors.black.withValues(alpha: 0.3),
+            dialogBg,
+          );
+          final metadataTextColor = ensureMinContrast(
+            Colors.white38,
+            metadataBg,
+            minRatio: kWcagMinNormalTextContrast,
+          );
           return AlertDialog(
-            backgroundColor: const Color(0xFF1A1829),
+            backgroundColor: dialogBg,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
@@ -233,7 +243,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.3),
+                    color: metadataBg,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -241,7 +251,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                       'actionType': action.actionType,
                       'targetId': action.targetId,
                     }),
-                    style: const TextStyle(color: Colors.white38, fontSize: 12),
+                    style: TextStyle(color: metadataTextColor, fontSize: 12),
                   ),
                 ),
               ],
