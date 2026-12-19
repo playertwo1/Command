@@ -48,6 +48,23 @@ namespace Command.Tests
         {
             Assert.True(ActionPolicy.IsPrivileged(Act("multi", ("steps", "[{\"type\":\"mixer\"},{\"type\":\"hotkey\",\"parameters\":{\"keys\":\"^c\"}}]"))));
             Assert.False(ActionPolicy.IsPrivileged(Act("multi", ("steps", "[{\"type\":\"mixer\",\"parameters\":{\"operation\":\"toggleMute\"}}]"))));
+            Assert.False(ActionPolicy.IsPrivileged(Act("multi", ("steps", "[{\"type\":\"obs\",\"parameters\":{\"operation\":\"setScene\"}},{\"type\":\"hotkey\",\"parameters\":{\"keys\":\"Ctrl+C\"},\"continueOnError\":true}]"))));
+            Assert.True(ActionPolicy.IsPrivileged(Act("multi", ("steps", "[{\"type\":\"obs\"},{\"type\":\"launch_app\",\"parameters\":{\"path\":\"cmd.exe\"}}]"))));
+
+            var saved = Profile();
+            var safeMulti = Profile(new DeckButton
+            {
+                Id = "m1",
+                Action = Act("multi", ("steps", "[{\"type\":\"obs\"},{\"type\":\"hotkey\",\"parameters\":{\"keys\":\"Ctrl+C\"}}]"))
+            });
+            Assert.Null(ActionPolicy.FindRemoteViolation(safeMulti, saved));
+
+            var privilegedMulti = Profile(new DeckButton
+            {
+                Id = "m2",
+                Action = Act("multi", ("steps", "[{\"type\":\"obs\"},{\"type\":\"launch_app\",\"parameters\":{\"path\":\"cmd.exe\"}}]"))
+            });
+            Assert.Equal("m2", ActionPolicy.FindRemoteViolation(privilegedMulti, saved)?.Id);
         }
 
         [Fact]
