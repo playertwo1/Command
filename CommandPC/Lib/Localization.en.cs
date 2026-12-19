@@ -422,6 +422,17 @@ namespace Command.Lib
             ["Tempo Live"] = "Stream Time",
             ["Temperatura"] = "Temperature",
             ["Rede"] = "Network",
+
+            // ---- Share Push (PC -> Celular) ----
+            ["Enviar arquivo para o celular…"] = "Send file to phone…",
+            ["Enviar arquivo para o celular"] = "Send file to phone",
+            ["Enviar URL da área de transferência"] = "Send URL from clipboard",
+            ["Serviço de envio para o celular ainda não está pronto."] = "Send to phone service is not ready yet.",
+            ["Arquivo \"{file}\" enviado para o celular."] = "File \"{file}\" sent to phone.",
+            ["Não foi possível enviar o arquivo para o celular."] = "Could not send file to phone.",
+            ["A área de transferência não contém um link http/https."] = "The clipboard does not contain an http/https link.",
+            ["Link enviado para o celular."] = "Link sent to phone.",
+            ["Não foi possível enviar o link para o celular."] = "Could not send link to phone.",
         };
     }
 }

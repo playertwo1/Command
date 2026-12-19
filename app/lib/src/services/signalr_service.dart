@@ -5,6 +5,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/connection_event_log.dart';
 import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/pinned_signalr_transport.dart';
 import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/signalr_client.dart';
@@ -410,6 +411,70 @@ class SignalRService {
   // Perfil do app em foco no PC ({profileId, app}); profileId nulo = app sem perfil.
   final autoProfile = signal<Map<String, dynamic>>({});
 
+  // Último arquivo ou URL enviado do PC via ReceiveSharePush.
+  final latestSharePush = signal<SharePushPayload?>(null);
+  final StreamController<SharePushPayload> _sharePushController =
+      StreamController<SharePushPayload>.broadcast();
+  Stream<SharePushPayload> get sharePushStream => _sharePushController.stream;
+  final Set<String> _seenSharePushIds = {};
+
+  /// Serviço de notificações usado ao receber ReceiveSharePush (injetável em testes).
+  MobileNotificationService? sharePushNotificationService;
+
+  @visibleForTesting
+  void handleReceiveSharePush(List<Object?>? arguments) {
+    if (arguments == null || arguments.isEmpty) return;
+    try {
+      final raw = arguments[0];
+      if (raw is! Map) return;
+      final payload = SharePushPayload.fromJson(Map<String, dynamic>.from(raw));
+      if (payload.pushId.isEmpty) return;
+      if (payload.isUrl && !payload.hasValidHttpUrl) {
+        _logger.warning('Rejected ReceiveSharePush with invalid URL scheme');
+        return;
+      }
+      if (payload.isFile &&
+          ((payload.fileName ?? '').trim().isEmpty ||
+              (payload.token ?? '').trim().isEmpty)) {
+        _logger.warning('Rejected ReceiveSharePush with incomplete file payload');
+        return;
+      }
+      if (!payload.isFile && !payload.isUrl) return;
+
+      if (!_seenSharePushIds.add(payload.pushId)) {
+        return;
+      }
+      if (_seenSharePushIds.length > 200) {
+        _seenSharePushIds.remove(_seenSharePushIds.first);
+      }
+
+      latestSharePush.value = payload;
+      if (!_sharePushController.isClosed) {
+        _sharePushController.add(payload);
+      }
+
+      if (!kIsWeb) {
+        final notifications =
+            sharePushNotificationService ?? MobileNotificationService.instance;
+        notifications.notifySharePush(payload);
+
+        final conn = _hubConnection;
+        if (conn != null) {
+          unawaited(
+            conn.invoke('AcknowledgeSharePush', args: [payload.pushId]).catchError(
+              (Object e) {
+                _logger.fine('Failed to acknowledge share push ${payload.pushId}: $e');
+                return null;
+              },
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      _logger.warning('Error parsing ReceiveSharePush: $e');
+    }
+  }
+
   // Estado dos demais provedores de ação (timers...), por evento SignalR. Os eventos
   // vêm do schema (stateEvent) e são assinados sob demanda via [listenState].
   final actionStates = signal<Map<String, Map<String, dynamic>>>({});
@@ -661,6 +726,10 @@ class SignalRService {
       final sep = hubUrl.contains('?') ? '&' : '?';
       hubUrl += '${sep}access_token=${Uri.encodeQueryComponent(effectiveToken)}';
     }
+    if (kIsWeb) {
+      final sep = hubUrl.contains('?') ? '&' : '?';
+      hubUrl += '${sep}client=web';
+    }
 
     // SEGURANÇA: o token vai na query string (?access_token=) por exigência do
     // WebSocket do SignalR, mas NÃO deve vazar em log nem no diálogo de debug (que
@@ -878,6 +947,8 @@ class SignalRService {
         _logger.warning('Error parsing ReceiveAutoProfile: $e');
       }
     });
+
+    _hubConnection?.on('ReceiveSharePush', handleReceiveSharePush);
 
     _hubConnection?.onclose(({error}) {
       connectionStatus.value = "Disconnected: $error";

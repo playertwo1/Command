@@ -158,6 +158,10 @@ class CommandClient {
       transfers.downloadNestedFile(relativePath, deviceId: deviceId, offset: offset, length: length);
   Future<FileDownloadData> downloadOutboundFile(String fileName, {String? deviceId, int? offset, int? length}) =>
       transfers.downloadOutboundFile(fileName, deviceId: deviceId, offset: offset, length: length);
+  Future<SharePushPayload> pushShareToPhone({required String kind, String? filePath, String? url, String? deviceId}) =>
+      transfers.pushShareToPhone(kind: kind, filePath: filePath, url: url, deviceId: deviceId);
+  Future<FileDownloadData> downloadPushedFile(String token, {String? fileName, String? deviceId}) =>
+      transfers.downloadPushedFile(token, fileName: fileName, deviceId: deviceId);
   Future<List<DestinationFolder>> listDestinations() => transfers.listDestinations();
   Future<UploadTransferResult> uploadInboundFile({required String fileName, required Uint8List bytes, String? expectedSha256, String? requestId, String? deviceId, String rootId = 'inbound', String? conflictPolicy}) =>
       transfers.uploadInboundFile(fileName: fileName, bytes: bytes, expectedSha256: expectedSha256, requestId: requestId, deviceId: deviceId, rootId: rootId, conflictPolicy: conflictPolicy);
