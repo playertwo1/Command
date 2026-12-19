@@ -59,6 +59,21 @@ namespace Command.Lib
             ["Corrigir regras do firewall"] = "Corregir reglas del firewall",
             ["Copiar resumo de suporte"] = "Copiar resumen de soporte",
             ["Resumo sanitizado copiado para a área de transferência."] = "Resumen sanitizado copiado al portapapeles.",
+            ["Tocar celular"] = "Hacer sonar el teléfono",
+            ["Tocar celular ({name})"] = "Hacer sonar el teléfono ({name})",
+            ["Celular conectado"] = "Teléfono conectado",
+            ["Celular conectado: {name}"] = "Teléfono conectado: {name}",
+            ["Celular ({name}): {percent}%"] = "Teléfono ({name}): {percent}%",
+            ["Celular ({name}): {percent}% (carregando)"] = "Teléfono ({name}): {percent}% (cargando)",
+            ["Bateria: {percent}%"] = "Batería: {percent}%",
+            ["Bateria: {percent}% (carregando)"] = "Batería: {percent}% (cargando)",
+            ["carregando"] = "cargando",
+            ["Conectado"] = "Conectado",
+            ["Alarme enviado para \"{name}\"."] = "Alarma enviada a \"{name}\".",
+            ["\"{name}\" está offline no momento."] = "\"{name}\" está desconectado en este momento.",
+            ["\"{name}\" está offline no momento. Conecte o app Command no celular para tocar o alarme."] = "\"{name}\" está desconectado en este momento. Conecta la app Command en tu teléfono para hacer sonar la alarma.",
+            ["Nenhum celular conectado no momento."] = "No hay ningún teléfono conectado en este momento.",
+            ["Não foi possível tocar \"{name}\": {error}"] = "No se pudo hacer sonar \"{name}\": {error}",
         };
     }
 }

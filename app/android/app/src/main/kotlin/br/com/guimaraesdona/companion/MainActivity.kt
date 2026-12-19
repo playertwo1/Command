@@ -29,6 +29,7 @@ class MainActivity : FlutterActivity() {
     private val pending = ArrayDeque<String>()
     private var channel: MethodChannel? = null
     private var shortcutChannel: MethodChannel? = null
+    private var phoneCompanionPlugin: PhoneCompanionPlugin? = null
     private var pendingShortcutUri: String? = null
     private var picker: MethodChannel.Result? = null
 
@@ -36,6 +37,8 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/share_upload")
         shortcutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHORTCUTS_CHANNEL)
+        phoneCompanionPlugin?.dispose()
+        phoneCompanionPlugin = PhoneCompanionPlugin(this, flutterEngine.dartExecutor.binaryMessenger)
         shortcutChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "consumeInitialShortcut" -> {
@@ -217,6 +220,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        phoneCompanionPlugin?.dispose()
+        phoneCompanionPlugin = null
         channel?.setMethodCallHandler(null)
         shortcutChannel?.setMethodCallHandler(null)
         worker.execute {
