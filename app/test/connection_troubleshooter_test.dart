@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:command/core/command_client/pinned_tls_client.dart';
 import 'package:command/src/config/config_page.dart';
 import 'package:command/src/connection/connection_event_log.dart';
 import 'package:command/src/connection/connection_troubleshooter_service.dart';
@@ -168,6 +169,223 @@ void main() {
 
       expect(byId['http_ping']!.status, TroubleshootStatus.fail);
       expect(byId['http_ping']!.summary, contains('Tempo esgotado'));
+    });
+
+    test('validates pinned HTTPS /api/ping and Bearer auth on /api/v1/diagnostics/network',
+        () async {
+      const pinnedPc = SavedPc(
+        id: 'pc-pinned',
+        name: 'Pinned-PC',
+        ip: '192.168.1.42',
+        port: '4787',
+        controlPort: '4788',
+        controlCertificatePin: 'AABBCCDD11223344',
+        controlCredential: 'BEARER-SECRET-TOKEN',
+      );
+      final seenConfigs = <PinnedTlsConfig>[];
+      final seenRequests = <http.Request>[];
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [
+          DiscoveredCommandDevice(name: 'Pinned-PC', ip: '192.168.1.42'),
+        ],
+        // Even if plaintext HTTP fails and apiKey is null, pinned HTTPS + Bearer auth must run and pass.
+        httpClient: MockClient((_) async => throw const SocketException('Connection refused')),
+        pinnedClientFactory: (config) {
+          seenConfigs.add(config);
+          return MockClient((request) async {
+            seenRequests.add(request);
+            if (request.url.path == '/api/ping') {
+              return http.Response('{"ok":true}', 200);
+            }
+            if (request.url.path == '/api/v1/diagnostics/network') {
+              expect(
+                request.headers['Authorization'],
+                'Bearer BEARER-SECRET-TOKEN',
+              );
+              return http.Response('{"overallStatus":"pass"}', 200);
+            }
+            return http.Response('Not Found', 404);
+          });
+        },
+        probeTcpPort: (_, _, _) async =>
+            throw StateError('Raw TCP probe should not run when pin is set'),
+      );
+
+      final result = await service.run(pc: pinnedPc);
+      final byId = {for (final c in result.checks) c.id: c};
+
+      expect(byId['https_control']!.status, TroubleshootStatus.pass);
+      expect(byId['https_control']!.requiresRepair, isFalse);
+      expect(byId['auth']!.status, TroubleshootStatus.pass);
+      expect(byId['auth']!.requiresRepair, isFalse);
+      expect(seenConfigs.length, 2);
+      expect(seenConfigs.first.host, '192.168.1.42');
+      expect(seenConfigs.first.port, 4788);
+      expect(seenConfigs.first.certificatePin, 'aabbccdd11223344');
+      expect(
+        seenRequests.map((r) => r.url.toString()),
+        [
+          'https://192.168.1.42:4788/api/ping',
+          'https://192.168.1.42:4788/api/v1/diagnostics/network',
+        ],
+      );
+    });
+
+    test('falls back to /api/metrics over pinned HTTPS when diagnostics returns 404',
+        () async {
+      const pinnedPc = SavedPc(
+        id: 'pc-pinned-fallback',
+        name: 'Pinned-PC',
+        ip: '192.168.1.42',
+        port: '4787',
+        controlCertificatePin: 'pin-sha256',
+        controlCredential: 'TOKEN-123',
+      );
+      final paths = <String>[];
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: MockClient((_) async => http.Response('ok', 200)),
+        pinnedClientFactory: (_) => MockClient((request) async {
+          paths.add(request.url.path);
+          if (request.url.path == '/api/ping') {
+            return http.Response('ok', 200);
+          }
+          if (request.url.path == '/api/v1/diagnostics/network') {
+            return http.Response('Not Found', 404);
+          }
+          if (request.url.path == '/api/metrics') {
+            expect(request.headers['Authorization'], 'Bearer TOKEN-123');
+            return http.Response('{"cpu":10}', 200);
+          }
+          return http.Response('Not Found', 404);
+        }),
+      );
+
+      final result = await service.run(pc: pinnedPc);
+      final byId = {for (final c in result.checks) c.id: c};
+
+      expect(byId['https_control']!.status, TroubleshootStatus.pass);
+      expect(byId['auth']!.status, TroubleshootStatus.pass);
+      expect(paths, ['/api/ping', '/api/v1/diagnostics/network', '/api/metrics']);
+    });
+
+    test('fails https_control with requiresRepair on HandshakeException and warns on auth',
+        () async {
+      const pinnedPc = SavedPc(
+        id: 'pc-pin-mismatch',
+        name: 'Pinned-PC',
+        ip: '192.168.1.42',
+        port: '4787',
+        controlCertificatePin: 'stale-pin',
+        controlCredential: 'TOKEN-123',
+      );
+      var pinnedCalls = 0;
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: MockClient((_) async => http.Response('ok', 200)),
+        pinnedClientFactory: (_) => MockClient((_) async {
+          pinnedCalls++;
+          throw const HandshakeException('Certificate pin mismatch');
+        }),
+      );
+
+      final result = await service.run(pc: pinnedPc);
+      final byId = {for (final c in result.checks) c.id: c};
+
+      expect(pinnedCalls, 1);
+      expect(byId['https_control']!.status, TroubleshootStatus.fail);
+      expect(byId['https_control']!.requiresRepair, isTrue);
+      expect(byId['https_control']!.summary, contains('pin'));
+      expect(byId['https_control']!.remediation, contains('QR'));
+      expect(byId['https_control']!.toJson(sanitize: true)['requiresRepair'], isTrue);
+      expect(byId['auth']!.status, TroubleshootStatus.warning);
+      expect(byId['auth']!.requiresRepair, isFalse);
+    });
+
+    test('fails auth with requiresRepair on HTTP 401 revoked Bearer token',
+        () async {
+      const pinnedPc = SavedPc(
+        id: 'pc-revoked',
+        name: 'Pinned-PC',
+        ip: '192.168.1.42',
+        port: '4787',
+        controlCertificatePin: 'valid-pin',
+        controlCredential: 'REVOKED-TOKEN',
+      );
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: MockClient((_) async => http.Response('ok', 200)),
+        pinnedClientFactory: (_) => MockClient((request) async {
+          if (request.url.path == '/api/ping') {
+            return http.Response('ok', 200);
+          }
+          if (request.url.path == '/api/v1/diagnostics/network') {
+            return http.Response('Unauthorized', 401);
+          }
+          return http.Response('Not Found', 404);
+        }),
+      );
+
+      final result = await service.run(pc: pinnedPc);
+      final byId = {for (final c in result.checks) c.id: c};
+
+      expect(byId['https_control']!.status, TroubleshootStatus.pass);
+      expect(byId['https_control']!.requiresRepair, isFalse);
+      expect(byId['auth']!.status, TroubleshootStatus.fail);
+      expect(byId['auth']!.requiresRepair, isTrue);
+      expect(byId['auth']!.summary, contains('401'));
+      expect(byId['auth']!.remediation, contains('QR'));
+    });
+
+    test('uses custom SavedPc.controlPort for pinned HTTPS and Bearer probes',
+        () async {
+      const customPortPc = SavedPc(
+        id: 'pc-custom-port',
+        name: 'Custom-Port-PC',
+        ip: '192.168.1.42',
+        port: '4787',
+        controlPort: '4899',
+        controlCertificatePin: 'custom-pin',
+        controlCredential: 'CUSTOM-TOKEN',
+      );
+      final seenPorts = <int>[];
+      final seenUrls = <Uri>[];
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [
+          DiscoveredCommandDevice(
+            name: 'Custom-Port-PC',
+            ip: '192.168.1.42',
+            controlPort: 4788,
+          ),
+        ],
+        httpClient: MockClient((_) async => http.Response('ok', 200)),
+        pinnedClientFactory: (config) {
+          seenPorts.add(config.port);
+          return MockClient((request) async {
+            seenUrls.add(request.url);
+            return http.Response('ok', 200);
+          });
+        },
+      );
+
+      final result = await service.run(pc: customPortPc);
+      final byId = {for (final c in result.checks) c.id: c};
+
+      expect(byId['https_control']!.status, TroubleshootStatus.pass);
+      expect(byId['https_control']!.title, contains('4899'));
+      expect(byId['auth']!.status, TroubleshootStatus.pass);
+      expect(seenPorts, [4899, 4899]);
+      expect(seenUrls.every((u) => u.port == 4899 && u.scheme == 'https'), isTrue);
     });
   });
 
@@ -382,6 +600,95 @@ void main() {
           .data!;
       expect(preview, contains('## 4. Diagnóstico de Conexão'));
       expect(preview, contains('192.168.*.***'));
+    });
+
+    testWidgets(
+        'ConnectionTroubleshooterSheet shows Re-pair via QR button on pin mismatch and invokes callback',
+        (tester) async {
+      var repairTapped = false;
+      var settingsTapped = false;
+      final mockService = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: MockClient((_) async => http.Response('ok', 200)),
+        pinnedClientFactory: (_) => MockClient((_) async {
+          throw const HandshakeException('Certificate pin mismatch');
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConnectionTroubleshooterSheet(
+              pc: const SavedPc(
+                id: 'pc-pin-fail',
+                name: 'Studio',
+                ip: '192.168.1.20',
+                port: '4787',
+                controlCertificatePin: 'stale-pin',
+                controlCredential: 'TOKEN',
+              ),
+              service: mockService,
+              onRepairWithQr: () => repairTapped = true,
+              onOpenSettings: () => settingsTapped = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final repairBtn =
+          find.byKey(const ValueKey('troubleshooter_repair_qr_button'));
+      final settingsBtn =
+          find.byKey(const ValueKey('troubleshooter_settings_button'));
+      expect(repairBtn, findsOneWidget);
+      expect(settingsBtn, findsOneWidget);
+
+      await tester.tap(repairBtn);
+      await tester.pumpAndSettle();
+      expect(repairTapped, isTrue);
+
+      await tester.tap(settingsBtn);
+      await tester.pumpAndSettle();
+      expect(settingsTapped, isTrue);
+    });
+
+    testWidgets(
+        'ConnectionTroubleshooterSheet hides Re-pair via QR button when all checks pass',
+        (tester) async {
+      final mockService = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [
+          DiscoveredCommandDevice(name: 'Studio', ip: '192.168.1.20'),
+        ],
+        httpClient: MockClient((_) async => http.Response('ok', 200)),
+        pinnedClientFactory: (_) =>
+            MockClient((_) async => http.Response('ok', 200)),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConnectionTroubleshooterSheet(
+              pc: const SavedPc(
+                id: 'pc-ok',
+                name: 'Studio',
+                ip: '192.168.1.20',
+                port: '4787',
+                controlCertificatePin: 'valid-pin',
+                controlCredential: 'VALID-TOKEN',
+              ),
+              service: mockService,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('troubleshooter_repair_qr_button')),
+        findsNothing,
+      );
     });
   });
 }
