@@ -15,7 +15,8 @@ import 'package:command/src/connection/pc_connections.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -156,9 +157,13 @@ class ConfigPageState extends State<ConfigPage> {
             );
           }),
         Text(
-          tr(
-            'Para acrescentar outro PC, pareie com o QR dele (ou digite o IP abaixo).',
-          ),
+          kIsWeb
+              ? tr(
+                  'Para acrescentar outro PC, pareie com o QR dele (ou digite o IP abaixo).',
+                )
+              : tr(
+                  'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.',
+                ),
           style: TextStyle(
             fontSize: 12,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -435,6 +440,27 @@ class ConfigPageState extends State<ConfigPage> {
       port = Constants.defaultPort;
     }
 
+    if (!kIsWeb) {
+      final existingPcs = await PcStore.load();
+      final matchingPinned = existingPcs
+          .where((p) => p.ip == host && p.port == port && p.hasPinnedControl)
+          .firstOrNull;
+      if (matchingPinned == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                tr(
+                  'Pareie pelo QR no PC para ativar HTTPS seguro e credencial do dispositivo.',
+                ),
+              ),
+            ),
+          );
+        }
+        return;
+      }
+    }
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(Constants.ipAddrKey, ip); // Save raw IP for UI
     await prefs.setString(
@@ -485,6 +511,12 @@ class ConfigPageState extends State<ConfigPage> {
     if (mounted) {
       Navigator.of(context).pushReplacementNamed('/home');
     }
+  }
+
+  @visibleForTesting
+  Future<void> saveManualIpForTest(String ip) {
+    _ipController.text = ip;
+    return _saveAndGoBack();
   }
 
   Future<void> _pairWithQr({String? hintOverride}) async {
@@ -572,23 +604,55 @@ class ConfigPageState extends State<ConfigPage> {
                 _buildPcList(),
                 const Divider(height: 24),
               ],
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const WelcomePage()),
+              if (kIsWeb) ...[
+                TextField(
+                  controller: _ipController,
+                  decoration: InputDecoration(
+                    labelText: tr('IP do Servidor'),
+                    hintText: '192.168.x.x',
                   ),
-                  icon: const Icon(Icons.help_outline),
-                  label: Text(tr('Ainda não instalou no PC? Veja como')),
+                ),
+                const SizedBox(height: 16),
+              ],
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const ValueKey('config_pair_qr_button'),
+                  onPressed: _pairWithQr,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: Text(
+                    tr('Parear (QR)'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
                 ),
               ),
-              TextField(
-                controller: _ipController,
-                decoration: InputDecoration(
-                  labelText: tr('IP do Servidor'),
-                  hintText: '192.168.x.x',
+              const SizedBox(height: 12),
+              _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _findServer,
+                        icon: const Icon(Icons.search),
+                        label: Text(tr('Pesquisar Servidor')),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                    ),
+              if (kIsWeb) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _saveAndGoBack,
+                    child: Text(tr('Salvar')),
+                  ),
                 ),
-              ),
+              ],
               if (_discoveredDevices.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Align(
@@ -721,24 +785,25 @@ class ConfigPageState extends State<ConfigPage> {
                   ),
                 ),
               ],
-              const SizedBox(height: 16),
-              _isLoading
-                  ? const CircularProgressIndicator()
-                  : ElevatedButton.icon(
-                      onPressed: _findServer,
-                      icon: const Icon(Icons.search),
-                      label: Text(tr('Pesquisar Servidor')),
-                    ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: _pairWithQr,
-                icon: const Icon(Icons.qr_code_scanner),
-                label: Text(tr('Parear (QR)')),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const ValueKey('config_troubleshooter_button'),
+                  onPressed: _openTroubleshooter,
+                  icon: const Icon(Icons.troubleshoot, size: 18),
+                  label: Text(tr('Diagnóstico de Conexão')),
+                ),
               ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: _saveAndGoBack,
-                child: Text(tr('Salvar')),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const WelcomePage()),
+                  ),
+                  icon: const Icon(Icons.help_outline, size: 18),
+                  label: Text(tr('Ainda não instalou no PC? Veja como')),
+                ),
               ),
               const Divider(height: 32),
               ListTile(
