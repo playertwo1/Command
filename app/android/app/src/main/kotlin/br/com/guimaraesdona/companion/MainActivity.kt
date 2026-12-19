@@ -1,12 +1,17 @@
 package br.com.guimaraesdona.companion
 
+import android.content.Context
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.system.Os
 import android.system.OsConstants
+import android.view.KeyEvent
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -20,6 +25,7 @@ class MainActivity : FlutterActivity() {
         // Lote por leitura: limita a memória (1 MiB) e reduz as idas e voltas pelo canal da plataforma.
         const val MAX_READ = 1024 * 1024
         const val SHORTCUTS_CHANNEL = "command/android_shortcuts"
+        const val PRESENTER_CONTROLS_CHANNEL = "command/presenter_controls"
     }
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -29,6 +35,8 @@ class MainActivity : FlutterActivity() {
     private val pending = ArrayDeque<String>()
     private var channel: MethodChannel? = null
     private var shortcutChannel: MethodChannel? = null
+    private var presenterChannel: MethodChannel? = null
+    private var presenterVolumeInterceptEnabled = false
     private var pendingShortcutUri: String? = null
     private var picker: MethodChannel.Result? = null
 
@@ -36,6 +44,32 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/share_upload")
         shortcutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHORTCUTS_CHANNEL)
+        presenterChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PRESENTER_CONTROLS_CHANNEL)
+        presenterChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setKeepScreenOn" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    runOnUiThread {
+                        if (enabled) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                    }
+                    result.success(null)
+                }
+                "setVolumeKeyIntercept" -> {
+                    presenterVolumeInterceptEnabled = call.argument<Boolean>("enabled") ?: false
+                    result.success(null)
+                }
+                "hasGyroscope" -> {
+                    val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+                    val hasGyro = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
+                    result.success(hasGyro)
+                }
+                else -> result.notImplemented()
+            }
+        }
         shortcutChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "consumeInitialShortcut" -> {
@@ -216,9 +250,31 @@ class MainActivity : FlutterActivity() {
         channel?.invokeMethod("pending", null)
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (presenterVolumeInterceptEnabled &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val direction = if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) "up" else "down"
+                presenterChannel?.invokeMethod("onVolumeKey", direction)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onPause() {
+        presenterVolumeInterceptEnabled = false
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        presenterVolumeInterceptEnabled = false
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         channel?.setMethodCallHandler(null)
         shortcutChannel?.setMethodCallHandler(null)
+        presenterChannel?.setMethodCallHandler(null)
         worker.execute {
             descriptors.keys.toList().forEach(::closeDescriptor)
         }
