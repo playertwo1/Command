@@ -656,7 +656,9 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
           if (widget.button.id.isNotEmpty)
             TextButton(
               onPressed: _delete,
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              style: TextButton.styleFrom(
+                foregroundColor: StatusTheme.of(context).error,
+              ),
               child: Text(tr('Limpar botão')),
             ),
           const Spacer(),

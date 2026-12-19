@@ -253,32 +253,22 @@ class _ActionPickerState extends State<ActionPicker> {
       default:
         summary = _catalog.find(a.type)?.title ?? a.type;
     }
-    return Container(
+    return StatusBanner(
+      tone: StatusBannerTone.warning,
+      icon: Icons.lock_outline,
+      iconSize: 24,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.amber.withValues(alpha: 0.12),
-        border: Border.all(color: Colors.amber.withValues(alpha: 0.5)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
+      borderRadius: 8,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.lock_outline, color: Colors.amber),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(summary,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text(
-                  tr('Ações que abrem programas, enviam atalhos ou fazem requisições '
-                      'só podem ser alteradas no configurador do PC (http://localhost:4787). '
-                      'Aqui você pode mudar o nome, o ícone e as cores.'),
-                ),
-              ],
-            ),
+          Text(summary, style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Text(
+            tr('Ações que abrem programas, enviam atalhos ou fazem requisições '
+                'só podem ser alteradas no configurador do PC (http://localhost:4787). '
+                'Aqui você pode mudar o nome, o ícone e as cores.'),
           ),
         ],
       ),
