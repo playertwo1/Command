@@ -422,52 +422,46 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Header
-              Row(
-                children: [
-                  Icon(
-                    Icons.auto_awesome,
-                    color: accent,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      tr('Rotinas do PC'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
+              AccessibleSectionHeader.card(
+                leading: Icon(
+                  Icons.auto_awesome,
+                  color: accent,
+                  size: 22,
+                ),
+                leadingSpacing: 10,
+                title: tr('Rotinas do PC'),
+                titleStyle: theme.textTheme.titleMedium?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+                trailing: OutlinedButton.icon(
+                  key: const Key('btn_new_routine'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: accent,
+                    side: BorderSide(
+                      color: accent.withValues(alpha: 0.6),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    minimumSize: const Size(0, 34),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
                     ),
                   ),
-                  OutlinedButton.icon(
-                    key: const Key('btn_new_routine'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: accent,
-                      side: BorderSide(
-                        color: accent.withValues(alpha: 0.6),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      minimumSize: const Size(0, 34),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    onPressed: widget.client == null ? null : _openBuilder,
-                    icon: const Icon(Icons.add, size: 16),
-                    label: Text(
-                      tr('Nova Rotina'),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  onPressed: widget.client == null ? null : _openBuilder,
+                  icon: const Icon(Icons.add, size: 16),
+                  label: Text(
+                    tr('Nova Rotina'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ],
+                ),
               ),
 
               if (widget.showBindingPrompt) ...[

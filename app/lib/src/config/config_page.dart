@@ -89,7 +89,7 @@ class ConfigPageState extends State<ConfigPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(tr('PCs pareados'), style: Theme.of(context).textTheme.titleSmall),
+        AccessibleSectionHeader.section(title: tr('PCs pareados')),
         const SizedBox(height: 4),
         for (final pc in _pcs)
           Watch((context) {
