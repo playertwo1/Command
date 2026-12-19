@@ -53,10 +53,10 @@ class PairingFlow {
         certificatePin: certificatePin,
       );
     } else {
-      client.setBaseUrl(baseUrl);
-      client.setCertificatePin(null);
-      client.setBearerToken(null);
-      client.setApiKey(credential);
+      client.configureUnpinnedHttp(
+        baseUrl: baseUrl,
+        apiKey: credential,
+      );
       await signalR.updateUrl(baseUrl, apiKey: credential);
     }
   }

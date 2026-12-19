@@ -55,6 +55,14 @@ class CommandClient {
     bearerToken: bearerToken,
     certificatePin: certificatePin,
   );
+  void configureUnpinnedHttp({
+    required String baseUrl,
+    String? apiKey,
+  }) => transport.configureUnpinnedHttp(
+    baseUrl: baseUrl,
+    apiKey: apiKey,
+  );
+  void close({bool force = false}) => transport.close(force: force);
 
   // ---- Mixer ----
   Future<List<MixerEntity>> getOutputs() => mixer.getOutputs();
