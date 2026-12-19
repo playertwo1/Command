@@ -12,12 +12,14 @@ class SecurityCenterCard extends StatefulWidget {
   final CommandClient? client;
   final BiometricGuardService? guardService;
   final String? currentDeviceId;
+  final bool showEncryptedBackupButton;
 
   const SecurityCenterCard({
     super.key,
     this.client,
     this.guardService,
     this.currentDeviceId,
+    this.showEncryptedBackupButton = true,
   });
 
   @override
@@ -461,33 +463,42 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
           ),
           const SizedBox(height: 10),
 
-          // Botão Backup Criptografado
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              key: const Key('btn_open_encrypted_backup'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: buttonBg,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  vertical: 13,
-                  horizontal: 16,
+          if (widget.showEncryptedBackupButton) ...[
+            // Botão Backup Criptografado
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                key: const Key('btn_open_encrypted_backup'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: buttonBg,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 13,
+                    horizontal: 16,
+                  ),
+                  alignment: Alignment.centerLeft,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: borderColor),
+                  ),
                 ),
-                alignment: Alignment.centerLeft,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: borderColor),
+                onPressed: _handleOpenBackup,
+                icon: Icon(
+                  Icons.security,
+                  color: _accentOn(context, buttonBg),
+                  size: 20,
                 ),
-              ),
-              onPressed: _handleOpenBackup,
-              icon: Icon(Icons.security, color: _accentOn(context, buttonBg), size: 20),
-              label: Text(
-                tr('Backup Criptografado (AES-256)'),
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                label: Text(
+                  tr('Backup Criptografado (AES-256)'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 10),
+          ],
 
           // Botão Verificar Atualizações e Estabilidade
           SizedBox(
