@@ -230,16 +230,43 @@ namespace Command.Lib.Input
             KeyboardInput.Send(strokes);
         }
 
+        private const ushort VK_RETURN = 0x0D;
+
         public void SendText(string text)
         {
             if (!OperatingSystem.IsWindows() || string.IsNullOrEmpty(text)) return;
 
+            KeyboardInput.Send(BuildTextStrokes(text));
+        }
+
+        /// <summary>
+        /// Converte texto arbitrário em toques de teclado, normalizando quebras de linha
+        /// (CRLF, LF e CR) para VK_RETURN (0x0D).
+        /// </summary>
+        public static List<KeyStroke> BuildTextStrokes(string? text)
+        {
+            if (string.IsNullOrEmpty(text)) return new List<KeyStroke>();
+
             var strokes = new List<KeyStroke>(text.Length);
-            foreach (char c in text)
+            for (int i = 0; i < text.Length; i++)
             {
-                strokes.Add(KeyStroke.ForChar(KeyModifiers.None, c));
+                char c = text[i];
+                if (c == '\r')
+                {
+                    if (i + 1 < text.Length && text[i + 1] == '\n')
+                        i++;
+                    strokes.Add(KeyStroke.ForKey(KeyModifiers.None, VK_RETURN));
+                }
+                else if (c == '\n')
+                {
+                    strokes.Add(KeyStroke.ForKey(KeyModifiers.None, VK_RETURN));
+                }
+                else
+                {
+                    strokes.Add(KeyStroke.ForChar(KeyModifiers.None, c));
+                }
             }
-            KeyboardInput.Send(strokes);
+            return strokes;
         }
 
         private static INPUT MakeMouseInput(uint flags) => new()
