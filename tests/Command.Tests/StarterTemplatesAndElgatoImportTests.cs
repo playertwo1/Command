@@ -29,7 +29,7 @@ namespace Command.Tests
             {
                 var service = new StarterTemplateService(config);
                 var templates = service.ListTemplates();
-                Assert.True(templates.Count >= 4);
+                Assert.True(templates.Count >= 8);
 
                 foreach (var summary in templates)
                 {
@@ -43,6 +43,66 @@ namespace Command.Tests
                     Assert.NotEmpty(profile!.Buttons);
                     Assert.Null(ActionPolicy.FindRemoteViolation(profile, null));
                 }
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        [Fact]
+        public void AppSpecificTemplates_ExposeAutoSwitchAppsRequiredIntegrationAndNativeActions()
+        {
+            var config = CreateTempConfig(out var dir);
+            try
+            {
+                var service = new StarterTemplateService(config);
+                var templates = service.ListTemplates().ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+
+                Assert.True(templates.ContainsKey("obs-studio"));
+                Assert.True(templates.ContainsKey("discord"));
+                Assert.True(templates.ContainsKey("spotify"));
+                Assert.True(templates.ContainsKey("vs-code"));
+
+                Assert.Equal(new[] { "obs64", "obs32" }, templates["obs-studio"].AutoSwitchApps);
+                Assert.Equal("obs", templates["obs-studio"].RequiredIntegration);
+
+                Assert.Equal(new[] { "Discord" }, templates["discord"].AutoSwitchApps);
+                Assert.Equal("discord", templates["discord"].RequiredIntegration);
+
+                Assert.Equal(new[] { "Spotify" }, templates["spotify"].AutoSwitchApps);
+                Assert.Equal("spotify", templates["spotify"].RequiredIntegration);
+
+                Assert.Equal(new[] { "Code" }, templates["vs-code"].AutoSwitchApps);
+                Assert.Null(templates["vs-code"].RequiredIntegration);
+
+                // Streaming template must use native OBS actions instead of raw F9/F10 hotkeys.
+                var streaming = service.BuildTemplateProfile("streaming")!;
+                Assert.Contains(streaming.Buttons, b => b.Action?.Type == "obs");
+                Assert.DoesNotContain(streaming.Buttons, b =>
+                    b.Action?.Type == "hotkey" &&
+                    b.Action.Parameters.TryGetValue("keys", out var k) &&
+                    (k == "F9" || k == "F10"));
+
+                // App templates use their respective native action providers.
+                var obsProfile = service.ApplyTemplate("obs-studio")!;
+                var discordProfile = service.ApplyTemplate("discord")!;
+                var spotifyProfile = service.ApplyTemplate("spotify")!;
+                var vsCodeProfile = service.ApplyTemplate("vs-code")!;
+
+                Assert.Contains(obsProfile.Buttons, b => b.Action?.Type == "obs");
+                Assert.Contains(discordProfile.Buttons, b => b.Action?.Type == "discord");
+                Assert.Contains(spotifyProfile.Buttons, b => b.Action?.Type == "spotify");
+                Assert.Contains(vsCodeProfile.Buttons, b => b.Action?.Type == "hotkey");
+
+                // Applied profiles must trigger ForegroundWatcher.Match for their target processes.
+                var appliedProfiles = config.GetProfilesSnapshot();
+                Assert.Equal(obsProfile.Id, ForegroundWatcher.Match(appliedProfiles, "obs64"));
+                Assert.Equal(obsProfile.Id, ForegroundWatcher.Match(appliedProfiles, "obs32.exe"));
+                Assert.Equal(discordProfile.Id, ForegroundWatcher.Match(appliedProfiles, "Discord"));
+                Assert.Equal(spotifyProfile.Id, ForegroundWatcher.Match(appliedProfiles, "Spotify"));
+                Assert.Equal(vsCodeProfile.Id, ForegroundWatcher.Match(appliedProfiles, "Code"));
+                Assert.Null(ForegroundWatcher.Match(appliedProfiles, "unrelated_app"));
             }
             finally
             {
