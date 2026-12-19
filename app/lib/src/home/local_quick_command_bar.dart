@@ -354,11 +354,24 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
               Icon(Icons.flash_on_outlined, color: accent, size: 22),
               const SizedBox(width: 10),
               Expanded(
-                child: TextField(
+                child: LabeledTextField(
                   controller: _controller,
+                  labelText: tr('Comando rápido'),
+                  hintText: tr('Comando rápido (ex: abrir obsidian, capturar tela)...'),
                   style: const TextStyle(color: Colors.white, fontSize: 14),
                   decoration: InputDecoration(
-                    hintText: tr('Comando rápido (ex: abrir obsidian, capturar tela)...'),
+                    labelStyle: TextStyle(
+                      color: ensureMinContrast(
+                        Theme.of(context).colorScheme.onSurfaceVariant,
+                        barBackground,
+                        minRatio: kWcagMinNormalTextContrast,
+                      ),
+                      fontSize: 12,
+                    ),
+                    floatingLabelStyle: TextStyle(
+                      color: accent,
+                      fontSize: 11,
+                    ),
                     hintStyle: TextStyle(
                       color: ensureMinContrast(
                         Theme.of(context).colorScheme.onSurfaceVariant,
@@ -369,7 +382,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                     ),
                     border: InputBorder.none,
                     isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 4),
                   ),
                   onSubmitted: _handleCommand,
                 ),

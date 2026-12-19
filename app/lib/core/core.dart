@@ -34,6 +34,7 @@ export 'ui/atoms/accessible_icon_button.dart';
 export 'ui/atoms/accessible_image.dart';
 export 'ui/atoms/accessible_status_region.dart';
 export 'ui/atoms/fullscreen_fab.dart';
+export 'ui/atoms/labeled_dropdown_form_field.dart';
 export 'ui/atoms/labeled_slider.dart';
 export 'ui/atoms/labeled_switch_row.dart';
 export 'ui/atoms/labeled_text_field.dart';

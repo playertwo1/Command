@@ -734,5 +734,51 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'role_dropdown expõe labelText persistente e semanticLabel com contexto do dispositivo',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        addTearDown(() => AppLanguage.choice.value = 'auto');
+        AppLanguage.choice.value = 'en';
+
+        try {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: SecurityCenterCard(
+                    client: fakeClient,
+                    guardService: guardService,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byKey(const Key('btn_open_paired_devices')));
+          await tester.pumpAndSettle();
+
+          const dropdownKey =
+              Key('role_dropdown_11111111-2222-3333-4444-555555555555');
+          final dropdownField = tester.widget<DropdownButtonFormField<String>>(
+            find.byKey(dropdownKey),
+          );
+          expect(dropdownField.decoration.labelText, 'Device permission');
+
+          final labeledDropdown = find.ancestor(
+            of: find.byKey(dropdownKey),
+            matching: find.byType(LabeledDropdownFormField<String>),
+          );
+          expect(labeledDropdown, findsOneWidget);
+
+          final semantics = tester.getSemantics(labeledDropdown);
+          expect(semantics.label, contains('Device permission for'));
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
   });
 }
