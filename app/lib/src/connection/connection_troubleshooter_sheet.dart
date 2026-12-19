@@ -196,36 +196,19 @@ class _ConnectionTroubleshooterSheetState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.troubleshoot,
-                        color: statusTheme.accent,
-                        size: 24,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          tr('Diagnóstico de Conexão'),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                AccessibleIconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  tooltip: tr('Fechar'),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
+            AccessibleSectionHeader.sheet(
+              leading: Icon(
+                Icons.troubleshoot,
+                color: statusTheme.accent,
+                size: 24,
+              ),
+              title: tr('Diagnóstico de Conexão'),
+              overflow: TextOverflow.ellipsis,
+              trailing: AccessibleIconButton(
+                icon: const Icon(Icons.close, size: 20),
+                tooltip: tr('Fechar'),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
             ),
             const SizedBox(height: 6),
             Text(
