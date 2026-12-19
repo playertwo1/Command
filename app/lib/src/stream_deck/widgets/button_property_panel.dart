@@ -73,6 +73,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   late int _column = widget.button.column;
   late int _columnSpan = widget.button.columnSpan;
   late int _rowSpan = widget.button.rowSpan;
+  final _formKey = GlobalKey<FormState>();
   final _rowFieldKey = GlobalKey<FormFieldState<int>>();
   final _colFieldKey = GlobalKey<FormFieldState<int>>();
   bool _moving = false;
@@ -211,6 +212,9 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   }
 
   void _save() {
+    if (_formKey.currentState != null && !_formKey.currentState!.validate()) {
+      return;
+    }
     final button = _compose();
     setState(() => _initialJson = jsonEncode(button.toJson()));
     widget.onSave(button);
@@ -267,8 +271,10 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
       return Column(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+            child: Form(
+              key: _formKey,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -341,6 +347,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
                   ..._buildLook(),
                   const SizedBox(height: 24),
                 ],
+              ),
               ),
             ),
           ),

@@ -288,14 +288,31 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
         border: const OutlineInputBorder(),
       );
 
-  Widget _text(ActionField f, {int maxLines = 1}) => TextFormField(
-        key: ValueKey('f_${f.key}'),
-        initialValue: _values[f.key] ?? '',
-        minLines: maxLines > 1 ? 3 : 1,
-        maxLines: maxLines,
-        decoration: _decoration(f),
-        onChanged: (v) => _set(f.key, v),
-      );
+  Widget _text(ActionField f, {int maxLines = 1}) {
+    final maxLen = f.max?.round();
+    return TextFormField(
+      key: ValueKey('f_${f.key}'),
+      initialValue: _values[f.key] ?? '',
+      minLines: maxLines > 1 ? 3 : 1,
+      maxLines: maxLines,
+      maxLength: maxLen,
+      autovalidateMode: (f.required || maxLen != null)
+          ? AutovalidateMode.onUserInteraction
+          : null,
+      validator: (v) {
+        final value = v ?? '';
+        if (f.required && value.isEmpty) {
+          return tr('Campo obrigatório.');
+        }
+        if (maxLen != null && value.length > maxLen) {
+          return tr('Máximo de {max} caracteres.', {'max': '$maxLen'});
+        }
+        return null;
+      },
+      decoration: _decoration(f),
+      onChanged: (v) => _set(f.key, v),
+    );
+  }
 
   Widget _number(ActionField f) {
     final current = double.tryParse(_values[f.key] ?? '') ?? f.min ?? 0;

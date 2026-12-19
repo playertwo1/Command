@@ -44,6 +44,7 @@ namespace Command.Actions
         string? ErrorMessage = null)
     {
         public const string UnknownActionCode = "UNKNOWN_ACTION";
+        public const string InvalidParametersCode = "INVALID_ACTION_PARAMETERS";
         public const string ExecutionFailedCode = "ACTION_EXECUTION_FAILED";
 
         public static ActionExecutionResult Ok() => new(true);
