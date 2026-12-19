@@ -9,7 +9,7 @@ namespace Command.Lib
     /// </summary>
     public static partial class L
     {
-        private static readonly Dictionary<string, string> En = new(StringComparer.Ordinal)
+        internal static readonly Dictionary<string, string> En = new(StringComparer.Ordinal)
         {
             // ---- Categorias ----
             ["Sistema"] = "System",
@@ -387,6 +387,19 @@ namespace Command.Lib
             ["Todas as 4 regras de entrada estão presentes (TCP 4787, TCP 4788, UDP 7573 e UDP 5353)."] = "All 4 inbound rules are present (TCP 4787, TCP 4788, UDP 7573, and UDP 5353).",
             ["Regras ausentes no Firewall: {ports}."] = "Missing Firewall rules: {ports}.",
             ["Clique em \"Corrigir regras do firewall\" para liberar todas as portas na rede local."] = "Click \"Fix firewall rules\" to allow all required ports on your local network.",
+            ["Encerrar controle remoto ({device})"] = "End remote control ({device})",
+            ["Controle remoto ativo pelo dispositivo {device}."] = "Remote control active from device {device}.",
+            ["Nenhum dado ou perfil da versão anterior foi encontrado neste computador."] = "No data or profile from the previous version was found on this computer.",
+            ["Foram encontrados dados de perfis e configurações da versão anterior no seu computador ({count} arquivo(s)).\n\nDeseja migrar esses dados com segurança para o Command?\n\nOs arquivos originais serão preservados intactos."] = "Profile and settings data from the previous version were found on your computer ({count} file(s)).\n\nDo you want to safely migrate this data to Command?\n\nThe original files will be kept intact.",
+            ["Migração concluída com sucesso ({migrated} arquivo(s) migrado(s))."] = "Migration completed successfully ({migrated} file(s) migrated).",
+            ["A migração teve {failed} falha(s). Os dados originais foram mantidos intactos."] = "Migration had {failed} failure(s). The original data was kept intact.",
+            ["Pastas de destino…"] = "Destination folders…",
+            ["Encerrar controle remoto"] = "End remote control",
+            ["Migrar dados da versão anterior…"] = "Migrate data from previous version…",
+            ["Command — Pastas de destino"] = "Command — Destination folders",
+            ["Remover selecionada"] = "Remove selected",
+            ["Escolher pasta e adicionar…"] = "Choose folder and add…",
+            ["Nome (vazio = nome da pasta) e ícone:"] = "Name (empty = folder name) and icon:",
 
             // ---- Modelos iniciais e importação Elgato ----
             ["Modelo não encontrado."] = "Template not found.",
