@@ -1539,6 +1539,86 @@ void main() {
         expect(client.scrollCalls.last['deltaY'], lessThan(0));
       },
     );
+
+    testWidgets(
+      'live-text-input and remote-text-input expose persistent semantic labels and exclude liveSentinel overlay',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        addTearDown(() => AppLanguage.choice.value = 'auto');
+        AppLanguage.choice.value = 'en';
+
+        try {
+          final client = MockRemoteInputClient();
+          await tester.pumpWidget(
+            buildTestableWidget(
+              TrackpadPage(
+                client: client,
+                initialPc: pcA,
+                availablePcs: const [pcA],
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+          await tester.pumpAndSettle();
+
+          // Live mode: LabeledTextField with IME flags disabled and semantic label exposed.
+          final liveField = tester.widget<TextField>(
+            find.byKey(const Key('live-text-input')),
+          );
+          expect(liveField.decoration?.labelText, 'Live typing');
+          expect(liveField.autocorrect, isFalse);
+          expect(liveField.enableSuggestions, isFalse);
+          expect(liveField.enableIMEPersonalizedLearning, isFalse);
+
+          final liveLabeled = find.ancestor(
+            of: find.byKey(const Key('live-text-input')),
+            matching: find.byType(LabeledTextField),
+          );
+          expect(liveLabeled, findsOneWidget);
+          expect(
+            tester.getSemantics(liveLabeled).label,
+            contains('Live typing to PC'),
+          );
+
+          // Decorative liveSentinel placeholder overlay is rendered visually but excluded from semantics.
+          expect(
+            find.text('Type here — sent live to the PC...'),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel('Type here — sent live to the PC...'),
+            findsNothing,
+          );
+
+          // Switch to Compose mode: remote-text-input exposes persistent label even after typing.
+          await tester.tap(find.byKey(const Key('keyboard-mode-compose')));
+          await tester.pumpAndSettle();
+
+          final composeFinder = find.byKey(const Key('remote-text-input'));
+          final composeField = tester.widget<TextField>(composeFinder);
+          expect(composeField.decoration?.labelText, 'Text to send to PC');
+          expect(
+            composeField.decoration?.hintText,
+            'Type text to send to the PC...',
+          );
+
+          await tester.enterText(composeFinder, 'Hello');
+          await tester.pump();
+
+          final composeEditable = find.descendant(
+            of: composeFinder,
+            matching: find.byType(EditableText),
+          );
+          final composeSemantics = tester.getSemantics(composeEditable);
+          expect(composeSemantics.label, contains('Text to send to PC'));
+          expect(composeSemantics.flagsCollection.isTextField, isTrue);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
   });
 
   group('RemoteInputCard Widget', () {

@@ -1202,6 +1202,43 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('forwards autocorrect, enableSuggestions, and enableIMEPersonalizedLearning',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                LabeledTextField(
+                  fieldKey: Key('default_ime_field'),
+                  labelText: 'Default IME',
+                ),
+                LabeledTextField(
+                  fieldKey: Key('disabled_ime_field'),
+                  labelText: 'Live Input',
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final defaultField =
+          tester.widget<TextField>(find.byKey(const Key('default_ime_field')));
+      expect(defaultField.autocorrect, isTrue);
+      expect(defaultField.enableSuggestions, isTrue);
+      expect(defaultField.enableIMEPersonalizedLearning, isTrue);
+
+      final disabledField =
+          tester.widget<TextField>(find.byKey(const Key('disabled_ime_field')));
+      expect(disabledField.autocorrect, isFalse);
+      expect(disabledField.enableSuggestions, isFalse);
+      expect(disabledField.enableIMEPersonalizedLearning, isFalse);
+    });
+
     test('asserts non-empty labelText or semanticLabel', () {
       expect(
         () => LabeledTextField(),
@@ -1211,6 +1248,96 @@ void main() {
         () => LabeledTextField(labelText: ''),
         throwsAssertionError,
       );
+    });
+  });
+
+  group('LabeledDropdownFormField', () {
+    testWidgets('exposes labelText, semanticLabel, and updates selected value',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      String selected = 'FullControl';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => LabeledDropdownFormField<String>(
+                fieldKey: const Key('test_labeled_dropdown'),
+                initialValue: selected,
+                labelText: 'Device permission',
+                semanticLabel: 'Device permission for Pixel 9',
+                items: const [
+                  DropdownMenuItem(
+                    value: 'FullControl',
+                    child: Text('FullControl'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'ViewerOnly',
+                    child: Text('ViewerOnly'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => selected = value);
+                  }
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final dropdown = tester.widget<DropdownButtonFormField<String>>(
+        find.byKey(const Key('test_labeled_dropdown')),
+      );
+      expect(dropdown.decoration.labelText, 'Device permission');
+
+      final semantics =
+          tester.getSemantics(find.byType(LabeledDropdownFormField<String>));
+      expect(semantics.label, contains('Device permission for Pixel 9'));
+
+      await tester.tap(find.byKey(const Key('test_labeled_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ViewerOnly').last);
+      await tester.pumpAndSettle();
+
+      expect(selected, 'ViewerOnly');
+      handle.dispose();
+    });
+
+    test('asserts non-empty labelText or semanticLabel', () {
+      expect(
+        () => LabeledDropdownFormField<String>(
+          items: const [],
+          onChanged: (_) {},
+        ),
+        throwsAssertionError,
+      );
+      expect(
+        () => LabeledDropdownFormField<String>(
+          labelText: '',
+          semanticLabel: '',
+          items: const [],
+          onChanged: (_) {},
+        ),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets('asserts on whitespace-only labels when built', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LabeledDropdownFormField<String>(
+              labelText: '   ',
+              items: const [],
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isA<AssertionError>());
     });
   });
 

@@ -482,15 +482,28 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
                         Row(
                           children: [
                             Expanded(
-                              child: DropdownButtonFormField<String>(
-                                key: Key('role_dropdown_${device.deviceId}'),
+                              child: LabeledDropdownFormField<String>(
+                                fieldKey: Key('role_dropdown_${device.deviceId}'),
                                 initialValue: normalizedRole,
+                                labelText: tr('Permissão do dispositivo'),
+                                semanticLabel: tr(
+                                  'Permissão do dispositivo {device}',
+                                  {'device': device.displayName},
+                                ),
                                 dropdownColor: sheetBg,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 12,
                                 ),
                                 decoration: InputDecoration(
+                                  labelStyle: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
+                                  floatingLabelStyle: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
                                   isDense: true,
                                   contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 10,
