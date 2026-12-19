@@ -196,21 +196,34 @@ class _ConnectionTroubleshooterSheetState
               ],
             ),
             const SizedBox(height: 6),
-            Text(
-              _running
-                  ? tr('Executando verificações de rede e da Bridge…')
-                  : hasFailures
-                      ? tr(
-                          'Foram encontrados problemas que impedem a conexão. Siga as recomendações abaixo.',
-                        )
-                      : hasWarnings
-                          ? tr(
-                              'Verificação concluída com avisos. Revise os itens destacados.',
-                            )
-                          : tr('Todas as verificações passaram com sucesso.'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+            Builder(
+              builder: (context) {
+                final summaryText = _running
+                    ? tr('Executando verificações de rede e da Bridge…')
+                    : hasFailures
+                        ? tr(
+                            'Foram encontrados problemas que impedem a conexão. Siga as recomendações abaixo.',
+                          )
+                        : hasWarnings
+                            ? tr(
+                                'Verificação concluída com avisos. Revise os itens destacados.',
+                              )
+                            : tr(
+                                'Todas as verificações passaram com sucesso.',
+                              );
+                return AccessibleStatusRegion(
+                  announcement: summaryText,
+                  assertiveness: (!_running && hasFailures)
+                      ? Assertiveness.assertive
+                      : Assertiveness.polite,
+                  child: Text(
+                    summaryText,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 14),
             Expanded(

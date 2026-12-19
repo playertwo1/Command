@@ -260,26 +260,39 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
     final colors = theme.colorScheme;
 
     if (_uiState == _PairingUiState.loading) {
-      return const SizedBox(
-        height: 260,
-        child: Center(child: CircularProgressIndicator()),
+      final loadingLabel = tr('Gerando código QR de pareamento…');
+      return AccessibleStatusRegion(
+        announcement: loadingLabel,
+        semanticLabel: loadingLabel,
+        assertiveness: Assertiveness.polite,
+        child: const SizedBox(
+          height: 260,
+          child: Center(child: CircularProgressIndicator()),
+        ),
       );
     }
 
     if (_uiState == _PairingUiState.error) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.error_outline, size: 48, color: colors.error),
-            const SizedBox(height: 12),
-            Text(
-              _errorMessage ?? tr('Não foi possível gerar o QR de pareamento.'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
-            ),
-          ],
+      final errorText =
+          _errorMessage ?? tr('Não foi possível gerar o QR de pareamento.');
+      return AccessibleStatusRegion(
+        announcement: errorText,
+        assertiveness: Assertiveness.assertive,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline, size: 48, color: colors.error),
+              const SizedBox(height: 12),
+              Text(
+                errorText,
+                textAlign: TextAlign.center,
+                style:
+                    theme.textTheme.bodyMedium?.copyWith(color: colors.error),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -320,48 +333,64 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
     switch (_uiState) {
       case _PairingUiState.paired:
         const green = Color(0xFF2E9E6B);
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: green.withValues(alpha: 0.14),
-            border: Border.all(color: green.withValues(alpha: 0.45)),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.check_circle_outline, color: green, size: 20),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  tr('Dispositivo pareado com sucesso!'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: green,
-                    fontWeight: FontWeight.w700,
+        final pairedText = tr('Dispositivo pareado com sucesso!');
+        return AccessibleStatusRegion(
+          announcement: pairedText,
+          assertiveness: Assertiveness.polite,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: green.withValues(alpha: 0.14),
+              border: Border.all(color: green.withValues(alpha: 0.45)),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.check_circle_outline, color: green, size: 20),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    pairedText,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: green,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       case _PairingUiState.expired:
-        return Text(
-          tr('QR expirado. Clique em Atualizar QR para gerar um novo código.'),
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: colors.error,
-            fontWeight: FontWeight.w600,
+        final expiredText = tr(
+          'QR expirado. Clique em Atualizar QR para gerar um novo código.',
+        );
+        return AccessibleStatusRegion(
+          announcement: expiredText,
+          assertiveness: Assertiveness.assertive,
+          child: Text(
+            expiredText,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.error,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         );
       case _PairingUiState.pending:
-        return Text(
-          tr('Expira em {remaining}', {
-            'remaining': _formatRemaining(_remaining),
-          }),
-          textAlign: TextAlign.center,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
+        return AccessibleStatusRegion(
+          announcement: tr('Código QR de pareamento pronto para leitura.'),
+          assertiveness: Assertiveness.polite,
+          child: Text(
+            tr('Expira em {remaining}', {
+              'remaining': _formatRemaining(_remaining),
+            }),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
           ),
         );
       case _PairingUiState.loading:
