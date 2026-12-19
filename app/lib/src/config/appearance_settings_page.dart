@@ -24,6 +24,12 @@ class AppearanceSettingsPage extends StatelessWidget {
       ),
       body: Watch((context) {
         final s = _ctrl.settings.value;
+        final sectionStyle = TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 0.5,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        );
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -34,7 +40,12 @@ class AppearanceSettingsPage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            const _SectionTitle('Idioma'),
+            AccessibleSectionHeader.section(
+              title: tr('Idioma'),
+              uppercase: true,
+              padding: const EdgeInsets.only(bottom: 10),
+              titleStyle: sectionStyle,
+            ),
             Watch((context) {
               return SegmentedButton<String>(
                 segments: [
@@ -55,7 +66,12 @@ class AppearanceSettingsPage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            const _SectionTitle('Layout'),
+            AccessibleSectionHeader.section(
+              title: tr('Layout'),
+              uppercase: true,
+              padding: const EdgeInsets.only(bottom: 10),
+              titleStyle: sectionStyle,
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.grid_view),
@@ -98,7 +114,12 @@ class AppearanceSettingsPage extends StatelessWidget {
               onSelectionChanged: (v) => _ctrl.setHaptics(v.first),
             ),
             const SizedBox(height: 16),
-            const _SectionTitle('Modo'),
+            AccessibleSectionHeader.section(
+              title: tr('Modo'),
+              uppercase: true,
+              padding: const EdgeInsets.only(bottom: 10),
+              titleStyle: sectionStyle,
+            ),
             SegmentedButton<ThemeMode>(
               segments: [
                 ButtonSegment(
@@ -121,7 +142,12 @@ class AppearanceSettingsPage extends StatelessWidget {
               onSelectionChanged: (v) => _set(s.copyWith(mode: v.first)),
             ),
             const SizedBox(height: 24),
-            const _SectionTitle('Tema'),
+            AccessibleSectionHeader.section(
+              title: tr('Tema'),
+              uppercase: true,
+              padding: const EdgeInsets.only(bottom: 10),
+              titleStyle: sectionStyle,
+            ),
             Wrap(
               spacing: 12,
               runSpacing: 12,
@@ -142,7 +168,12 @@ class AppearanceSettingsPage extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 24),
-            const _SectionTitle('Cor de destaque'),
+            AccessibleSectionHeader.section(
+              title: tr('Cor de destaque'),
+              uppercase: true,
+              padding: const EdgeInsets.only(bottom: 10),
+              titleStyle: sectionStyle,
+            ),
             Wrap(
               spacing: 10,
               runSpacing: 10,
@@ -164,7 +195,12 @@ class AppearanceSettingsPage extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 24),
-            const _SectionTitle('Estilo dos botões'),
+            AccessibleSectionHeader.section(
+              title: tr('Estilo dos botões'),
+              uppercase: true,
+              padding: const EdgeInsets.only(bottom: 10),
+              titleStyle: sectionStyle,
+            ),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -196,27 +232,6 @@ class AppearanceSettingsPage extends StatelessWidget {
           ],
         );
       }),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Text(
-        tr(text).toUpperCase(),
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 0.5,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
     );
   }
 }

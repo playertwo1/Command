@@ -117,31 +117,18 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.health_and_safety_outlined,
-                      color: status.accent,
-                      size: 24,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      tr('Diagnóstico do PC'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                AccessibleIconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  tooltip: tr('Fechar'),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
+            AccessibleSectionHeader.sheet(
+              leading: Icon(
+                Icons.health_and_safety_outlined,
+                color: status.accent,
+                size: 24,
+              ),
+              title: tr('Diagnóstico do PC'),
+              trailing: AccessibleIconButton(
+                icon: const Icon(Icons.close, size: 20),
+                tooltip: tr('Fechar'),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
             ),
             const SizedBox(height: 12),
             Row(

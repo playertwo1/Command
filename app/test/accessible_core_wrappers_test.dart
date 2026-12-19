@@ -2,9 +2,15 @@ import 'dart:io';
 import 'dart:ui' show Tristate;
 
 import 'package:command/core/core.dart';
+import 'package:command/src/config/appearance_settings_page.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/pc_dashboard_card.dart';
+import 'package:command/src/home/pc_switcher_modal.dart';
 import 'package:command/src/home/status_health_alerts_banner.dart';
+import 'package:command/src/home/status_history_sparkline_card.dart';
+import 'package:command/src/home/status_temp_history_card.dart';
+import 'package:command/src/routines/pc_routines_card.dart';
+import 'package:command/src/routines/routine_execution_sheet.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/health_alert_service.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -1401,6 +1407,298 @@ void main() {
 
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
+      handle.dispose();
+    });
+  });
+
+  group('AccessibleSectionHeader', () {
+    testWidgets(
+        'exposes isHeader semantics with default heading levels per variant',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AccessibleSectionHeader.section(title: 'Layout'),
+                AccessibleSectionHeader.sheet(title: 'Connection Diagnostics'),
+                AccessibleSectionHeader.card(title: 'Temperature History'),
+                AccessibleSectionHeader.card(
+                  title: 'Subgroup',
+                  headingLevel: 4,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final sectionNode = tester.getSemantics(find.text('Layout'));
+      expect(
+        sectionNode,
+        matchesSemantics(label: 'Layout', isHeader: true),
+      );
+      expect(sectionNode.getSemanticsData().headingLevel, 2);
+
+      final sheetNode =
+          tester.getSemantics(find.text('Connection Diagnostics'));
+      expect(
+        sheetNode,
+        matchesSemantics(label: 'Connection Diagnostics', isHeader: true),
+      );
+      expect(sheetNode.getSemanticsData().headingLevel, 2);
+
+      final cardNode = tester.getSemantics(find.text('Temperature History'));
+      expect(
+        cardNode,
+        matchesSemantics(label: 'Temperature History', isHeader: true),
+      );
+      expect(cardNode.getSemanticsData().headingLevel, 3);
+
+      final customNode = tester.getSemantics(find.text('Subgroup'));
+      expect(
+        customNode,
+        matchesSemantics(label: 'Subgroup', isHeader: true),
+      );
+      expect(customNode.getSemanticsData().headingLevel, 4);
+
+      handle.dispose();
+    });
+
+    testWidgets(
+        'excludes decorative leading icon, keeps eyebrow/subtitle non-header, and keeps trailing button separate',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      var trailingTapped = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AccessibleSectionHeader.sheet(
+              leading: const Icon(
+                Icons.troubleshoot,
+                semanticLabel: 'Decorative icon',
+              ),
+              eyebrow: 'Confirm execution',
+              title: 'Morning Routine',
+              subtitle: 'Runs 3 steps',
+              trailing: AccessibleIconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Close sheet',
+                onPressed: () => trailingTapped = true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Leading decorative icon is excluded from semantics.
+      expect(find.bySemanticsLabel('Decorative icon'), findsNothing);
+
+      // Only the title exposes isHeader: true.
+      final titleNode = tester.getSemantics(find.text('Morning Routine'));
+      expect(
+        titleNode,
+        matchesSemantics(label: 'Morning Routine', isHeader: true),
+      );
+      expect(titleNode.getSemanticsData().headingLevel, 2);
+
+      final eyebrowNode = tester.getSemantics(find.text('Confirm execution'));
+      expect(eyebrowNode.getSemanticsData().flagsCollection.isHeader, isFalse);
+
+      final subtitleNode = tester.getSemantics(find.text('Runs 3 steps'));
+      expect(subtitleNode.getSemanticsData().flagsCollection.isHeader, isFalse);
+
+      // Trailing button remains an independent focusable button outside header.
+      final closeFinder = find.byType(AccessibleIconButton);
+      final closeNode = tester.getSemantics(closeFinder);
+      expect(
+        closeNode,
+        matchesSemantics(
+          label: 'Close sheet',
+          isButton: true,
+          isEnabled: true,
+          hasEnabledState: true,
+          isFocusable: true,
+          hasFocusAction: true,
+          hasTapAction: true,
+        ),
+      );
+      expect(closeNode.getSemanticsData().flagsCollection.isHeader, isFalse);
+
+      await tester.tap(closeFinder);
+      expect(trailingTapped, isTrue);
+
+      handle.dispose();
+    });
+
+    test('asserts valid headingLevel range 1..6', () {
+      expect(
+        () => AccessibleSectionHeader.section(title: 'Bad', headingLevel: 0),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleSectionHeader.card(title: 'Bad', headingLevel: 7),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets(
+        'migrated AppearanceSettingsPage exposes heading semantics on section headers',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'pt';
+
+      await tester.pumpWidget(
+        const MaterialApp(home: AppearanceSettingsPage()),
+      );
+
+      for (final label in ['IDIOMA', 'LAYOUT']) {
+        final node = tester.getSemantics(find.text(label));
+        expect(
+          node,
+          matchesSemantics(label: label, isHeader: true),
+        );
+        expect(node.getSemanticsData().headingLevel, 2);
+      }
+
+      handle.dispose();
+    });
+
+    testWidgets(
+        'migrated cards and sheets expose heading semantics with separate trailing buttons',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'pt';
+
+      final stats = SystemStats(
+        cpuUsage: 40,
+        ramUsage: 60,
+        ramTotal: 16384,
+        ramAvailable: 6553,
+        cpuTempC: 62,
+        gpuTempC: 55,
+        history: [
+          MetricSample(
+            timestampUtc: DateTime.utc(2026, 5, 1, 10, 0),
+            cpu: 35,
+            ram: 58,
+            cpuTempC: 60,
+            gpuTempC: 53,
+          ),
+          MetricSample(
+            timestampUtc: DateTime.utc(2026, 5, 1, 10, 1),
+            cpu: 40,
+            ram: 60,
+            cpuTempC: 62,
+            gpuTempC: 55,
+          ),
+        ],
+      );
+
+      const routine = RoutineDefinitionData(
+        id: 'r1',
+        name: 'Modo Stream',
+        description: 'Abre OBS e ajusta luzes',
+        steps: [],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  StatusTempHistoryCard(stats: stats),
+                  StatusHistorySparklineCard(stats: stats),
+                  const PcRoutinesCard(client: null),
+                  PcSwitcherModal(
+                    savedPcs: const [],
+                    currentPc: null,
+                    onClose: () {},
+                    onSelectPc: (_) async {},
+                    onManagePcs: () {},
+                  ),
+                  const RoutineConfirmationSheet(
+                    routine: routine,
+                    pinGuardEnabled: false,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Card titles expose level-3 heading semantics.
+      final tempNode =
+          tester.getSemantics(find.text('Histórico de Temperatura (60s)'));
+      expect(
+        tempNode,
+        matchesSemantics(
+          label: 'Histórico de Temperatura (60s)',
+          isHeader: true,
+        ),
+      );
+      expect(tempNode.getSemanticsData().headingLevel, 3);
+
+      final loadNode =
+          tester.getSemantics(find.text('Histórico de Carga (60s)'));
+      expect(
+        loadNode,
+        matchesSemantics(label: 'Histórico de Carga (60s)', isHeader: true),
+      );
+      expect(loadNode.getSemanticsData().headingLevel, 3);
+
+      final routinesNode = tester.getSemantics(find.text('Rotinas do PC'));
+      expect(
+        routinesNode,
+        matchesSemantics(label: 'Rotinas do PC', isHeader: true),
+      );
+      expect(routinesNode.getSemanticsData().headingLevel, 3);
+
+      final newRoutineBtn =
+          tester.getSemantics(find.byKey(const Key('btn_new_routine')));
+      expect(newRoutineBtn.getSemanticsData().flagsCollection.isButton, isTrue);
+      expect(
+        newRoutineBtn.getSemanticsData().flagsCollection.isHeader,
+        isFalse,
+      );
+
+      // Sheet titles expose level-2 heading semantics and keep trailing buttons separate.
+      final switcherNode =
+          tester.getSemantics(find.text('Computadores Pareados'));
+      expect(
+        switcherNode,
+        matchesSemantics(label: 'Computadores Pareados', isHeader: true),
+      );
+      expect(switcherNode.getSemanticsData().headingLevel, 2);
+
+      final closeBtn = tester.getSemantics(
+        find.descendant(
+          of: find.byType(PcSwitcherModal),
+          matching: find.byType(AccessibleIconButton),
+        ),
+      );
+      expect(closeBtn.getSemanticsData().flagsCollection.isButton, isTrue);
+      expect(closeBtn.getSemanticsData().flagsCollection.isHeader, isFalse);
+
+      // RoutineConfirmationSheet keeps eyebrow non-header and routine.name as level-2 heading.
+      await tester.ensureVisible(find.text('Modo Stream'));
+      await tester.pump();
+      final eyebrowNode = tester.getSemantics(find.text('Confirmar execução'));
+      expect(eyebrowNode.getSemanticsData().flagsCollection.isHeader, isFalse);
+
+      final routineTitleNode = tester.getSemantics(find.text('Modo Stream'));
+      expect(
+        routineTitleNode,
+        matchesSemantics(label: 'Modo Stream', isHeader: true),
+      );
+      expect(routineTitleNode.getSemanticsData().headingLevel, 2);
+
       handle.dispose();
     });
   });
