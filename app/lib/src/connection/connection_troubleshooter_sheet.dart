@@ -308,6 +308,16 @@ class _ConnectionTroubleshooterSheetState
               runSpacing: 8,
               alignment: WrapAlignment.end,
               children: [
+                if (widget.onOpenSettings != null)
+                  TextButton.icon(
+                    key: const ValueKey('troubleshooter_settings_button'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      widget.onOpenSettings!();
+                    },
+                    icon: const Icon(Icons.settings_outlined, size: 16),
+                    label: Text(tr('Configurações')),
+                  ),
                 if (widget.onReconnect != null)
                   TextButton.icon(
                     onPressed: _running

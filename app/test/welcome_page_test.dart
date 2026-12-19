@@ -43,41 +43,13 @@ void main() {
     expect(find.text('tela de pareamento'), findsNothing);
   });
 
-  testWidgets('link secundário de IP manual abre /config no primeiro uso',
+  testWidgets('no mobile, oculta "Configurar IP manualmente" e mantém pareamento por QR como ação principal',
       (tester) async {
     await tester.pumpWidget(app());
 
-    await tester.ensureVisible(find.text('Configurar IP manualmente'));
-    await tester.tap(find.text('Configurar IP manualmente'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('tela de pareamento'), findsOneWidget);
-    expect(find.byType(WelcomePage), findsNothing);
-  });
-
-  testWidgets('aberta pela configuração, link de IP manual só volta',
-      (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const WelcomePage()),
-            ),
-            child: const Text('configuração'),
-          ),
-        ),
-      ),
-    ));
-
-    await tester.tap(find.text('configuração'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Configurar IP manualmente'));
-    await tester.tap(find.text('Configurar IP manualmente'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('configuração'), findsOneWidget);
-    expect(find.byType(WelcomePage), findsNothing);
+    expect(find.text('Configurar IP manualmente'), findsNothing);
+    expect(find.text('Já instalei no PC: parear'), findsOneWidget);
+    expect(find.text('Ver o site neste celular'), findsOneWidget);
   });
 
   testWidgets('escanear QR unificado a partir do WelcomePage navega para /home',

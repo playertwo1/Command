@@ -116,6 +116,8 @@ const Map<String, String> enConfig = {
       'Forget "{pcName}"? Pairing credentials for this PC will be erased and you will need to pair again to reconnect.',
   'Para acrescentar outro PC, pareie com o QR dele (ou digite o IP abaixo).':
       'To add another PC, pair with its QR code (or type the IP below).',
+  'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.':
+      'To add another PC, pair with the QR code shown in the Windows tray.',
   'Nome do PC': 'PC name',
   'Cancelar': 'Cancel',
   'Salvar': 'Save',

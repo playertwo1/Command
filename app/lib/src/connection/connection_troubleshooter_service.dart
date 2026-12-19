@@ -262,9 +262,13 @@ class ConnectionTroubleshooterService {
       checks[3] = checks[3].copyWith(
         status: TroubleshootStatus.warning,
         summary: tr('Nenhum IP de PC salvo ou descoberto para testar /api/ping.'),
-        remediation: tr(
-          'Pareie o PC pelo QR Code na bandeja do Windows ou informe o IP manualmente em Configurações.',
-        ),
+        remediation: kIsWeb
+            ? tr(
+                'Pareie o PC pelo QR Code na bandeja do Windows ou informe o IP manualmente em Configurações.',
+              )
+            : tr(
+                'Abra Configurações e pareie o PC pelo QR Code exibido na bandeja do Windows.',
+              ),
         durationMs: 0,
       );
     } else {
@@ -380,9 +384,13 @@ class ConnectionTroubleshooterService {
       return base.copyWith(
         status: TroubleshootStatus.warning,
         summary: tr('Nenhum IP de PC salvo para comparar a sub-rede.'),
-        remediation: tr(
-          'Escaneie o QR Code na bandeja do Windows ou digite o IP do PC em Configurações.',
-        ),
+        remediation: kIsWeb
+            ? tr(
+                'Escaneie o QR Code na bandeja do Windows ou digite o IP do PC em Configurações.',
+              )
+            : tr(
+                'Abra Configurações e escaneie o QR Code exibido na bandeja do Windows para parear o PC.',
+              ),
         durationMs: elapsedMs,
       );
     }
@@ -515,9 +523,13 @@ class ConnectionTroubleshooterService {
         title: tr('Conexão HTTP (/api/ping)'),
         status: TroubleshootStatus.fail,
         summary: tr('Não foi possível conectar ao endpoint /api/ping.'),
-        remediation: tr(
-          'Confirme o IP do PC em Configurações e verifique se o Command Bridge está aberto.',
-        ),
+        remediation: kIsWeb
+            ? tr(
+                'Confirme o IP do PC em Configurações e verifique se o Command Bridge está aberto.',
+              )
+            : tr(
+                'Verifique se o Command Bridge está aberto no PC e refaça o pareamento pelo QR Code em Configurações.',
+              ),
         durationMs: sw.elapsedMilliseconds,
       );
     } finally {

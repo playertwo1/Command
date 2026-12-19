@@ -3,6 +3,7 @@ import 'package:command/src/config/pairing_flow.dart';
 import 'package:command/src/config/qr_scan_page.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -167,10 +168,11 @@ class WelcomePage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              TextButton(
-                onPressed: () => _goToManualConfig(context),
-                child: Text(tr('Configurar IP manualmente')),
-              ),
+              if (kIsWeb)
+                TextButton(
+                  onPressed: () => _goToManualConfig(context),
+                  child: Text(tr('Configurar IP manualmente')),
+                ),
               TextButton(
                 onPressed: () => _openSite(context),
                 child: Text(tr('Ver o site neste celular')),

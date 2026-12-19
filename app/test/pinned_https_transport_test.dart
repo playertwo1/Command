@@ -433,6 +433,13 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('legacy_repair_banner')), findsNothing);
+        expect(
+          find.text(
+            'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('digite o IP'), findsNothing);
       },
     );
   });
