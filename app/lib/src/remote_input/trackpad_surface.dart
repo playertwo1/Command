@@ -1,5 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/desktop_stream/live_screen_viewport_controller.dart';
+import 'package:command/src/desktop_stream/live_screen_zoom_reset_chip.dart';
 import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
 import 'package:command/src/remote_input/trackpad_header_widgets.dart';
 import 'package:flutter/gestures.dart';
@@ -23,7 +25,9 @@ class TrackpadSurface extends StatefulWidget {
 
   final DesktopStreamController streamController;
   final TrackpadGestureController gestureController;
+  final LiveScreenViewportController viewportController;
   final bool streamEnabled;
+  final String? targetId;
   final bool Function() canMarkRendered;
   final void Function(int deltaX, int deltaY) onPointerScroll;
   final void Function(String button, {String action}) onMouseClick;
@@ -32,7 +36,9 @@ class TrackpadSurface extends StatefulWidget {
     super.key,
     required this.streamController,
     required this.gestureController,
+    required this.viewportController,
     required this.streamEnabled,
+    this.targetId,
     required this.canMarkRendered,
     required this.onPointerScroll,
     required this.onMouseClick,
@@ -45,6 +51,28 @@ class TrackpadSurface extends StatefulWidget {
 class _TrackpadSurfaceState extends State<TrackpadSurface> {
   final FocusNode _trackpadFocusNode = FocusNode();
   bool _trackpadFocused = false;
+  late Listenable _surfaceListenable;
+
+  @override
+  void initState() {
+    super.initState();
+    _surfaceListenable = Listenable.merge([
+      widget.streamController,
+      widget.viewportController,
+    ]);
+  }
+
+  @override
+  void didUpdateWidget(covariant TrackpadSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.streamController != widget.streamController ||
+        oldWidget.viewportController != widget.viewportController) {
+      _surfaceListenable = Listenable.merge([
+        widget.streamController,
+        widget.viewportController,
+      ]);
+    }
+  }
 
   @override
   void dispose() {
@@ -74,11 +102,12 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
     );
     final directTouchMode = widget.gestureController.directTouchMode;
     final tapRipplePosition = widget.gestureController.tapRipplePosition;
+    final orientation = MediaQuery.maybeOrientationOf(context);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
       child: ListenableBuilder(
-        listenable: widget.streamController,
+        listenable: _surfaceListenable,
         builder: (context, _) {
           final preview = widget.streamController.previewImage;
           final hasFrame = widget.streamEnabled &&
@@ -96,6 +125,13 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
           return LayoutBuilder(
             builder: (context, constraints) {
               final containerSize = Size(constraints.maxWidth, constraints.maxHeight);
+              widget.viewportController.syncLayout(
+                viewportSize: containerSize,
+                aspectRatio: widget.streamController.aspectRatio,
+                orientation: orientation,
+                targetId: widget.targetId,
+                notify: false,
+              );
               final focusRingColor = AccessibleSurface.resolveFocusColor(
                 context,
                 backgroundColor: TrackpadPalette.background,
@@ -161,9 +197,9 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                           child: GestureDetector(
                             key: const Key('trackpad-gesture-area'),
                             behavior: HitTestBehavior.opaque,
-                            onPanUpdate: directTouchMode
-                                ? null
-                                : (details) => widget.gestureController.handlePanUpdate(details.delta),
+                            onScaleStart: widget.gestureController.handleScaleStart,
+                            onScaleUpdate: widget.gestureController.handleScaleUpdate,
+                            onScaleEnd: widget.gestureController.handleScaleEnd,
                             onTapUp: directTouchMode
                                 ? (details) => widget.gestureController.handleDirectTapAt(
                                       details.localPosition,
@@ -192,8 +228,10 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                             onSecondaryTap: directTouchMode ? null : () => widget.onMouseClick('right'),
                             onDoubleTap: directTouchMode
                                 ? null
-                                : () => widget.onMouseClick('left', action: 'double_click'),
-                            onLongPress: directTouchMode ? null : () => widget.onMouseClick('right'),
+                                : widget.gestureController.handleTrackpadDoubleTap,
+                            onLongPress: directTouchMode
+                                ? null
+                                : widget.gestureController.handleTrackpadLongPress,
                             child: Container(
                               clipBehavior: Clip.antiAlias,
                               decoration: BoxDecoration(
@@ -205,16 +243,21 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                 fit: StackFit.expand,
                                 children: [
                                   if (hasFrame) ...[
-                                    if (preview != null)
-                                      RawImage(image: preview, fit: BoxFit.contain)
-                                    else
-                                      AccessibleImage.memory(
-                                        widget.streamController.latestFrame!,
-                                        semanticLabel:
-                                            tr('Transmissão ao vivo da tela do PC'),
-                                        fit: BoxFit.contain,
-                                        gaplessPlayback: true,
+                                    ClipRect(
+                                      child: Transform(
+                                        key: const Key('trackpad-viewport-transform'),
+                                        transform: widget.viewportController.transform,
+                                        child: preview != null
+                                            ? RawImage(image: preview, fit: BoxFit.contain)
+                                            : AccessibleImage.memory(
+                                                widget.streamController.latestFrame!,
+                                                semanticLabel:
+                                                    tr('Transmissão ao vivo da tela do PC'),
+                                                fit: BoxFit.contain,
+                                                gaplessPlayback: true,
+                                              ),
                                       ),
+                                    ),
                                     if (tapRipplePosition != null)
                                       Positioned(
                                         left: tapRipplePosition.dx - 18,
@@ -310,87 +353,99 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                       ),
                     ),
                   ),
-                  // Indicador de modo e FPS no canto superior direito
+                  // Indicador de zoom, modo e FPS no canto superior direito
                   Positioned(
                     top: 8,
+                    left: 8,
                     right: 8,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (hasFrame && widget.streamController.fps > 0)
-                          Container(
-                            margin: const EdgeInsets.only(right: 6),
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: successOnOverlay.withValues(alpha: 0.4),
-                              ),
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (widget.viewportController.isZoomed)
+                            LiveScreenZoomResetChip(
+                              key: const Key('trackpad-zoom-reset-chip'),
+                              scale: widget.viewportController.scale,
+                              onReset: widget.viewportController.reset,
                             ),
-                            child: Text(
-                              widget.streamController.decodePreview
-                                  ? tr('{rendered} FPS exib. · {received} receb.', {
-                                      'rendered': widget.streamController.renderedFps,
-                                      'received': widget.streamController.fps,
-                                    })
-                                  : '${widget.streamController.fps} FPS',
-                              style: TextStyle(
-                                color: successOnOverlay,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        AccessibleSurface(
-                          key: const Key('mode-pill-toggle'),
-                          minHeight: 28,
-                          toggled: directTouchMode,
-                          semanticLabel: directTouchMode
-                              ? tr('Modo: Toque Direto. Alternar para Trackpad')
-                              : tr('Modo: Trackpad. Alternar para Toque Direto'),
-                          excludeSemantics: true,
-                          borderRadius: BorderRadius.circular(10),
-                          focusBackgroundColor: Colors.black,
-                          onTap: widget.gestureController.toggleDirectTouchMode,
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 28),
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.7),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: directTouchMode
-                                    ? successOnOverlay.withValues(alpha: 0.6)
-                                    : accentOnOverlay.withValues(alpha: 0.6),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  directTouchMode ? Icons.touch_app : Icons.mouse,
-                                  size: 13,
-                                  color: directTouchMode
-                                      ? successOnOverlay
-                                      : accentOnOverlay,
+                          if (hasFrame && widget.streamController.fps > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: successOnOverlay.withValues(alpha: 0.4),
                                 ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  directTouchMode ? tr('Toque Direto') : 'Trackpad',
-                                  style: TextStyle(
+                              ),
+                              child: Text(
+                                widget.streamController.decodePreview
+                                    ? tr('{rendered} FPS exib. · {received} receb.', {
+                                        'rendered': widget.streamController.renderedFps,
+                                        'received': widget.streamController.fps,
+                                      })
+                                    : '${widget.streamController.fps} FPS',
+                                style: TextStyle(
+                                  color: successOnOverlay,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          AccessibleSurface(
+                            key: const Key('mode-pill-toggle'),
+                            minHeight: 28,
+                            toggled: directTouchMode,
+                            semanticLabel: directTouchMode
+                                ? tr('Modo: Toque Direto. Alternar para Trackpad')
+                                : tr('Modo: Trackpad. Alternar para Toque Direto'),
+                            excludeSemantics: true,
+                            borderRadius: BorderRadius.circular(10),
+                            focusBackgroundColor: Colors.black,
+                            onTap: widget.gestureController.toggleDirectTouchMode,
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 28),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.7),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: directTouchMode
+                                      ? successOnOverlay.withValues(alpha: 0.6)
+                                      : accentOnOverlay.withValues(alpha: 0.6),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    directTouchMode ? Icons.touch_app : Icons.mouse,
+                                    size: 13,
                                     color: directTouchMode
                                         ? successOnOverlay
                                         : accentOnOverlay,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    directTouchMode ? tr('Toque Direto') : 'Trackpad',
+                                    style: TextStyle(
+                                      color: directTouchMode
+                                          ? successOnOverlay
+                                          : accentOnOverlay,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],

@@ -1,4 +1,5 @@
 import 'dart:ui' show Size;
+import 'package:command/src/desktop_stream/live_screen_viewport_controller.dart';
 import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -302,6 +303,206 @@ void main() {
         timeStamp: Duration(milliseconds: 60),
       ));
       expect(clicks, isEmpty);
+    });
+
+    test('two-finger pinch in Trackpad mode zooms viewport without emitting clicks or scrolls', () {
+      final viewport = LiveScreenViewportController();
+      addTearDown(viewport.dispose);
+      viewport.syncLayout(viewportSize: const Size(400, 200), aspectRatio: 2.0);
+
+      final zoomController = TrackpadGestureController(
+        onMouseMove: (dx, dy) => moves.add({'dx': dx, 'dy': dy}),
+        onMouseScroll: (dx, dy) => scrolls.add({'dx': dx, 'dy': dy}),
+        onMouseClick: (button, {action = 'click'}) async {
+          clicks.add({'button': button, 'action': action});
+        },
+        onDirectTap: (button, {required normalizedX, required normalizedY}) async {
+          directTaps.add({
+            'button': button,
+            'normalizedX': normalizedX,
+            'normalizedY': normalizedY,
+          });
+        },
+        isInputBlocked: () => inputBlocked,
+        getAspectRatio: () => 2.0,
+        viewportController: viewport,
+      );
+      addTearDown(zoomController.dispose);
+
+      zoomController.handlePointerDown(const PointerDownEvent(
+        pointer: 1,
+        position: Offset(170, 100),
+        timeStamp: Duration(milliseconds: 10),
+      ));
+      zoomController.handlePointerDown(const PointerDownEvent(
+        pointer: 2,
+        position: Offset(230, 100),
+        timeStamp: Duration(milliseconds: 15),
+      ));
+      zoomController.handleScaleStart(ScaleStartDetails(
+        focalPoint: const Offset(200, 100),
+        localFocalPoint: const Offset(200, 100),
+        pointerCount: 2,
+      ));
+
+      zoomController.handlePointerMove(const PointerMoveEvent(
+        pointer: 1,
+        position: Offset(140, 100),
+        timeStamp: Duration(milliseconds: 30),
+      ));
+      zoomController.handleScaleUpdate(ScaleUpdateDetails(
+        focalPoint: const Offset(185, 100),
+        localFocalPoint: const Offset(185, 100),
+        focalPointDelta: const Offset(-15, 0),
+        scale: 1.5,
+        pointerCount: 2,
+      ));
+
+      zoomController.handlePointerMove(const PointerMoveEvent(
+        pointer: 2,
+        position: Offset(260, 100),
+        timeStamp: Duration(milliseconds: 35),
+      ));
+      zoomController.handleScaleUpdate(ScaleUpdateDetails(
+        focalPoint: const Offset(200, 100),
+        localFocalPoint: const Offset(200, 100),
+        focalPointDelta: const Offset(15, 0),
+        scale: 2.0,
+        pointerCount: 2,
+      ));
+
+      zoomController.handleScaleEnd(ScaleEndDetails(pointerCount: 0));
+      zoomController.handlePointerUp(const PointerUpEvent(
+        pointer: 1,
+        position: Offset(140, 100),
+        timeStamp: Duration(milliseconds: 50),
+      ));
+      zoomController.handlePointerUp(const PointerUpEvent(
+        pointer: 2,
+        position: Offset(260, 100),
+        timeStamp: Duration(milliseconds: 55),
+      ));
+
+      // Stray tap immediately after pinch is suppressed.
+      zoomController.handleTrackpadTap();
+
+      expect(viewport.scale, closeTo(2.0, 0.01));
+      expect(viewport.isZoomed, isTrue);
+      expect(scrolls, isEmpty);
+      expect(moves, isEmpty);
+      expect(clicks, isEmpty);
+    });
+
+    test('two-finger parallel drag in Trackpad mode scrolls without zooming even when zoomed', () {
+      final viewport = LiveScreenViewportController();
+      addTearDown(viewport.dispose);
+      viewport.syncLayout(viewportSize: const Size(400, 200), aspectRatio: 2.0);
+      viewport.setScaleAt(scale: 2.0, focalPoint: const Offset(200, 100));
+
+      final scrollController = TrackpadGestureController(
+        onMouseMove: (dx, dy) => moves.add({'dx': dx, 'dy': dy}),
+        onMouseScroll: (dx, dy) => scrolls.add({'dx': dx, 'dy': dy}),
+        onMouseClick: (button, {action = 'click'}) async {
+          clicks.add({'button': button, 'action': action});
+        },
+        onDirectTap: (button, {required normalizedX, required normalizedY}) async {},
+        isInputBlocked: () => false,
+        getAspectRatio: () => 2.0,
+        viewportController: viewport,
+      );
+      addTearDown(scrollController.dispose);
+
+      scrollController.handlePointerDown(const PointerDownEvent(
+        pointer: 1,
+        position: Offset(180, 100),
+        timeStamp: Duration(milliseconds: 10),
+      ));
+      scrollController.handlePointerDown(const PointerDownEvent(
+        pointer: 2,
+        position: Offset(220, 100),
+        timeStamp: Duration(milliseconds: 15),
+      ));
+      scrollController.handleScaleStart(ScaleStartDetails(
+        focalPoint: const Offset(200, 100),
+        localFocalPoint: const Offset(200, 100),
+        pointerCount: 2,
+      ));
+
+      // Finger 1 moves first, then finger 2 moves identically in parallel.
+      scrollController.handlePointerMove(const PointerMoveEvent(
+        pointer: 1,
+        position: Offset(180, 140),
+        timeStamp: Duration(milliseconds: 30),
+      ));
+      scrollController.handleScaleUpdate(ScaleUpdateDetails(
+        focalPoint: const Offset(200, 120),
+        localFocalPoint: const Offset(200, 120),
+        focalPointDelta: const Offset(0, 20),
+        scale: 1.414,
+        pointerCount: 2,
+      ));
+
+      scrollController.handlePointerMove(const PointerMoveEvent(
+        pointer: 2,
+        position: Offset(220, 140),
+        timeStamp: Duration(milliseconds: 35),
+      ));
+      scrollController.handleScaleUpdate(ScaleUpdateDetails(
+        focalPoint: const Offset(200, 140),
+        localFocalPoint: const Offset(200, 140),
+        focalPointDelta: const Offset(0, 20),
+        scale: 1.0,
+        pointerCount: 2,
+      ));
+
+      scrollController.handleScaleEnd(ScaleEndDetails(pointerCount: 0));
+      scrollController.handlePointerUp(const PointerUpEvent(
+        pointer: 1,
+        position: Offset(180, 140),
+        timeStamp: Duration(milliseconds: 50),
+      ));
+      scrollController.handlePointerUp(const PointerUpEvent(
+        pointer: 2,
+        position: Offset(220, 140),
+        timeStamp: Duration(milliseconds: 55),
+      ));
+
+      expect(scrolls, isNotEmpty);
+      expect(scrolls.first['dy'], equals(40));
+      expect(viewport.scale, closeTo(2.0, 0.001));
+      expect(clicks, isEmpty);
+    });
+
+    test('direct-touch tap while zoomed inverts coordinates and keeps screen ripple position', () async {
+      final viewport = LiveScreenViewportController();
+      addTearDown(viewport.dispose);
+      viewport.syncLayout(viewportSize: const Size(400, 200), aspectRatio: 2.0);
+      viewport.setScaleAt(scale: 2.0, focalPoint: const Offset(200, 100));
+
+      final zoomedController = TrackpadGestureController(
+        onMouseMove: (dx, dy) => moves.add({'dx': dx, 'dy': dy}),
+        onMouseScroll: (dx, dy) => scrolls.add({'dx': dx, 'dy': dy}),
+        onMouseClick: (button, {action = 'click'}) async {},
+        onDirectTap: (button, {required normalizedX, required normalizedY}) async {
+          directTaps.add({
+            'button': button,
+            'normalizedX': normalizedX,
+            'normalizedY': normalizedY,
+          });
+        },
+        isInputBlocked: () => false,
+        getAspectRatio: () => 2.0,
+        viewportController: viewport,
+        initialDirectTouchMode: true,
+      );
+      addTearDown(zoomedController.dispose);
+
+      // Screen (0, 0) at 2x zoom centered on (200, 100) maps to unzoomed (100, 50) -> (0.25, 0.25).
+      await zoomedController.handleDirectTapAt(Offset.zero, const Size(400, 200));
+      expect(directTaps, hasLength(1));
+      expect(directTaps.last['normalizedX'], closeTo(0.25, 0.001));
+      expect(directTaps.last['normalizedY'], closeTo(0.25, 0.001));
+      expect(zoomedController.tapRipplePosition, Offset.zero);
     });
   });
 }
