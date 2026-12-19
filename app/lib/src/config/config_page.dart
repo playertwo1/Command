@@ -13,6 +13,7 @@ import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
+import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
@@ -33,6 +34,7 @@ class ConfigPage extends StatefulWidget {
   final PairingFlow pairingFlow;
   final ConnectionTroubleshooterService? troubleshooterService;
   final BiometricGuardService? guardService;
+  final CommandClient? client;
 
   const ConfigPage({
     super.key,
@@ -41,6 +43,7 @@ class ConfigPage extends StatefulWidget {
     this.pairingFlow = const PairingFlow(),
     this.troubleshooterService,
     this.guardService,
+    this.client,
   });
 
   @override
@@ -57,6 +60,29 @@ class ConfigPageState extends State<ConfigPage> {
 
   BiometricGuardService get _guard =>
       widget.guardService ?? BiometricGuardService.instance;
+
+  CommandClient? _resolveCommandClient() {
+    if (widget.client != null) return widget.client;
+    try {
+      return Injector.get<CommandClient>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _handleOpenEncryptedBackup() async {
+    final client = _resolveCommandClient();
+    if (client == null) return;
+
+    final authorized = await _guard.confirmCriticalAction(
+      context,
+      actionTitle: tr('Acessar Backup Criptografado'),
+    );
+
+    if (authorized && mounted) {
+      await EncryptedBackupSheet.show(context, client);
+    }
+  }
 
   @override
   void initState() {
@@ -559,6 +585,7 @@ class ConfigPageState extends State<ConfigPage> {
   Widget build(BuildContext context) {
     final hasLegacyProfile =
         !kIsWeb && _pcs.any((pc) => !pc.hasPinnedControl);
+    final activePc = _pcs.where((p) => p.id == PcStore.currentId).firstOrNull;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Configuração'))),
       body: Padding(
@@ -770,10 +797,7 @@ class ConfigPageState extends State<ConfigPage> {
                   tr('Perfis, ícones, rotinas e permissões em um arquivo protegido por senha'),
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => EncryptedBackupSheet.show(
-                  context,
-                  Injector.get<CommandClient>(),
-                ),
+                onTap: _handleOpenEncryptedBackup,
               ),
               const BackupButtons(dense: false),
               const Divider(height: 32),
@@ -805,8 +829,29 @@ class ConfigPageState extends State<ConfigPage> {
                   ),
                 ),
               ),
-              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              const Divider(height: 32),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    tr('Segurança e Integridade'),
+                    key: const Key('config_security_integrity_header'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SecurityCenterCard(
+                client: _resolveCommandClient(),
+                guardService: widget.guardService,
+                currentDeviceId: activePc?.controlDeviceId,
+                showEncryptedBackupButton: false,
+              ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                const SizedBox(height: 12),
                 ListTile(
+                  key: const Key('config_app_updates_tile'),
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.system_update_alt),
                   title: Text(tr('Atualizações do aplicativo')),
@@ -828,6 +873,7 @@ class ConfigPageState extends State<ConfigPage> {
                         ),
                   onTap: _isCheckingAppUpdate ? null : _checkAppUpdate,
                 ),
+              ],
             ],
           ),
         ),
