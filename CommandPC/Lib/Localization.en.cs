@@ -422,6 +422,9 @@ namespace Command.Lib
             ["Tempo Live"] = "Stream Time",
             ["Temperatura"] = "Temperature",
             ["Rede"] = "Network",
+
+            // ---- Espelhamento de notificações ----
+            ["Pausar notificações do celular"] = "Pause phone notifications",
         };
     }
 }

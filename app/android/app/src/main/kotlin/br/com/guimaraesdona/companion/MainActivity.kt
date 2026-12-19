@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
 import io.flutter.embedding.android.FlutterActivity
@@ -20,6 +21,7 @@ class MainActivity : FlutterActivity() {
         // Lote por leitura: limita a memória (1 MiB) e reduz as idas e voltas pelo canal da plataforma.
         const val MAX_READ = 1024 * 1024
         const val SHORTCUTS_CHANNEL = "command/android_shortcuts"
+        const val NOTIFICATION_MIRROR_CHANNEL = "command/notification_mirror"
     }
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -29,6 +31,7 @@ class MainActivity : FlutterActivity() {
     private val pending = ArrayDeque<String>()
     private var channel: MethodChannel? = null
     private var shortcutChannel: MethodChannel? = null
+    private var notificationMirrorChannel: MethodChannel? = null
     private var pendingShortcutUri: String? = null
     private var picker: MethodChannel.Result? = null
 
@@ -36,6 +39,51 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/share_upload")
         shortcutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHORTCUTS_CHANNEL)
+        notificationMirrorChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            NOTIFICATION_MIRROR_CHANNEL,
+        )
+        notificationMirrorChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isPermissionGranted" -> {
+                    result.success(NotificationMirrorConfigStore.isPermissionGranted(this))
+                }
+                "openPermissionSettings" -> {
+                    try {
+                        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+                "getInstalledApps" -> {
+                    worker.execute {
+                        val apps = NotificationMirrorConfigStore.getInstalledLaunchableApps(this)
+                        runOnUiThread { result.success(apps) }
+                    }
+                }
+                "getConfig" -> {
+                    result.success(
+                        mapOf(
+                            "enabled" to NotificationMirrorConfigStore.isEnabled(this),
+                            "allowedPackages" to NotificationMirrorConfigStore.getAllowedPackages(this).toList(),
+                        ),
+                    )
+                }
+                "setConfig" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    val packages = call.argument<List<*>>("allowedPackages")
+                        ?.mapNotNull { it as? String }
+                        ?: emptyList()
+                    NotificationMirrorConfigStore.saveConfig(this, enabled, packages)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         shortcutChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "consumeInitialShortcut" -> {
@@ -219,6 +267,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         channel?.setMethodCallHandler(null)
         shortcutChannel?.setMethodCallHandler(null)
+        notificationMirrorChannel?.setMethodCallHandler(null)
         worker.execute {
             descriptors.keys.toList().forEach(::closeDescriptor)
         }
