@@ -837,40 +837,14 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     // Note: Bidirectional sync can be tricky.
     // For now, let PageController drive the selection when swiping.
 
-    // Loading handled via overlay now
-    // if (isLoading) {
-    //   return const Center(child: CircularProgressIndicator());
-    // }
-
-    // If no profiles and no error, show empty state
-    if (profiles.isEmpty && error == null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.grid_off,
-              size: 48,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: 16),
-            Text(tr('Nenhum perfil encontrado')),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: controller.loadProfiles,
-              child: Text(tr('Atualizar')),
-            ),
-          ],
-        ),
-      );
-    }
-
     final topLevelProfiles = _topLevelProfiles(profiles);
-    final activeProfile = _navStack.isNotEmpty
-        ? (_folderProfile(profiles) ?? currentProfile)
-        : (currentProfile != null && !currentProfile.isFolder
-            ? currentProfile
-            : topLevelProfiles.firstOrNull);
+    final activeProfile = profiles.isEmpty
+        ? null
+        : _navStack.isNotEmpty
+            ? (_folderProfile(profiles) ?? currentProfile)
+            : (currentProfile != null && !currentProfile.isFolder
+                ? currentProfile
+                : topLevelProfiles.firstOrNull);
 
     // Voltar do Android fecha a pasta aberta antes de sair do app.
     return PopScope(
@@ -969,7 +943,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                   IconButton(
                     icon: Icon(_editMode ? Icons.check : Icons.edit),
                     tooltip: _editMode ? tr('Concluir edição') : tr('Editar botões'),
-                    onPressed: () => setState(() => _editMode = !_editMode),
+                    onPressed: activeProfile == null
+                        ? null
+                        : () => setState(() => _editMode = !_editMode),
                   ),
                   IconButton(
                     icon: const Icon(Icons.layers_outlined),
@@ -1106,7 +1082,28 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                       );
                     },
                   ),
+                  if (profiles.isEmpty && error == null && !isLoading)
+                    Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.grid_off,
+                            size: 48,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(tr('Nenhum perfil encontrado')),
+                          const SizedBox(height: 16),
+                          ElevatedButton(
+                            onPressed: controller.loadProfiles,
+                            child: Text(tr('Atualizar')),
+                          ),
+                        ],
+                      ),
+                    ),
                   if (error == null &&
+                      profiles.isNotEmpty &&
                       currentProfile != null &&
                       profiles.every((profile) => profile.buttons.isEmpty))
                     Positioned(
@@ -1176,7 +1173,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                         ),
                       ),
                     ),
-                  if (_editMode)
+                  if (_editMode && activeProfile != null)
                     Positioned(
                       top: 0,
                       left: 0,
