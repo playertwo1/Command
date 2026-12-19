@@ -10,6 +10,7 @@ import '../connection/pc_store.dart';
 import '../desktop_stream/desktop_live_stream_viewer.dart';
 import '../dock/dock_dashboard_page.dart';
 import '../power/power_control_card.dart';
+import '../remote_input/presenter_page.dart';
 import '../remote_input/remote_input_card.dart';
 import '../remote_input/trackpad_page.dart';
 import '../routines/pc_routines_card.dart';
@@ -448,6 +449,18 @@ class _ActionsPageState extends State<ActionsPage>
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => TrackpadPage(
+                          client: overviewController.targetClient,
+                          initialPc: targetPc,
+                          availablePcs: overviewController.activityPcs,
+                          clientForPc: overviewController.clientForPc,
+                        ),
+                      ),
+                    );
+                  },
+                  onOpenPresenter: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => PresenterPage(
                           client: overviewController.targetClient,
                           initialPc: targetPc,
                           availablePcs: overviewController.activityPcs,
