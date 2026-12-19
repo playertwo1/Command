@@ -314,6 +314,11 @@ class ConfigPageState extends State<ConfigPage> {
       pc: activePc,
       targetIp: typedIp.isNotEmpty ? typedIp : activePc?.ip,
       service: widget.troubleshooterService,
+      onRepairWithQr: () => _pairWithQr(
+        hintOverride: tr(
+          'Escaneie o novo QR no PC para atualizar o certificado e a credencial',
+        ),
+      ),
     );
   }
 
