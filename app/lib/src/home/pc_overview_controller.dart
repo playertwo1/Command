@@ -85,6 +85,9 @@ class PcOverviewController extends ChangeNotifier {
   bool _capturingScreenshot = false;
   String? _screenshotError;
 
+  List<DisplayInfo> _displays = const [];
+  String? _selectedDisplayId;
+
   List<TransferItem> _outboundFiles = [];
   bool _loadingTransfers = false;
   String? _transferError;
@@ -115,6 +118,9 @@ class PcOverviewController extends ChangeNotifier {
   Uint8List? get lastScreenshotBytes => _lastScreenshotBytes;
   bool get capturingScreenshot => _capturingScreenshot;
   String? get screenshotError => _screenshotError;
+
+  List<DisplayInfo> get displays => List<DisplayInfo>.unmodifiable(_displays);
+  String? get selectedDisplayId => _selectedDisplayId;
 
   List<TransferItem> get outboundFiles => _outboundFiles;
   bool get loadingTransfers => _loadingTransfers;
@@ -284,8 +290,46 @@ class PcOverviewController extends ChangeNotifier {
       fetchJobs(),
       fetchTransfers(),
       fetchTopProcesses(),
+      fetchDisplays(),
       measureLatency(),
     ]);
+  }
+
+  Future<void> fetchDisplays() async {
+    final c = targetClient;
+    if (c == null) return;
+    final generation = _targetGeneration;
+    try {
+      final fetched = await c.getDisplays(deviceId: targetPc?.id);
+      if (_disposed || generation != _targetGeneration) return;
+      _displays = fetched;
+      if (_selectedDisplayId != null &&
+          !_displays.any((d) => d.id == _selectedDisplayId)) {
+        _selectedDisplayId = null;
+      }
+      if (_selectedDisplayId == null && _displays.isNotEmpty) {
+        final primary = _displays.firstWhere(
+          (d) => d.isPrimary,
+          orElse: () => _displays.first,
+        );
+        _selectedDisplayId = primary.id;
+      }
+      streamController.setDisplays(_displays);
+      streamController.setDisplayId(_selectedDisplayId);
+      _notify();
+    } catch (_) {
+      // Older PC servers without /api/v1/stream/displays stay on single-monitor mode.
+    }
+  }
+
+  void selectDisplay(String? displayId) {
+    final normalized = (displayId != null && displayId.trim().isNotEmpty)
+        ? displayId.trim()
+        : null;
+    if (_selectedDisplayId == normalized) return;
+    _selectedDisplayId = normalized;
+    streamController.setDisplayId(normalized);
+    _notify();
   }
 
   /// Reloads saved PCs, reconnects SignalR when disconnected, and refreshes
@@ -361,6 +405,10 @@ class PcOverviewController extends ChangeNotifier {
     _outboundFiles = [];
     _topProcesses = null;
     _processesError = null;
+    _displays = const [];
+    _selectedDisplayId = null;
+    streamController.setDisplays(const []);
+    streamController.setDisplayId(null);
     _notify();
     try {
       final previous = await PcStore.current();
@@ -486,7 +534,10 @@ class PcOverviewController extends ChangeNotifier {
     );
   }
 
-  Future<void> captureScreenshot({bool rethrowOnError = false}) async {
+  Future<void> captureScreenshot({
+    bool rethrowOnError = false,
+    String? displayId,
+  }) async {
     final c = targetClient;
     if (c == null) {
       if (rethrowOnError) {
@@ -506,11 +557,13 @@ class PcOverviewController extends ChangeNotifier {
     _notify();
 
     final reqId = 'sc_${DateTime.now().millisecondsSinceEpoch}';
+    final effectiveDisplayId = displayId ?? _selectedDisplayId;
 
     try {
       final info = await c.captureScreenshot(
         requestId: reqId,
         deviceId: targetPc?.id,
+        displayId: effectiveDisplayId,
       );
 
       final bytes = await c.getScreenshotBytes(

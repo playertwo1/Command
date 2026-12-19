@@ -28,7 +28,9 @@ namespace Command.Controllers
                 return BadRequest(new { code = "INVALID_REQUEST", error = "O campo requestId é obrigatório para rastreabilidade e idempotência." });
             }
 
-            var result = _screenshotService.CapturePrimaryScreen(request.RequestId, request.DeviceId);
+            var result = string.IsNullOrWhiteSpace(request.DisplayId)
+                ? _screenshotService.CapturePrimaryScreen(request.RequestId, request.DeviceId)
+                : _screenshotService.CaptureScreen(request.RequestId, request.DeviceId, request.DisplayId);
 
             if (!result.Success)
             {

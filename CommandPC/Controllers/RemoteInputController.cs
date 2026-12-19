@@ -127,7 +127,14 @@ namespace Command.Controllers
 
             if (request.NormalizedX.HasValue && request.NormalizedY.HasValue)
             {
-                _injector.SendMouseClickAt(button, action, request.NormalizedX.Value, request.NormalizedY.Value);
+                if (string.IsNullOrWhiteSpace(request.DisplayId))
+                {
+                    _injector.SendMouseClickAt(button, action, request.NormalizedX.Value, request.NormalizedY.Value);
+                }
+                else
+                {
+                    _injector.SendMouseClickAt(button, action, request.NormalizedX.Value, request.NormalizedY.Value, request.DisplayId);
+                }
             }
             else
             {
@@ -209,7 +216,7 @@ namespace Command.Controllers
             return request.Type.ToLowerInvariant() switch
             {
                 "move" => Move(new MouseMoveRequest(request.Dx ?? 0, request.Dy ?? 0)),
-                "click" => Click(new MouseClickRequest(request.Button ?? "left", request.Action ?? "click", request.NormalizedX, request.NormalizedY)),
+                "click" => Click(new MouseClickRequest(request.Button ?? "left", request.Action ?? "click", request.NormalizedX, request.NormalizedY, request.DisplayId)),
                 "scroll" => Scroll(new MouseScrollRequest(request.DeltaX ?? 0, request.DeltaY ?? 0)),
                 "key" => Key(new KeyInputRequest(request.Key ?? string.Empty)),
                 "text" => Text(new TextInputRequest(request.Text ?? string.Empty)),

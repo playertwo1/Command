@@ -207,11 +207,14 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
             streamPreset: _streamController.preset,
             activePc: _sessionCoordinator.activePc,
             availablePcs: _sessionCoordinator.availablePcs,
+            displays: _sessionCoordinator.displays,
+            selectedDisplayId: _sessionCoordinator.selectedDisplayId,
             status: _sessionCoordinator.status,
             onSelectPreset: _sessionCoordinator.setStreamPreset,
             onToggleStream: _sessionCoordinator.toggleStream,
             onToggleInputMode: _gestureController.toggleDirectTouchMode,
             onSelectPc: (pc) => unawaited(_sessionCoordinator.switchPc(pc)),
+            onSelectDisplay: (display) => _sessionCoordinator.selectDisplay(display.id),
           ),
           body: SafeArea(
             child: LayoutBuilder(

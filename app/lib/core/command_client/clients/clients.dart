@@ -10,5 +10,6 @@ export 'routines_client.dart';
 export 'screenshots_client.dart';
 export 'security_updates_client.dart';
 export 'soundboard_client.dart';
+export 'stream_client.dart';
 export 'stream_deck_client.dart';
 export 'transfers_client.dart';
