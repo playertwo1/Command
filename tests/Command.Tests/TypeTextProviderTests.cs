@@ -8,6 +8,7 @@ using Command.Actions;
 using Command.Actions.Providers;
 using Command.Controllers;
 using Command.Hubs;
+using Command.Lib;
 using Command.Lib.Input;
 using Command.Models;
 using Command.Services;
@@ -55,6 +56,42 @@ namespace Command.Tests
             var enterField = Assert.Single(schema.Fields, f => f.Key == "pressEnter");
             Assert.Equal(FieldKind.Toggle, enterField.Kind);
             Assert.Equal("false", enterField.Default);
+        }
+
+        [Fact]
+        public void Schema_InEnglish_TranslatesTitleCategoryDescriptionAndFields()
+        {
+            var injector = new Mock<IRemoteInputInjector>();
+            var provider = new TypeTextProvider(injector.Object);
+            var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, new IActionProvider[] { provider });
+            var controller = new ActionsController(executor);
+
+            L.English = false;
+            var pt = Assert.Single(Assert.IsType<List<ActionSchema>>(Assert.IsType<OkObjectResult>(controller.Schema().Result).Value));
+
+            L.English = true;
+            ActionSchema en;
+            try
+            {
+                en = Assert.Single(Assert.IsType<List<ActionSchema>>(Assert.IsType<OkObjectResult>(controller.Schema().Result).Value));
+            }
+            finally
+            {
+                L.English = false;
+            }
+
+            Assert.NotEqual(pt.Title, en.Title);
+            Assert.NotEqual(pt.Category, en.Category);
+            Assert.NotNull(pt.Description);
+            Assert.NotEqual(pt.Description, en.Description);
+            Assert.Equal(pt.Fields.Select(f => f.Key), en.Fields.Select(f => f.Key));
+            Assert.Equal(pt.Fields.Select(f => f.Default), en.Fields.Select(f => f.Default));
+            foreach (var pair in pt.Fields.Zip(en.Fields))
+            {
+                Assert.NotEqual(pair.First.Label, pair.Second.Label);
+                if (pair.First.Hint != null) Assert.NotEqual(pair.First.Hint, pair.Second.Hint);
+                if (pair.First.Help != null) Assert.NotEqual(pair.First.Help, pair.Second.Help);
+            }
         }
 
         [Fact]
