@@ -3,6 +3,7 @@ import 'package:command/src/services/signalr_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
+import 'integration_settings_widgets.dart';
 import 'obs_qr.dart';
 import 'qr_scan_page.dart';
 
@@ -191,29 +192,14 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
                 ),
               ),
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : _save,
-                      icon: const Icon(Icons.save),
-                      label: Text(tr('Salvar')),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _busy ? null : _connect,
-                      icon: _busy
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.link),
-                      label: Text(tr('Conectar')),
-                    ),
-                  ),
-                ],
+              IntegrationActionRow(
+                busy: _busy,
+                secondaryLabel: tr('Salvar'),
+                secondaryIcon: Icons.save,
+                onSecondaryPressed: _save,
+                primaryLabel: tr('Conectar'),
+                primaryIcon: Icons.link,
+                onPrimaryPressed: _connect,
               ),
               const SizedBox(height: 8),
               Text(
@@ -243,41 +229,31 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
               (rec ? ' · ${tr('GRAVANDO')}' : '') +
               (live ? ' · ${tr('AO VIVO')}' : '')
           : tr('Desconectado. Abra o OBS, ative o obs-websocket e toque em Conectar.');
-      return Card(
-        color: color.withValues(alpha: 0.15),
-        child: ListTile(
-          leading: Icon(connected ? Icons.check_circle : Icons.link_off, color: color),
-          title: Text(text),
-        ),
+      return IntegrationStatusCard(
+        color: color,
+        icon: connected ? Icons.check_circle : Icons.link_off,
+        text: text,
       );
     });
   }
 
   Widget _guideCard() {
-    Widget step(String n, String t) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('$n. ', style: const TextStyle(fontWeight: FontWeight.bold)),
-              Expanded(child: Text(t)),
-            ],
-          ),
-        );
-    return Card(
-      child: ExpansionTile(
-        leading: const Icon(Icons.help_outline),
-        title: Text(tr('Como ativar o obs-websocket')),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        children: [
-          step('1', tr('No OBS (28+): menu Ferramentas → Configurações do Servidor WebSocket.')),
-          step('2', tr('Marque "Ativar Servidor WebSocket". Anote a Porta (padrão 4455).')),
-          step('3', tr('Se "Ativar Autenticação" estiver ligado, clique em "Mostrar Informações de Conexão" e copie a Senha.')),
-          const SizedBox(height: 8),
-          Text(tr('Sem senha? Deixe o campo vazio.'),
-              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ],
-      ),
+    return IntegrationGuideCard(
+      title: tr('Como ativar o obs-websocket'),
+      steps: [
+        tr('No OBS (28+): menu Ferramentas → Configurações do Servidor WebSocket.'),
+        tr('Marque "Ativar Servidor WebSocket". Anote a Porta (padrão 4455).'),
+        tr('Se "Ativar Autenticação" estiver ligado, clique em "Mostrar Informações de Conexão" e copie a Senha.'),
+      ],
+      trailing: [
+        const SizedBox(height: 8),
+        Text(
+          tr('Sem senha? Deixe o campo vazio.'),
+          style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      ],
     );
   }
 }
