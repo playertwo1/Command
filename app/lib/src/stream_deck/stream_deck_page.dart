@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:command/src/config/pc_switcher.dart';
+import 'package:command/src/connection/connection_troubleshooter_sheet.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
@@ -837,34 +838,6 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     // Note: Bidirectional sync can be tricky.
     // For now, let PageController drive the selection when swiping.
 
-    // Loading handled via overlay now
-    // if (isLoading) {
-    //   return const Center(child: CircularProgressIndicator());
-    // }
-
-    // If no profiles and no error, show empty state
-    if (profiles.isEmpty && error == null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.grid_off,
-              size: 48,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: 16),
-            Text(tr('Nenhum perfil encontrado')),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: controller.loadProfiles,
-              child: Text(tr('Atualizar')),
-            ),
-          ],
-        ),
-      );
-    }
-
     final topLevelProfiles = _topLevelProfiles(profiles);
     final activeProfile = _navStack.isNotEmpty
         ? (_folderProfile(profiles) ?? currentProfile)
@@ -900,70 +873,19 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                       : (activeProfile?.name ?? 'StreamDeck'),
                 ),
                 actions: [
-                  // SIGNALR DEBUG INDICATOR
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                    child: Center(
-                      child: Builder(
-                        builder: (context) {
-                          final status = Injector.get<SignalRService>()
-                              .connectionStatus
-                              .watch(context);
-                          Color color = Colors.grey;
-                          if (status == "Connected") color = Colors.green;
-                          if (status.startsWith("Conn Error")) {
-                            color = Colors.red;
-                          }
-                          return IconButton(
-                            onPressed: () {
-                              // Show Debug Info
-                              final signalR = Injector.get<SignalRService>();
-                              final debugData = signalR.lastDebugData;
-                              final currentUrl = signalR.currentUrl.value;
-
-                              showDialog(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: Text(tr('Diagnóstico da conexão')),
-                                  content: SingleChildScrollView(
-                                    child: Text(
-                                      tr('Status: {status}\n\nURL: {url}\n\nÚltimos dados:\n{data}',
-                                          {'status': status, 'url': currentUrl, 'data': debugData}),
-                                    ),
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(ctx),
-                                      child: Text(tr('Fechar')),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                            tooltip: status,
-                            icon: Container(
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                color: color,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Theme.of(context).colorScheme.surface,
-                                  width: 2,
-                                ),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Colors.black26,
-                                    blurRadius: 2,
-                                    offset: Offset(0, 1),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final status = Injector.get<SignalRService>()
+                          .connectionStatus
+                          .watch(context);
+                      final info = _connectionIndicatorInfo(context, status);
+                      return AccessibleIconButton(
+                        key: const ValueKey('deck_connection_status_button'),
+                        onPressed: _openConnectionTroubleshooter,
+                        tooltip: info.label,
+                        icon: Icon(info.icon, color: info.color),
+                      );
+                    },
                   ),
                   const PcMenuButton(),
                   IconButton(
@@ -1082,30 +1004,41 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                     padding: EdgeInsets.all(margin),
                     child: Stack(
                 children: [
-                  PageView.builder(
-                    controller: _pageController,
-                    itemCount: topLevelProfiles.length,
-                    onPageChanged: (index) {
-                      if (index >= 0 && index < topLevelProfiles.length) {
-                        if (_navStack.isEmpty) {
-                          controller.currentProfile.value =
-                              topLevelProfiles[index];
+                  if (isLoading && profiles.isEmpty)
+                    _DeckSkeletonGrid(grid: g)
+                  else if (!isLoading && profiles.isEmpty && error == null)
+                    _ZeroProfilesCard(
+                      onChooseTemplate: _openStarterTemplates,
+                      onImport: canPickBackup ? _importProfile : null,
+                      onCreateProfile: _createProfile,
+                      onRefresh: controller.loadProfiles,
+                      importing: _importingBackup,
+                    )
+                  else
+                    PageView.builder(
+                      controller: _pageController,
+                      itemCount: topLevelProfiles.length,
+                      onPageChanged: (index) {
+                        if (index >= 0 && index < topLevelProfiles.length) {
+                          if (_navStack.isEmpty) {
+                            controller.currentProfile.value =
+                                topLevelProfiles[index];
+                          }
+                          if (!_jumping) {
+                            controller.rememberProfile(topLevelProfiles[index].id);
+                          }
+                          // Mudou de página na mão: a troca automática não volta mais pra cá.
+                          if (!_jumping) _profileBeforeAuto = null;
                         }
-                        if (!_jumping) {
-                          controller.rememberProfile(topLevelProfiles[index].id);
-                        }
-                        // Mudou de página na mão: a troca automática não volta mais pra cá.
-                        if (!_jumping) _profileBeforeAuto = null;
-                      }
-                    },
-                    itemBuilder: (context, pageIndex) {
-                      return _buildButtonGrid(
-                        topLevelProfiles[pageIndex],
-                        profiles,
-                        g,
-                      );
-                    },
-                  ),
+                      },
+                      itemBuilder: (context, pageIndex) {
+                        return _buildButtonGrid(
+                          topLevelProfiles[pageIndex],
+                          profiles,
+                          g,
+                        );
+                      },
+                    ),
                   if (error == null &&
                       currentProfile != null &&
                       profiles.every((profile) => profile.buttons.isEmpty))
@@ -1124,42 +1057,17 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                     ),
                   if (error != null)
                     Positioned(
-                      bottom: 16,
+                      // Keep the error banner and retry actions clear of the fullscreen FAB.
+                      bottom: 88,
                       left: 16,
                       right: 16,
-                      child: Card(
-                        color: Colors.redAccent.withValues(alpha: 0.9),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.wifi_off, color: Colors.white),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  controller.offline.value
-                                      ? tr('PC desconectado. Mostrando o último deck salvo neste aparelho.')
-                                      : tr('O PC não respondeu e este aparelho ainda não tem um deck dele salvo. '
-                                          'Confira se o Command está aberto nele e na mesma rede.'),
-                                  style: const TextStyle(color: Colors.white),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              AccessibleIconButton(
-                                icon: const Icon(
-                                  Icons.refresh,
-                                  color: Colors.white,
-                                ),
-                                tooltip: tr('Atualizar'),
-                                onPressed: controller.loadProfiles,
-                              ),
-                            ],
-                          ),
-                        ),
+                      child: _DeckErrorBanner(
+                        offline: controller.offline.value,
+                        onTroubleshoot: _openConnectionTroubleshooter,
+                        onRefresh: controller.loadProfiles,
                       ),
                     ),
-                  if (isLoading)
+                  if (isLoading && profiles.isNotEmpty)
                     Container(
                       color: Colors.black.withValues(alpha: 0.5),
                       child: const Center(child: CircularProgressIndicator()),
@@ -1210,6 +1118,106 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+
+  ({IconData icon, Color color, String label}) _connectionIndicatorInfo(
+    BuildContext context,
+    String status,
+  ) {
+    final statusTheme = StatusTheme.of(context);
+    if (status == 'Connected') {
+      return (
+        icon: Icons.wifi,
+        color: statusTheme.success,
+        label: tr('Conectado ao PC'),
+      );
+    }
+    if (status == 'Connecting...') {
+      return (
+        icon: Icons.sync,
+        color: statusTheme.warning,
+        label: tr('Conectando…'),
+      );
+    }
+    if (status.startsWith('Reconnecting')) {
+      return (
+        icon: Icons.sync,
+        color: statusTheme.warning,
+        label: tr('Reconectando…'),
+      );
+    }
+    if (status == 'URL Empty') {
+      return (
+        icon: Icons.wifi_off,
+        color: statusTheme.mutedText,
+        label: tr('PC não configurado'),
+      );
+    }
+    if (status == 'Build Error') {
+      return (
+        icon: Icons.wifi_off,
+        color: statusTheme.error,
+        label: tr('Falha ao iniciar conexão'),
+      );
+    }
+    if (status.startsWith('Conn Error')) {
+      return (
+        icon: Icons.wifi_off,
+        color: statusTheme.error,
+        label: tr('Erro de conexão'),
+      );
+    }
+    if (status == 'Suspended') {
+      return (
+        icon: Icons.wifi_off,
+        color: statusTheme.mutedText,
+        label: tr('Conexão suspensa'),
+      );
+    }
+    return (
+      icon: Icons.wifi_off,
+      color: statusTheme.error,
+      label: tr('Sem conexão com o PC'),
+    );
+  }
+
+  void _openConnectionTroubleshooter() {
+    unawaited(
+      showConnectionTroubleshooterSheet(
+        context: context,
+        onReconnect: controller.loadProfiles,
+        onOpenSettings: () {
+          unawaited(Navigator.of(context).pushNamed('/config'));
+        },
+      ),
+    );
+  }
+
+  Future<void> _createProfile() async {
+    final result = await showNewProfileDialog(context);
+    if (result == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final created = await controller.createProfile(
+      name: result.name,
+      isFolder: result.isFolder,
+    );
+    if (!mounted) return;
+    if (created == null) {
+      final err = controller.actionFailure.value;
+      if (err != null) {
+        messenger.showSnackBar(SnackBar(content: Text(err)));
+      }
+      return;
+    }
+    controller.currentProfile.value = created;
+    unawaited(controller.rememberProfile(created.id));
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          created.isFolder ? tr('Pasta criada.') : tr('Perfil criado.'),
         ),
       ),
     );
@@ -1287,6 +1295,299 @@ class _GridFit {
     required this.cell,
     required this.spacing,
   });
+}
+
+class _DeckSkeletonGrid extends StatefulWidget {
+  final _GridFit grid;
+
+  const _DeckSkeletonGrid({required this.grid});
+
+  @override
+  State<_DeckSkeletonGrid> createState() => _DeckSkeletonGridState();
+}
+
+class _DeckSkeletonGridState extends State<_DeckSkeletonGrid>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    );
+    _pulse = CurvedAnimation(parent: _controller, curve: Curves.easeInOut);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 0.5;
+    } else if (!_controller.isAnimating) {
+      unawaited(_controller.repeat(reverse: true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.grid;
+    final deck = DeckTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final cellStep = g.cell + g.spacing;
+    final totalWidth = g.cols * g.cell + (g.cols - 1) * g.spacing;
+    final totalHeight = g.rows * g.cell + (g.rows - 1) * g.spacing;
+    final radius = deck.tileStyle == DeckTileStyle.outline ? 10.0 : 8.0;
+
+    return Semantics(
+      label: tr('Carregando deck…'),
+      liveRegion: true,
+      child: ExcludeSemantics(
+        child: Center(
+          child: AnimatedBuilder(
+            animation: _pulse,
+            builder: (context, _) {
+              final fillColor = Color.lerp(
+                deck.emptyTileColor,
+                scheme.surfaceContainerHighest,
+                0.25 + (_pulse.value * 0.45),
+              );
+              final borderColor = deck.outline.withValues(
+                alpha: 0.1 + (_pulse.value * 0.12),
+              );
+              return SizedBox(
+                key: const ValueKey('deck_skeleton_grid'),
+                width: totalWidth,
+                height: totalHeight,
+                child: Stack(
+                  children: [
+                    for (var row = 0; row < g.rows; row++)
+                      for (var col = 0; col < g.cols; col++)
+                        Positioned(
+                          left: col * cellStep,
+                          top: row * cellStep,
+                          width: g.cell,
+                          height: g.cell,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: fillColor,
+                              borderRadius: BorderRadius.circular(radius),
+                              border: Border.all(color: borderColor),
+                            ),
+                          ),
+                        ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ZeroProfilesCard extends StatelessWidget {
+  final VoidCallback onChooseTemplate;
+  final VoidCallback? onImport;
+  final VoidCallback onCreateProfile;
+  final VoidCallback onRefresh;
+  final bool importing;
+
+  const _ZeroProfilesCard({
+    required this.onChooseTemplate,
+    required this.onImport,
+    required this.onCreateProfile,
+    required this.onRefresh,
+    required this.importing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Card(
+            key: const ValueKey('deck_zero_profiles_card'),
+            color: colors.surfaceContainerHigh,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.grid_off,
+                    size: 44,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    tr('Nenhum perfil encontrado'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    tr('Escolha um modelo pronto, importe um backup ou crie seu primeiro perfil para começar.'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: onChooseTemplate,
+                        icon: const Icon(Icons.auto_awesome, size: 18),
+                        label: Text(tr('Escolher modelo')),
+                      ),
+                      if (onImport != null)
+                        OutlinedButton.icon(
+                          onPressed: importing ? null : onImport,
+                          icon: importing
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.upload_file, size: 18),
+                          label: Text(tr('Importar perfil')),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: onCreateProfile,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: Text(tr('Criar perfil')),
+                      ),
+                      TextButton.icon(
+                        onPressed: onRefresh,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: Text(tr('Atualizar')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DeckErrorBanner extends StatelessWidget {
+  final bool offline;
+  final VoidCallback onTroubleshoot;
+  final VoidCallback onRefresh;
+
+  const _DeckErrorBanner({
+    required this.offline,
+    required this.onTroubleshoot,
+    required this.onRefresh,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Card(
+          key: const ValueKey('deck_error_banner'),
+          color: colors.errorContainer,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: colors.error.withValues(alpha: 0.35),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.wifi_off,
+                        color: colors.error,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        offline
+                            ? tr('PC desconectado. Mostrando o último deck salvo neste aparelho.')
+                            : tr('O PC não respondeu e este aparelho ainda não tem um deck dele salvo. '
+                                'Confira se o Command está aberto nele e na mesma rede.'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onErrorContainer,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: onTroubleshoot,
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.onErrorContainer,
+                      ),
+                      child: Text(tr('Diagnosticar')),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: onRefresh,
+                      style: FilledButton.styleFrom(
+                        backgroundColor:
+                            colors.onErrorContainer.withValues(alpha: 0.16),
+                        foregroundColor: colors.onErrorContainer,
+                      ),
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: Text(tr('Atualizar')),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _EmptyDeckHint extends StatelessWidget {

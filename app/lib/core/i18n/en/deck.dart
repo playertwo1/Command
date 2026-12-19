@@ -16,6 +16,10 @@ const Map<String, String> enDeck = {
   'Fonte': 'Source',
   'Novo botão': 'New button',
   'Nenhum perfil encontrado': 'No profiles found',
+  'Escolha um modelo pronto, importe um backup ou crie seu primeiro perfil para começar.':
+      'Choose a starter template, import a backup, or create your first profile to get started.',
+  'Criar perfil': 'Create profile',
+  'Carregando deck…': 'Loading deck…',
   'Atualizar': 'Refresh',
   'Voltar': 'Back',
   'Pasta': 'Folder',
