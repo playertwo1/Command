@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/backup/backup_file.dart';
+import 'package:command/src/stream_deck/backup/backup_import_flow.dart';
 import '../home/friendly_pc_error.dart';
 
 typedef SaveEncryptedBackupFile = Future<void> Function(
@@ -250,7 +251,13 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
           result.canStripPrivileged &&
           mounted) {
         setState(() => _isProcessing = false);
-        final stripSafe = await _showPrivilegedWarningDialog(result);
+        final stripSafe = await showPrivilegedBackupWarningDialog(
+          context,
+          privilegedCount: result.privilegedCount,
+          safeButtonCount: result.safeButtonCount,
+          privilegedButtons: result.privilegedButtons,
+          confirmButtonKey: const Key('btn_confirm_strip_privileged_restore'),
+        );
         if (stripSafe != true || !mounted) {
           setState(() {
             _restoreError = result.errorMessage ?? tr('Restauração cancelada.');
@@ -284,74 +291,6 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
         });
       }
     }
-  }
-
-  Future<bool?> _showPrivilegedWarningDialog(
-    EncryptedBackupRestoreResultModel blocked,
-  ) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Botões que exigem o PC')),
-        content: SizedBox(
-          width: 440,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr(
-                    'Este arquivo tem {priv} botão(ões) que abrem programas, atalhos avançados ou requisições HTTP. '
-                    'Por segurança, esses botões só podem ser importados pelo configurador no PC (http://localhost:4787).',
-                    {'priv': blocked.privilegedCount},
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  tr(
-                    'Você pode importar apenas os {safe} botão(ões) seguros agora e completar o restante no PC.',
-                    {'safe': blocked.safeButtonCount},
-                  ),
-                  style: TextStyle(color: muted),
-                ),
-                if (blocked.privilegedButtons.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    tr('Botões bloqueados:'),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final label in blocked.privilegedButtons.take(8))
-                        Chip(
-                          label: Text(label),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('Cancelar')),
-          ),
-          FilledButton(
-            key: const Key('btn_confirm_strip_privileged_restore'),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Importar só os seguros')),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
