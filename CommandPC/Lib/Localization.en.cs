@@ -205,6 +205,7 @@ namespace Command.Lib
             [" Botão: \"{label}\"."] = " Button: \"{label}\".",
             ["Gravar macro só funciona no configurador do PC (http://localhost:4787)."] =
                 "Macro recording only works in the PC configurator (http://localhost:4787).",
+            ["Passo {step} ({type}) falhou: {error}"] = "Step {step} ({type}) failed: {error}",
             ["O backup tem botões que abrem programas, enviam atalhos ou fazem requisições. Importe pelo configurador no PC (http://localhost:4787)."] =
                 "The backup has buttons that open programs, send shortcuts or make requests. Import it from the PC configurator (http://localhost:4787).",
 
