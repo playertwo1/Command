@@ -503,9 +503,32 @@ void main() {
       await tester.tap(backupBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('Backup Criptografado (AES-256)'), findsWidgets);
-      expect(find.text('Exportar Backup'), findsOneWidget);
-      expect(find.text('Restaurar Backup'), findsOneWidget);
+      expect(find.text('Backup Protegido por Senha'), findsOneWidget);
+      expect(find.text('Exportar'), findsOneWidget);
+      expect(find.text('Restaurar'), findsOneWidget);
+    });
+
+    testWidgets('Exibe banner de erro quando Backup é acionado com bridge desconectada',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SecurityCenterCard(
+                client: null,
+                guardService: guardService,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('btn_open_encrypted_backup')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('security_center_error_banner')), findsOneWidget);
+      expect(find.text('Bridge não conectada.'), findsOneWidget);
+      expect(find.text('Backup Protegido por Senha'), findsNothing);
     });
 
     testWidgets('Renderiza SecurityCenterCard e diálogos de PIN integralmente em inglês',

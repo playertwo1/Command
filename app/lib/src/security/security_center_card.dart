@@ -146,7 +146,12 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   }
 
   Future<void> _handleOpenBackup() async {
-    if (widget.client == null) return;
+    if (widget.client == null) {
+      setState(() {
+        _checkError = tr('Bridge não conectada.');
+      });
+      return;
+    }
 
     final authorized = await _guard.confirmCriticalAction(
       context,

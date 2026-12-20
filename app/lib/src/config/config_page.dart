@@ -243,6 +243,18 @@ class ConfigPageState extends State<ConfigPage> {
     }
   }
 
+  Future<void> _openEncryptedBackup() async {
+    final authorized = await _guard.confirmCriticalAction(
+      context,
+      actionTitle: tr('Acessar Backup Criptografado'),
+    );
+    if (!authorized || !mounted) return;
+    await EncryptedBackupSheet.show(
+      context,
+      Injector.get<CommandClient>(),
+    );
+  }
+
   Future<void> _findServer() async {
     setState(() => _isLoading = true);
     try {
@@ -771,17 +783,30 @@ class ConfigPageState extends State<ConfigPage> {
                 key: const Key('config_encrypted_backup_tile'),
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.lock_outline),
-                title: Text(tr('Backup Criptografado (AES-256)')),
+                title: Text(tr('Backup Protegido por Senha')),
                 subtitle: Text(
                   tr('Perfis, ícones, rotinas e permissões em um arquivo protegido por senha'),
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => EncryptedBackupSheet.show(
-                  context,
-                  Injector.get<CommandClient>(),
-                ),
+                onTap: _openEncryptedBackup,
               ),
-              const BackupButtons(dense: false),
+              ExpansionTile(
+                key: const Key('config_unencrypted_backup_disclosure'),
+                initiallyExpanded: false,
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: EdgeInsets.zero,
+                shape: const Border(),
+                collapsedShape: const Border(),
+                title: Text(
+                  tr('Backup sem senha (.command)'),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                children: const [
+                  BackupButtons(dense: false),
+                ],
+              ),
               const Divider(height: 32),
               ListTile(
                 contentPadding: EdgeInsets.zero,
