@@ -175,8 +175,16 @@ void main() {
   group('MultiActionEditor step deletion', () {
     testWidgets('remover primeiro passo mantém o tipo correto no passo restante', (tester) async {
       final initialSteps = jsonEncode([
-        {'type': 'hotkey', 'param': 'ctrl+c', 'delayMs': 100},
-        {'type': 'mute', 'param': 'spotify', 'delayMs': 200},
+        {
+          'type': 'hotkey',
+          'parameters': {'keys': 'Ctrl+C'},
+          'delayMs': 100,
+        },
+        {
+          'type': 'obs',
+          'parameters': {'operation': 'toggleStream'},
+          'delayMs': 200,
+        },
       ]);
 
       await tester.pumpWidget(
@@ -194,16 +202,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Atalho'), findsOneWidget);
-      expect(find.text('Mutar app'), findsOneWidget);
+      expect(find.text('Atalho de teclado'), findsOneWidget);
+      expect(find.text('OBS Studio'), findsOneWidget);
 
       // Remove o primeiro passo (hotkey).
       await tester.tap(find.byIcon(Icons.delete_outline).first);
       await tester.pumpAndSettle();
 
-      // O passo restante deve manter o tipo "Mutar app".
-      expect(find.text('Atalho'), findsNothing);
-      expect(find.text('Mutar app'), findsOneWidget);
+      // O passo restante deve manter o tipo "OBS Studio".
+      expect(find.text('Atalho de teclado'), findsNothing);
+      expect(find.text('OBS Studio'), findsOneWidget);
     });
   });
 }

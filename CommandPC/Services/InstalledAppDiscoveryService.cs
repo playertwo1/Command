@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Command.Services;
@@ -33,6 +34,7 @@ public interface IInstalledAppDiscoveryService
     IReadOnlyList<InstalledApp> GetAll();
     InstalledApp? Find(string id);
     bool IsLaunchable(string id);
+    bool TriggerRefreshIfStale() => false;
 }
 
 public interface IInstalledAppLauncher { void Launch(InstalledApp app); }
@@ -197,15 +199,177 @@ public sealed class InstalledAppCatalogBuilder
 /// <summary>Local-only inventory. Reads registered application launch points; never starts them.</summary>
 public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
 {
+    public static readonly TimeSpan DefaultStalenessTtl = TimeSpan.FromMinutes(15);
+    public const int DefaultMaxIconCacheEntries = 512;
+
     private readonly object _gate = new();
     private readonly ConcurrentDictionary<string, string?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly TimeSpan _stalenessTtl;
+    private readonly int _maxIconCacheEntries;
+    private readonly Func<DateTimeOffset> _clock;
+    private readonly Action<InstalledAppCatalogBuilder> _scanner;
+    private readonly Func<string, string?, string?> _iconExtractor;
+    private readonly Func<string, bool> _fileExists;
     private List<InstalledApp> _cache = new();
     private bool _initialized;
+    private DateTimeOffset? _lastRefreshedAtUtc;
+    private Task<IReadOnlyList<InstalledApp>>? _inFlightRefresh;
+
+    [ActivatorUtilitiesConstructor]
+    public InstalledAppDiscoveryService()
+        : this(DefaultStalenessTtl, DefaultMaxIconCacheEntries, null, null, null, null)
+    {
+    }
+
+    public InstalledAppDiscoveryService(TimeSpan stalenessTtl, int maxIconCacheEntries = DefaultMaxIconCacheEntries)
+        : this(stalenessTtl, maxIconCacheEntries, null, null, null, null)
+    {
+    }
+
+    internal InstalledAppDiscoveryService(
+        TimeSpan? stalenessTtl = null,
+        int? maxIconCacheEntries = null,
+        Func<DateTimeOffset>? clock = null,
+        Action<InstalledAppCatalogBuilder>? scanner = null,
+        Func<string, string?, string?>? iconExtractor = null,
+        Func<string, bool>? fileExists = null)
+    {
+        var ttl = stalenessTtl ?? DefaultStalenessTtl;
+        if (ttl < TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(stalenessTtl), "Staleness TTL cannot be negative.");
+
+        var maxEntries = maxIconCacheEntries ?? DefaultMaxIconCacheEntries;
+        if (maxEntries < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxIconCacheEntries), "Max icon cache entries cannot be negative.");
+
+        _stalenessTtl = ttl;
+        _maxIconCacheEntries = maxEntries;
+        _clock = clock ?? (() => DateTimeOffset.UtcNow);
+        _scanner = scanner ?? ScanInstalledApps;
+        _iconExtractor = iconExtractor ?? TryExtractNativeIconDataUri;
+        _fileExists = fileExists ?? File.Exists;
+    }
+
+    public TimeSpan StalenessTtl => _stalenessTtl;
+    public int MaxIconCacheEntries => _maxIconCacheEntries;
+
+    public DateTimeOffset? LastRefreshedAtUtc
+    {
+        get
+        {
+            lock (_gate) return _lastRefreshedAtUtc;
+        }
+    }
+
+    internal int IconCacheCount => _iconCache.Count;
+
+    internal bool ContainsIconCacheKey(string target, string? args) =>
+        _iconCache.ContainsKey(IconCacheKey(target, args));
+
+    internal Task? InFlightRefreshTask
+    {
+        get
+        {
+            lock (_gate) return _inFlightRefresh;
+        }
+    }
 
     public IReadOnlyList<InstalledApp> Refresh()
     {
-        var found = new InstalledAppCatalogBuilder(iconExtractor: ExtractIconCached);
+        Task<IReadOnlyList<InstalledApp>>? existing;
+        TaskCompletionSource<IReadOnlyList<InstalledApp>>? created = null;
 
+        lock (_gate)
+        {
+            if (_inFlightRefresh != null)
+            {
+                existing = _inFlightRefresh;
+            }
+            else
+            {
+                created = new TaskCompletionSource<IReadOnlyList<InstalledApp>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _inFlightRefresh = created.Task;
+                existing = null;
+            }
+        }
+
+        if (existing != null)
+            return existing.GetAwaiter().GetResult();
+
+        return ExecuteSingleFlightRefresh(created!);
+    }
+
+    public bool TriggerRefreshIfStale()
+    {
+        TaskCompletionSource<IReadOnlyList<InstalledApp>> created;
+        lock (_gate)
+        {
+            if (_inFlightRefresh != null || !IsStaleLocked())
+                return false;
+
+            created = new TaskCompletionSource<IReadOnlyList<InstalledApp>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _inFlightRefresh = created.Task;
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                ExecuteSingleFlightRefresh(created);
+            }
+#pragma warning disable CA1031 // Background stale-while-revalidate refresh must not crash the process
+            catch (Exception ex)
+            {
+                _ = created.Task.Exception;
+                Lib.Log.Debug(ex, "AppDiscovery: falha no refresh em segundo plano");
+            }
+#pragma warning restore CA1031
+        });
+
+        return true;
+    }
+
+    private bool IsStaleLocked() =>
+        !_initialized || !_lastRefreshedAtUtc.HasValue || (_clock() - _lastRefreshedAtUtc.Value) >= _stalenessTtl;
+
+    private InstalledApp[] ExecuteSingleFlightRefresh(TaskCompletionSource<IReadOnlyList<InstalledApp>> tcs)
+    {
+        try
+        {
+            var found = new InstalledAppCatalogBuilder(fileExists: _fileExists, iconExtractor: ExtractIconCached);
+            _scanner(found);
+            var built = found.Build();
+            PruneIconCache(built);
+            var refreshedAt = _clock();
+            var snapshot = built.ToArray();
+
+            lock (_gate)
+            {
+                _cache = built.ToList();
+                _initialized = true;
+                _lastRefreshedAtUtc = refreshedAt;
+                if (ReferenceEquals(_inFlightRefresh, tcs.Task))
+                    _inFlightRefresh = null;
+            }
+
+            tcs.TrySetResult(snapshot);
+            return snapshot;
+        }
+        catch (Exception ex)
+        {
+            lock (_gate)
+            {
+                if (ReferenceEquals(_inFlightRefresh, tcs.Task))
+                    _inFlightRefresh = null;
+            }
+
+            tcs.TrySetException(ex);
+            throw;
+        }
+    }
+
+    private static void ScanInstalledApps(InstalledAppCatalogBuilder found)
+    {
         // Start Menu shortcuts first so friendly localized names win over raw App Paths exe names.
         var folders = new[]
         {
@@ -338,14 +502,57 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
             Lib.Log.Debug(ex, "AppDiscovery: falha ao enumerar AppsFolder");
         }
 #pragma warning restore CA1031
-        lock (_gate) { _cache = found.Build().ToList(); _initialized = true; }
-        return GetAll();
     }
+
+    internal static string IconCacheKey(string target, string? args) => target + "\0" + (args ?? "");
 
     private string? ExtractIconCached(string target, string? args)
     {
-        var key = target + "\0" + (args ?? "");
-        return _iconCache.GetOrAdd(key, _ => TryExtractNativeIconDataUri(target, args));
+        var key = IconCacheKey(target, args);
+        if (_iconCache.TryGetValue(key, out var cached))
+            return cached;
+
+        var extracted = _iconExtractor(target, args);
+        if (_maxIconCacheEntries > 0 && _iconCache.Count < _maxIconCacheEntries)
+            _iconCache[key] = extracted;
+        return extracted;
+    }
+
+    private void PruneIconCache(IReadOnlyList<InstalledApp> catalog)
+    {
+        if (_maxIconCacheEntries <= 0)
+        {
+            _iconCache.Clear();
+            return;
+        }
+
+        var activeKeys = new HashSet<string>(catalog.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var app in catalog)
+            activeKeys.Add(IconCacheKey(app.Target, app.Arguments));
+
+        foreach (var existingKey in _iconCache.Keys)
+        {
+            if (!activeKeys.Contains(existingKey))
+                _iconCache.TryRemove(existingKey, out _);
+        }
+
+        foreach (var app in catalog)
+        {
+            if (_iconCache.Count >= _maxIconCacheEntries)
+                break;
+            var key = IconCacheKey(app.Target, app.Arguments);
+            _iconCache.TryAdd(key, app.IconBase64);
+        }
+
+        if (_iconCache.Count > _maxIconCacheEntries)
+        {
+            foreach (var existingKey in _iconCache.Keys)
+            {
+                if (_iconCache.Count <= _maxIconCacheEntries)
+                    break;
+                _iconCache.TryRemove(existingKey, out _);
+            }
+        }
     }
 
     internal static string? TryExtractNativeIconDataUri(string target, string? args)
@@ -457,8 +664,8 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
         return app != null && IsDestinationPresent(app) && InstalledAppLaunchPolicy.IsAllowed(app.Target, app.Arguments) ? app : null;
     }
     public bool IsLaunchable(string id) => Find(id) != null;
-    private static bool IsDestinationPresent(InstalledApp app) =>
-        !Path.IsPathRooted(app.Target) || File.Exists(app.Target);
+    private bool IsDestinationPresent(InstalledApp app) =>
+        !Path.IsPathRooted(app.Target) || _fileExists(app.Target);
     private static void MarshalFinalRelease(object? value)
     {
         if (value != null && Marshal.IsComObject(value)) Marshal.FinalReleaseComObject(value);
@@ -480,22 +687,43 @@ public sealed class InstalledAppDiscoveryService : IInstalledAppDiscoveryService
 
 public sealed class InstalledAppInventoryRefreshWorker : Microsoft.Extensions.Hosting.BackgroundService
 {
+    internal static readonly TimeSpan DefaultStartupDelay = TimeSpan.FromSeconds(5);
+
     private readonly IInstalledAppDiscoveryService _apps;
     private readonly Microsoft.Extensions.Logging.ILogger<InstalledAppInventoryRefreshWorker> _logger;
+    private readonly TimeSpan _startupDelay;
+
+    [ActivatorUtilitiesConstructor]
     public InstalledAppInventoryRefreshWorker(IInstalledAppDiscoveryService apps,
         Microsoft.Extensions.Logging.ILogger<InstalledAppInventoryRefreshWorker> logger)
-    { _apps = apps; _logger = logger; }
+        : this(apps, logger, DefaultStartupDelay)
+    {
+    }
+
+    internal InstalledAppInventoryRefreshWorker(IInstalledAppDiscoveryService apps,
+        Microsoft.Extensions.Logging.ILogger<InstalledAppInventoryRefreshWorker> logger,
+        TimeSpan startupDelay)
+    {
+        _apps = apps;
+        _logger = logger;
+        _startupDelay = startupDelay;
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Keep COM/registry enumeration out of button presses and application startup.
-        await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
-        while (!stoppingToken.IsCancellationRequested)
+        // Run a single startup warm-up and then exit; subsequent refreshes are demand-driven.
+        if (_startupDelay > TimeSpan.Zero)
         {
-            try { _apps.Refresh(); }
-#pragma warning disable CA1031 // Background inventory refresh loop must stay alive
-            catch (Exception ex) { _logger.LogWarning(ex, "Installed app inventory refresh failed"); }
-#pragma warning restore CA1031
-            await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+            try { await Task.Delay(_startupDelay, stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
         }
+
+        if (stoppingToken.IsCancellationRequested) return;
+
+        try { _apps.Refresh(); }
+#pragma warning disable CA1031 // Startup warm-up failure must not crash the host
+        catch (Exception ex) { _logger.LogWarning(ex, "Installed app inventory refresh failed"); }
+#pragma warning restore CA1031
     }
 }

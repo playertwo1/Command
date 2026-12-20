@@ -25,7 +25,7 @@ namespace Command.Lib
                     try
                     {
                         var pfx = Convert.FromBase64String(SecretFile.ReadAllText(FilePath));
-                        _certificate = new X509Certificate2(pfx, (string?)null, X509KeyStorageFlags.EphemeralKeySet);
+                        _certificate = new X509Certificate2(pfx, (string?)null, X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.PersistKeySet);
                         if (_certificate.HasPrivateKey && _certificate.NotAfter.ToUniversalTime() > DateTime.UtcNow)
                             return _certificate;
                         _certificate.Dispose();
@@ -56,7 +56,7 @@ namespace Command.Lib
                 var protectedPfx = Convert.ToBase64String(generated.Export(X509ContentType.Pfx));
                 SecretFile.WriteAllText(FilePath, protectedPfx);
                 _certificate = new X509Certificate2(
-                    Convert.FromBase64String(protectedPfx), (string?)null, X509KeyStorageFlags.EphemeralKeySet);
+                    Convert.FromBase64String(protectedPfx), (string?)null, X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.PersistKeySet);
                 return _certificate;
             }
         }

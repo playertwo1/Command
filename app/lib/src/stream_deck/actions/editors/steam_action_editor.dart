@@ -78,13 +78,25 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_appId != null)
-          Card(
-            color: Colors.green.withValues(alpha: 0.12),
-            child: ListTile(
-              leading: const Icon(Icons.sports_esports, color: Colors.green),
-              title: Text(selected?.$2 ?? tr('Jogo {id}', {'id': _appId}),
-                  overflow: TextOverflow.ellipsis),
-              subtitle: Text(tr('Jogo selecionado')),
+          StatusBanner(
+            tone: StatusBannerTone.success,
+            icon: Icons.sports_esports,
+            iconSize: 24,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  selected?.$2 ?? tr('Jogo {id}', {'id': _appId}),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  tr('Jogo selecionado'),
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
             ),
           ),
         const SizedBox(height: 8),
@@ -119,7 +131,8 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
                   selected: isSelected,
                   title: Text(g.$2, overflow: TextOverflow.ellipsis),
                   trailing: isSelected
-                      ? const Icon(Icons.check_circle, color: Colors.green)
+                      ? Icon(Icons.check_circle,
+                          color: StatusTheme.of(context).success)
                       : const Icon(Icons.add_circle_outline),
                   onTap: () => _pick(g),
                 );

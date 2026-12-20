@@ -128,99 +128,99 @@ namespace Command.Services
 
         private void InitializeDefaultPresets()
         {
-            // 1. Preset Estudo & Vault (Obsidian + Screenshot de verificação)
-            var studyVault = new RoutineDefinitionDto
+            // 1. Captura Rápida (pausa mídia + captura a tela principal)
+            var quickCapture = new RoutineDefinitionDto
             {
-                Id = "preset_study_vault",
-                Name = "Modo Estudo & Vault",
-                Description = "Abre o Obsidian e registra o estado visual da tela principal",
-                Icon = "menu_book",
+                Id = "preset_quick_capture",
+                Name = "Captura Rápida",
+                Description = "Pausa a mídia em reprodução e captura a tela principal",
+                Icon = "screenshot",
                 IsPreset = true,
                 RequiresConfirmation = true,
                 Steps = new List<RoutineStepDto>
                 {
                     new()
                     {
-                        StepId = "step_obsidian_launch",
-                        ActionType = "app.launch",
-                        TargetId = "obsidian",
-                        DelayMs = 300,
-                        ContinueOnError = false
-                    },
-                    new()
-                    {
-                        StepId = "step_vault_shot",
-                        ActionType = "screenshot.capture",
-                        TargetId = "primary",
-                        DelayMs = 0,
-                        ContinueOnError = true
-                    }
-                }
-            };
-
-            // 2. Preset Dev Orbit (Orbit PJ + Obsidian)
-            var devOrbit = new RoutineDefinitionDto
-            {
-                Id = "preset_dev_orbit",
-                Name = "Modo Dev Orbit",
-                Description = "Inicia o projeto Orbit PJ e abre o Obsidian para anotações técnicas",
-                Icon = "terminal",
-                IsPreset = true,
-                RequiresConfirmation = true,
-                Steps = new List<RoutineStepDto>
-                {
-                    new()
-                    {
-                        StepId = "step_orbit_launch",
-                        ActionType = "app.launch",
-                        TargetId = "orbit",
-                        DelayMs = 300,
-                        ContinueOnError = false
-                    },
-                    new()
-                    {
-                        StepId = "step_notes_launch",
-                        ActionType = "app.launch",
-                        TargetId = "obsidian",
-                        DelayMs = 0,
-                        ContinueOnError = false
-                    }
-                }
-            };
-
-            // 3. Preset Limpeza de Foco (Encerra app de teste + captura de confirmação)
-            var focusCleanup = new RoutineDefinitionDto
-            {
-                Id = "preset_focus_cleanup",
-                Name = "Limpeza de Foco",
-                Description = "Encerra aplicativos de teste e captura o monitor principal para validação",
-                Icon = "cleaning_services",
-                IsPreset = true,
-                RequiresConfirmation = true,
-                Steps = new List<RoutineStepDto>
-                {
-                    new()
-                    {
-                        StepId = "step_notepad_kill",
-                        ActionType = "app.kill",
-                        TargetId = "test_notepad",
+                        StepId = "step_media_pause",
+                        ActionType = "media.control",
+                        TargetId = "play_pause",
                         DelayMs = 200,
-                        ContinueOnError = false
+                        ContinueOnError = true
                     },
                     new()
                     {
-                        StepId = "step_cleanup_shot",
+                        StepId = "step_primary_shot",
                         ActionType = "screenshot.capture",
                         TargetId = "primary",
                         DelayMs = 0,
-                        ContinueOnError = true
+                        ContinueOnError = false
                     }
                 }
             };
 
-            _routines[studyVault.Id] = studyVault;
-            _routines[devOrbit.Id] = devOrbit;
-            _routines[focusCleanup.Id] = focusCleanup;
+            // 2. Modo Foco (silencia áudio + mostra área de trabalho)
+            var focusMode = new RoutineDefinitionDto
+            {
+                Id = "preset_focus_mode",
+                Name = "Modo Foco",
+                Description = "Silencia o áudio do sistema e minimiza janelas para a área de trabalho",
+                Icon = "volume_off",
+                IsPreset = true,
+                RequiresConfirmation = true,
+                Steps = new List<RoutineStepDto>
+                {
+                    new()
+                    {
+                        StepId = "step_mute_audio",
+                        ActionType = "media.control",
+                        TargetId = "mute",
+                        DelayMs = 200,
+                        ContinueOnError = true
+                    },
+                    new()
+                    {
+                        StepId = "step_show_desktop",
+                        ActionType = "system.shortcut",
+                        TargetId = "Win+D",
+                        DelayMs = 0,
+                        ContinueOnError = false
+                    }
+                }
+            };
+
+            // 3. Pausa Segura (pausa mídia + bloqueia a sessão do Windows)
+            var lockWorkstation = new RoutineDefinitionDto
+            {
+                Id = "preset_lock_workstation",
+                Name = "Pausa Segura",
+                Description = "Pausa a mídia em reprodução e bloqueia a sessão do Windows",
+                Icon = "lock",
+                IsPreset = true,
+                RequiresConfirmation = true,
+                Steps = new List<RoutineStepDto>
+                {
+                    new()
+                    {
+                        StepId = "step_pause_before_lock",
+                        ActionType = "media.control",
+                        TargetId = "play_pause",
+                        DelayMs = 200,
+                        ContinueOnError = true
+                    },
+                    new()
+                    {
+                        StepId = "step_lock_session",
+                        ActionType = "power.action",
+                        TargetId = "lock",
+                        DelayMs = 0,
+                        ContinueOnError = false
+                    }
+                }
+            };
+
+            _routines[quickCapture.Id] = quickCapture;
+            _routines[focusMode.Id] = focusMode;
+            _routines[lockWorkstation.Id] = lockWorkstation;
         }
 
         public IReadOnlyList<RoutineDefinitionDto> GetRoutines()

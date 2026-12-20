@@ -25,6 +25,8 @@ namespace Command.Services
         public int Rows { get; set; }
         public int Columns { get; set; }
         public int ButtonCount { get; set; }
+        public List<string> AutoSwitchApps { get; set; } = new();
+        public string? RequiredIntegration { get; set; }
         public List<StarterTemplateButtonPreview> PreviewButtons { get; set; } = new();
     }
 
@@ -54,6 +56,10 @@ namespace Command.Services
                     Rows = profile.Rows,
                     Columns = profile.Columns,
                     ButtonCount = profile.Buttons.Count,
+                    AutoSwitchApps = profile.AutoSwitchApps != null
+                        ? new List<string>(profile.AutoSwitchApps)
+                        : new List<string>(),
+                    RequiredIntegration = def.RequiredIntegration,
                     PreviewButtons = profile.Buttons.Select(b => new StarterTemplateButtonPreview
                     {
                         Label = L.T(b.Label ?? ""),
@@ -101,10 +107,42 @@ namespace Command.Services
             string Description,
             string Category,
             string Icon,
-            Func<DeckProfile> BuildProfile);
+            Func<DeckProfile> BuildProfile,
+            string? RequiredIntegration = null);
 
         private static readonly List<TemplateDefinition> Definitions = new()
         {
+            new(
+                "obs-studio",
+                "OBS Studio",
+                "Transmissão, gravação, câmera virtual, replay buffer e captura de cena nativos do OBS.",
+                "Apps",
+                "videocam",
+                BuildObsStudio,
+                "obs"),
+            new(
+                "discord",
+                "Discord",
+                "Microfone, ensurdecer, modo de voz, volume e sair da call via Discord RPC.",
+                "Apps",
+                "headset_mic",
+                BuildDiscord,
+                "discord"),
+            new(
+                "spotify",
+                "Spotify",
+                "Reprodução, curtir, aleatório, repetir, volume e faixa atual pela integração Spotify.",
+                "Apps",
+                "music_note",
+                BuildSpotify,
+                "spotify"),
+            new(
+                "vs-code",
+                "VS Code",
+                "Paleta de comandos, abrir arquivo, depuração, busca global e Pomodoro para desenvolvimento.",
+                "Apps",
+                "code",
+                BuildVsCode),
             new(
                 "media-audio",
                 "Mídia e Áudio",
@@ -122,10 +160,11 @@ namespace Command.Services
             new(
                 "streaming",
                 "Controles de Live",
-                "Mudo de microfone e áudio, mídia, cronômetro, contador e atalhos rápidos.",
+                "Mudo de microfone e áudio, transmissão e gravação no OBS, mídia, cronômetro e contador.",
                 "Streaming",
                 "videocam",
-                BuildStreaming),
+                BuildStreaming,
+                "obs"),
             new(
                 "system-monitor",
                 "Monitor do Sistema",
@@ -133,6 +172,99 @@ namespace Command.Services
                 "Sistema",
                 "memory",
                 BuildSystemMonitor),
+        };
+
+        private static DeckProfile BuildObsStudio() => new()
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = "OBS Studio",
+            Rows = 3,
+            Columns = 4,
+            AutoSwitchApps = new List<string> { "obs64", "obs32" },
+            Buttons = new List<DeckButton>
+            {
+                ActionButton(0, 0, "Transmitir", "videocam", "#DC2626", "obs", new() { ["operation"] = "toggleStream" }),
+                ActionButton(0, 1, "Gravar", "movie", "#B91C1C", "obs", new() { ["operation"] = "toggleRecord" }),
+                ActionButton(0, 2, "Pausar Grav.", "pause", "#991B1B", "obs", new() { ["operation"] = "toggleRecordPause" }),
+                ActionButton(0, 3, "Câmera Virtual", "camera", "#2563EB", "obs", new() { ["operation"] = "toggleVirtualCam" }),
+                ActionButton(1, 0, "Replay Buffer", "bolt", "#7C3AED", "obs", new() { ["operation"] = "toggleReplayBuffer" }),
+                ActionButton(1, 1, "Salvar Replay", "save", "#6D28D9", "obs", new() { ["operation"] = "saveReplay" }),
+                ActionButton(1, 2, "Capturar Cena", "screenshot", "#0F766E", "obs", new() { ["operation"] = "screenshot" }),
+                ActionButton(1, 3, "Capítulo", "flag", "#0D9488", "obs", new() { ["operation"] = "createChapter" }),
+                ActionButton(2, 0, "Mudo Mic", "mic_off", "#991B1B", "mixer", new() { ["deviceId"] = "default", ["deviceKind"] = "input", ["operation"] = "toggleMute" }),
+                ActionButton(2, 1, "Mudo Áudio", "volume_off", "#7F1D1D", "mixer", new() { ["deviceId"] = "default", ["deviceKind"] = "output", ["operation"] = "toggleMute" }),
+                ActionButton(2, 2, "Tempo Live", "schedule", "#334155", "timer", new() { ["mode"] = "stopwatch", ["operation"] = "toggle" }),
+                InfoButton(2, 3, "Relógio", "schedule", "#1E293B", "clock"),
+            },
+        };
+
+        private static DeckProfile BuildDiscord() => new()
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = "Discord",
+            Rows = 3,
+            Columns = 4,
+            AutoSwitchApps = new List<string> { "Discord" },
+            Buttons = new List<DeckButton>
+            {
+                ActionButton(0, 0, "Mutar Mic", "mic_off", "#5865F2", "discord", new() { ["operation"] = "toggleMute" }),
+                ActionButton(0, 1, "Ensurdecer", "volume_off", "#4752C4", "discord", new() { ["operation"] = "toggleDeafen" }),
+                ActionButton(0, 2, "Modo de Voz", "headset_mic", "#3B82F6", "discord", new() { ["operation"] = "toggleVoiceMode" }),
+                ActionButton(0, 3, "Sair da Call", "call_end", "#DC2626", "discord", new() { ["operation"] = "leaveChannel" }),
+                ActionButton(1, 0, "Mic -", "mic", "#0F766E", "discord", new() { ["operation"] = "inputVolumeDown", ["delta"] = "10" }),
+                ActionButton(1, 1, "Mic +", "mic", "#0D9488", "discord", new() { ["operation"] = "inputVolumeUp", ["delta"] = "10" }),
+                ActionButton(1, 2, "Áudio -", "headphones", "#1D4ED8", "discord", new() { ["operation"] = "outputVolumeDown", ["delta"] = "10" }),
+                ActionButton(1, 3, "Áudio +", "headphones", "#2563EB", "discord", new() { ["operation"] = "outputVolumeUp", ["delta"] = "10" }),
+                ActionButton(2, 0, "Play / Pause", "play", "#334155", "media", new() { ["command"] = "playpause" }),
+                InfoButton(2, 1, "Tocando", "music_note", "#1E293B", "now_playing", columnSpan: 2),
+                InfoButton(2, 3, "Relógio", "schedule", "#1E293B", "clock"),
+            },
+        };
+
+        private static DeckProfile BuildSpotify() => new()
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = "Spotify",
+            Rows = 3,
+            Columns = 4,
+            AutoSwitchApps = new List<string> { "Spotify" },
+            Buttons = new List<DeckButton>
+            {
+                ActionButton(0, 0, "Anterior", "play", "#14532D", "spotify", new() { ["operation"] = "previous" }),
+                ActionButton(0, 1, "Play / Pause", "play", "#1DB954", "spotify", new() { ["operation"] = "playPause" }),
+                ActionButton(0, 2, "Próxima", "play", "#14532D", "spotify", new() { ["operation"] = "next" }),
+                ActionButton(0, 3, "Curtir", "favorite", "#15803D", "spotify", new() { ["operation"] = "like" }),
+                ActionButton(1, 0, "Aleatório", "graphic_eq", "#166534", "spotify", new() { ["operation"] = "shuffle" }),
+                ActionButton(1, 1, "Repetir", "restart", "#166534", "spotify", new() { ["operation"] = "repeat" }),
+                ActionButton(1, 2, "Vol -", "volume_up", "#0F766E", "spotify", new() { ["operation"] = "volume", ["step"] = "-10" }),
+                ActionButton(1, 3, "Vol +", "volume_up", "#0D9488", "spotify", new() { ["operation"] = "volume", ["step"] = "10" }),
+                InfoButton(2, 0, "Tocando", "music_note", "#1E293B", "now_playing", columnSpan: 3),
+                InfoButton(2, 3, "Relógio", "schedule", "#1E293B", "clock"),
+            },
+        };
+
+        private static DeckProfile BuildVsCode() => new()
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = "VS Code",
+            Rows = 3,
+            Columns = 4,
+            AutoSwitchApps = new List<string> { "Code" },
+            Buttons = new List<DeckButton>
+            {
+                ActionButton(0, 0, "Paleta", "code", "#007ACC", "hotkey", new() { ["keys"] = "Ctrl+Shift+P" }),
+                ActionButton(0, 1, "Abrir Arquivo", "folder", "#0284C7", "hotkey", new() { ["keys"] = "Ctrl+P" }),
+                ActionButton(0, 2, "Barra Lateral", "web_asset", "#0369A1", "hotkey", new() { ["keys"] = "Ctrl+B" }),
+                ActionButton(0, 3, "Salvar", "save", "#0F766E", "hotkey", new() { ["keys"] = "Ctrl+S" }),
+                ActionButton(1, 0, "Comentar", "keyboard", "#4338CA", "hotkey", new() { ["keys"] = "Ctrl+/" }),
+                ActionButton(1, 1, "Depurar", "play", "#15803D", "hotkey", new() { ["keys"] = "F5" }),
+                ActionButton(1, 2, "Parar Debug", "pause", "#B91C1C", "hotkey", new() { ["keys"] = "Shift+F5" }),
+                ActionButton(1, 3, "Buscar", "visibility", "#1D4ED8", "hotkey", new() { ["keys"] = "Ctrl+Shift+F" }),
+                ActionButton(2, 0, "Definição", "link", "#334155", "hotkey", new() { ["keys"] = "F12" }),
+                ActionButton(2, 1, "Desfazer", "keyboard", "#475569", "hotkey", new() { ["keys"] = "Ctrl+Z" }),
+                ActionButton(2, 2, "Pomodoro", "timer", "#9333EA", "timer", new() { ["mode"] = "pomodoro", ["workMin"] = "25", ["breakMin"] = "5", ["operation"] = "toggle" }),
+                InfoButton(2, 3, "Relógio", "schedule", "#1E293B", "clock"),
+            },
         };
 
         private static DeckProfile BuildMediaAndAudio() => new()
@@ -189,8 +321,8 @@ namespace Command.Services
             {
                 ActionButton(0, 0, "Mudo Mic", "mic_off", "#DC2626", "mixer", new() { ["deviceId"] = "default", ["deviceKind"] = "input", ["operation"] = "toggleMute" }),
                 ActionButton(0, 1, "Mudo Áudio", "volume_off", "#991B1B", "mixer", new() { ["deviceId"] = "default", ["deviceKind"] = "output", ["operation"] = "toggleMute" }),
-                ActionButton(0, 2, "Cena 1 (F9)", "videocam", "#2563EB", "hotkey", new() { ["keys"] = "F9" }),
-                ActionButton(0, 3, "Cena 2 (F10)", "videocam", "#1D4ED8", "hotkey", new() { ["keys"] = "F10" }),
+                ActionButton(0, 2, "Transmitir", "videocam", "#2563EB", "obs", new() { ["operation"] = "toggleStream" }),
+                ActionButton(0, 3, "Gravar", "movie", "#1D4ED8", "obs", new() { ["operation"] = "toggleRecord" }),
                 ActionButton(1, 0, "Play / Pause", "play", "#0F766E", "media", new() { ["command"] = "playpause" }),
                 ActionButton(1, 1, "Próxima", "play", "#0D9488", "media", new() { ["command"] = "next" }),
                 ActionButton(1, 2, "Pausa 5m", "timer", "#7C3AED", "timer", new() { ["mode"] = "countdown", ["durationMin"] = "5", ["operation"] = "toggle" }),
