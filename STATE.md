@@ -1,6 +1,8 @@
 # STATE — ponto de retomada
 
-**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **U2 implementada** (`[Authorize]` em `/api/stream` e `/api/v1/stream`, `expiresAtUtc`/`timeoutSeconds` em sessão de input, `EndSession` 403 para não-dono, `POST /api/v1/pairing/devices/{id}/role` com revogação imediata ao rebaixar para `ViewerOnly`, `RemoteSessionSecurityU2Tests`). Evidência: `dotnet test` **834/834 PASS**. Teste físico S25/Windows: `NOT_RUN`. Próxima fase: **U3**.
+**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **U3 implementada** (`ViewportCoordinateMapper` + `RemoteMonitorBounds` + `splitRelativeDelta`, `MonitorInfoDto`, `GET /api/v1/stream/monitors`, `RemoteViewportU3Tests`, `viewport_coordinate_mapper_test.dart`). Evidência: `dotnet test` **836/836 PASS**, `flutter test test/viewport_coordinate_mapper_test.dart` **5/5 PASS**. Teste físico ABNT2/DPI/2 monitores: `NOT_RUN`. Próxima fase: **T1**.
+
+- **U2 implementada** (commit `e7266444`): `[Authorize]` em `/api/stream` e `/api/v1/stream`, `expiresAtUtc`/`timeoutSeconds`, `EndSession` 403 para não-dono, `POST /api/v1/pairing/devices/{id}/role` com revogação imediata no downgrade. `dotnet test` **834/834 PASS**.
 
 - **U1 implementada** (commit `b30c88f0`): contratos `UnifiedContracts`, `OperationIdempotencyStore`, `IsolatedCollectorRunner`, `GET /api/v1/capabilities`, espelho Dart `unified_contracts.dart`, [CONTRATOS-U1.md](docs/CONTRATOS-U1.md). `dotnet test` **830/830 PASS**, `flutter test test/unified_contracts_test.dart` **2/2 PASS**, `check.py --strict` **PASS**. Baseline Flutter completo: 781 PASS / 49 FAIL pré-existentes (`packages/material_ui/shaders/ink_sparkle.frag`).
 

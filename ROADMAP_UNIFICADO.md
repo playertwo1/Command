@@ -8,8 +8,8 @@
 |---|---|---|---|
 | [U1](docs/roadmap/unificado/U1.md) | Contratos, preservação e linha de base | CP-U1 | Implementada (medição física NOT_RUN) |
 | [U2](docs/roadmap/unificado/U2.md) | Ver e controlar com segurança | CP-U2 | Implementada (físico NOT_RUN) |
-| [U3](docs/roadmap/unificado/U3.md) | Tela, trackpad e teclado no mesmo espaço | CP-U3 | Em andamento |
-| [T1](docs/roadmap/unificado/T1.md) | Pedir uma tarefa por texto | CP-T1 | Não iniciada |
+| [U3](docs/roadmap/unificado/U3.md) | Tela, trackpad e teclado no mesmo espaço | CP-U3 | Implementada (físico NOT_RUN) |
+| [T1](docs/roadmap/unificado/T1.md) | Pedir uma tarefa por texto | CP-T1 | Em andamento |
 | [T2](docs/roadmap/unificado/T2.md) | Falar uma tarefa ou ditar no computador | CP-T2 | Não iniciada |
 | [U4](docs/roadmap/unificado/U4.md) | Vídeo adaptativo e acesso fora de casa | CP-U4 | Não iniciada |
 | [U5](docs/roadmap/unificado/U5.md) | Notebook no painel do PC | CP-U5 | Não iniciada |

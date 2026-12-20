@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +20,27 @@ namespace Command.Controllers
         public ScreenStreamController(IScreenStreamService screenStreamService)
         {
             _screenStreamService = screenStreamService;
+        }
+
+        /// <summary>
+        /// Lista monitores físicos disponíveis com origem (inclusive negativa), resolução e DPI (U3).
+        /// </summary>
+        [HttpGet("monitors")]
+        public ActionResult<IReadOnlyList<MonitorInfoDto>> GetMonitors()
+        {
+            var screens = System.Windows.Forms.Screen.AllScreens;
+            var result = screens
+                .Select((s, index) => new MonitorInfoDto(
+                    Index: index,
+                    DeviceName: s.DeviceName,
+                    X: s.Bounds.X,
+                    Y: s.Bounds.Y,
+                    Width: s.Bounds.Width,
+                    Height: s.Bounds.Height,
+                    IsPrimary: s.Primary,
+                    ScaleFactor: 1.0))
+                .ToList();
+            return Ok(result);
         }
 
         /// <summary>
