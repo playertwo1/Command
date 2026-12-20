@@ -2,6 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/config_page.dart';
 import 'package:command/src/home/activity_page.dart';
 import 'package:command/src/home/status_page.dart';
+import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
@@ -12,6 +13,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class MockCommandClient extends Mock implements CommandClient {}
 class MockSignalRService extends Mock implements SignalRService {}
+
+class _StubGuardService extends BiometricGuardService {
+  @override
+  bool get isGuardEnabled => true;
+
+  @override
+  bool get hasPin => true;
+}
 
 void main() {
   setUpAll(() {
@@ -39,7 +48,7 @@ void main() {
       expect(themeData.colorScheme.primary, const Color(0xFFA78BFA));
     });
 
-    testWidgets('ConfigPage exibe seção dedicada de Backup (criptografado e .command)', (tester) async {
+    testWidgets('ConfigPage exibe seção dedicada de Backup com disclosure colapsado para .command', (tester) async {
       await tester.binding.setSurfaceSize(const Size(600, 1200));
       await tester.pumpWidget(
         const MaterialApp(
@@ -49,8 +58,49 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('config_encrypted_backup_tile')), findsOneWidget);
+      expect(find.text('Backup Protegido por Senha'), findsOneWidget);
+      expect(
+        find.byKey(const Key('config_unencrypted_backup_disclosure')),
+        findsOneWidget,
+      );
+      // Opções sem senha começam colapsadas
+      expect(find.text('Exportar backup do deck'), findsNothing);
+      expect(find.text('Importar backup'), findsNothing);
+
+      // Ao expandir o disclosure, as ações .command ficam visíveis
+      await tester.tap(
+        find.byKey(const Key('config_unencrypted_backup_disclosure')),
+      );
+      await tester.pumpAndSettle();
+
       expect(find.text('Exportar backup do deck'), findsOneWidget);
       expect(find.text('Importar backup'), findsOneWidget);
+    });
+
+    testWidgets('ConfigPage exige Guardião de PIN antes de abrir Backup Protegido por Senha', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(600, 1200));
+      final enabledGuard = _StubGuardService();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConfigPage(guardService: enabledGuard),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final backupTile = find.byKey(const Key('config_encrypted_backup_tile'));
+      await tester.ensureVisible(backupTile);
+      await tester.tap(backupTile);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Ação protegida: Acessar Backup Criptografado'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Salvar Backup Protegido'), findsNothing);
     });
 
     test('F7-01: ActionPicker exclui macros (multi) não entregues no MVP', () {

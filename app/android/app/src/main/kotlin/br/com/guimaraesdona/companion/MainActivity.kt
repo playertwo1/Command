@@ -2,24 +2,26 @@ package br.com.guimaraesdona.companion
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
-import io.flutter.embedding.android.FlutterActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.IntentCompat
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private companion object {
-        const val PICK_UPLOAD = 5081
         // Lote por leitura: limita a memória (1 MiB) e reduz as idas e voltas pelo canal da plataforma.
         const val MAX_READ = 1024 * 1024
         const val SHORTCUTS_CHANNEL = "command/android_shortcuts"
+        const val NOTIFICATION_MIRROR_CHANNEL = "command/notification_mirror"
     }
 
     private sealed class PendingShare {
@@ -34,13 +36,72 @@ class MainActivity : FlutterActivity() {
     private val pending = ArrayDeque<PendingShare>()
     private var channel: MethodChannel? = null
     private var shortcutChannel: MethodChannel? = null
+    private var notificationMirrorChannel: MethodChannel? = null
     private var pendingShortcutUri: String? = null
     private var picker: MethodChannel.Result? = null
+    private val pickUploadLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { activityResult ->
+            val result = picker ?: return@registerForActivityResult
+            picker = null
+            val uri = activityResult.data?.data
+            if (activityResult.resultCode != RESULT_OK || uri?.scheme != "content") {
+                result.success(null)
+                return@registerForActivityResult
+            }
+            val id = UUID.randomUUID().toString()
+            sources[id] = uri
+            describeSource(id, result)
+        }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/share_upload")
         shortcutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHORTCUTS_CHANNEL)
+        notificationMirrorChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            NOTIFICATION_MIRROR_CHANNEL,
+        )
+        notificationMirrorChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isPermissionGranted" -> {
+                    result.success(NotificationMirrorConfigStore.isPermissionGranted(this))
+                }
+                "openPermissionSettings" -> {
+                    try {
+                        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+                "getInstalledApps" -> {
+                    worker.execute {
+                        val apps = NotificationMirrorConfigStore.getInstalledLaunchableApps(this)
+                        runOnUiThread { result.success(apps) }
+                    }
+                }
+                "getConfig" -> {
+                    result.success(
+                        mapOf(
+                            "enabled" to NotificationMirrorConfigStore.isEnabled(this),
+                            "allowedPackages" to NotificationMirrorConfigStore.getAllowedPackages(this).toList(),
+                        ),
+                    )
+                }
+                "setConfig" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    val packages = call.argument<List<*>>("allowedPackages")
+                        ?.mapNotNull { it as? String }
+                        ?: emptyList()
+                    NotificationMirrorConfigStore.saveConfig(this, enabled, packages)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         shortcutChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "consumeInitialShortcut" -> {
@@ -77,11 +138,10 @@ class MainActivity : FlutterActivity() {
                         result.error("PICKER_BUSY", null, null)
                     } else {
                         picker = result
-                        @Suppress("DEPRECATION")
-                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        pickUploadLauncher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "*/*"
-                        }, PICK_UPLOAD)
+                        })
                     }
                 }
                 "next" -> {
@@ -161,22 +221,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    @Deprecated("FlutterActivity uses the platform Activity result callback")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        @Suppress("DEPRECATION")
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != PICK_UPLOAD) return
-        val result = picker ?: return
-        picker = null
-        val uri = data?.data
-        if (resultCode != RESULT_OK || uri?.scheme != "content") {
-            result.success(null)
-            return
-        }
-        val id = UUID.randomUUID().toString()
-        sources[id] = uri
-        describeSource(id, result)
-    }
     private fun runIo(result: MethodChannel.Result, onError: () -> Unit = {}, action: () -> Any) {
         worker.execute {
             try {
@@ -197,7 +241,6 @@ class MainActivity : FlutterActivity() {
         receive(intent, deliverShortcutLive = true)
     }
 
-    @Suppress("DEPRECATION")
     private fun receive(intent: Intent, deliverShortcutLive: Boolean) {
         if (intent.action == Intent.ACTION_VIEW) {
             val uri = intent.dataString
@@ -213,12 +256,10 @@ class MainActivity : FlutterActivity() {
         }
         val uris = when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(
-                if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                else intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             )
             Intent.ACTION_SEND_MULTIPLE ->
-                if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             else -> return
         }
         val contentUris = uris.orEmpty().filter { it.scheme == "content" }
@@ -252,6 +293,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         channel?.setMethodCallHandler(null)
         shortcutChannel?.setMethodCallHandler(null)
+        notificationMirrorChannel?.setMethodCallHandler(null)
         worker.execute {
             descriptors.keys.toList().forEach(::closeDescriptor)
         }

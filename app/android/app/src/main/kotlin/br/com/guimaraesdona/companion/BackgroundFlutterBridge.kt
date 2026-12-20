@@ -20,6 +20,9 @@ object BackgroundFlutterBridge {
         "package:command/src/services/android_background_bridge.dart"
     private const val ENTRYPOINT_FUNCTION = "commandBackgroundEntryPoint"
     private const val TIMEOUT_MS = 20_000L
+    private const val NOTIFICATION_TIMEOUT_MS = 6_000L
+    private const val MAX_NOTIFICATION_AGE_MS = 30_000L
+    private const val MAX_PENDING_NOTIFICATIONS = 5
 
     data class ActionResult(
         val ok: Boolean,
@@ -31,8 +34,10 @@ object BackgroundFlutterBridge {
     )
 
     private data class QueuedAction(
-        val action: String,
-        val routineId: String?,
+        val method: String,
+        val args: Map<String, Any?>,
+        val timeoutMs: Long,
+        val postTimeMs: Long? = null,
         val callback: (ActionResult) -> Unit,
     )
 
@@ -52,14 +57,55 @@ object BackgroundFlutterBridge {
         onComplete: (ActionResult) -> Unit = {},
     ) {
         val appContext = context.applicationContext
+        val args = mutableMapOf<String, Any?>("action" to action)
+        if (!routineId.isNullOrBlank()) {
+            args["routineId"] = routineId
+        }
         mainHandler.post {
             queue.addLast(
-                QueuedAction(action, routineId) { result ->
+                QueuedAction(
+                    method = "executeAction",
+                    args = args,
+                    timeoutMs = TIMEOUT_MS,
+                ) { result ->
                     if (showToast && result.message.isNotBlank()) {
                         Toast.makeText(appContext, result.message, Toast.LENGTH_SHORT).show()
                     }
                     onComplete(result)
                 },
+            )
+            ensureEngine(appContext)
+            if (dartReady && !running) {
+                drainNext(appContext)
+            }
+        }
+    }
+
+    /**
+     * Encaminha uma notificação permitida para o PC em segundo plano.
+     * Nunca exibe Toast local e descarta alertas se a fila estiver cheia ou >30s antigos.
+     */
+    fun forwardNotification(
+        context: Context,
+        payload: Map<String, Any>,
+    ) {
+        val appContext = context.applicationContext
+        val postTimeMs = (payload["postTimeMs"] as? Number)?.toLong() ?: System.currentTimeMillis()
+        if (System.currentTimeMillis() - postTimeMs > MAX_NOTIFICATION_AGE_MS) {
+            return
+        }
+        mainHandler.post {
+            val pendingNotifications = queue.count { it.method == "mirrorNotification" }
+            if (pendingNotifications >= MAX_PENDING_NOTIFICATIONS) {
+                return@post
+            }
+            queue.addLast(
+                QueuedAction(
+                    method = "mirrorNotification",
+                    args = payload,
+                    timeoutMs = NOTIFICATION_TIMEOUT_MS,
+                    postTimeMs = postTimeMs,
+                ) { _ -> },
             )
             ensureEngine(appContext)
             if (dartReady && !running) {
@@ -112,6 +158,13 @@ object BackgroundFlutterBridge {
             return
         }
 
+        val postTimeMs = next.postTimeMs
+        if (postTimeMs != null && System.currentTimeMillis() - postTimeMs > MAX_NOTIFICATION_AGE_MS) {
+            next.callback(ActionResult(false, ""))
+            drainNext(appContext)
+            return
+        }
+
         val activeChannel = channel
         if (activeChannel == null) {
             next.callback(
@@ -133,16 +186,11 @@ object BackgroundFlutterBridge {
                 drainNext(appContext)
             }
         }
-        mainHandler.postDelayed(timeoutTask, TIMEOUT_MS)
-
-        val args = mutableMapOf<String, Any?>("action" to next.action)
-        if (!next.routineId.isNullOrBlank()) {
-            args["routineId"] = next.routineId
-        }
+        mainHandler.postDelayed(timeoutTask, next.timeoutMs)
 
         activeChannel.invokeMethod(
-            "executeAction",
-            args,
+            next.method,
+            next.args,
             object : MethodChannel.Result {
                 override fun success(result: Any?) {
                     if (completed) return

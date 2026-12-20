@@ -34,6 +34,7 @@ class CommandClient {
   late final RemoteInputClient remoteInput = RemoteInputClient(transport);
   late final ClipboardClient clipboard = ClipboardClient(transport);
   late final PairingClient pairing = PairingClient(transport);
+  late final NotificationsClient notifications = NotificationsClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
       : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -56,6 +57,14 @@ class CommandClient {
     bearerToken: bearerToken,
     certificatePin: certificatePin,
   );
+  void configureUnpinnedHttp({
+    required String baseUrl,
+    String? apiKey,
+  }) => transport.configureUnpinnedHttp(
+    baseUrl: baseUrl,
+    apiKey: apiKey,
+  );
+  void close({bool force = false}) => transport.close(force: force);
 
   // ---- Mixer ----
   Future<List<MixerEntity>> getOutputs() => mixer.getOutputs();
@@ -232,4 +241,10 @@ class CommandClient {
   Future<PairingSession> createPairingSession() => pairing.createPairingSession();
   Future<PairingSessionStatus> getPairingSessionStatus(String sessionId) =>
       pairing.getPairingSessionStatus(sessionId);
+
+  // ---- Notification Mirroring ----
+  Future<MirroredNotificationResult> mirrorNotification(
+    MirroredNotificationPayload payload,
+  ) =>
+      notifications.mirrorNotification(payload);
 }

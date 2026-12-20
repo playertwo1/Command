@@ -14,7 +14,7 @@ namespace Command.Tests
     public class AppCatalogAndJobsTests
     {
         [Fact]
-        public void AppCatalog_ContainsRequiredAllowlistApps_WithoutExposingPaths()
+        public void AppCatalog_ContainsPortableSystemApps_AndNoAuthorHardcodedEntries()
         {
             var catalog = new AppCatalogService(NullLogger<AppCatalogService>.Instance);
             var apps = catalog.GetAllowedApps();
@@ -22,28 +22,38 @@ namespace Command.Tests
             Assert.NotNull(apps);
             Assert.True(apps.Count >= 3);
 
-            var obsidian = apps.FirstOrDefault(a => a.Id == "obsidian");
-            Assert.NotNull(obsidian);
-            Assert.Equal("Obsidian", obsidian.Name);
-            Assert.False(obsidian.CanKill); // Não pode ser encerrado remotamente (F4-03)
-
-            var orbit = apps.FirstOrDefault(a => a.Id == "orbit");
-            Assert.NotNull(orbit);
-            Assert.Equal("Orbit PJ", orbit.Name);
-            Assert.False(orbit.CanKill);
-
-            var notepad = apps.FirstOrDefault(a => a.Id == "test_notepad");
+            var notepad = apps.FirstOrDefault(a => a.Id == "notepad");
             Assert.NotNull(notepad);
-            Assert.True(notepad.CanKill); // Autorizado para encerramento de teste (FL-5)
+            Assert.Equal("Bloco de Notas", notepad.Name);
+            Assert.True(notepad.CanKill);
+
+            var calc = apps.FirstOrDefault(a => a.Id == "calc");
+            Assert.NotNull(calc);
+            Assert.Equal("Calculadora", calc.Name);
+            Assert.False(calc.CanKill);
+
+            var explorer = apps.FirstOrDefault(a => a.Id == "explorer");
+            Assert.NotNull(explorer);
+            Assert.False(explorer.CanKill);
+
+            // Author-specific entries and test placeholders must not be registered.
+            Assert.DoesNotContain(apps, a => a.Id == "orbit");
+            Assert.DoesNotContain(apps, a => a.Id == "test_notepad");
+            foreach (var app in apps)
+            {
+                Assert.DoesNotContain("notefael", app.Description ?? "", StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("orbit-pj", app.Description ?? "", StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("NexusVault", app.Description ?? "", StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         [Fact]
         public async Task AppCatalog_RejectsKill_ForProtectedApps()
         {
             var catalog = new AppCatalogService(NullLogger<AppCatalogService>.Instance);
-            
-            // Obsidian não tem flag CanKill
-            var result = await catalog.KillAsync("obsidian");
+
+            // Calculadora não tem flag CanKill
+            var result = await catalog.KillAsync("calc");
 
             Assert.False(result.Success);
             Assert.Contains("protegido", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
@@ -116,7 +126,7 @@ namespace Command.Tests
             var jobHistory = new JobHistoryService(NullLogger<JobHistoryService>.Instance);
             var controller = new AppsController(catalog, jobHistory, NullLogger<AppsController>.Instance);
 
-            var response = await controller.KillApp("test_notepad", new KillAppRequest
+            var response = await controller.KillApp("notepad", new KillAppRequest
             {
                 RequestId = Guid.NewGuid().ToString("N"),
                 Confirmed = false // Sem confirmação deve falhar
@@ -133,7 +143,7 @@ namespace Command.Tests
             var jobHistory = new JobHistoryService(NullLogger<JobHistoryService>.Instance);
             var controller = new AppsController(catalog, jobHistory, NullLogger<AppsController>.Instance);
 
-            var response = await controller.KillApp("obsidian", new KillAppRequest
+            var response = await controller.KillApp("calc", new KillAppRequest
             {
                 RequestId = Guid.NewGuid().ToString("N"),
                 Confirmed = true
@@ -148,7 +158,7 @@ namespace Command.Tests
         {
             var jobHistory = new JobHistoryService(NullLogger<JobHistoryService>.Instance);
             var reqId = Guid.NewGuid().ToString("N");
-            var job = jobHistory.GetOrCreateJob(reqId, "app.launch", "test_notepad", "device-1", out _);
+            var job = jobHistory.GetOrCreateJob(reqId, "app.launch", "notepad", "device-1", out _);
 
             var controller = new JobsController(jobHistory);
             var jobsResult = controller.GetJobs("device-1");
