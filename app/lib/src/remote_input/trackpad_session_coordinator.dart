@@ -45,6 +45,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   final Future<SavedPc?> Function() _loadCurrentPc;
   final DesktopStreamController _streamController;
   final void Function(TrackpadFeedbackMessage feedback)? _onFeedback;
+  final VoidCallback? _onInputBlocked;
   final Duration rateLimitFeedbackCooldown;
 
   CommandClient? _client;
@@ -56,6 +57,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   bool _switchingPc = false;
   Future<void>? _sessionStart;
   bool _streamEnabled;
+  String? _heldMouseButton;
   Timer? _rateLimitSnackBarTimer;
   bool _disposed = false;
 
@@ -69,6 +71,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     CommandClient Function(SavedPc pc)? clientForPc,
     required DesktopStreamController streamController,
     void Function(TrackpadFeedbackMessage feedback)? onFeedback,
+    VoidCallback? onInputBlocked,
     Future<List<SavedPc>> Function()? loadPcs,
     Future<SavedPc?> Function()? loadCurrentPc,
     bool initialStreamEnabled = true,
@@ -81,6 +84,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
         _clientForPc = clientForPc,
         _streamController = streamController,
         _onFeedback = onFeedback,
+        _onInputBlocked = onInputBlocked,
         _loadPcs = loadPcs ?? PcStore.load,
         _loadCurrentPc = loadCurrentPc ?? PcStore.current,
         _streamEnabled = initialStreamEnabled {
@@ -212,32 +216,28 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
         if (!_switchingPc) startStream();
       }
     } on RemoteInputLockedException catch (e) {
-      _pointerQueue.reset();
-      _keyboardQueue.reset();
+      _clearInputStateOnBlocked();
       if (!_disposed) {
         _status = RemoteInputStatus.locked;
         _statusMessage = e.message;
         _notify();
       }
     } on RemoteInputForbiddenException catch (e) {
-      _pointerQueue.reset();
-      _keyboardQueue.reset();
+      _clearInputStateOnBlocked();
       if (!_disposed) {
         _status = RemoteInputStatus.forbidden;
         _statusMessage = e.message;
         _notify();
       }
     } on RemoteInputSessionExpiredException catch (e) {
-      _pointerQueue.reset();
-      _keyboardQueue.reset();
+      _clearInputStateOnBlocked();
       if (!_disposed) {
         _status = RemoteInputStatus.expired;
         _statusMessage = _formatExpiredMessage(e.message);
         _notify();
       }
     } on RemoteInputConflictException catch (e) {
-      _pointerQueue.reset();
-      _keyboardQueue.reset();
+      _clearInputStateOnBlocked();
       if (!_disposed) {
         _status = RemoteInputStatus.conflict;
         _statusMessage = e.message;
@@ -252,11 +252,35 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     }
   }
 
+  void _clearInputStateOnBlocked() {
+    _pointerQueue.reset();
+    _keyboardQueue.reset();
+    _heldMouseButton = null;
+    _onInputBlocked?.call();
+  }
+
+  Future<void> _releaseHeldMouseButtonIfNeeded(
+    CommandClient? client,
+    String? deviceId,
+  ) async {
+    final heldButton = _heldMouseButton;
+    if (heldButton == null) return;
+    _heldMouseButton = null;
+    try {
+      await client?.sendMouseClick(
+        heldButton,
+        action: 'up',
+        deviceId: deviceId,
+      );
+    } catch (_) {}
+  }
+
   Future<void> endSession() async {
     final client = _client;
     final deviceId = _activePc?.id;
     try {
       await _sessionStart;
+      await _releaseHeldMouseButtonIfNeeded(client, deviceId);
       await client?.endRemoteInputSession(deviceId: deviceId);
     } catch (_) {}
   }
@@ -266,6 +290,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     _switchingPc = true;
     _pointerQueue.reset();
     _keyboardQueue.reset();
+    _onInputBlocked?.call();
     _rateLimitSnackBarTimer?.cancel();
     _rateLimitSnackBarTimer = null;
     try {
@@ -288,26 +313,22 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   void handleException(Object e) {
     if (_disposed) return;
     if (e is RemoteInputLockedException) {
-      _pointerQueue.reset();
-      _keyboardQueue.reset();
+      _clearInputStateOnBlocked();
       _status = RemoteInputStatus.locked;
       _statusMessage = e.message;
       _notify();
     } else if (e is RemoteInputForbiddenException) {
-      _pointerQueue.reset();
-      _keyboardQueue.reset();
+      _clearInputStateOnBlocked();
       _status = RemoteInputStatus.forbidden;
       _statusMessage = e.message;
       _notify();
     } else if (e is RemoteInputSessionExpiredException) {
-      _pointerQueue.reset();
-      _keyboardQueue.reset();
+      _clearInputStateOnBlocked();
       _status = RemoteInputStatus.expired;
       _statusMessage = _formatExpiredMessage(e.message);
       _notify();
     } else if (e is RemoteInputConflictException) {
-      _pointerQueue.reset();
-      _keyboardQueue.reset();
+      _clearInputStateOnBlocked();
       _status = RemoteInputStatus.conflict;
       _statusMessage = e.message;
       _notify();
@@ -369,6 +390,11 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     await _pointerQueue.flushMoves();
     if (_disposed || !canSendInput || _client != targetClient) {
       return;
+    }
+    if (action == 'down') {
+      _heldMouseButton = button;
+    } else if (action == 'up' && _heldMouseButton == button) {
+      _heldMouseButton = null;
     }
     try {
       await targetClient!.sendMouseClick(

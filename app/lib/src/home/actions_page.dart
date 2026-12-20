@@ -23,6 +23,7 @@ import '../transfers/remote_file_manager_page.dart';
 import 'local_quick_command_bar.dart';
 import 'pc_overview_controller.dart';
 import 'pc_overview_controller_owner_mixin.dart';
+import 'pc_switcher_modal.dart';
 import 'status_screenshot_card.dart';
 import 'status_transfer_card.dart';
 
@@ -97,20 +98,22 @@ class _ActionsPageState extends State<ActionsPage>
     _initialize();
   }
 
-  @override
-  void didUpdateWidget(covariant ActionsPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.shortcutRequestNotifier != widget.shortcutRequestNotifier) {
-      oldWidget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
-      widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
-      if (_shortcutReady) _consumePendingShortcutRequest();
-    }
-  }
-
   Future<void> _initialize() async {
     await overviewController.initialize();
     _shortcutReady = true;
     _consumePendingShortcutRequest();
+  }
+
+  @override
+  void didUpdateWidget(covariant ActionsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shortcutRequestNotifier != widget.shortcutRequestNotifier) {
+      oldWidget.shortcutRequestNotifier?.removeListener(
+        _onShortcutRequestChanged,
+      );
+      widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
+      if (_shortcutReady) _consumePendingShortcutRequest();
+    }
   }
 
   @override
@@ -123,7 +126,6 @@ class _ActionsPageState extends State<ActionsPage>
       action == AndroidShortcutAction.captureScreen ||
       action == AndroidShortcutAction.wolSetup ||
       action == AndroidShortcutAction.openActions;
-
   void _onShortcutRequestChanged() {
     if (!_shortcutReady) return;
     _consumePendingShortcutRequest();
@@ -149,6 +151,7 @@ class _ActionsPageState extends State<ActionsPage>
             context,
             tr('Nenhum PC conectado está selecionado.'),
           );
+          await overviewController.captureScreenshot();
           return;
         }
         await overviewController.captureScreenshot();
@@ -181,6 +184,7 @@ class _ActionsPageState extends State<ActionsPage>
           ctx,
           duration: const Duration(milliseconds: 250),
           curve: Curves.easeOut,
+          alignment: 0.1,
         );
       }
     });
@@ -208,6 +212,45 @@ class _ActionsPageState extends State<ActionsPage>
       setState(() => _capturedViaShortcut = false);
     }
     await overviewController.captureScreenshot();
+  }
+
+  Future<void> _handleSwitchPc(SavedPc pc) async {
+    final switched = await overviewController.switchPc(pc);
+    if (switched && mounted) {
+      setState(() {
+        _capturedViaShortcut = false;
+        _routinesRefreshTick++;
+      });
+      final status = StatusTheme.of(context);
+      final snackFg =
+          contrastRatio(Colors.white, status.success) >=
+              contrastRatio(Colors.black, status.success)
+          ? Colors.white
+          : Colors.black;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Alternado com sucesso para "{name}".', {'name': pc.name}),
+            style: TextStyle(color: snackFg),
+          ),
+          backgroundColor: status.success,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _openPcSwitcher(BuildContext context) {
+    showPcSwitcherModal(
+      context: context,
+      savedPcs: overviewController.savedPcs,
+      currentPc: overviewController.targetPc ?? overviewController.currentPc,
+      onSelectPc: _handleSwitchPc,
+      onManagePcs: () async {
+        await Navigator.of(context).pushNamed('/config');
+        await overviewController.loadPc();
+      },
+    );
   }
 
   Future<void> _pickAndSendFile() async {
@@ -380,11 +423,39 @@ class _ActionsPageState extends State<ActionsPage>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(tr('Ações')),
-                      if (targetPc != null)
-                        Text(
-                          targetPc.name,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: status.accent,
+                      if (targetPc != null ||
+                          overviewController.savedPcs.isNotEmpty)
+                        Semantics(
+                          button: true,
+                          label: tr('Alternar PC ativo'),
+                          child: InkWell(
+                            key: const ValueKey('actions_pc_switcher_button'),
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => _openPcSwitcher(context),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      targetPc?.name ?? tr('Selecione um PC'),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: status.accent,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Icon(
+                                    Icons.keyboard_arrow_down,
+                                    size: 16,
+                                    color: status.accent,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                     ],
@@ -403,6 +474,9 @@ class _ActionsPageState extends State<ActionsPage>
           body: RefreshIndicator(
             onRefresh: _handleRefresh,
             child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              // ignore: deprecated_member_use (o Flutter do CI ainda não tem scrollCacheExtent)
+              cacheExtent: 3000,
               padding: const EdgeInsets.all(16),
               children: [
                 LocalQuickCommandBar(
@@ -417,6 +491,7 @@ class _ActionsPageState extends State<ActionsPage>
                   targetPc: targetPc,
                   targetPcName: targetPc?.name,
                   savedMacAddress: targetPc?.wolConfig?.macAddress,
+                  guardService: widget.guardService,
                   onWakeConfigSaved: (_) => overviewController.loadPc(),
                   onOpenDockMode: () {
                     final hasTargetClient =
@@ -479,7 +554,9 @@ class _ActionsPageState extends State<ActionsPage>
                   lastScreenshotBytes: overviewController.lastScreenshotBytes,
                   capturing: overviewController.capturingScreenshot,
                   error: overviewController.screenshotError,
-                  onCapture: _triggerManualScreenshot,
+                  onCapture: overviewController.targetClient != null
+                      ? _triggerManualScreenshot
+                      : null,
                   capturedViaShortcut: _capturedViaShortcut,
                 ),
                 const SizedBox(height: 12),
