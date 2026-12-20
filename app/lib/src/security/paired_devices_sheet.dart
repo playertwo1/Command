@@ -316,27 +316,25 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Icon(Icons.devices_outlined, color: amethystAccent, size: 24),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  tr('Dispositivos Pareados'),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              IconButton(
-                key: const Key('btn_refresh_paired_devices'),
-                onPressed: _isLoading ? null : _loadDevices,
-                icon: const Icon(Icons.refresh, color: Colors.white70),
-                tooltip: tr('Atualizar'),
-              ),
-            ],
+          AccessibleSectionHeader.sheet(
+            leading: Icon(
+              Icons.devices_outlined,
+              color: amethystAccent,
+              size: 24,
+            ),
+            leadingSpacing: 10,
+            title: tr('Dispositivos Pareados'),
+            titleStyle: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+            trailing: IconButton(
+              key: const Key('btn_refresh_paired_devices'),
+              onPressed: _isLoading ? null : _loadDevices,
+              icon: const Icon(Icons.refresh, color: Colors.white70),
+              tooltip: tr('Atualizar'),
+            ),
           ),
           const SizedBox(height: 6),
           Text(

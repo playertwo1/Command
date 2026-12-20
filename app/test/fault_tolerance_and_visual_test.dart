@@ -73,6 +73,7 @@ void main() {
 
     testWidgets('ConfigPage exige Guardião de PIN antes de abrir Backup Protegido por Senha', (tester) async {
       await tester.binding.setSurfaceSize(const Size(600, 1200));
+      FlutterSecureStorage.setMockInitialValues({});
       final guard = BiometricGuardService();
       await guard.setPin('7391');
       await guard.setGuardEnabled(true);

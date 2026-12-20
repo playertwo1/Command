@@ -92,21 +92,13 @@ class StatusTempHistoryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.device_thermostat,
-                  size: 20,
-                  color: status.accent,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  tr('Histórico de Temperatura (60s)'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
+            AccessibleSectionHeader.card(
+              leading: Icon(
+                Icons.device_thermostat,
+                size: 20,
+                color: status.accent,
+              ),
+              title: tr('Histórico de Temperatura (60s)'),
             ),
             const SizedBox(height: 14),
             Row(
