@@ -16,18 +16,14 @@ class MockSignalRService extends Mock implements SignalRService {}
 
 class _StubGuardService extends BiometricGuardService {
   final bool allow;
-  int confirmCalls = 0;
 
   _StubGuardService({required this.allow});
 
   @override
-  Future<bool> confirmCriticalAction(
-    BuildContext context, {
-    required String actionTitle,
-  }) async {
-    confirmCalls++;
-    return allow;
-  }
+  bool get isGuardEnabled => !allow;
+
+  @override
+  bool get hasPin => !allow;
 }
 
 void main() {
@@ -101,7 +97,10 @@ void main() {
       await tester.tap(backupTile);
       await tester.pumpAndSettle();
 
-      expect(deniedGuard.confirmCalls, 1);
+      expect(find.text('Guardião de Segurança'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
       expect(find.text('Salvar Backup Protegido'), findsNothing);
     });
 
