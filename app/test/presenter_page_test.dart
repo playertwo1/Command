@@ -8,7 +8,6 @@ import 'package:command/src/remote_input/presenter_platform_controls.dart';
 import 'package:command/src/remote_input/presenter_timer_controller.dart';
 import 'package:command/src/remote_input/remote_input_card.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -202,9 +201,8 @@ void main() {
 
     testWidgets(
       'enables Android keep-screen-on & volume-key intercept, handles volume keys, and restores on background & dispose',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
       (tester) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.android;
-        addTearDown(() => debugDefaultTargetPlatformOverride = null);
         installChannelMocks(tester);
 
         final client = _MockPresenterClient();
@@ -353,9 +351,8 @@ void main() {
 
     testWidgets(
       'hides Pointer button cleanly when gyroscope hardware is missing while keeping slide and timer controls active',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
       (tester) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.android;
-        addTearDown(() => debugDefaultTargetPlatformOverride = null);
         installChannelMocks(tester);
         mockHasGyroscope = false;
 
@@ -514,9 +511,8 @@ void main() {
 
     testWidgets(
       'TrackpadPage AppBar opens PresenterPage and restores landscape orientation on return',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
       (tester) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.android;
-        addTearDown(() => debugDefaultTargetPlatformOverride = null);
         installChannelMocks(tester);
 
         final client = _MockPresenterClient();
