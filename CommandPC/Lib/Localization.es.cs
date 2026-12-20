@@ -121,8 +121,6 @@ namespace Command.Lib
             ["Remover selecionada"] = "Eliminar seleccionada",
             ["Escolher pasta e adicionar…"] = "Elegir carpeta y agregar…",
             ["Nome (vazio = nome da pasta) e ícone:"] = "Nombre (vacío = nombre de la carpeta) e icono:",
-
-            // ---- Espelhamento de notificações ----
             ["Pausar notificações do celular"] = "Pausar notificaciones del teléfono",
         };
     }
