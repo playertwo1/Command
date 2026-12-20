@@ -19,8 +19,8 @@ Painel operacional de acompanhamento contínuo das 13 fases de [ROADMAP_UNIFICAD
 | T1 | Assistente por texto | `IMPLEMENTED` | .NET 843/843 PASS | PASS | pendente | pendente | `LocalTaskIntentParser`, `AssistantController`, `/api/v1/assistant/plan` e `/catalog` |
 | T2 | Reconhecimento de voz e ditado | `IMPLEMENTED` | .NET 846/846 PASS | PASS | pendente | pendente | `DictationSessionService`, `DictationController`, descarte de áudio, foco e vocabulário; Whisper/Parakeet físico `NOT_RUN` |
 | U4 | Vídeo adaptativo e acesso externo | `IMPLEMENTED` | .NET 848/848 PASS | PASS | pendente | pendente | Perfis MJPEG (Economia/Equilíbrio/Nitidez) + `GET /api/v1/stream/profiles`; WebRTC mantido em fallback até benchmark físico |
-| U5 | Monitoramento do notebook | `IN_PROGRESS` | — | — | — | — | — |
-| U6 | Energia, tampa e perfis | `PENDING` | — | — | — | — | — |
+| U5 | Monitoramento do notebook | `IMPLEMENTED` | .NET 850/850 PASS | PASS | pendente | pendente | `NotebookTelemetryService` (via `IsolatedCollectorRunner`), `/api/v1/telemetry/notebook`, preservação `Stale`, `Unsupported` em desktop |
+| U6 | Energia, tampa e perfis | `IN_PROGRESS` | — | — | — | — | — |
 | U7 | Aplicativos, agentes e automações | `PENDING` | — | — | — | — | — |
 | T3 | Assistente de múltiplas tarefas | `PENDING` | — | — | — | — | — |
 | T4 | Assistência visual experimental | `PENDING` | — | — | — | — | Experimental opcional |

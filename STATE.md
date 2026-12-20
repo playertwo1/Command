@@ -1,6 +1,8 @@
 # STATE — ponto de retomada
 
-**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **U4 implementada** (`StreamProfileCatalog` com perfis Economia/Equilíbrio/Nitidez, `GET /api/v1/stream/profiles`, fallback seguro de WebRTC para MJPEG enquanto benchmark físico S25/Tailscale estiver `NOT_RUN`). Evidência: `dotnet test` **848/848 PASS**. Próxima fase: **U5**.
+**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **U5 implementada** (`NotebookTelemetryService` usando `IsolatedCollectorRunner`, `GET /api/v1/telemetry/notebook`, preservação `Stale` em falha transitória sem zerar bateria, `Unsupported` em desktop sem bateria). Evidência: `dotnet test` **850/850 PASS**. Comparação física em notebook real: `NOT_RUN`. Próxima fase: **U6**.
+
+- **U4 implementada** (commit `cde60542`): perfis MJPEG (`Economia`/`Equilíbrio`/`Nitidez`), `GET /api/v1/stream/profiles`, fallback seguro de WebRTC. `dotnet test` **848/848 PASS**.
 
 - **T2 implementada** (commit `9921e960`): `DictationSessionService`, `DictationController`, descarte imediato de áudio, foco e vocabulário. `dotnet test` **846/846 PASS**.
 
