@@ -1,6 +1,8 @@
 # STATE — ponto de retomada
 
-**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **U5 implementada** (`NotebookTelemetryService` usando `IsolatedCollectorRunner`, `GET /api/v1/telemetry/notebook`, preservação `Stale` em falha transitória sem zerar bateria, `Unsupported` em desktop sem bateria). Evidência: `dotnet test` **850/850 PASS**. Comparação física em notebook real: `NOT_RUN`. Próxima fase: **U6**.
+**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **U6 implementada** (`PowerPolicyGuardService` com snapshot original, expiração de modo autônomo, preservação de ajuste manual posterior e classificação `Unknown` sem retry automático em perda de confirmação). Evidência: `dotnet test` **853/853 PASS**. Teste físico de tampa/suspensão: `NOT_RUN`. Próxima fase: **U7**.
+
+- **U5 implementada** (commit `2d05e0f0`): `NotebookTelemetryService` via `IsolatedCollectorRunner`, `GET /api/v1/telemetry/notebook`. `dotnet test` **850/850 PASS**.
 
 - **U4 implementada** (commit `cde60542`): perfis MJPEG (`Economia`/`Equilíbrio`/`Nitidez`), `GET /api/v1/stream/profiles`, fallback seguro de WebRTC. `dotnet test` **848/848 PASS**.
 

@@ -58,6 +58,7 @@ namespace Command
             services.AddSingleton<OperationIdempotencyStore>();
             services.AddSingleton<IsolatedCollectorRunner>();
             services.AddSingleton<NotebookTelemetryService>();
+            services.AddSingleton<PowerPolicyGuardService>();
             services.AddSingleton<LocalTaskIntentParser>();
             services.AddSingleton<DictationSessionService>();
             services.AddSingleton<ILegacyDataMigrationService, LegacyDataMigrationService>();
