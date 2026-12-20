@@ -233,7 +233,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
             child: Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: Colors.black26,
+                color: CommandColors.of(context).elevated,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: const Row(

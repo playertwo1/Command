@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../i18n/i18n.dart';
 import '../../theme/color_contrast.dart';
+import '../../theme/command_colors.dart';
 import '../../theme/deck_theme.dart';
 import '../../theme/theme_controller.dart';
 import '../accessible_surface.dart';
@@ -66,7 +67,7 @@ class DeckTile extends StatefulWidget {
   static const errorIndicatorKey = ValueKey('deck_tile_error_indicator');
 
   static Color foregroundOf(BuildContext context) =>
-      IconTheme.of(context).color ?? Colors.white;
+      IconTheme.of(context).color ?? CommandColors.of(context).foreground;
 
   /// Ajusta a luminosidade para a cor continuar visível sobre o fundo: um botão
   /// cinza-escuro vira cinza-claro num tema escuro, por exemplo.
@@ -207,7 +208,9 @@ class _DeckTileState extends State<DeckTile> {
             borderRadius: borderRadius,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: _pressed ? 0.15 : 0.3),
+                color: Theme.of(context).shadowColor.withValues(
+                  alpha: _pressed ? 0.15 : 0.3,
+                ),
                 blurRadius: _pressed ? 2 : 4,
                 offset: Offset(0, _pressed ? 1 : 2),
               ),
@@ -388,10 +391,10 @@ class _DeckTileState extends State<DeckTile> {
                   color: errorColor,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.error_outline,
                   size: 14,
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onError,
                 ),
               ),
             ),
