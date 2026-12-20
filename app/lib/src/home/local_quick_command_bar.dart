@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'friendly_pc_error.dart';
 
@@ -237,7 +238,11 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                       'targetId': action.targetId,
                     }),
                     style: cmd.telemetryStyle.copyWith(
-                      color: cmd.muted,
+                      color: ensureMinContrast(
+                        cmd.muted,
+                        cmd.elevated,
+                        minRatio: kWcagMinNormalTextContrast,
+                      ),
                       fontSize: 12,
                     ),
                   ),
