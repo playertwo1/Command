@@ -76,7 +76,7 @@ class StatusHealthAlertsBanner extends StatelessWidget {
                             Text(
                               alert.message,
                               style: theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 11,
+                                fontSize: 12,
                                 color: theme.colorScheme.onSurface,
                               ),
                             ),

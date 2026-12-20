@@ -498,7 +498,7 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
                   ),
                   style: const TextStyle(
                     color: Colors.white60,
-                    fontSize: 11,
+                    fontSize: 12,
                     height: 1.3,
                   ),
                 ),

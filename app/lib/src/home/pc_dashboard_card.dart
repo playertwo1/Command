@@ -193,7 +193,7 @@ class PcDashboardCard extends StatelessWidget {
     final text = celsius == null ? 'N/D' : '${celsius.toStringAsFixed(0)}°';
     return Text(
       '$label $text',
-      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
+      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
     );
   }
 
@@ -242,7 +242,7 @@ class PcDashboardCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: fgColor,
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -287,7 +287,7 @@ class PcDashboardCard extends StatelessWidget {
           Text(
             '$pct%',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.bold,
               color: fgColor,
             ),
@@ -326,26 +326,24 @@ class PcDashboardCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    tr('PC Conectado'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                Text(
+                  tr('PC Conectado'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(width: 8),
                 _buildStatusPill(context, online: online, revoked: revoked),
                 if (stats != null &&
                     stats.hasBattery &&
-                    stats.batteryPercent != null) ...[
-                  const SizedBox(width: 6),
+                    stats.batteryPercent != null)
                   _buildBatteryPill(context, stats),
-                ],
               ],
             ),
             const SizedBox(height: 10),
@@ -365,7 +363,7 @@ class PcDashboardCard extends StatelessWidget {
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                       fontFamily: 'monospace',
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                   ),
                 ),
@@ -509,7 +507,7 @@ class PcDashboardCard extends StatelessWidget {
                           tr('Temperatura crítica'),
                           style: TextStyle(
                             color: statusTheme.error,
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -539,7 +537,7 @@ class PcDashboardCard extends StatelessWidget {
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                                 fontFamily: 'monospace',
-                                fontSize: 10.5,
+                                fontSize: 12,
                               ),
                             ),
                           ),
@@ -563,7 +561,7 @@ class PcDashboardCard extends StatelessWidget {
                           color: pc.hasWakeOnLan
                               ? statusTheme.success
                               : theme.colorScheme.onSurfaceVariant,
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -578,7 +576,7 @@ class PcDashboardCard extends StatelessWidget {
                           color: pc.hasWakeOnLan
                               ? statusTheme.success
                               : theme.colorScheme.onSurfaceVariant,
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -588,7 +586,7 @@ class PcDashboardCard extends StatelessWidget {
                         tr('Alvo'),
                         style: TextStyle(
                           color: statusTheme.accent,
-                          fontSize: 11,
+                          fontSize: 12,
                         ),
                       ),
                   ],

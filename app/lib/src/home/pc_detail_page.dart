@@ -123,7 +123,7 @@ class _PcDetailPageState extends State<PcDetailPage>
                           disk.name,
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 11,
+                            fontSize: 12,
                             color: badgeFg,
                           ),
                         ),
@@ -148,7 +148,7 @@ class _PcDetailPageState extends State<PcDetailPage>
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                   );
                   if (stackDiskMeta) {
