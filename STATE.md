@@ -1,6 +1,8 @@
 # STATE — ponto de retomada
 
-**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **U6 implementada** (`PowerPolicyGuardService` com snapshot original, expiração de modo autônomo, preservação de ajuste manual posterior e classificação `Unknown` sem retry automático em perda de confirmação). Evidência: `dotnet test` **853/853 PASS**. Teste físico de tampa/suspensão: `NOT_RUN`. Próxima fase: **U7**.
+**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **U7 implementada** (`ProtectedScheduleService` com deduplicação por cooldown, expiração pós-suspensão, deferimento com usuário ativo e teto de recuperação; `ProtectedScheduleU7Tests`). Evidência: `dotnet test` **856/856 PASS**. Próxima fase: **T3**.
+
+- **U6 implementada** (commit `f55486d5`): `PowerPolicyGuardService`, preservação de override manual e `Unknown` sem retry. `dotnet test` **853/853 PASS**.
 
 - **U5 implementada** (commit `2d05e0f0`): `NotebookTelemetryService` via `IsolatedCollectorRunner`, `GET /api/v1/telemetry/notebook`. `dotnet test` **850/850 PASS**.
 
