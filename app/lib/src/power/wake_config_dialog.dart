@@ -2,8 +2,6 @@ import 'package:command/core/core.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'power_card_colors.dart';
-
 ({WakeOnLanConfig? config, String? error}) validateWakeConfigInputs({
   required String macText,
   required String broadcastText,
@@ -124,22 +122,24 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = CommandColors.of(context);
     final info = widget.inspectedInfo;
     final diagColor = info == null
-        ? Colors.white60
+        ? colors.muted
         : info.readiness == 'ready'
-            ? PowerCardColors.successOf(context)
+            ? colors.success
             : info.readiness == 'warning'
-                ? PowerCardColors.warningOf(context)
-                : PowerCardColors.errorOf(context);
+                ? colors.warning
+                : colors.danger;
 
     return AlertDialog(
-      backgroundColor: PowerCardColors.dialogBackground,
+      backgroundColor: colors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: Text(
         'Configurar Wake-on-LAN · ${widget.pcName}',
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: colors.foreground,
           fontWeight: FontWeight.bold,
           fontSize: 16,
         ),
@@ -153,8 +153,8 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
               tr(
                 'Os parâmetros ficam salvos separadamente para este PC. Valide a interface e confirme o MAC antes de salvar.',
               ),
-              style: const TextStyle(
-                color: Colors.white70,
+              style: TextStyle(
+                color: colors.muted,
                 fontSize: 12,
                 height: 1.3,
               ),
@@ -186,8 +186,8 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
                       const SizedBox(height: 4),
                       Text(
                         info.diagnosticMessage,
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: TextStyle(
+                          color: colors.muted,
                           fontSize: 12,
                           height: 1.3,
                         ),
@@ -201,7 +201,7 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
               Text(
                 widget.inspectError!,
                 style: TextStyle(
-                  color: PowerCardColors.warningOf(context),
+                  color: colors.warning,
                   fontSize: 12,
                 ),
               ),
@@ -210,10 +210,10 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
             TextField(
               key: const ValueKey('wol-mac-input'),
               controller: _macController,
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: colors.foreground),
               decoration: InputDecoration(
                 labelText: tr('MAC Address (ex.: 02:1A:2B:3C:4D:5E)'),
-                labelStyle: const TextStyle(color: Colors.white70),
+                labelStyle: TextStyle(color: colors.muted),
               ),
             ),
             const SizedBox(height: 8),
@@ -224,11 +224,11 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
                   child: TextField(
                     key: const ValueKey('wol-broadcast-input'),
                     controller: _broadcastController,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    style: TextStyle(color: colors.foreground, fontSize: 13),
                     decoration: InputDecoration(
                       labelText: tr('Broadcast LAN'),
-                      labelStyle: const TextStyle(
-                        color: Colors.white70,
+                      labelStyle: TextStyle(
+                        color: colors.muted,
                         fontSize: 12,
                       ),
                     ),
@@ -241,11 +241,11 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
                     key: const ValueKey('wol-port-input'),
                     controller: _portController,
                     keyboardType: TextInputType.number,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    style: TextStyle(color: colors.foreground, fontSize: 13),
                     decoration: InputDecoration(
                       labelText: tr('Porta'),
-                      labelStyle: const TextStyle(
-                        color: Colors.white70,
+                      labelStyle: TextStyle(
+                        color: colors.muted,
                         fontSize: 12,
                       ),
                     ),
@@ -258,7 +258,7 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
               Text(
                 _validationError!,
                 style: TextStyle(
-                  color: PowerCardColors.errorOf(context),
+                  color: colors.danger,
                   fontSize: 12,
                 ),
               ),
@@ -271,21 +271,21 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(
             tr('Cancelar'),
-            style: const TextStyle(color: Colors.white60),
+            style: TextStyle(color: colors.muted),
           ),
         ),
         TextButton(
           onPressed: () => _submit(wakeNow: false),
           child: Text(
             tr('Confirmar MAC'),
-            style: TextStyle(color: PowerCardColors.accentOf(context)),
+            style: TextStyle(color: scheme.primary),
           ),
         ),
         if (widget.sendAfterSave)
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: PowerCardColors.accentOf(context),
-              foregroundColor: Colors.black,
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
             ),
             onPressed: () => _submit(wakeNow: true),
             child: Text(tr('Salvar e Ligar')),
