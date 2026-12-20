@@ -96,7 +96,7 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 10,
+            fontSize: 12,
             color: DeckTile.foregroundOf(context).withValues(alpha: alpha),
           ),
         ),
@@ -255,7 +255,7 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
           if (artist != null && artist.isNotEmpty) _small(artist),
           const SizedBox(height: 2),
           Row(

@@ -162,7 +162,7 @@ class StatusScreenshotCard extends StatelessWidget {
                     '${lastScreenshot!.width}x${lastScreenshot!.height} · ${(lastScreenshot!.sizeBytes / 1024).toStringAsFixed(1)} KB',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                   ),
                   Text(
@@ -173,7 +173,7 @@ class StatusScreenshotCard extends StatelessWidget {
                       color: lastScreenshot!.isExpired
                           ? status.error
                           : status.success,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

@@ -381,7 +381,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                     ),
                     floatingLabelStyle: TextStyle(
                       color: accent,
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                     hintStyle: TextStyle(
                       color: ensureMinContrast(
@@ -392,8 +392,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                       fontSize: 13,
                     ),
                     border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                   onSubmitted: _handleCommand,
                 ),
@@ -408,12 +407,9 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                 AccessibleIconButton(
                   icon: Icon(Icons.arrow_forward_rounded, color: accent, size: 20),
                   tooltip: tr('Executar comando rápido'),
-                  splashRadius: 20,
+                  splashRadius: 24,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                   onPressed: () => _handleCommand(_controller.text),
                 ),
             ],

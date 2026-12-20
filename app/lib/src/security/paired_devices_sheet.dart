@@ -502,7 +502,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
                                     '${tr('Pareado: {time}', {'time': _formatTimestamp(device.createdAtUtc)})}',
                                     style: const TextStyle(
                                       color: Colors.white60,
-                                      fontSize: 11,
+                                      fontSize: 12,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -514,7 +514,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
                                     }),
                                     style: const TextStyle(
                                       color: Colors.white54,
-                                      fontSize: 11,
+                                      fontSize: 12,
                                     ),
                                   ),
                                 ],
@@ -582,7 +582,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
             tr(
               'Revogar um dispositivo invalida sua credencial e encerra sua sessão ativa sem desconectar outros aparelhos pareados.',
             ),
-            style: const TextStyle(color: Colors.white54, fontSize: 11),
+            style: const TextStyle(color: Colors.white54, fontSize: 12),
           ),
         ],
       ),
@@ -718,7 +718,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
             label,
             style: TextStyle(
               color: color,
-              fontSize: 10,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),

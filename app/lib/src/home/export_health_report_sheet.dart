@@ -187,7 +187,7 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                   'Mascara IP de rede local e omite identificadores privados',
                 ),
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -217,7 +217,7 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                     key: const ValueKey('report_preview_text'),
                     style: const TextStyle(
                       fontFamily: 'monospace',
-                      fontSize: 11,
+                      fontSize: 12,
                       height: 1.4,
                     ),
                   ),
