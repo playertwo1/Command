@@ -166,14 +166,14 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   Future<void> _handleOpenPairedDevices() async {
     if (widget.client == null) {
       setState(() {
-        _checkError = 'Bridge não conectada.';
+        _checkError = tr('Bridge não conectada.');
       });
       return;
     }
 
     final authorized = await _guard.confirmCriticalAction(
       context,
-      actionTitle: 'Gerenciar Dispositivos Pareados',
+      actionTitle: tr('Gerenciar Dispositivos Pareados'),
     );
 
     if (authorized && mounted) {
@@ -459,9 +459,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 color: _accentOn(context, buttonBg),
                 size: 20,
               ),
-              label: const Text(
-                'Dispositivos Pareados',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              label: Text(
+                tr('Dispositivos Pareados'),
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
               ),
             ),
           ),

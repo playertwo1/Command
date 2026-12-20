@@ -1004,4 +1004,31 @@ const Map<String, String> enScreens = {
       '{targetName} is responding again on the paired connection.',
   'Pedido enviado para {targetName}, mas sem confirmação após {maxAttempts} verificações. Enviar o pacote não garante que o PC acordou.':
       'Request sent to {targetName}, with no confirmation after {maxAttempts} checks. Sending the packet does not guarantee the PC woke up.',
+
+  // Dispositivos Pareados (Centro de Segurança)
+  'Gerenciar Dispositivos Pareados': 'Manage Paired Devices',
+  'Dispositivos Pareados': 'Paired Devices',
+  'Revogar este dispositivo?': 'Revoke this device?',
+  'Revogar dispositivo pareado?': 'Revoke paired device?',
+  'O dispositivo "{name}" perderá imediatamente a autorização e qualquer sessão de controle remoto ativa será encerrada.':
+      'Device "{name}" will immediately lose authorization and any active remote control session will be ended.',
+  'Atenção: este é o dispositivo atualmente em uso. Ao revogá-lo, você perderá o controle remoto deste PC até parear novamente via QR.':
+      'Warning: this is the device currently in use. Revoking it will end your remote control of this PC until you pair again via QR.',
+  'Revogar': 'Revoke',
+  'Dispositivo "{name}" revogado.': 'Device "{name}" revoked.',
+  'Dispositivo {id} ({date})': 'Device {id} ({date})',
+  'Dispositivo {id}': 'Device {id}',
+  'Nunca': 'Never',
+  'Audite os aparelhos com acesso a este PC, ajuste o papel de controle ou revogue dispositivos perdidos.':
+      'Audit devices with access to this PC, adjust control roles, or revoke lost devices.',
+  'Nenhum dispositivo pareado encontrado.': 'No paired devices found.',
+  'Este dispositivo': 'This device',
+  'Sessão ativa': 'Active session',
+  'Plataforma desconhecida': 'Unknown platform',
+  'Pareado: {time}': 'Paired: {time}',
+  'Último acesso: {time}': 'Last seen: {time}',
+  'Controle total': 'Full control',
+  'Somente leitura': 'Viewer only',
+  'Revogar um dispositivo invalida sua credencial e encerra sua sessão ativa sem desconectar outros aparelhos pareados.':
+      'Revoking a device invalidates its credential and ends its active session without disconnecting other paired devices.',
 };
