@@ -1,6 +1,8 @@
 # STATE — ponto de retomada
 
-**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **T1 implementada** (`LocalTaskIntentParser` PT-BR offline sem IA, `AssistantController` em `/api/v1/assistant/plan` e `/catalog`, negação/ambiguidade/conteúdo citado/dictation bloqueado, idempotência, `assistant.text` habilitado em `/api/v1/capabilities`). Evidência: `dotnet test` **843/843 PASS**. Teste físico S25/Windows: `NOT_RUN`. Próxima fase: **T2**.
+**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **T2 implementada** (`DictationSessionService` sem nuvem e com descarte imediato de áudio, `DictationController` em `/api/v1/dictation/{limits,models,session/start,cancel,commit}`, bloqueio de foco alterado/campo protegido/modo `Task`, dicionário e snippets exatos, `voice.dictation` habilitado em capabilities). Evidência: `dotnet test` **846/846 PASS**. Modelos Whisper/Parakeet e teste físico S25/microfone: `NOT_RUN`. Próxima fase: **U4**.
+
+- **T1 implementada** (commit `bdc08342`): `LocalTaskIntentParser`, `AssistantController`, `/api/v1/assistant/plan` e `/catalog`. `dotnet test` **843/843 PASS**.
 
 - **U3 implementada** (commit `a857b28c`): `ViewportCoordinateMapper`, `MonitorInfoDto`, `GET /api/v1/stream/monitors`. `dotnet test` **836/836 PASS**, `flutter test` **5/5 PASS**.
 

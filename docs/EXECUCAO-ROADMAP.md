@@ -17,8 +17,8 @@ Painel operacional de acompanhamento contínuo das 13 fases de [ROADMAP_UNIFICAD
 | U2 | Sessão remota segura | `IMPLEMENTED` | .NET 834/834 PASS | PASS | pendente | pendente | `[Authorize]` nas 2 rotas de stream, `expiresAtUtc`, `EndSession` 403 p/ não-dono, `POST /devices/{id}/role` revoga sessão no downgrade; físico `NOT_RUN` |
 | U3 | Tela remota, trackpad e teclado | `IMPLEMENTED` | .NET 836/836 · Flutter U3 5/5 | PASS | pendente | pendente | `ViewportCoordinateMapper`, `MonitorInfoDto`, `GET /api/v1/stream/monitors`; físico ABNT2/DPI `NOT_RUN` |
 | T1 | Assistente por texto | `IMPLEMENTED` | .NET 843/843 PASS | PASS | pendente | pendente | `LocalTaskIntentParser`, `AssistantController`, `/api/v1/assistant/plan` e `/catalog` |
-| T2 | Reconhecimento de voz e ditado | `IN_PROGRESS` | — | — | — | — | — |
-| U4 | Vídeo adaptativo e acesso externo | `PENDING` | — | — | — | — | — |
+| T2 | Reconhecimento de voz e ditado | `IMPLEMENTED` | .NET 846/846 PASS | PASS | pendente | pendente | `DictationSessionService`, `DictationController`, descarte de áudio, foco e vocabulário; Whisper/Parakeet físico `NOT_RUN` |
+| U4 | Vídeo adaptativo e acesso externo | `IN_PROGRESS` | — | — | — | — | — |
 | U5 | Monitoramento do notebook | `PENDING` | — | — | — | — | — |
 | U6 | Energia, tampa e perfis | `PENDING` | — | — | — | — | — |
 | U7 | Aplicativos, agentes e automações | `PENDING` | — | — | — | — | — |

@@ -72,7 +72,13 @@ namespace Command.Controllers
                     "1.16.0",
                     "FullControl",
                     isFullControl ? null : CommandErrorCodes.PermissionDenied),
-                ["voice.dictation"] = new("voice.dictation", false, false, "1.17.0", "FullControl", "PLANNED_T2"),
+                ["voice.dictation"] = new(
+                    "voice.dictation",
+                    true,
+                    isFullControl,
+                    "1.16.0",
+                    "FullControl",
+                    isFullControl ? null : CommandErrorCodes.PermissionDenied),
                 ["alerts.history"] = new("alerts.history", false, false, "1.18.0", "ViewerOnly", "PLANNED_U8"),
             };
 
