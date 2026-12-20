@@ -40,6 +40,12 @@ class FakeAudioCommandClient extends CommandClient {
 
   @override
   Future<List<MediaSession>> getMediaSessions() async => [];
+
+  @override
+  Future<List<DeckProfile>> getProfiles() async => [];
+
+  @override
+  Future<void> saveLayout(int rows, int columns) async {}
 }
 
 MixerEntity _device(String id, String title) => MixerEntity(

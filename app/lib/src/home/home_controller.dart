@@ -23,8 +23,8 @@ class HomeController {
   int _pendingInitialLoads = 0;
 
   Timer? _pollingTimer;
-  Timer? _signalRRefreshDebounce;
   Timer? _mediaRefreshDebounce;
+  final Map<String, int> _lastVolumeUpdateTimestamps = {};
   void Function()? _volumeSubDispose;
   void Function()? _mediaSubDispose;
   void Function()? _connectionSubDispose;
@@ -53,16 +53,7 @@ class HomeController {
           Timer(const Duration(milliseconds: 400), fetchMediaSessions);
     });
 
-    _volumeSubDispose = _signalR.volumeUpdates.subscribe((updates) {
-      if (updates.isEmpty) return;
-
-      // Debounce to avoid excessive refreshes during rapid slider changes
-      _signalRRefreshDebounce?.cancel();
-      _signalRRefreshDebounce = Timer(const Duration(milliseconds: 500), () {
-        fetchOutputs();
-        fetchInputs();
-      });
-    });
+    _volumeSubDispose = _signalR.volumeUpdates.subscribe(_handleVolumeUpdates);
 
     _connectionSubDispose = _signalR.connectionStatus.subscribe((_) {
       _syncMediaControlsNotification();
@@ -194,19 +185,157 @@ class HomeController {
     }
   }
 
-  // Send volume change and refresh immediately
+  void _handleVolumeUpdates(Map<String, dynamic> updates) {
+    if (updates.isEmpty) return;
+
+    var needsFetchOutputs = false;
+    var needsFetchInputs = false;
+
+    for (final entry in updates.entries) {
+      final deviceId = entry.key;
+      final rawPayload = entry.value;
+      if (rawPayload is! Map) continue;
+
+      final rawTimestamp = rawPayload['timestamp'];
+      if (rawTimestamp is num) {
+        final timestamp = rawTimestamp.toInt();
+        final lastTimestamp = _lastVolumeUpdateTimestamps[deviceId];
+        if (lastTimestamp != null && timestamp <= lastTimestamp) {
+          continue;
+        }
+        _lastVolumeUpdateTimestamps[deviceId] = timestamp;
+      }
+
+      final type = rawPayload['type']?.toString().toLowerCase();
+      if (type != 'output' && type != 'input') continue;
+      final isInput = type == 'input';
+
+      final rawData = rawPayload['data'];
+      if (rawData is! Map) {
+        if (isInput) {
+          needsFetchInputs = true;
+        } else {
+          needsFetchOutputs = true;
+        }
+        continue;
+      }
+
+      try {
+        final dataMap = Map<String, dynamic>.from(rawData);
+        final applied = dataMap.containsKey('channels')
+            ? _applyMixerMaster(
+                deviceId,
+                MixerMaster.fromJson(dataMap),
+                isInput: isInput,
+              )
+            : _patchMixerDevice(deviceId, dataMap, isInput: isInput);
+
+        if (!applied) {
+          if (isInput) {
+            needsFetchInputs = true;
+          } else {
+            needsFetchOutputs = true;
+          }
+        }
+      } catch (e) {
+        debugPrint('DEBUG ERROR (SignalR volume update for $deviceId): $e');
+        if (isInput) {
+          needsFetchInputs = true;
+        } else {
+          needsFetchOutputs = true;
+        }
+      }
+    }
+
+    if (needsFetchOutputs) {
+      unawaited(fetchOutputs());
+    }
+    if (needsFetchInputs) {
+      unawaited(fetchInputs());
+    }
+  }
+
+  bool _applyMixerMaster(
+    String deviceId,
+    MixerMaster master, {
+    required bool isInput,
+  }) {
+    final targetSignal = isInput ? inputs : outputs;
+    final list = targetSignal.value;
+    final index = list.indexWhere(
+      (entity) => entity.id == deviceId || entity.device.id == deviceId,
+    );
+    if (index == -1) return false;
+
+    final existing = list[index];
+    final updatedList = List<MixerEntity>.of(list);
+    updatedList[index] = MixerEntity(
+      device: master,
+      config: existing.config,
+      id: existing.id ?? master.id ?? deviceId,
+      volume: master.volume,
+      mute: master.mute,
+    );
+    targetSignal.value = updatedList;
+    return true;
+  }
+
+  bool _patchMixerDevice(
+    String deviceId,
+    Map<String, dynamic> data, {
+    required bool isInput,
+  }) {
+    final targetSignal = isInput ? inputs : outputs;
+    final list = targetSignal.value;
+    final index = list.indexWhere(
+      (entity) => entity.id == deviceId || entity.device.id == deviceId,
+    );
+    if (index == -1) return false;
+
+    final rawVolume = data['volume'];
+    final rawMute = data['mute'];
+    final rawTitle = data['title'];
+
+    if (rawVolume != null && rawVolume is! num) {
+      throw const FormatException('Invalid volume in DeviceAudioState payload');
+    }
+    if (rawMute != null && rawMute is! bool) {
+      throw const FormatException('Invalid mute in DeviceAudioState payload');
+    }
+    if (rawTitle != null && rawTitle is! String) {
+      throw const FormatException('Invalid title in DeviceAudioState payload');
+    }
+    if (rawVolume == null && rawMute == null && rawTitle == null) {
+      throw const FormatException('Empty DeviceAudioState payload');
+    }
+
+    final existingDevice = list[index].device;
+    final patchedMaster = MixerMaster(
+      id: existingDevice.id ??
+          (data['id'] is String ? data['id'] as String : deviceId),
+      title: rawTitle is String && rawTitle.isNotEmpty
+          ? rawTitle
+          : existingDevice.title,
+      description: existingDevice.description,
+      volume: rawVolume is num ? rawVolume.toInt() : existingDevice.volume,
+      icon: existingDevice.icon,
+      mute: rawMute is bool ? rawMute : existingDevice.mute,
+      channels: existingDevice.channels,
+    );
+
+    return _applyMixerMaster(deviceId, patchedMaster, isInput: isInput);
+  }
+
+  // Send volume change and apply returned device state in place
   Future<void> setVolume(String id, int volume, {bool isInput = false}) async {
     try {
       final data = MixerData(volume: volume);
-      if (isInput) {
-        await _client.setInput(id, data);
-        commandError.value = null;
-        unawaited(fetchInputs());
-      } else {
-        await _client.setOutput(id, data);
-        commandError.value = null;
-        // Refresh immediately - slider won't jump because of _isDragging flag
-        unawaited(fetchOutputs());
+      final updated = isInput
+          ? await _client.setInput(id, data)
+          : await _client.setOutput(id, data);
+      commandError.value = null;
+      if (!_applyMixerMaster(id, updated, isInput: isInput)) {
+        unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
       commandError.value = friendlyPcError(e);
@@ -217,15 +346,12 @@ class HomeController {
       {bool isInput = false}) async {
     try {
       final data = MixerData(mute: !currentMute);
-      if (isInput) {
-        await _client.setInput(id, data);
-        commandError.value = null;
-        unawaited(fetchInputs());
-      } else {
-        await _client.setOutput(id, data);
-        commandError.value = null;
-        // Refresh immediately on mute for instant feedback
-        unawaited(fetchOutputs());
+      final updated = isInput
+          ? await _client.setInput(id, data)
+          : await _client.setOutput(id, data);
+      commandError.value = null;
+      if (!_applyMixerMaster(id, updated, isInput: isInput)) {
+        unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
       commandError.value = friendlyPcError(e);
@@ -237,15 +363,12 @@ class HomeController {
       {bool isInput = false}) async {
     try {
       final data = MixerData(session: sessionId, volume: volume);
-      if (isInput) {
-        await _client.setInput(deviceId, data);
-        commandError.value = null;
-        unawaited(fetchInputs());
-      } else {
-        await _client.setOutput(deviceId, data);
-        commandError.value = null;
-        // Refresh immediately - slider won't jump because of _isDragging flag
-        unawaited(fetchOutputs());
+      final updated = isInput
+          ? await _client.setInput(deviceId, data)
+          : await _client.setOutput(deviceId, data);
+      commandError.value = null;
+      if (!_applyMixerMaster(deviceId, updated, isInput: isInput)) {
+        unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
       commandError.value = friendlyPcError(e);
@@ -257,14 +380,12 @@ class HomeController {
       {bool isInput = false}) async {
     try {
       final data = MixerData(session: sessionId, mute: !currentMute);
-      if (isInput) {
-        await _client.setInput(deviceId, data);
-        commandError.value = null;
-        unawaited(fetchInputs());
-      } else {
-        await _client.setOutput(deviceId, data);
-        commandError.value = null;
-        unawaited(fetchOutputs());
+      final updated = isInput
+          ? await _client.setInput(deviceId, data)
+          : await _client.setOutput(deviceId, data);
+      commandError.value = null;
+      if (!_applyMixerMaster(deviceId, updated, isInput: isInput)) {
+        unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
       commandError.value = friendlyPcError(e);
@@ -273,8 +394,8 @@ class HomeController {
 
   void dispose() {
     stopPolling();
-    _signalRRefreshDebounce?.cancel();
     _mediaRefreshDebounce?.cancel();
+    _lastVolumeUpdateTimestamps.clear();
     _volumeSubDispose?.call();
     _volumeSubDispose = null;
     _mediaSubDispose?.call();

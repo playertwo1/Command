@@ -26,9 +26,18 @@ namespace Command.Services
 
     public class HardwareSensorProvider : IHardwareSensorProvider
     {
+        private static readonly TimeSpan DefaultWmiProbeCooldown = TimeSpan.FromSeconds(60);
+
         private readonly ILogger<HardwareSensorProvider>? _logger;
         private readonly Computer? _computer;
         private readonly object _lock = new();
+        private readonly Func<DateTime> _utcNow;
+        private readonly Func<float?> _readPerfThermalZone;
+        private readonly Func<float?> _readMsAcpiThermalZone;
+        private readonly Action _shutdownGpuDrivers;
+        private readonly TimeSpan _wmiProbeCooldown;
+        private readonly WmiProbeState _perfThermalProbeState = new();
+        private readonly WmiProbeState _acpiThermalProbeState = new();
         private bool _disposed;
 
         private float? _cachedCpuTemp;
@@ -39,10 +48,34 @@ namespace Command.Services
         private bool _loggedGpu;
 
         public HardwareSensorProvider(ILogger<HardwareSensorProvider>? logger = null)
+            : this(
+                readPerfThermalZone: ReadPerfThermalZoneWmi,
+                readMsAcpiThermalZone: ReadMsAcpiThermalZoneWmi,
+                utcNow: () => DateTime.UtcNow,
+                wmiProbeCooldown: DefaultWmiProbeCooldown,
+                shutdownGpuDrivers: GpuThermalReader.Shutdown,
+                logger: logger,
+                initializeComputer: true)
+        {
+        }
+
+        internal HardwareSensorProvider(
+            Func<float?>? readPerfThermalZone,
+            Func<float?>? readMsAcpiThermalZone,
+            Func<DateTime>? utcNow = null,
+            TimeSpan? wmiProbeCooldown = null,
+            Action? shutdownGpuDrivers = null,
+            ILogger<HardwareSensorProvider>? logger = null,
+            bool initializeComputer = false)
         {
             _logger = logger;
+            _readPerfThermalZone = readPerfThermalZone ?? ReadPerfThermalZoneWmi;
+            _readMsAcpiThermalZone = readMsAcpiThermalZone ?? ReadMsAcpiThermalZoneWmi;
+            _utcNow = utcNow ?? (() => DateTime.UtcNow);
+            _wmiProbeCooldown = wmiProbeCooldown ?? DefaultWmiProbeCooldown;
+            _shutdownGpuDrivers = shutdownGpuDrivers ?? GpuThermalReader.Shutdown;
 
-            if (OperatingSystem.IsWindows())
+            if (initializeComputer && OperatingSystem.IsWindows())
             {
                 try
                 {
@@ -119,10 +152,14 @@ namespace Command.Services
 
             lock (_lock)
             {
-                if (DateTime.UtcNow - _lastUpdateUtc < _minUpdateInterval)
+                if (_disposed)
                     return;
 
-                _lastUpdateUtc = DateTime.UtcNow;
+                var nowUtc = _utcNow();
+                if (nowUtc - _lastUpdateUtc < _minUpdateInterval)
+                    return;
+
+                _lastUpdateUtc = nowUtc;
 
                 float? libreCpu = null;
                 float? libreGpu = null;
@@ -142,7 +179,7 @@ namespace Command.Services
                 float? amd = null;
                 if (libreCpu == null)
                 {
-                    acpi = ReadAcpiThermalZone();
+                    acpi = ReadAcpiThermalZone(nowUtc);
                     if (acpi != null && !_loggedAcpi)
                     {
                         _loggedAcpi = true;
@@ -192,55 +229,141 @@ namespace Command.Services
             }
         }
 
-        private float? ReadAcpiThermalZone()
+        internal float? ReadAcpiThermalZone()
+        {
+            lock (_lock)
+            {
+                return ReadAcpiThermalZone(_utcNow());
+            }
+        }
+
+        private float? ReadAcpiThermalZone(DateTime nowUtc)
         {
             // MSAcpi_* exige admin; o contador de desempenho da zona térmica não.
-            try
+            var perfTemp = TryRunWmiProbe(
+                _perfThermalProbeState,
+                _readPerfThermalZone,
+                nowUtc,
+                "Contador de zona térmica");
+            if (perfTemp != null) return perfTemp;
+
+            return TryRunWmiProbe(
+                _acpiThermalProbeState,
+                _readMsAcpiThermalZone,
+                nowUtc,
+                "Zona ACPI");
+        }
+
+        private float? TryRunWmiProbe(
+            WmiProbeState state,
+            Func<float?> probe,
+            DateTime nowUtc,
+            string probeName)
+        {
+            if (state.Disabled || nowUtc < state.NextRetryUtc)
             {
-                using var perf = new ManagementObjectSearcher(
-                    @"root\cimv2",
-                    "SELECT HighPrecisionTemperature FROM Win32_PerfFormattedData_Counters_ThermalZoneInformation");
-                float? hottest = null;
-                foreach (var entry in perf.Get())
-                {
-                    using var zone = (ManagementObject)entry;
-                    if (zone["HighPrecisionTemperature"] == null) continue;
-                    var celsius = ThermalScale.FromTenthsOfKelvin(Convert.ToUInt32(zone["HighPrecisionTemperature"]));
-                    if (celsius != null && (hottest == null || celsius > hottest)) hottest = celsius;
-                }
-                if (hottest != null) return hottest;
+                return null;
             }
-#pragma warning disable CA1031 // Best-effort WMI thermal zone counter probe
-            catch (Exception ex)
-            {
-                _logger?.LogDebug(ex, "[HardwareSensors] Contador de zona térmica indisponível.");
-            }
-#pragma warning restore CA1031
 
             try
             {
-                using var searcher = new ManagementObjectSearcher(
-                    @"root\wmi",
-                    "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature");
-                float? hottest = null;
-                foreach (var entry in searcher.Get())
+                var reading = probe();
+                if (reading != null)
                 {
-                    using var zone = (ManagementObject)entry;
-                    if (zone["CurrentTemperature"] == null) continue;
-                    var raw = Convert.ToUInt32(zone["CurrentTemperature"]);
-                    var celsius = ThermalScale.FromTenthsOfKelvin(raw);
-                    if (celsius == null) continue;
-                    if (hottest == null || celsius > hottest) hottest = celsius;
+                    state.NextRetryUtc = DateTime.MinValue;
+                    return reading;
                 }
-                return hottest;
+
+                state.NextRetryUtc = nowUtc + _wmiProbeCooldown;
+                return null;
             }
-#pragma warning disable CA1031 // Best-effort WMI ACPI thermal zone probe
+#pragma warning disable CA1031 // Best-effort WMI thermal zone probe
             catch (Exception ex)
             {
-                _logger?.LogDebug(ex, "[HardwareSensors] Zona ACPI indisponível.");
+                if (IsPermanentWmiProbeFailure(ex))
+                {
+                    state.Disabled = true;
+                    _logger?.LogDebug(ex, "[HardwareSensors] {ProbeName} indisponível para a sessão.", probeName);
+                }
+                else
+                {
+                    state.NextRetryUtc = nowUtc + _wmiProbeCooldown;
+                    _logger?.LogDebug(ex, "[HardwareSensors] {ProbeName} indisponível temporariamente.", probeName);
+                }
+
                 return null;
             }
 #pragma warning restore CA1031
+        }
+
+        internal static bool IsPermanentWmiProbeFailure(Exception ex)
+        {
+            if (ex is UnauthorizedAccessException or NotSupportedException or PlatformNotSupportedException)
+            {
+                return true;
+            }
+
+            if (ex is ManagementException mgmtEx)
+            {
+                return mgmtEx.ErrorCode is ManagementStatus.AccessDenied
+                    or ManagementStatus.InvalidClass
+                    or ManagementStatus.InvalidNamespace
+                    or ManagementStatus.NotSupported
+                    or ManagementStatus.NotFound;
+            }
+
+            if (ex is COMException comEx)
+            {
+                return unchecked((uint)comEx.HResult) is
+                    0x80070005u // E_ACCESSDENIED
+                    or 0x80041003u // WBEM_E_ACCESS_DENIED
+                    or 0x80041010u // WBEM_E_INVALID_CLASS
+                    or 0x8004100Eu // WBEM_E_INVALID_NAMESPACE
+                    or 0x8004100Cu // WBEM_E_NOT_SUPPORTED
+                    or 0x80041002u; // WBEM_E_NOT_FOUND
+            }
+
+            return false;
+        }
+
+        private static float? ReadPerfThermalZoneWmi()
+        {
+            using var perf = new ManagementObjectSearcher(
+                @"root\cimv2",
+                "SELECT HighPrecisionTemperature FROM Win32_PerfFormattedData_Counters_ThermalZoneInformation");
+            float? hottest = null;
+            foreach (var entry in perf.Get())
+            {
+                using var zone = (ManagementObject)entry;
+                if (zone["HighPrecisionTemperature"] == null) continue;
+                var celsius = ThermalScale.FromTenthsOfKelvin(Convert.ToUInt32(zone["HighPrecisionTemperature"]));
+                if (celsius != null && (hottest == null || celsius > hottest)) hottest = celsius;
+            }
+            return hottest;
+        }
+
+        private static float? ReadMsAcpiThermalZoneWmi()
+        {
+            using var searcher = new ManagementObjectSearcher(
+                @"root\wmi",
+                "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature");
+            float? hottest = null;
+            foreach (var entry in searcher.Get())
+            {
+                using var zone = (ManagementObject)entry;
+                if (zone["CurrentTemperature"] == null) continue;
+                var raw = Convert.ToUInt32(zone["CurrentTemperature"]);
+                var celsius = ThermalScale.FromTenthsOfKelvin(raw);
+                if (celsius == null) continue;
+                if (hottest == null || celsius > hottest) hottest = celsius;
+            }
+            return hottest;
+        }
+
+        private sealed class WmiProbeState
+        {
+            public bool Disabled { get; set; }
+            public DateTime NextRetryUtc { get; set; } = DateTime.MinValue;
         }
 
         private static void ExtractTemperatures(IHardware hardware, ref float? cpuTemp, ref float? gpuTemp)
@@ -266,16 +389,27 @@ namespace Command.Services
 
         public void Dispose()
         {
-            if (_disposed) return;
-            _disposed = true;
-
-            try
+            lock (_lock)
             {
-                _computer?.Close();
-            }
+                if (_disposed) return;
+                _disposed = true;
+
+                try
+                {
+                    _computer?.Close();
+                }
 #pragma warning disable CA1031 // Hardware monitor teardown must remain non-throwing
-            catch { }
+                catch { }
 #pragma warning restore CA1031
+
+                try
+                {
+                    _shutdownGpuDrivers();
+                }
+#pragma warning disable CA1031 // Native GPU driver teardown must remain non-throwing
+                catch { }
+#pragma warning restore CA1031
+            }
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]
