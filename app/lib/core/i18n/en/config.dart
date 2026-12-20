@@ -376,4 +376,16 @@ const Map<String, String> enConfig = {
   'Nenhum aplicativo elegível encontrado neste dispositivo.':
       'No eligible apps found on this device.',
   'Nenhum aplicativo corresponde à busca.': 'No apps match your search.',
+  'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.':
+      'To add another PC, pair with the QR code shown in the Windows tray.',
+  'Atualizar IP': 'Update IP',
+  'Informe o novo IP local ou Tailscale de "{pcName}". O app validará o certificado fixado antes de salvar.':
+      'Enter the new local or Tailscale IP for "{pcName}". The app will verify the pinned certificate before saving.',
+  'Novo IP do PC': 'New PC IP',
+  'Verificar e salvar': 'Verify and save',
+  'Não foi possível verificar o certificado em {ip}. O perfil não foi alterado. Se o PC foi reinstalado, pareie novamente pelo QR.':
+      'Could not verify the certificate at {ip}. The profile was not changed. If the PC was reinstalled, pair again via QR.',
+  'Não foi possível atualizar o IP deste PC. Pareie novamente pelo QR.':
+      'Could not update this PC\'s IP. Pair again via QR.',
+  'IP atualizado para {ip} com sucesso.': 'IP updated to {ip} successfully.',
 };

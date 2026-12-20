@@ -291,7 +291,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                           tr('Protege comandos de sessão, backups e rotinas'),
                           style: const TextStyle(
                             color: Colors.white60,
-                            fontSize: 11,
+                            fontSize: 12,
                           ),
                         ),
                         value: _guard.isGuardEnabled,
@@ -345,7 +345,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                         tr('PIN personalizado salvo com segurança'),
                                         style: const TextStyle(
                                           color: Colors.white60,
-                                          fontSize: 11,
+                                          fontSize: 12,
                                         ),
                                       ),
                                     ],
@@ -413,7 +413,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                         tr('Recuperar com código ou redefinir sem PIN'),
                                         style: const TextStyle(
                                           color: Colors.white60,
-                                          fontSize: 11,
+                                          fontSize: 12,
                                         ),
                                       ),
                                     ],
@@ -649,7 +649,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                             'Handles: ${_stabilityStatus!.handleCount}',
                             style: const TextStyle(
                               color: Colors.white70,
-                              fontSize: 11,
+                              fontSize: 12,
                               fontFamily: 'monospace',
                             ),
                           ),

@@ -13,11 +13,13 @@ import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
+import 'package:command/src/connection/reconnection_fallback_service.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -37,6 +39,7 @@ class ConfigPage extends StatefulWidget {
   final ConnectionTroubleshooterService? troubleshooterService;
   final BiometricGuardService? guardService;
   final CommandClient? client;
+  final ReconnectionFallbackService? reconnectionService;
 
   const ConfigPage({
     super.key,
@@ -46,6 +49,7 @@ class ConfigPage extends StatefulWidget {
     this.troubleshooterService,
     this.guardService,
     this.client,
+    this.reconnectionService,
   });
 
   @override
@@ -145,6 +149,7 @@ class ConfigPageState extends State<ConfigPage> {
               trailing: PopupMenuButton<String>(
                 onSelected: (v) async {
                   if (v == 'rename') await _renamePc(pc);
+                  if (v == 'update_ip') await _updatePcIp(pc);
                   if (v == 'remove') await _removePc(pc);
                   if (v == 'connect') await connections.connectSecondary(pc);
                   if (v == 'disconnect') await connections.onPcRemoved(pc.id);
@@ -152,6 +157,11 @@ class ConfigPageState extends State<ConfigPage> {
                 },
                 itemBuilder: (_) => [
                   PopupMenuItem(value: 'rename', child: Text(tr('Renomear'))),
+                  if (!kIsWeb && pc.hasPinnedControl)
+                    PopupMenuItem(
+                      value: 'update_ip',
+                      child: Text(tr('Atualizar IP')),
+                    ),
                   if (!isCurrent)
                     PopupMenuItem(
                       value: parallel ? 'disconnect' : 'connect',
@@ -170,9 +180,13 @@ class ConfigPageState extends State<ConfigPage> {
             );
           }),
         Text(
-          tr(
-            'Para acrescentar outro PC, pareie com o QR dele (ou digite o IP abaixo).',
-          ),
+          kIsWeb
+              ? tr(
+                  'Para acrescentar outro PC, pareie com o QR dele (ou digite o IP abaixo).',
+                )
+              : tr(
+                  'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.',
+                ),
           style: TextStyle(
             fontSize: 12,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -209,6 +223,155 @@ class ConfigPageState extends State<ConfigPage> {
     if (name == null || name.isEmpty) return;
     await PcStore.rename(pc.id, name);
     unawaited(_loadIP());
+  }
+
+  Future<void> _updatePcIp(SavedPc pc) async {
+    if (kIsWeb || !pc.hasPinnedControl) return;
+
+    final ctrl = TextEditingController(text: pc.ip);
+    final rawInput = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Atualizar IP')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr(
+                'Informe o novo IP local ou Tailscale de "{pcName}". O app validará o certificado fixado antes de salvar.',
+                {'pcName': pc.name},
+              ),
+            ),
+            const SizedBox(height: 12),
+            LabeledTextField(
+              key: const Key('update_pc_ip_field'),
+              controller: ctrl,
+              autofocus: true,
+              labelText: tr('Novo IP do PC'),
+              hintText: '192.168.x.x',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            key: const Key('btn_confirm_update_pc_ip'),
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: Text(tr('Verificar e salvar')),
+          ),
+        ],
+      ),
+    );
+    if (rawInput == null || !mounted) return;
+
+    var candidateIp = rawInput
+        .trim()
+        .replaceAll('http://', '')
+        .replaceAll('https://', '');
+    if (candidateIp.endsWith('/')) {
+      candidateIp = candidateIp.substring(0, candidateIp.length - 1);
+    }
+    if (candidateIp.contains(':')) {
+      candidateIp = candidateIp.substring(0, candidateIp.indexOf(':'));
+    }
+    candidateIp = candidateIp.trim();
+
+    if (candidateIp.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Por favor insira um IP válido'))),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    bool verified = false;
+    try {
+      final fallback =
+          widget.reconnectionService ?? ReconnectionFallbackService();
+      verified = await fallback.probeAddress(
+        candidateIp,
+        pc.controlPort,
+        bearerToken: pc.controlCredential,
+        certificatePin: pc.controlCertificatePin,
+        timeout: const Duration(seconds: 3),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+
+    if (!mounted) return;
+    if (!verified) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Não foi possível verificar o certificado em {ip}. O perfil não foi alterado. Se o PC foi reinstalado, pareie novamente pelo QR.',
+              {'ip': candidateIp},
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final updated = await PcStore.updateIpIfIdentityMatches(
+      pcId: pc.id,
+      newIp: candidateIp,
+      certPin: pc.controlCertificatePin,
+    );
+    if (!updated) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                'Não foi possível atualizar o IP deste PC. Pareie novamente pelo QR.',
+              ),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    final pcs = await PcStore.load();
+    final updatedPc =
+        pcs.where((p) => p.id == pc.id).firstOrNull ??
+        pc.copyWith(ip: candidateIp);
+
+    if (pc.id == PcStore.currentId) {
+      final client = Injector.get<CommandClient>();
+      configureCommandClientForPc(client, updatedPc);
+      final signalR = Injector.get<SignalRService>();
+      await signalR.updateUrl(
+        updatedPc.baseUrl,
+        bearerToken: updatedPc.controlCredential,
+        certificatePin: updatedPc.controlCertificatePin,
+      );
+    } else {
+      final connections = Injector.get<PcConnections>();
+      if (connections.forPc(pc.id) != null) {
+        await connections.onPcRemoved(pc.id);
+        await connections.connectSecondary(updatedPc);
+      }
+    }
+
+    await _loadIP();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('IP atualizado para {ip} com sucesso.', {'ip': candidateIp}),
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _removePc(SavedPc pc) async {
@@ -333,7 +496,7 @@ class ConfigPageState extends State<ConfigPage> {
 
   void _openTroubleshooter() {
     final activePc = _pcs.where((p) => p.id == PcStore.currentId).firstOrNull;
-    final typedIp = _ipController.text.trim();
+    final typedIp = kIsWeb ? _ipController.text.trim() : '';
     showConnectionTroubleshooterSheet(
       context: context,
       pc: activePc,
@@ -440,6 +603,14 @@ class ConfigPageState extends State<ConfigPage> {
     }
   }
 
+  @visibleForTesting
+  Future<void> saveAndGoBack({String? ipOverride}) {
+    if (ipOverride != null) {
+      _ipController.text = ipOverride;
+    }
+    return _saveAndGoBack();
+  }
+
   Future<void> _saveAndGoBack() async {
     var ip = _ipController.text.trim();
     if (ip.isEmpty) {
@@ -465,6 +636,50 @@ class ConfigPageState extends State<ConfigPage> {
       port = Constants.defaultPort;
     }
 
+    if (!kIsWeb) {
+      final existing = await PcStore.load();
+      final matched = existing
+          .where(
+            (p) =>
+                p.ip == host &&
+                (p.port == port || p.controlPort == port) &&
+                p.hasPinnedControl,
+          )
+          .firstOrNull;
+      if (matched == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                tr(
+                  'Pareie pelo QR no PC para ativar HTTPS seguro e credencial do dispositivo.',
+                ),
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      await PcStore.select(matched);
+      unawaited(fetchPcName(matched));
+
+      final client = Injector.get<CommandClient>();
+      configureCommandClientForPc(client, matched);
+
+      final signalR = Injector.get<SignalRService>();
+      await signalR.updateUrl(
+        matched.baseUrl,
+        bearerToken: matched.controlCredential,
+        certificatePin: matched.controlCertificatePin,
+      );
+
+      if (mounted) {
+        Navigator.of(context).pushReplacementNamed('/home');
+      }
+      return;
+    }
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(Constants.ipAddrKey, ip); // Save raw IP for UI
     await prefs.setString(
@@ -475,22 +690,6 @@ class ConfigPageState extends State<ConfigPage> {
       Constants.apiKeyKey,
     ); // mantém a chave do pareamento
     final pc = await PcStore.upsert(ip: host, port: port, apiKey: apiKey);
-
-    if (!kIsWeb && !pc.hasPinnedControl) {
-      await _loadIP();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              tr(
-                'Pareie pelo QR no PC para ativar HTTPS seguro e credencial do dispositivo.',
-              ),
-            ),
-          ),
-        );
-      }
-      return;
-    }
 
     unawaited(fetchPcName(pc));
 
@@ -613,13 +812,14 @@ class ConfigPageState extends State<ConfigPage> {
                   label: Text(tr('Ainda não instalou no PC? Veja como')),
                 ),
               ),
-              TextField(
-                controller: _ipController,
-                decoration: InputDecoration(
-                  labelText: tr('IP do Servidor'),
-                  hintText: '192.168.x.x',
+              if (kIsWeb)
+                TextField(
+                  controller: _ipController,
+                  decoration: InputDecoration(
+                    labelText: tr('IP do Servidor'),
+                    hintText: '192.168.x.x',
+                  ),
                 ),
-              ),
               if (_discoveredDevices.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Align(
@@ -766,11 +966,13 @@ class ConfigPageState extends State<ConfigPage> {
                 icon: const Icon(Icons.qr_code_scanner),
                 label: Text(tr('Parear (QR)')),
               ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: _saveAndGoBack,
-                child: Text(tr('Salvar')),
-              ),
+              if (kIsWeb) ...[
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: _saveAndGoBack,
+                  child: Text(tr('Salvar')),
+                ),
+              ],
               const Divider(height: 32),
               ListTile(
                 contentPadding: EdgeInsets.zero,

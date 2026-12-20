@@ -190,7 +190,7 @@ class _ActionPickerState extends State<ActionPicker> {
           value: '__${entry.key}',
           child: Text(entry.key.toUpperCase(),
               style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   letterSpacing: 1.1,
                   fontWeight: FontWeight.w600,
                   color: muted)),
