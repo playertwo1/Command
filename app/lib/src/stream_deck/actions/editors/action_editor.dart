@@ -75,7 +75,7 @@ class EditorHint extends StatelessWidget {
         padding: const EdgeInsets.only(top: 6),
         child: Text(text,
             style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 color: Theme.of(context).colorScheme.onSurfaceVariant)),
       );
 }

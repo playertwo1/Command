@@ -288,7 +288,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                                       cmd.surface,
                                                       minRatio: kWcagMinNormalTextContrast,
                                                     ),
-                                                    fontSize: 11,
+                                                    fontSize: 12,
                                                   ),
                                                 ),
                                               ],
@@ -349,7 +349,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                 tr('Arraste travado'),
                                 style: TextStyle(
                                   color: warningOnOverlay,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -385,7 +385,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                   : '${widget.streamController.fps} FPS',
                               style: cmd.telemetryStyle.copyWith(
                                 color: cmd.success,
-                                fontSize: 10,
+                                fontSize: 12,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -403,7 +403,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                           onTap: widget.gestureController.toggleDirectTouchMode,
                           child: Container(
                             constraints: const BoxConstraints(minHeight: 28),
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                             decoration: BoxDecoration(
                               color: cmd.surface.withValues(alpha: 0.88),
                               borderRadius: BorderRadius.circular(10),
@@ -430,7 +430,8 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                     color: directTouchMode
                                         ? cmd.success
                                         : scheme.primary,
-                                    fontSize: 11,
+                                    fontSize: 12,
+                                    letterSpacing: 0,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),

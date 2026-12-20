@@ -214,7 +214,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
               widget.targetPcName == null
                   ? location
                   : '${widget.targetPcName} · $location',
-              style: TextStyle(fontSize: 11, color: status.mutedText),
+              style: TextStyle(fontSize: 12, color: status.mutedText),
             ),
           ],
         ),
@@ -391,7 +391,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                                   ),
                                   subtitle: Text(
                                     tr('Pasta de arquivos'),
-                                    style: TextStyle(fontSize: 11, color: status.mutedText),
+                                    style: TextStyle(fontSize: 12, color: status.mutedText),
                                   ),
                                   trailing: Icon(Icons.chevron_right, color: status.mutedText),
                                   onTap: () => _navigateToSubfolder(item.relativePath),
@@ -418,7 +418,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                                 ),
                                 subtitle: Text(
                                   '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
-                                  style: TextStyle(fontSize: 11, color: status.mutedText),
+                                  style: TextStyle(fontSize: 12, color: status.mutedText),
                                 ),
                                 trailing: _rootId == 'outbound'
                                     ? Row(

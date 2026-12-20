@@ -224,7 +224,7 @@ class LidPolicySection extends StatelessWidget {
                   tr('Somente na tomada'),
                   style: TextStyle(
                     color: accent,
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

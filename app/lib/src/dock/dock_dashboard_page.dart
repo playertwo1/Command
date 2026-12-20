@@ -400,7 +400,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                             overflow: TextOverflow.ellipsis,
                             style: cmd.telemetryStyle.copyWith(
                               color: cmd.muted,
-                              fontSize: 11,
+                              fontSize: 12,
                             ),
                           ),
                         ],
@@ -739,7 +739,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
             label,
             style: cmd.telemetryStyle.copyWith(
               color: accent,
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -991,7 +991,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
             overflow: TextOverflow.ellipsis,
             style: cmd.telemetryStyle.copyWith(
               color: isStale ? cmd.muted.withValues(alpha: 0.7) : cmd.muted,
-              fontSize: 11,
+              fontSize: 12,
             ),
           ),
         ],

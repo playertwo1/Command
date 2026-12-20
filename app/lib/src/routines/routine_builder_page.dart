@@ -703,7 +703,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
               labelText: tr('Ou digite tecla/atalho personalizado (ex: Ctrl+Shift+Esc)'),
-              labelStyle: const TextStyle(color: Colors.white60, fontSize: 11),
+              labelStyle: const TextStyle(color: Colors.white60, fontSize: 12),
               filled: true,
               fillColor: surfaceCard,
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

@@ -327,7 +327,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                         tr('PIN personalizado salvo com segurança'),
                                         style: TextStyle(
                                           color: cmd.muted,
-                                          fontSize: 11,
+                                          fontSize: 12,
                                         ),
                                       ),
                                     ],
@@ -391,7 +391,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                         tr('Recuperar com código ou redefinir sem PIN'),
                                         style: TextStyle(
                                           color: cmd.muted,
-                                          fontSize: 11,
+                                          fontSize: 12,
                                         ),
                                       ),
                                     ],

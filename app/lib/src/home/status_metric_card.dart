@@ -87,7 +87,7 @@ class StatusMetricCard extends StatelessWidget {
           Text(
             text,
             style: cmd.telemetryStyle.copyWith(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.bold,
               color: fgColor,
             ),

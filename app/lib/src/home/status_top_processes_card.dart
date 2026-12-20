@@ -70,7 +70,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                     'PID ${proc.pid}',
                     style: TextStyle(
                       fontFamily: 'monospace',
-                      fontSize: 10,
+                      fontSize: 12,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),

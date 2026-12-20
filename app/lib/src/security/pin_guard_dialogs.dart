@@ -508,7 +508,7 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
                   ),
                   style: TextStyle(
                     color: cmd.muted,
-                    fontSize: 11,
+                    fontSize: 12,
                     height: 1.3,
                   ),
                 ),

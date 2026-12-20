@@ -171,7 +171,8 @@ void main() {
       }
     }
 
-    for (final accent in kAccentChoices) {
+    for (final choice in kAccentChoices) {
+      final accent = choice.color;
       for (final brightness in [Brightness.dark, Brightness.light]) {
         test('custom accent #${accent.toARGB32().toRadixString(16)} (${brightness.name}) meets >= 4.5:1', () {
           final theme = buildAppTheme(
@@ -243,7 +244,8 @@ void main() {
   });
 
   group('WCAG 2.2 — DeckTile and DeckEmptyTile contrast', () {
-    for (final accent in kAccentChoices) {
+    for (final choice in kAccentChoices) {
+      final accent = choice.color;
       final hex = accent.toARGB32().toRadixString(16).toUpperCase();
 
       testWidgets('DeckTile solid mode with #$hex meets >= 4.5:1 foreground', (
