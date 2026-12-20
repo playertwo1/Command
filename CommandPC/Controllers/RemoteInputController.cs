@@ -36,7 +36,8 @@ namespace Command.Controllers
                 {
                     sessionId = result.Session!.SessionId,
                     deviceId = result.Session.DeviceId,
-                    timeoutSeconds = 60
+                    timeoutSeconds = 60,
+                    expiresAtUtc = result.Session.LastActivityUtc.AddSeconds(60)
                 }),
                 SessionStartStatus.Locked => StatusCode(423, new { error = result.Reason ?? "SESSION_LOCKED" }),
                 SessionStartStatus.Forbidden => StatusCode(403, new { error = result.Reason ?? "INSUFFICIENT_DEVICE_ROLE" }),
@@ -49,6 +50,14 @@ namespace Command.Controllers
         public IActionResult EndSession()
         {
             var (deviceId, _) = GetCurrentDevice();
+            var active = _sessionService.ActiveSession;
+            if (active != null &&
+                !string.Equals(active.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(deviceId, "local_admin", StringComparison.OrdinalIgnoreCase))
+            {
+                return StatusCode(403, new { error = CommandErrorCodes.PermissionDenied, message = "Apenas o dispositivo dono da sessão pode encerrá-la." });
+            }
+
             _sessionService.TryEndSession(deviceId, "UserRequested");
             return NoContent();
         }
@@ -67,7 +76,9 @@ namespace Command.Controllers
                 isActive = true,
                 sessionId = session.SessionId,
                 deviceId = session.DeviceId,
-                lastActivityUtc = session.LastActivityUtc
+                lastActivityUtc = session.LastActivityUtc,
+                timeoutSeconds = 60,
+                expiresAtUtc = session.LastActivityUtc.AddSeconds(60)
             });
         }
 
