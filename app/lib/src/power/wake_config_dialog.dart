@@ -188,7 +188,7 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
                         info.diagnosticMessage,
                         style: const TextStyle(
                           color: Colors.white70,
-                          fontSize: 11,
+                          fontSize: 12,
                           height: 1.3,
                         ),
                       ),
@@ -202,7 +202,7 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
                 widget.inspectError!,
                 style: TextStyle(
                   color: PowerCardColors.warningOf(context),
-                  fontSize: 11,
+                  fontSize: 12,
                 ),
               ),
               const SizedBox(height: 10),

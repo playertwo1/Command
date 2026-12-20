@@ -34,7 +34,7 @@ class LiveScreenZoomResetChip extends StatelessWidget {
       onTap: onReset,
       child: Container(
         constraints: const BoxConstraints(minHeight: 28),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.78),
           borderRadius: BorderRadius.circular(10),
@@ -55,7 +55,8 @@ class LiveScreenZoomResetChip extends StatelessWidget {
               label,
               style: TextStyle(
                 color: foreground,
-                fontSize: 11,
+                fontSize: 12,
+                letterSpacing: 0,
                 fontWeight: FontWeight.bold,
               ),
             ),

@@ -588,7 +588,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                     style: const TextStyle(
                       color: Colors.white70,
                       fontFamily: 'monospace',
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                     maxLines: 6,
                     overflow: TextOverflow.ellipsis,
@@ -631,7 +631,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Colors.white54,
-              fontSize: 11.5,
+              fontSize: 12,
             ),
           ),
         ],
@@ -827,7 +827,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Colors.white54,
-              fontSize: 11.5,
+              fontSize: 12,
             ),
           ),
         ],
@@ -907,7 +907,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                   padding: const EdgeInsets.only(left: 26, bottom: 2),
                   child: Text(
                     '• ${item.buttonLabel.isNotEmpty ? item.buttonLabel : item.profileName}: ${item.actionType}',
-                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                 ),
               if (result.skippedActions.length > 8)
@@ -915,7 +915,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                   padding: const EdgeInsets.only(left: 26),
                   child: Text(
                     tr('… e mais {n}.', {'n': result.skippedActions.length - 8}),
-                    style: const TextStyle(color: Colors.white60, fontSize: 11),
+                    style: const TextStyle(color: Colors.white60, fontSize: 12),
                   ),
                 ),
             ],

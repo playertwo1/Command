@@ -27,7 +27,7 @@ class PowerCardHeader extends StatelessWidget {
               ),
               Text(
                 tr('Bloquear, suspender, desligar e reiniciar com confirmação'),
-                style: const TextStyle(color: Colors.white60, fontSize: 11),
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
               ),
             ],
           ),
