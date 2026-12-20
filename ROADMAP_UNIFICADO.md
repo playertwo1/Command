@@ -15,9 +15,9 @@
 | [U5](docs/roadmap/unificado/U5.md) | Notebook no painel do PC | CP-U5 | Implementada (físico NOT_RUN) |
 | [U6](docs/roadmap/unificado/U6.md) | Energia, tampa e perfis | CP-U6 | Implementada (físico NOT_RUN) |
 | [U7](docs/roadmap/unificado/U7.md) | Apps, agentes e automações | CP-U7 | Implementada |
-| [T3](docs/roadmap/unificado/T3.md) | Executar e acompanhar tarefas de várias etapas | CP-T3 | Em andamento |
-| [T4](docs/roadmap/unificado/T4.md) | Experimento de assistência visual | CP-T4 | Experimento opcional |
-| [U8](docs/roadmap/unificado/U8.md) | Alertas, histórico e relatórios | CP-U8 | Não iniciada |
+| [T3](docs/roadmap/unificado/T3.md) | Executar e acompanhar tarefas de várias etapas | CP-T3 | Implementada |
+| [T4](docs/roadmap/unificado/T4.md) | Experimento de assistência visual | CP-T4 | Desabilitada por padrão (guard implementado) |
+| [U8](docs/roadmap/unificado/U8.md) | Alertas, histórico e relatórios | CP-U8 | Em andamento |
 | [U9](docs/roadmap/unificado/U9.md) | Migração e homologação única | CP-U9 | Não iniciada |
 
 ## Regras de execução

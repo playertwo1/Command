@@ -1,6 +1,8 @@
 # STATE — ponto de retomada
 
-**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **U7 implementada** (`ProtectedScheduleService` com deduplicação por cooldown, expiração pós-suspensão, deferimento com usuário ativo e teto de recuperação; `ProtectedScheduleU7Tests`). Evidência: `dotnet test` **856/856 PASS**. Próxima fase: **T3**.
+**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **T3 e T4 implementadas** (`MultiStepTaskRunner` com pausa por tomada manual, estado `Partial` e parada em `Unknown` sem retry; `VisualAssistanceGuard` desabilitada por padrão com validação de foco, geração de cena e confirmação local). Evidência: `dotnet test` **859/859 PASS**. Próxima fase: **U8**.
+
+- **U7 implementada** (commit `9164215c`): `ProtectedScheduleService`, `ProtectedScheduleU7Tests`. `dotnet test` **856/856 PASS**.
 
 - **U6 implementada** (commit `f55486d5`): `PowerPolicyGuardService`, preservação de override manual e `Unknown` sem retry. `dotnet test` **853/853 PASS**.
 
