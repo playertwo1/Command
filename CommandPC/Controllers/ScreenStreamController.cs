@@ -23,6 +23,18 @@ namespace Command.Controllers
         }
 
         /// <summary>
+        /// Negocia perfis adaptativos MJPEG e estado do transporte (U4).
+        /// WebRTC permanece em fallback seguro para MJPEG até homologação física.
+        /// </summary>
+        [HttpGet("profiles")]
+        public ActionResult<TransportNegotiationResult> GetProfiles(
+            [FromQuery] StreamQualityProfile profile = StreamQualityProfile.Balanced,
+            [FromQuery] bool preferWebRtc = false)
+        {
+            return Ok(StreamProfileCatalog.Negotiate(profile, clientRequestsWebRtc: preferWebRtc));
+        }
+
+        /// <summary>
         /// Lista monitores físicos disponíveis com origem (inclusive negativa), resolução e DPI (U3).
         /// </summary>
         [HttpGet("monitors")]

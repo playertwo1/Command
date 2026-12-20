@@ -11,8 +11,8 @@
 | [U3](docs/roadmap/unificado/U3.md) | Tela, trackpad e teclado no mesmo espaço | CP-U3 | Implementada (físico NOT_RUN) |
 | [T1](docs/roadmap/unificado/T1.md) | Pedir uma tarefa por texto | CP-T1 | Implementada (físico NOT_RUN) |
 | [T2](docs/roadmap/unificado/T2.md) | Falar uma tarefa ou ditar no computador | CP-T2 | Implementada (modelos/físico NOT_RUN) |
-| [U4](docs/roadmap/unificado/U4.md) | Vídeo adaptativo e acesso fora de casa | CP-U4 | Em andamento |
-| [U5](docs/roadmap/unificado/U5.md) | Notebook no painel do PC | CP-U5 | Não iniciada |
+| [U4](docs/roadmap/unificado/U4.md) | Vídeo adaptativo e acesso fora de casa | CP-U4 | Implementada (MJPEG; WebRTC NOT_RUN) |
+| [U5](docs/roadmap/unificado/U5.md) | Notebook no painel do PC | CP-U5 | Em andamento |
 | [U6](docs/roadmap/unificado/U6.md) | Energia, tampa e perfis | CP-U6 | Não iniciada |
 | [U7](docs/roadmap/unificado/U7.md) | Apps, agentes e automações | CP-U7 | Não iniciada |
 | [T3](docs/roadmap/unificado/T3.md) | Executar e acompanhar tarefas de várias etapas | CP-T3 | Não iniciada |

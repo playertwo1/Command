@@ -1,6 +1,8 @@
 # STATE — ponto de retomada
 
-**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **T2 implementada** (`DictationSessionService` sem nuvem e com descarte imediato de áudio, `DictationController` em `/api/v1/dictation/{limits,models,session/start,cancel,commit}`, bloqueio de foco alterado/campo protegido/modo `Task`, dicionário e snippets exatos, `voice.dictation` habilitado em capabilities). Evidência: `dotnet test` **846/846 PASS**. Modelos Whisper/Parakeet e teste físico S25/microfone: `NOT_RUN`. Próxima fase: **U4**.
+**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **U4 implementada** (`StreamProfileCatalog` com perfis Economia/Equilíbrio/Nitidez, `GET /api/v1/stream/profiles`, fallback seguro de WebRTC para MJPEG enquanto benchmark físico S25/Tailscale estiver `NOT_RUN`). Evidência: `dotnet test` **848/848 PASS**. Próxima fase: **U5**.
+
+- **T2 implementada** (commit `9921e960`): `DictationSessionService`, `DictationController`, descarte imediato de áudio, foco e vocabulário. `dotnet test` **846/846 PASS**.
 
 - **T1 implementada** (commit `bdc08342`): `LocalTaskIntentParser`, `AssistantController`, `/api/v1/assistant/plan` e `/catalog`. `dotnet test` **843/843 PASS**.
 

@@ -18,8 +18,8 @@ Painel operacional de acompanhamento contínuo das 13 fases de [ROADMAP_UNIFICAD
 | U3 | Tela remota, trackpad e teclado | `IMPLEMENTED` | .NET 836/836 · Flutter U3 5/5 | PASS | pendente | pendente | `ViewportCoordinateMapper`, `MonitorInfoDto`, `GET /api/v1/stream/monitors`; físico ABNT2/DPI `NOT_RUN` |
 | T1 | Assistente por texto | `IMPLEMENTED` | .NET 843/843 PASS | PASS | pendente | pendente | `LocalTaskIntentParser`, `AssistantController`, `/api/v1/assistant/plan` e `/catalog` |
 | T2 | Reconhecimento de voz e ditado | `IMPLEMENTED` | .NET 846/846 PASS | PASS | pendente | pendente | `DictationSessionService`, `DictationController`, descarte de áudio, foco e vocabulário; Whisper/Parakeet físico `NOT_RUN` |
-| U4 | Vídeo adaptativo e acesso externo | `IN_PROGRESS` | — | — | — | — | — |
-| U5 | Monitoramento do notebook | `PENDING` | — | — | — | — | — |
+| U4 | Vídeo adaptativo e acesso externo | `IMPLEMENTED` | .NET 848/848 PASS | PASS | pendente | pendente | Perfis MJPEG (Economia/Equilíbrio/Nitidez) + `GET /api/v1/stream/profiles`; WebRTC mantido em fallback até benchmark físico |
+| U5 | Monitoramento do notebook | `IN_PROGRESS` | — | — | — | — | — |
 | U6 | Energia, tampa e perfis | `PENDING` | — | — | — | — | — |
 | U7 | Aplicativos, agentes e automações | `PENDING` | — | — | — | — | — |
 | T3 | Assistente de múltiplas tarefas | `PENDING` | — | — | — | — | — |
