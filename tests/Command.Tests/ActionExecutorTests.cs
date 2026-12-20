@@ -180,9 +180,87 @@ namespace Command.Tests
 
             Assert.False(result.Success);
             Assert.Equal(ActionExecutionResult.ExecutionFailedCode, result.ErrorCode);
+            Assert.Contains("2", result.ErrorMessage);
+            Assert.Contains("step2", result.ErrorMessage);
             Assert.Single(first.Calls);
             Assert.Single(failing.Calls);
             Assert.Empty(third.Calls);
+        }
+
+        [Fact]
+        public async Task MultiAcao_ContinuaQuandoContinueOnErrorTrue_eRetornaSucessoSeProximoPassoPassar()
+        {
+            var failing = new FakeProvider("step1", _ => throw new InvalidOperationException("Discord offline"));
+            var second = new FakeProvider("step2");
+            var multi = new MultiProvider(NullLogger<MultiProvider>.Instance);
+            var executor = Executor(multi, failing, second);
+
+            var stepsJson = JsonSerializer.Serialize(new object[]
+            {
+                new { type = "step1", delayMs = 0, continueOnError = true },
+                new { type = "step2", delayMs = 0, continueOnError = false },
+            });
+
+            var result = await executor.ExecuteActionAsync(new DeckAction
+            {
+                Type = "multi",
+                Parameters = new() { ["steps"] = stepsJson }
+            }, "multi-btn");
+
+            Assert.True(result.Success);
+            Assert.Single(failing.Calls);
+            Assert.Single(second.Calls);
+        }
+
+        [Fact]
+        public async Task MultiAcao_ComContinueOnErrorFalseExplicito_InterrompeImediatamente()
+        {
+            var failing = new FakeProvider("step1", _ => throw new InvalidOperationException("boom"));
+            var second = new FakeProvider("step2");
+            var multi = new MultiProvider(NullLogger<MultiProvider>.Instance);
+            var executor = Executor(multi, failing, second);
+
+            var stepsJson = JsonSerializer.Serialize(new object[]
+            {
+                new { type = "step1", delayMs = -50, continueOnError = false },
+                new { type = "step2", delayMs = 0 },
+            });
+
+            var result = await executor.ExecuteActionAsync(new DeckAction
+            {
+                Type = "multi",
+                Parameters = new() { ["steps"] = stepsJson }
+            }, "multi-btn");
+
+            Assert.False(result.Success);
+            Assert.Equal(ActionExecutionResult.ExecutionFailedCode, result.ErrorCode);
+            Assert.Contains("1", result.ErrorMessage);
+            Assert.Contains("step1", result.ErrorMessage);
+            Assert.Single(failing.Calls);
+            Assert.Empty(second.Calls);
+        }
+
+        [Fact]
+        public async Task MultiAcao_IgnoraMultiAninhado()
+        {
+            var step = new FakeProvider("step1");
+            var multi = new MultiProvider(NullLogger<MultiProvider>.Instance);
+            var executor = Executor(multi, step);
+
+            var stepsJson = JsonSerializer.Serialize(new object[]
+            {
+                new { type = "multi", parameters = new Dictionary<string, string> { ["steps"] = "[]" }, delayMs = 0 },
+                new { type = "step1", delayMs = 0 },
+            });
+
+            var result = await executor.ExecuteActionAsync(new DeckAction
+            {
+                Type = "multi",
+                Parameters = new() { ["steps"] = stepsJson }
+            }, "multi-btn");
+
+            Assert.True(result.Success);
+            Assert.Single(step.Calls);
         }
 
         [Fact]

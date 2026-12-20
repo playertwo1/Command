@@ -217,6 +217,7 @@ class HomePageState extends State<HomePage> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted &&
               _pageController.hasClients &&
+              selectedIndex == targetIndex &&
               _pageController.page?.round() != targetIndex) {
             _pageController.jumpToPage(targetIndex);
           }

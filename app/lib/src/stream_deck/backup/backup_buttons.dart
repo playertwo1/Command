@@ -14,11 +14,15 @@ class BackupButtons extends StatefulWidget {
   /// Seletor de arquivo opcional (útil em testes de widget).
   final Future<List<int>?> Function()? pickFile;
 
+  /// Salvamento de arquivo opcional (útil em testes de widget).
+  final Future<void> Function(List<int> bytes, String name)? saveFile;
+
   const BackupButtons({
     super.key,
     this.onImported,
     this.dense = false,
     this.pickFile,
+    this.saveFile,
   });
 
   @override
@@ -67,11 +71,11 @@ class _BackupButtonsState extends State<BackupButtons> {
     final bytes = await _client.exportBackup();
     final now = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
-    await saveBackupFile(
-      bytes,
-      'Command-${now.year}-${two(now.month)}-${two(now.day)}.command',
-    );
-    return '';
+    final fileName =
+        'Command-${now.year}-${two(now.month)}-${two(now.day)}.command';
+    final saver = widget.saveFile ?? saveBackupFile;
+    await saver(bytes, fileName);
+    return tr('Backup salvo: {file}', {'file': fileName});
   }
 
   Future<String> _import() async {

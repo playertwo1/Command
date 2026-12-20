@@ -583,7 +583,9 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
               widget.controller.deleteProfile(profile.id);
               Navigator.pop(ctx);
             },
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(
+              foregroundColor: StatusTheme.of(ctx).error,
+            ),
             child: Text(tr('Excluir')),
           ),
         ],

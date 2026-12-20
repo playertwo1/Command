@@ -1,11 +1,16 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using Command.Models;
 using Command.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Command.Controllers
 {
     [ApiController]
+    [Authorize(AuthenticationSchemes = "PairedDevice,ApiKey")]
     [Route("api/stream")]
     [Route("api/v1/stream")]
     public class ScreenStreamController : ControllerBase
@@ -15,6 +20,39 @@ namespace Command.Controllers
         public ScreenStreamController(IScreenStreamService screenStreamService)
         {
             _screenStreamService = screenStreamService;
+        }
+
+        /// <summary>
+        /// Negocia perfis adaptativos MJPEG e estado do transporte (U4).
+        /// WebRTC permanece em fallback seguro para MJPEG até homologação física.
+        /// </summary>
+        [HttpGet("profiles")]
+        public ActionResult<TransportNegotiationResult> GetProfiles(
+            [FromQuery] StreamQualityProfile profile = StreamQualityProfile.Balanced,
+            [FromQuery] bool preferWebRtc = false)
+        {
+            return Ok(StreamProfileCatalog.Negotiate(profile, clientRequestsWebRtc: preferWebRtc));
+        }
+
+        /// <summary>
+        /// Lista monitores físicos disponíveis com origem (inclusive negativa), resolução e DPI (U3).
+        /// </summary>
+        [HttpGet("monitors")]
+        public ActionResult<IReadOnlyList<MonitorInfoDto>> GetMonitors()
+        {
+            var screens = System.Windows.Forms.Screen.AllScreens;
+            var result = screens
+                .Select((s, index) => new MonitorInfoDto(
+                    Index: index,
+                    DeviceName: s.DeviceName,
+                    X: s.Bounds.X,
+                    Y: s.Bounds.Y,
+                    Width: s.Bounds.Width,
+                    Height: s.Bounds.Height,
+                    IsPrimary: s.Primary,
+                    ScaleFactor: 1.0))
+                .ToList();
+            return Ok(result);
         }
 
         /// <summary>

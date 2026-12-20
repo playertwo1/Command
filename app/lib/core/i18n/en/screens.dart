@@ -113,6 +113,15 @@ const Map<String, String> enScreens = {
   'Dispensar alerta': 'Dismiss alert',
   'Histórico de Carga (60s)': 'Load History (60s)',
   'Histórico de Temperatura (60s)': 'Temperature History (60s)',
+  'em alta': 'rising',
+  'em queda': 'falling',
+  'estável': 'steady',
+  'Gráfico de {metric} (60s): sem dados': '{metric} 60s chart: no data',
+  'Gráfico (60s): sem dados': '60s chart: no data',
+  'Gráfico de {metric} (60s): atual {latest}, mín {min}, máx {max}, tendência {trend}':
+      '{metric} 60s chart: latest {latest}, min {min}, max {max}, trend {trend}',
+  'Gráfico (60s): atual {latest}, mín {min}, máx {max}, tendência {trend}':
+      '60s chart: latest {latest}, min {min}, max {max}, trend {trend}',
   'Top Processos': 'Top Processes',
   'Atualizar processos': 'Refresh processes',
   'Por Memória (RAM)': 'By Memory (RAM)',
@@ -260,7 +269,7 @@ const Map<String, String> enScreens = {
   'Tentar reconectar': 'Try reconnecting',
   'Aguardando transmissão da tela...': 'Waiting for the screen stream...',
   'Trackpad Tátil': 'Touch Trackpad',
-  'Arraste: mover · Toque: esquerdo · Duplo: abrir\n2 dedos: direito · Arraste 2 dedos: rolar': 'Drag: move · Tap: left · Double: open\n2-finger tap: right · 2-finger drag: scroll',
+  'Arraste: mover · Toque: esquerdo · Duplo: abrir\n2 dedos: direito · 3 dedos: meio · 2 dedos arraste: rolar\nSegure Esquerdo: travar arraste': 'Drag: move · Tap: left · Double: open\n2-finger tap: right · 3-finger tap: middle · 2-finger drag: scroll\nHold Left: drag lock',
   'Expirada': 'Expired',
   'Sessão expirada por inatividade (60s). Toque para reconectar.': 'Session expired due to inactivity (60s). Tap to reconnect.',
   'Modificadores': 'Modifiers',
@@ -269,6 +278,10 @@ const Map<String, String> enScreens = {
   'Navegação': 'Navigation',
   'Teclas F1-F12': 'F1-F12 Keys',
   'Clique Esquerdo': 'Left Click',
+  'Arrastando': 'Dragging',
+  'Arraste travado': 'Drag locked',
+  'Arraste travado. Toque para soltar o botão esquerdo': 'Drag locked. Tap to release left mouse button',
+  'Clique do Meio': 'Middle Click',
   'Alternar Teclado': 'Toggle Keyboard',
   'Clique Direito': 'Right Click',
   'Digite o texto para enviar ao PC...': 'Type text to send to the PC...',
@@ -294,6 +307,30 @@ const Map<String, String> enScreens = {
   'Esta pasta está vazia': 'This folder is empty',
   'Pasta de arquivos': 'File folder',
   'Backup Criptografado (AES-256)': 'Encrypted Backup (AES-256)',
+  'Backup Protegido por Senha': 'Password-Protected Backup',
+  'Backup sem senha (.command)': 'Unencrypted backup (.command)',
+  'Backup salvo: {file}': 'Backup saved: {file}',
+  'Exportar': 'Export',
+  'Restaurar': 'Restore',
+  'Salve seus perfis, ícones, rotinas e permissões em um arquivo protegido por senha.': 'Save your profiles, icons, routines, and permissions in a password-protected file.',
+  'Senha do backup (mínimo 6 caracteres)': 'Backup password (at least 6 characters)',
+  'A senha do backup deve ter pelo menos 6 caracteres.': 'The backup password must be at least 6 characters.',
+  'Mostrar senha': 'Show password',
+  'Ocultar senha': 'Hide password',
+  'Preparando backup...': 'Preparing backup...',
+  'Salvar Backup Protegido': 'Save Protected Backup',
+  'Opções avançadas (texto JSON)': 'Advanced options (JSON text)',
+  'Salve o backup primeiro para visualizar ou copiar o texto JSON.': 'Save the backup first to view or copy the JSON text.',
+  'Texto do backup (JSON):': 'Backup text (JSON):',
+  'Texto JSON copiado para a área de transferência.': 'JSON text copied to the clipboard.',
+  'Protegido pelo Guardião de PIN': 'Protected by PIN Guard',
+  'Selecione um arquivo de backup e informe a senha para restaurar seus perfis e rotinas.': 'Select a backup file and enter the password to restore your profiles and routines.',
+  'Senha do backup': 'Backup password',
+  'Restaurando backup...': 'Restoring backup...',
+  'Restaurar Backup Protegido': 'Restore Protected Backup',
+  'Opções avançadas (colar texto JSON)': 'Advanced options (paste JSON text)',
+  'Texto do backup (JSON)': 'Backup text (JSON)',
+  'Selecione um arquivo de backup ou cole o texto JSON nas opções avançadas.': 'Select a backup file or paste the JSON text in advanced options.',
   'Backup': 'Backup',
   'Perfis, ícones, rotinas e permissões em um arquivo protegido por senha': 'Profiles, icons, routines and permissions in a password-protected file',
   'Proteja rotinas, configurações e perfis com AES-256-GCM. A chave é derivada da senha por PBKDF2/Argon2.': 'Protect routines, settings and profiles with AES-256-GCM. The key is derived from the password with PBKDF2/Argon2.',
@@ -506,6 +543,9 @@ const Map<String, String> enScreens = {
   'Modo: Toque Direto. Alternar para Trackpad': 'Mode: Direct Touch. Switch to Trackpad',
   'Modo: Trackpad. Alternar para Toque Direto': 'Mode: Trackpad. Switch to Direct Touch',
   'Executar comando rápido': 'Run quick command',
+  'Rotinas': 'Routines',
+  'Executando...': 'Running...',
+  'Já existe uma rotina em execução.': 'A routine is already running.',
   'Abrir tela ao vivo em tela cheia': 'Open live screen in full screen',
   'Rolar para cima': 'Scroll up',
   'Rolar para baixo': 'Scroll down',
@@ -716,6 +756,40 @@ const Map<String, String> enScreens = {
       'Failed to validate authentication with the Bridge.',
   'Tente reconectar ou refaça o pareamento via QR Code.':
       'Try reconnecting or re-pair via QR Code.',
+  'Porta de controle HTTPS ({port})': 'HTTPS control port ({port})',
+  'Autenticação (Bearer HTTPS)': 'Authentication (Bearer HTTPS)',
+  'Validando credencial do dispositivo via HTTPS…':
+      'Validating device credential over HTTPS…',
+  'Verificação ignorada porque o certificado HTTPS da Bridge não foi validado.':
+      'Check skipped because the Bridge HTTPS certificate could not be validated.',
+  'Verificação ignorada porque a porta HTTPS de controle não respondeu.':
+      'Check skipped because the HTTPS control port did not respond.',
+  'Refaça o pareamento via QR para atualizar o certificado antes de validar o token.':
+      'Re-pair via QR to update the certificate before validating the token.',
+  'Resolva primeiro a conectividade da porta HTTPS para validar a credencial do dispositivo.':
+      'Resolve HTTPS port connectivity first to validate the device credential.',
+  'Porta HTTPS {port} acessível com certificado validado ({ms} ms).':
+      'HTTPS port {port} reachable with verified certificate ({ms} ms).',
+  'Servidor HTTPS respondeu com status {code} na porta {port}.':
+      'HTTPS server responded with status {code} on port {port}.',
+  'Certificado TLS da Bridge não corresponde ao pin salvo (porta {port}).':
+      'Bridge TLS certificate does not match the saved pin (port {port}).',
+  'O certificado do PC foi regenerado ou alterado. Use "Re-parear via QR" para atualizar a confiança do dispositivo.':
+      'The PC certificate was regenerated or changed. Use "Re-pair via QR" to refresh device trust.',
+  'Falha de rede na porta HTTPS {port}.': 'Network failure on HTTPS port {port}.',
+  'Não foi possível validar a porta HTTPS {port}.':
+      'Could not validate HTTPS port {port}.',
+  'Credencial do dispositivo aceita pela Bridge via HTTPS.':
+      'Device credential accepted by the Bridge over HTTPS.',
+  'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).':
+      'Device token revoked or rejected by the Bridge (HTTP {code}).',
+  'O pareamento foi revogado ou expirou no PC. Use "Re-parear via QR" para autorizar este dispositivo novamente.':
+      'Pairing was revoked or expired on the PC. Use "Re-pair via QR" to authorize this device again.',
+  'Tempo esgotado ao validar a credencial via HTTPS.':
+      'Timed out while validating the credential over HTTPS.',
+  'Re-parear via QR': 'Re-pair via QR',
+  'Escaneie o novo QR no PC para atualizar o certificado e a credencial':
+      'Scan the new QR on the PC to update the certificate and credential',
 
   // Sugestões de comandos rápidos locais
   'abrir obsidian': 'Open Obsidian',
@@ -967,4 +1041,31 @@ const Map<String, String> enScreens = {
   'Link enviado para o celular.': 'Link sent to phone.',
   'Não foi possível enviar para o celular.': 'Could not send to phone.',
   'O envio para o celular só pode ser iniciado localmente neste PC.': 'Send to phone can only be started locally on this PC.',
+
+  // Dispositivos Pareados (Centro de Segurança)
+  'Gerenciar Dispositivos Pareados': 'Manage Paired Devices',
+  'Dispositivos Pareados': 'Paired Devices',
+  'Revogar este dispositivo?': 'Revoke this device?',
+  'Revogar dispositivo pareado?': 'Revoke paired device?',
+  'O dispositivo "{name}" perderá imediatamente a autorização e qualquer sessão de controle remoto ativa será encerrada.':
+      'Device "{name}" will immediately lose authorization and any active remote control session will be ended.',
+  'Atenção: este é o dispositivo atualmente em uso. Ao revogá-lo, você perderá o controle remoto deste PC até parear novamente via QR.':
+      'Warning: this is the device currently in use. Revoking it will end your remote control of this PC until you pair again via QR.',
+  'Revogar': 'Revoke',
+  'Dispositivo "{name}" revogado.': 'Device "{name}" revoked.',
+  'Dispositivo {id} ({date})': 'Device {id} ({date})',
+  'Dispositivo {id}': 'Device {id}',
+  'Nunca': 'Never',
+  'Audite os aparelhos com acesso a este PC, ajuste o papel de controle ou revogue dispositivos perdidos.':
+      'Audit devices with access to this PC, adjust control roles, or revoke lost devices.',
+  'Nenhum dispositivo pareado encontrado.': 'No paired devices found.',
+  'Este dispositivo': 'This device',
+  'Sessão ativa': 'Active session',
+  'Plataforma desconhecida': 'Unknown platform',
+  'Pareado: {time}': 'Paired: {time}',
+  'Último acesso: {time}': 'Last seen: {time}',
+  'Controle total': 'Full control',
+  'Somente leitura': 'Viewer only',
+  'Revogar um dispositivo invalida sua credencial e encerra sua sessão ativa sem desconectar outros aparelhos pareados.':
+      'Revoking a device invalidates its credential and ends its active session without disconnecting other paired devices.',
 };
