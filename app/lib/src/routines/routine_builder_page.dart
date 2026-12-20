@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../home/friendly_pc_error.dart';
@@ -23,8 +25,17 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
   late TextEditingController _nameController;
   late TextEditingController _descController;
   late List<RoutineStepData> _steps;
+  final Map<String, TextEditingController> _shortcutControllers = {};
+
+  late String _initialDraftJson;
+  bool _lastDirty = false;
+  bool _allowPopAfterSave = false;
+  bool _isConfirmingDiscard = false;
+  int _nextStepCounter = 0;
 
   bool _isSaving = false;
+  bool _isLoadingApps = false;
+  String? _appsLoadError;
   String? _errorMessage;
   List<AllowedApp> _availableApps = [];
 
@@ -51,6 +62,8 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
     'power.action': 'Energia do PC',
     'delay': 'Pausa / Espera',
   };
+
+  static const String _customShortcutValue = '__custom__';
 
   static const List<String> _commonShortcuts = [
     'Win+D',
@@ -86,7 +99,6 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
   static const List<String> _fallbackAppIds = [
     'obsidian',
     'orbit',
-    'test_notepad',
     'notepad',
     'chrome',
     'spotify',
@@ -100,35 +112,124 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
     final init = widget.initialRoutine;
     _nameController = TextEditingController(text: init?.name ?? '');
     _descController = TextEditingController(text: init?.description ?? '');
-    _steps = init != null ? List.from(init.steps) : [];
-    _loadApps();
+    _steps = init != null ? _normalizeSteps(init.steps) : [];
+    _initialDraftJson = _serializeDraft();
+    _nameController.addListener(_onFormTextChanged);
+    _descController.addListener(_onFormTextChanged);
+    _loadApps(fromInit: true);
   }
 
-  Future<void> _loadApps() async {
+  List<RoutineStepData> _normalizeSteps(List<RoutineStepData> source) {
+    final seenIds = <String>{};
+    final normalized = <RoutineStepData>[];
+    for (final step in source) {
+      var stepId = step.stepId.trim();
+      if (stepId.isEmpty || seenIds.contains(stepId)) {
+        do {
+          _nextStepCounter += 1;
+          stepId = 'step_init_$_nextStepCounter';
+        } while (seenIds.contains(stepId));
+        normalized.add(step.copyWith(stepId: stepId));
+      } else {
+        normalized.add(step);
+      }
+      seenIds.add(stepId);
+    }
+    return normalized;
+  }
+
+  String _generateStepId() {
+    String candidate;
+    do {
+      _nextStepCounter += 1;
+      candidate = 'step_${DateTime.now().millisecondsSinceEpoch}_$_nextStepCounter';
+    } while (_steps.any((s) => s.stepId == candidate));
+    return candidate;
+  }
+
+  String _serializeDraft() => jsonEncode({
+        'name': _nameController.text.trim(),
+        'description': _descController.text.trim(),
+        'steps': _steps.map((s) => s.toJson()).toList(),
+      });
+
+  bool get _isDirty => _serializeDraft() != _initialDraftJson;
+
+  void _onFormTextChanged() {
+    final dirty = _isDirty;
+    if (dirty != _lastDirty && mounted) {
+      setState(() {
+        _lastDirty = dirty;
+      });
+    }
+  }
+
+  TextEditingController _shortcutControllerFor(RoutineStepData step) {
+    return _shortcutControllers.putIfAbsent(
+      step.stepId,
+      () => TextEditingController(text: step.targetId),
+    );
+  }
+
+  void _setShortcutControllerText(String stepId, String text) {
+    final controller = _shortcutControllers[stepId];
+    if (controller != null) {
+      controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    } else {
+      _shortcutControllers[stepId] = TextEditingController(text: text);
+    }
+  }
+
+  Future<void> _loadApps({bool fromInit = false}) async {
+    if (_isLoadingApps && !fromInit) return;
+    if (fromInit) {
+      _isLoadingApps = true;
+      _appsLoadError = null;
+    } else {
+      setState(() {
+        _isLoadingApps = true;
+        _appsLoadError = null;
+      });
+    }
     try {
       final apps = await widget.client.getApps();
-      if (mounted && apps.isNotEmpty) {
-        setState(() {
-          _availableApps = apps;
-        });
-      }
-    } catch (_) {
-      // Ignora erro em modo offline
+      if (!mounted) return;
+      setState(() {
+        _availableApps = apps;
+        _isLoadingApps = false;
+        _appsLoadError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingApps = false;
+        _appsLoadError = friendlyPcError(e);
+      });
     }
   }
 
   @override
   void dispose() {
+    _nameController.removeListener(_onFormTextChanged);
+    _descController.removeListener(_onFormTextChanged);
     _nameController.dispose();
     _descController.dispose();
+    for (final controller in _shortcutControllers.values) {
+      controller.dispose();
+    }
+    _shortcutControllers.clear();
     super.dispose();
   }
 
   void _addStep() {
+    if (_isSaving) return;
     setState(() {
       _steps.add(
         RoutineStepData(
-          stepId: 'step_${DateTime.now().millisecondsSinceEpoch}_${_steps.length}',
+          stepId: _generateStepId(),
           actionType: 'app.launch',
           targetId: _availableApps.isNotEmpty ? _availableApps.first.id : 'obsidian',
           delayMs: 0,
@@ -139,9 +240,60 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
   }
 
   void _removeStep(int index) {
+    if (_isSaving) return;
     setState(() {
-      _steps.removeAt(index);
+      final removed = _steps.removeAt(index);
+      _shortcutControllers.remove(removed.stepId)?.dispose();
     });
+  }
+
+  void _moveStep(int fromIndex, int toIndex) {
+    if (_isSaving) return;
+    if (fromIndex < 0 ||
+        fromIndex >= _steps.length ||
+        toIndex < 0 ||
+        toIndex >= _steps.length ||
+        fromIndex == toIndex) {
+      return;
+    }
+    setState(() {
+      final moved = _steps.removeAt(fromIndex);
+      _steps.insert(toIndex, moved);
+    });
+  }
+
+  Future<void> _confirmDiscardAndPop() async {
+    if (_isConfirmingDiscard || _isSaving) return;
+    _isConfirmingDiscard = true;
+    try {
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Descartar as alterações?')),
+          content: Text(tr('A rotina tem mudanças que ainda não foram salvas.')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('Continuar editando')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Descartar')),
+            ),
+          ],
+        ),
+      );
+      if (discard == true && mounted) {
+        setState(() {
+          _allowPopAfterSave = true;
+        });
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      }
+    } finally {
+      _isConfirmingDiscard = false;
+    }
   }
 
   Future<void> _handleSave() async {
@@ -176,14 +328,22 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
 
       if (mounted) {
         widget.onSaved?.call(saved);
-        Navigator.of(context).maybePop(saved);
+        setState(() {
+          _initialDraftJson = _serializeDraft();
+          _lastDirty = false;
+          _allowPopAfterSave = true;
+          _isSaving = false;
+        });
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop(saved);
+        }
       }
     } catch (e) {
       if (mounted) {
         setState(() => _errorMessage = tr('Falha ao salvar rotina: {e}', {'e': friendlyPcError(e)}));
       }
     } finally {
-      if (mounted) {
+      if (mounted && _isSaving) {
         setState(() => _isSaving = false);
       }
     }
@@ -208,7 +368,17 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
       surfaceCard,
       minRatio: kWcagMinNonTextContrast,
     );
-    return Scaffold(
+    final isDirty = _isDirty;
+    _lastDirty = isDirty;
+    final canPop = _allowPopAfterSave || (!_isSaving && !isDirty);
+
+    return PopScope(
+      canPop: canPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || _isSaving) return;
+        _confirmDiscardAndPop();
+      },
+      child: Scaffold(
       backgroundColor: darkBackground,
       appBar: AppBar(
         backgroundColor: darkBackground,
@@ -356,10 +526,12 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                 ),
               )
             else
-              ListView.builder(
+              ReorderableListView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
                 itemCount: _steps.length,
+                onReorderItem: _moveStep,
                 itemBuilder: (context, index) {
                   final step = _steps[index];
                   return _buildStepCard(step, index);
@@ -412,6 +584,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -422,7 +595,13 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
       minRatio: kWcagMinNormalTextContrast,
     );
     final onAccent = bestForegroundColor(accent);
+    final canMoveUp = !_isSaving && index > 0;
+    final canMoveDown = !_isSaving && index < _steps.length - 1;
+    final canDrag = !_isSaving && _steps.length > 1;
+    final dragTooltip = tr('Arrastar para reordenar passo {n}', {'n': index + 1});
+
     return Container(
+      key: ValueKey(step.stepId),
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -451,6 +630,7 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               Expanded(
                 child: Text(
                   tr('Passo {n}', {'n': index + 1}),
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -459,9 +639,52 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                 ),
               ),
               AccessibleIconButton(
-                icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                icon: Icon(
+                  Icons.arrow_upward,
+                  color: canMoveUp ? Colors.white70 : Colors.white24,
+                  size: 20,
+                ),
+                tooltip: tr('Mover passo {n} para cima', {'n': index + 1}),
+                visualDensity: VisualDensity.compact,
+                onPressed: canMoveUp ? () => _moveStep(index, index - 1) : null,
+              ),
+              AccessibleIconButton(
+                icon: Icon(
+                  Icons.arrow_downward,
+                  color: canMoveDown ? Colors.white70 : Colors.white24,
+                  size: 20,
+                ),
+                tooltip: tr('Mover passo {n} para baixo', {'n': index + 1}),
+                visualDensity: VisualDensity.compact,
+                onPressed: canMoveDown ? () => _moveStep(index, index + 1) : null,
+              ),
+              ReorderableDragStartListener(
+                index: index,
+                enabled: canDrag,
+                child: Tooltip(
+                  message: dragTooltip,
+                  child: Semantics(
+                    label: dragTooltip,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Icon(
+                        Icons.drag_handle,
+                        color: canDrag ? Colors.white70 : Colors.white24,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              AccessibleIconButton(
+                icon: Icon(
+                  Icons.delete_outline,
+                  color: _isSaving ? Colors.white24 : Colors.redAccent,
+                  size: 20,
+                ),
                 tooltip: tr('Remover passo {n}', {'n': index + 1}),
-                onPressed: () => _removeStep(index),
+                visualDensity: VisualDensity.compact,
+                onPressed: _isSaving ? null : () => _removeStep(index),
               ),
             ],
           ),
@@ -489,27 +712,33 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
                 child: Text(tr(_actionTypeLabels[type] ?? type)),
               );
             }).toList(),
-            onChanged: (val) {
-              if (val != null) {
-                String newTarget = step.targetId;
-                if (val == 'screenshot.capture') {
-                  newTarget = 'primary';
-                } else if (val == 'system.shortcut') {
-                  newTarget = 'Win+D';
-                } else if (val == 'media.control') {
-                  newTarget = 'play_pause';
-                } else if (val == 'power.action') {
-                  newTarget = 'lock';
-                } else if (val == 'delay') {
-                  newTarget = 'delay';
-                } else if (val == 'app.launch' || val == 'app.kill') {
-                  newTarget = _availableApps.isNotEmpty ? _availableApps.first.id : 'obsidian';
-                }
-                setState(() {
-                  _steps[index] = step.copyWith(actionType: val, targetId: newTarget);
-                });
-              }
-            },
+            onChanged: _isSaving
+                ? null
+                : (val) {
+                    if (val != null) {
+                      String newTarget = step.targetId;
+                      if (val == 'screenshot.capture') {
+                        newTarget = 'primary';
+                      } else if (val == 'system.shortcut') {
+                        newTarget = 'Win+D';
+                        _setShortcutControllerText(step.stepId, newTarget);
+                      } else if (val == 'media.control') {
+                        newTarget = 'play_pause';
+                      } else if (val == 'power.action') {
+                        newTarget = 'lock';
+                      } else if (val == 'delay') {
+                        newTarget = 'delay';
+                      } else if (val == 'app.launch' || val == 'app.kill') {
+                        newTarget = _availableApps.isNotEmpty ? _availableApps.first.id : 'obsidian';
+                      }
+                      if (val != 'system.shortcut') {
+                        _shortcutControllers.remove(step.stepId)?.dispose();
+                      }
+                      setState(() {
+                        _steps[index] = step.copyWith(actionType: val, targetId: newTarget);
+                      });
+                    }
+                  },
           ),
           const SizedBox(height: 10),
 
@@ -666,7 +895,8 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
 
     if (step.actionType == 'system.shortcut') {
       final isCommon = _commonShortcuts.contains(step.targetId);
-      final currentTarget = isCommon ? step.targetId : _commonShortcuts.first;
+      final currentTarget = isCommon ? step.targetId : _customShortcutValue;
+      final shortcutController = _shortcutControllerFor(step);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -683,23 +913,35 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            items: _commonShortcuts.map((sc) {
-              return DropdownMenuItem<String>(
-                value: sc,
-                child: Text(sc),
-              );
-            }).toList(),
-            onChanged: (val) {
-              if (val != null) {
-                setState(() {
-                  _steps[index] = step.copyWith(targetId: val);
-                });
-              }
-            },
+            items: [
+              ..._commonShortcuts.map((sc) {
+                return DropdownMenuItem<String>(
+                  value: sc,
+                  child: Text(sc),
+                );
+              }),
+              DropdownMenuItem<String>(
+                value: _customShortcutValue,
+                child: Text(tr('Personalizado')),
+              ),
+            ],
+            onChanged: _isSaving
+                ? null
+                : (val) {
+                    if (val == null || val == _customShortcutValue) {
+                      return;
+                    }
+                    _setShortcutControllerText(step.stepId, val);
+                    setState(() {
+                      _steps[index] = step.copyWith(targetId: val);
+                    });
+                  },
           ),
           const SizedBox(height: 6),
           TextFormField(
-            initialValue: step.targetId,
+            key: ValueKey('target_shortcut_input_${step.stepId}'),
+            controller: shortcutController,
+            enabled: !_isSaving,
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
               labelText: tr('Ou digite tecla/atalho personalizado (ex: Ctrl+Shift+Esc)'),
@@ -710,9 +952,9 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onChanged: (val) {
-              if (val.trim().isNotEmpty) {
+              setState(() {
                 _steps[index] = step.copyWith(targetId: val.trim());
-              }
+              });
             },
           ),
         ],
@@ -720,41 +962,92 @@ class _RoutineBuilderPageState extends State<RoutineBuilderPage> {
     }
 
     // Caso padrão: app.launch ou app.kill
-    final appOptions = _availableApps.isNotEmpty
+    final baseApps = _availableApps.isNotEmpty
         ? _availableApps.map((a) => a.id).toList()
-        : _fallbackAppIds;
+        : List<String>.from(_fallbackAppIds);
+    final appOptions = <String>[
+      ...baseApps,
+      if (step.targetId.trim().isNotEmpty && !baseApps.contains(step.targetId))
+        step.targetId,
+    ];
     final currentApp = appOptions.contains(step.targetId) ? step.targetId : appOptions.first;
 
-    return DropdownButtonFormField<String>(
-      key: ValueKey(
-        'target_app_${step.stepId}_${step.actionType}_${appOptions.length}_$currentApp',
-      ),
-      initialValue: currentApp,
-      dropdownColor: surfaceCard,
-      style: const TextStyle(color: Colors.white, fontSize: 13),
-      decoration: InputDecoration(
-        labelText: step.actionType == 'app.kill' ? tr('Aplicativo a Encerrar') : 'Aplicativo a Iniciar',
-        labelStyle: const TextStyle(color: Colors.white70),
-        filled: true,
-        fillColor: surfaceCard,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-      items: appOptions.map((target) {
-        final appMatch = _availableApps.where((a) => a.id == target).firstOrNull;
-        final label = appMatch != null ? '${appMatch.name} ($target)' : target;
-        return DropdownMenuItem<String>(
-          value: target,
-          child: Text(label),
-        );
-      }).toList(),
-      onChanged: (val) {
-        if (val != null) {
-          setState(() {
-            _steps[index] = step.copyWith(targetId: val);
-          });
-        }
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<String>(
+          key: ValueKey(
+            'target_app_${step.stepId}_${step.actionType}_${appOptions.length}_$currentApp',
+          ),
+          initialValue: currentApp,
+          dropdownColor: surfaceCard,
+          style: const TextStyle(color: Colors.white, fontSize: 13),
+          decoration: InputDecoration(
+            labelText: step.actionType == 'app.kill'
+                ? tr('Aplicativo a Encerrar')
+                : tr('Aplicativo a Iniciar'),
+            labelStyle: const TextStyle(color: Colors.white70),
+            filled: true,
+            fillColor: surfaceCard,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          items: appOptions.map((target) {
+            final appMatch = _availableApps.where((a) => a.id == target).firstOrNull;
+            final label = appMatch != null ? '${appMatch.name} ($target)' : target;
+            return DropdownMenuItem<String>(
+              value: target,
+              child: Text(label),
+            );
+          }).toList(),
+          onChanged: _isSaving
+              ? null
+              : (val) {
+                  if (val != null) {
+                    setState(() {
+                      _steps[index] = step.copyWith(targetId: val);
+                    });
+                  }
+                },
+        ),
+        if (_isLoadingApps) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr('Carregando aplicativos...'),
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ] else if (_appsLoadError != null) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Colors.amberAccent, size: 16),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  tr('Não foi possível carregar os aplicativos do PC. Usando lista padrão.'),
+                  style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+                ),
+              ),
+              TextButton(
+                onPressed: _isSaving ? null : () => _loadApps(),
+                child: Text(tr('Tentar novamente')),
+              ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }
