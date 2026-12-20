@@ -34,21 +34,13 @@ class StatusHistorySparklineCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.show_chart,
-                  size: 20,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  tr('Histórico de Carga (60s)'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
+            AccessibleSectionHeader.card(
+              leading: Icon(
+                Icons.show_chart,
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
+              title: tr('Histórico de Carga (60s)'),
             ),
             const SizedBox(height: 14),
             Row(

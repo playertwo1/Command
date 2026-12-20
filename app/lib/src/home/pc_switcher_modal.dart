@@ -64,31 +64,18 @@ class PcSwitcherModal extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.computer,
-                      color: primary,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      tr('Computadores Pareados'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                AccessibleIconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  tooltip: tr('Fechar'),
-                  onPressed: onClose,
-                ),
-              ],
+            AccessibleSectionHeader.sheet(
+              leading: Icon(
+                Icons.computer,
+                color: primary,
+                size: 22,
+              ),
+              title: tr('Computadores Pareados'),
+              trailing: AccessibleIconButton(
+                icon: const Icon(Icons.close, size: 20),
+                tooltip: tr('Fechar'),
+                onPressed: onClose,
+              ),
             ),
             const SizedBox(height: 12),
             for (final pc in savedPcs) ...[

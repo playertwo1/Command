@@ -85,6 +85,7 @@ class BackgroundActionExecutor {
   Future<BackgroundActionResult> execute(
     String action, {
     String? routineId,
+    bool suppressForegroundNotification = false,
   }) async {
     final normalized = action.trim().toLowerCase();
     final pc = await _loadCurrentPc();
@@ -113,7 +114,11 @@ class BackgroundActionExecutor {
           return await _executeCaptureScreen(pc);
         case 'work_mode':
         case 'routine':
-          return await _executeWorkModeRoutine(pc, routineId: routineId);
+          return await _executeWorkModeRoutine(
+            pc,
+            routineId: routineId,
+            suppressForegroundNotification: suppressForegroundNotification,
+          );
         default:
           final msg = tr('Ação desconhecida: {action}', {'action': normalized});
           return BackgroundActionResult(ok: false, message: msg);
@@ -193,6 +198,7 @@ class BackgroundActionExecutor {
   Future<BackgroundActionResult> _executeWorkModeRoutine(
     SavedPc pc, {
     String? routineId,
+    bool suppressForegroundNotification = false,
   }) async {
     final explicitId = routineId?.trim();
     final effectiveId = (explicitId != null && explicitId.isNotEmpty)
@@ -205,15 +211,20 @@ class BackgroundActionExecutor {
           'name': pc.name,
         }),
       );
-      _notificationService.notifyJobCompleted(
-        title: tr('Atalho Android'),
-        message: msg,
-        payload: MobileNotificationService.statusTapPayload,
-      );
+      final launchUri = MobileNotificationService.workModePayload();
+      if (!suppressForegroundNotification) {
+        _notificationService.notifyJobCompleted(
+          title: tr('Atalho Android'),
+          message: msg,
+          payload: launchUri,
+        );
+      }
       return BackgroundActionResult(
         ok: false,
         message: msg,
         requiresForeground: true,
+        errorCode: 'routine_unbound',
+        launchUri: launchUri,
       );
     }
 
@@ -223,15 +234,23 @@ class BackgroundActionExecutor {
           'name': pc.name,
         }),
       );
-      _notificationService.notifyJobCompleted(
-        title: tr('Confirmação necessária'),
-        message: msg,
+      final launchUri = MobileNotificationService.workModePayload(
+        routineId: effectiveId,
       );
+      if (!suppressForegroundNotification) {
+        _notificationService.notifyJobCompleted(
+          title: tr('Confirmação necessária'),
+          message: msg,
+          payload: launchUri,
+        );
+      }
       return BackgroundActionResult(
         ok: false,
         message: msg,
         requiresForeground: true,
         routineId: effectiveId,
+        errorCode: 'pin_guard_enabled',
+        launchUri: launchUri,
       );
     }
 
@@ -244,14 +263,20 @@ class BackgroundActionExecutor {
           'name': pc.name,
         }),
       );
-      _notificationService.notifyJobCompleted(
-        title: tr('Atalho Android'),
-        message: msg,
-      );
+      final launchUri = MobileNotificationService.workModePayload();
+      if (!suppressForegroundNotification) {
+        _notificationService.notifyJobCompleted(
+          title: tr('Atalho Android'),
+          message: msg,
+          payload: launchUri,
+        );
+      }
       return BackgroundActionResult(
         ok: false,
         message: msg,
         requiresForeground: true,
+        errorCode: 'routine_not_found',
+        launchUri: launchUri,
       );
     }
 
@@ -261,15 +286,23 @@ class BackgroundActionExecutor {
           'routine': target.name,
         }),
       );
-      _notificationService.notifyJobCompleted(
-        title: tr('Confirmação necessária'),
-        message: msg,
+      final launchUri = MobileNotificationService.workModePayload(
+        routineId: target.id,
       );
+      if (!suppressForegroundNotification) {
+        _notificationService.notifyJobCompleted(
+          title: tr('Confirmação necessária'),
+          message: msg,
+          payload: launchUri,
+        );
+      }
       return BackgroundActionResult(
         ok: false,
         message: msg,
         requiresForeground: true,
         routineId: target.id,
+        errorCode: 'confirmation_required',
+        launchUri: launchUri,
       );
     }
 
@@ -389,7 +422,13 @@ Future<void> commandBackgroundEntryPoint() async {
           : const <String, dynamic>{};
       final action = args['action']?.toString() ?? '';
       final routineId = args['routineId']?.toString();
-      final result = await executor.execute(action, routineId: routineId);
+      final suppressForegroundNotification =
+          args['suppressForegroundNotification'] == true;
+      final result = await executor.execute(
+        action,
+        routineId: routineId,
+        suppressForegroundNotification: suppressForegroundNotification,
+      );
       return result.toMap();
     }
     if (call.method == 'mirrorNotification') {
