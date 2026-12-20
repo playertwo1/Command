@@ -163,6 +163,9 @@ class PinnedWebSocketTransport implements ITransport {
   io.WebSocket? _webSocket;
   io.HttpClient? _ioClient;
   StreamSubscription<dynamic>? _webSocketListenSub;
+  Future<void>? _pendingRelease;
+  int _connectionAttempt = 0;
+  int _notifiedCloseAttempt = -1;
 
   @override
   OnClose? onClose;
@@ -175,6 +178,9 @@ class PinnedWebSocketTransport implements ITransport {
     if (url == null || url.isEmpty) {
       throw ArgumentError('WebSocket url must not be empty.');
     }
+
+    await _releaseResources();
+    final attemptId = ++_connectionAttempt;
 
     final headers = <String, String>{};
     if (_accessTokenFactory != null) {
@@ -210,7 +216,7 @@ class PinnedWebSocketTransport implements ITransport {
               _logger?.severe(
                 '(PinnedWebSocketTransport) error calling onReceive: $error',
               );
-              _close();
+              unawaited(_close());
             }
           }
         },
@@ -220,9 +226,14 @@ class PinnedWebSocketTransport implements ITransport {
             completer.completeError(e);
           }
         },
-        onDone: () {
+        onDone: () async {
+          if (attemptId == _connectionAttempt) {
+            await _releaseResources();
+          }
           if (opened) {
-            onClose?.call();
+            if (attemptId == _connectionAttempt) {
+              _notifyCloseOnce(attemptId);
+            }
           } else if (!completer.isCompleted) {
             completer.completeError('There was an error with the transport.');
           }
@@ -258,21 +269,63 @@ class PinnedWebSocketTransport implements ITransport {
     await _close();
   }
 
-  Future<void> _close() async {
+  Future<void> _releaseResources() {
     final sub = _webSocketListenSub;
     _webSocketListenSub = null;
-    await sub?.cancel();
 
     final ws = _webSocket;
     _webSocket = null;
-    if (ws != null) {
-      await ws.close();
-    }
 
     final client = _ioClient;
     _ioClient = null;
-    client?.close(force: true);
 
+    if (sub == null && ws == null && client == null) {
+      return _pendingRelease ?? Future<void>.value();
+    }
+
+    final previous = _pendingRelease;
+    late final Future<void> releaseFuture;
+    releaseFuture = () async {
+      if (previous != null) {
+        await previous;
+      }
+      if (sub != null) {
+        try {
+          await sub.cancel();
+        } catch (error) {
+          _logger?.finest(
+            '(PinnedWebSocketTransport) error cancelling listener: $error',
+          );
+        }
+      }
+      if (ws != null) {
+        try {
+          await ws.close();
+        } catch (error) {
+          _logger?.finest(
+            '(PinnedWebSocketTransport) error closing websocket: $error',
+          );
+        }
+      }
+      client?.close(force: true);
+    }().whenComplete(() {
+      if (identical(_pendingRelease, releaseFuture)) {
+        _pendingRelease = null;
+      }
+    });
+    _pendingRelease = releaseFuture;
+    return releaseFuture;
+  }
+
+  void _notifyCloseOnce(int attemptId) {
+    if (_notifiedCloseAttempt == attemptId) return;
+    _notifiedCloseAttempt = attemptId;
     onClose?.call();
+  }
+
+  Future<void> _close() async {
+    final attemptId = _connectionAttempt;
+    await _releaseResources();
+    _notifyCloseOnce(attemptId);
   }
 }

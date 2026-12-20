@@ -35,6 +35,21 @@ class PinnedTlsConfig {
       certificatePin: certificatePin.trim().toLowerCase(),
     );
   }
+
+  String get _normalizedHost => host.trim().toLowerCase();
+  String get _normalizedPin => certificatePin.trim().toLowerCase();
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PinnedTlsConfig &&
+          runtimeType == other.runtimeType &&
+          _normalizedHost == other._normalizedHost &&
+          port == other.port &&
+          _normalizedPin == other._normalizedPin;
+
+  @override
+  int get hashCode => Object.hash(_normalizedHost, port, _normalizedPin);
 }
 
 /// Creates a Dio [HttpClientAdapter] that fails closed unless the server
