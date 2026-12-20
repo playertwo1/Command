@@ -1,11 +1,13 @@
 using System;
 using System.Threading.Tasks;
 using Command.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Command.Controllers
 {
     [ApiController]
+    [Authorize(AuthenticationSchemes = "PairedDevice,ApiKey")]
     [Route("api/stream")]
     [Route("api/v1/stream")]
     public class ScreenStreamController : ControllerBase

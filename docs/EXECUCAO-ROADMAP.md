@@ -14,8 +14,8 @@ Painel operacional de acompanhamento contínuo das 13 fases de [ROADMAP_UNIFICAD
 | Fase | Nome | Estado | Testes | Build | Commit | Push | Pendências / Notas |
 |---|---|---|---|---|---|---|---|
 | U1 | Contratos, preservação e linha de base | `IMPLEMENTED` | .NET 830/830 · Flutter U1 2/2 (baseline 781/49 shader) | PASS | pendente | pendente | Medição física S25/Windows `NOT_RUN` |
-| U2 | Sessão remota segura | `IN_PROGRESS` | — | — | — | — | — |
-| U3 | Tela remota, trackpad e teclado | `PENDING` | — | — | — | — | — |
+| U2 | Sessão remota segura | `IMPLEMENTED` | .NET 834/834 PASS | PASS | pendente | pendente | `[Authorize]` nas 2 rotas de stream, `expiresAtUtc`, `EndSession` 403 p/ não-dono, `POST /devices/{id}/role` revoga sessão no downgrade; físico `NOT_RUN` |
+| U3 | Tela remota, trackpad e teclado | `IN_PROGRESS` | — | — | — | — | — |
 | T1 | Assistente por texto | `PENDING` | — | — | — | — | — |
 | T2 | Reconhecimento de voz e ditado | `PENDING` | — | — | — | — | — |
 | U4 | Vídeo adaptativo e acesso externo | `PENDING` | — | — | — | — | — |
