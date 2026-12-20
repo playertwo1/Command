@@ -90,7 +90,9 @@ class _IntegrationListState extends State<_IntegrationList> {
                     children: [
                       if (_connected[key] == true && key != 'soundboard')
                         Text(tr('Conectado'),
-                            style: TextStyle(fontSize: 12, color: Colors.green.shade400)),
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: StatusTheme.of(context).success)),
                       Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
                     ],
                   ),

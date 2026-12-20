@@ -4,6 +4,7 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/remote_input/pointer_input_queue.dart';
 import 'package:command/src/remote_input/remote_input_card.dart';
+import 'package:command/src/remote_input/trackpad_bottom_actions.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1539,6 +1540,277 @@ void main() {
         expect(client.scrollCalls.last['deltaY'], lessThan(0));
       },
     );
+
+    testWidgets('long-press left button engages drag-lock, shows pill, and tap releases it', (tester) async {
+      final client = MockRemoteInputClient();
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('drag-lock-pill')), findsNothing);
+
+      // Long-press left-click button to engage drag-lock.
+      await tester.longPress(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+
+      expect(client.clickCalls, [
+        {'button': 'left', 'action': 'down'},
+      ]);
+      expect(find.byKey(const Key('drag-lock-pill')), findsOneWidget);
+      expect(find.text('Arrastando'), findsOneWidget);
+
+      // Tap trackpad surface to release drag-lock (sends 'up', not 'click').
+      await tester.tap(find.byKey(const Key('trackpad-gesture-area')));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      expect(client.clickCalls, [
+        {'button': 'left', 'action': 'down'},
+        {'button': 'left', 'action': 'up'},
+      ]);
+      expect(find.byKey(const Key('drag-lock-pill')), findsNothing);
+
+      // Re-engage and release via the status pill.
+      await tester.longPress(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('drag-lock-pill')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('drag-lock-pill')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('drag-lock-pill')), findsNothing);
+      expect(client.clickCalls.last, {'button': 'left', 'action': 'up'});
+    });
+
+    testWidgets('three-finger tap and middle-click button send middle click with >= 44x44 target', (tester) async {
+      final client = MockRemoteInputClient();
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final middleFinder = find.byKey(const Key('middle-click-button'));
+      expect(middleFinder, findsOneWidget);
+      final middleSize = tester.getSize(middleFinder);
+      expect(middleSize.width, greaterThanOrEqualTo(44.0));
+      expect(middleSize.height, greaterThanOrEqualTo(44.0));
+
+      await tester.tap(middleFinder);
+      await tester.pump();
+      expect(client.clickCalls, [
+        {'button': 'middle', 'action': 'click'},
+      ]);
+
+      // Three-finger tap on trackpad surface sends middle click without stray left click.
+      final center = tester.getCenter(find.byKey(const Key('trackpad-gesture-area')));
+      final f1 = await tester.startGesture(center - const Offset(30, 0), pointer: 11);
+      await tester.pump(const Duration(milliseconds: 15));
+      final f2 = await tester.startGesture(center, pointer: 12);
+      await tester.pump(const Duration(milliseconds: 15));
+      final f3 = await tester.startGesture(center + const Offset(30, 0), pointer: 13);
+      await tester.pump(const Duration(milliseconds: 50));
+      await f1.up();
+      await tester.pump(const Duration(milliseconds: 15));
+      await f2.up();
+      await tester.pump(const Duration(milliseconds: 15));
+      await f3.up();
+      await tester.pumpAndSettle();
+
+      expect(client.clickCalls, [
+        {'button': 'middle', 'action': 'click'},
+        {'button': 'middle', 'action': 'click'},
+      ]);
+    });
+
+    testWidgets('narrow portrait width renders bottom controls and drag-lock pill without overflow', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('left-click-button')).hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('middle-click-button')).hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('right-click-button')).hitTestable(), findsOneWidget);
+      expect(tester.getSize(find.byKey(const Key('middle-click-button'))).width, greaterThanOrEqualTo(44.0));
+      expect(tester.takeException(), isNull);
+
+      await tester.longPress(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('drag-lock-pill')).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Verify TrackpadBottomActions itself does not overflow even at 320px width (both unlocked and locked).
+      for (final locked in [false, true]) {
+        await tester.pumpWidget(
+          buildTestableWidget(
+            Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 320,
+                  child: TrackpadBottomActions(
+                    showKeyboardPanel: false,
+                    isDragLocked: locked,
+                    onLeftClick: () {},
+                    onToggleDragLock: () {},
+                    onMiddleClick: () {},
+                    onRightClick: () {},
+                    onToggleKeyboard: () {},
+                    onScroll: (_, __) {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getSize(find.byKey(const Key('middle-click-button'))).width, greaterThanOrEqualTo(44.0));
+        expect(tester.getSize(find.byKey(const Key('middle-click-button'))).height, greaterThanOrEqualTo(44.0));
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('drag-lock automatically releases on mode switch, PC switch, app background, and page dispose', (tester) async {
+      final clientA = MockRemoteInputClient(baseUrl: 'https://pc-a.local');
+      final clientB = MockRemoteInputClient(baseUrl: 'https://pc-b.local');
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            initialPc: pcA,
+            availablePcs: const [pcA, pcB],
+            clientForPc: (pc) => pc.id == 'pc-1' ? clientA : clientB,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Mode switch to direct-touch releases drag-lock.
+      await tester.longPress(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+      expect(clientA.clickCalls.last, {'button': 'left', 'action': 'down'});
+
+      await tester.tap(find.byKey(const Key('toggle-input-mode-button')));
+      await tester.pumpAndSettle();
+      expect(clientA.clickCalls.last, {'button': 'left', 'action': 'up'});
+      expect(find.byKey(const Key('drag-lock-pill')), findsNothing);
+
+      // Switch back to trackpad mode.
+      await tester.tap(find.byKey(const Key('toggle-input-mode-button')));
+      await tester.pumpAndSettle();
+
+      // 2. App backgrounding releases drag-lock.
+      await tester.longPress(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('drag-lock-pill')), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(clientA.clickCalls.last, {'button': 'left', 'action': 'up'});
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('drag-lock-pill')), findsNothing);
+
+      // 3. PC switch releases drag-lock on PC A before ending session.
+      await tester.longPress(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('drag-lock-pill')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('pc-selector-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Laptop Beta').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('drag-lock-pill')), findsNothing);
+      expect(clientA.clickCalls.last, {'button': 'left', 'action': 'up'});
+      final lastClickIdx = clientA.calls.lastIndexOf('sendMouseClick');
+      final endSessionIdx = clientA.calls.lastIndexOf('endRemoteInputSession');
+      expect(lastClickIdx, lessThan(endSessionIdx));
+
+      // 4. Page dispose while drag-locked releases left button before endSession.
+      await tester.longPress(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+      expect(clientB.clickCalls.last, {'button': 'left', 'action': 'down'});
+
+      await tester.pumpWidget(buildTestableWidget(const SizedBox.shrink()));
+      await tester.pumpAndSettle();
+
+      expect(clientB.clickCalls.last, {'button': 'left', 'action': 'up'});
+      expect(
+        clientB.calls.lastIndexOf('sendMouseClick'),
+        lessThan(clientB.calls.lastIndexOf('endRemoteInputSession')),
+      );
+    });
+
+    testWidgets('drag-lock releases when another route is pushed or trackpad route is popped', (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      final client = MockRemoteInputClient();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          navigatorObservers: [trackpadRouteObserver],
+          home: const Scaffold(),
+        ),
+      );
+
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Engage drag-lock, then push another route -> didPushNext releases drag-lock.
+      await tester.longPress(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+      expect(client.clickCalls.last, {'button': 'left', 'action': 'down'});
+
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+      );
+      await tester.pumpAndSettle();
+      expect(client.clickCalls.last, {'button': 'left', 'action': 'up'});
+
+      // Return to TrackpadPage, re-engage drag-lock, then pop -> didPop releases drag-lock.
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('drag-lock-pill')), findsNothing);
+
+      await tester.longPress(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+      expect(client.clickCalls.last, {'button': 'left', 'action': 'down'});
+
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(client.clickCalls.last, {'button': 'left', 'action': 'up'});
+    });
   });
 
   group('RemoteInputCard Widget', () {

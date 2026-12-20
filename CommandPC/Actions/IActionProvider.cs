@@ -55,15 +55,20 @@ namespace Command.Actions
     /// <summary>Uma execucao: a acao, o botao que a disparou (se houver) e utilitarios.</summary>
     public class ActionContext
     {
-        public ActionContext(DeckAction action, string? buttonId, Func<DeckAction, string?, Task<ActionExecutionResult>> execute)
+        public ActionContext(DeckAction action, string? buttonId, Func<DeckAction, string?, bool, Task<ActionExecutionResult>> execute)
         {
             Action = action;
             ButtonId = buttonId;
             _execute = execute;
         }
 
+        public ActionContext(DeckAction action, string? buttonId, Func<DeckAction, string?, Task<ActionExecutionResult>> execute)
+            : this(action, buttonId, (next, id, _) => execute(next, id))
+        {
+        }
+
         public ActionContext(DeckAction action, string? buttonId, Func<DeckAction, string?, Task> execute)
-            : this(action, buttonId, async (next, id) =>
+            : this(action, buttonId, async (next, id, _) =>
             {
                 await execute(next, id);
                 return ActionExecutionResult.Ok();
@@ -71,7 +76,7 @@ namespace Command.Actions
         {
         }
 
-        private readonly Func<DeckAction, string?, Task<ActionExecutionResult>> _execute;
+        private readonly Func<DeckAction, string?, bool, Task<ActionExecutionResult>> _execute;
 
         public DeckAction Action { get; }
 
@@ -80,6 +85,9 @@ namespace Command.Actions
 
         /// <summary>Pedido atual confirmou uma acao destrutiva. Nao vem do botao salvo.</summary>
         public bool Confirmed { get; set; }
+
+        /// <summary>Falha detalhada opcional reportada por provedores compostos (ex.: multi-acao).</summary>
+        public ActionExecutionResult? ReportedFailure { get; private set; }
 
         public IDictionary<string, string> Parameters => Action.Parameters;
 
@@ -96,6 +104,10 @@ namespace Command.Actions
             double.TryParse(Get(key), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : fallback;
 
         /// <summary>Executa outra acao (multi-acao). O botao de origem e preservado.</summary>
-        public Task<ActionExecutionResult> ExecuteAsync(DeckAction action) => _execute(action, ButtonId);
+        public Task<ActionExecutionResult> ExecuteAsync(DeckAction action, bool continueOnError = false) =>
+            _execute(action, ButtonId, continueOnError);
+
+        /// <summary>Registra uma falha contextualizada para a execucao atual.</summary>
+        public void ReportFailure(ActionExecutionResult failure) => ReportedFailure = failure;
     }
 }

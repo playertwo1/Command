@@ -103,32 +103,22 @@ class _DiscordActionEditorState extends State<DiscordActionEditor> {
       final connected = ds['connected'] == true;
       if (configured && connected) return const SizedBox.shrink();
 
-      final c = configured ? Colors.blueGrey : Colors.orange;
       final msg = configured
           ? tr('Discord configurado, mas desconectado. Abra o Discord no PC e conecte.')
           : tr('Discord não configurado — esta ação não vai funcionar até configurar o app do Discord.');
-      return Container(
+      return StatusBanner(
+        tone: configured ? StatusBannerTone.neutral : StatusBannerTone.warning,
+        icon: configured ? Icons.link_off : Icons.warning_amber_rounded,
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: c.withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: c.withValues(alpha: 0.5)),
+        borderRadius: 8,
+        trailing: TextButton(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const DiscordSettingsPage()),
+          ),
+          child: Text(tr('Configurar')),
         ),
-        child: Row(
-          children: [
-            Icon(configured ? Icons.link_off : Icons.warning_amber_rounded,
-                color: c, size: 20),
-            const SizedBox(width: 8),
-            Expanded(child: Text(msg, style: const TextStyle(fontSize: 12))),
-            TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const DiscordSettingsPage()),
-              ),
-              child: Text(tr('Configurar')),
-            ),
-          ],
-        ),
+        child: Text(msg, style: const TextStyle(fontSize: 12)),
       );
     });
   }

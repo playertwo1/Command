@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/connection_troubleshooter_sheet.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
@@ -839,11 +840,13 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
     // For now, let PageController drive the selection when swiping.
 
     final topLevelProfiles = _topLevelProfiles(profiles);
-    final activeProfile = _navStack.isNotEmpty
-        ? (_folderProfile(profiles) ?? currentProfile)
-        : (currentProfile != null && !currentProfile.isFolder
-            ? currentProfile
-            : topLevelProfiles.firstOrNull);
+    final activeProfile = profiles.isEmpty
+        ? null
+        : _navStack.isNotEmpty
+            ? (_folderProfile(profiles) ?? currentProfile)
+            : (currentProfile != null && !currentProfile.isFolder
+                ? currentProfile
+                : topLevelProfiles.firstOrNull);
 
     // Voltar do Android fecha a pasta aberta antes de sair do app.
     return PopScope(
@@ -891,7 +894,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                   IconButton(
                     icon: Icon(_editMode ? Icons.check : Icons.edit),
                     tooltip: _editMode ? tr('Concluir edição') : tr('Editar botões'),
-                    onPressed: () => setState(() => _editMode = !_editMode),
+                    onPressed: activeProfile == null
+                        ? null
+                        : () => setState(() => _editMode = !_editMode),
                   ),
                   IconButton(
                     icon: const Icon(Icons.layers_outlined),
@@ -1040,6 +1045,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                       },
                     ),
                   if (error == null &&
+                      profiles.isNotEmpty &&
                       currentProfile != null &&
                       profiles.every((profile) => profile.buttons.isEmpty))
                     Positioned(
@@ -1084,7 +1090,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                         ),
                       ),
                     ),
-                  if (_editMode)
+                  if (_editMode && activeProfile != null)
                     Positioned(
                       top: 0,
                       left: 0,
