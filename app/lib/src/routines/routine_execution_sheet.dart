@@ -268,7 +268,7 @@ class RoutineConfirmationSheet extends StatelessWidget {
                                       }),
                                       style: const TextStyle(
                                         color: Colors.white54,
-                                        fontSize: 11,
+                                        fontSize: 12,
                                       ),
                                     ),
                                 ],
@@ -381,7 +381,7 @@ class _MetaChip extends StatelessWidget {
             label,
             style: const TextStyle(
               color: Colors.white70,
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
             ),
           ),

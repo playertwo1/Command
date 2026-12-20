@@ -72,7 +72,7 @@ class WakeConfigSummaryCard extends StatelessWidget {
                         }),
                   style: TextStyle(
                     color: configured ? Colors.white : error,
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -259,7 +259,7 @@ class WakeStatusBanner extends StatelessWidget {
               style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w600,
-                fontSize: 11,
+                fontSize: 12,
               ),
             ),
             const SizedBox(height: 4),
@@ -270,7 +270,7 @@ class WakeStatusBanner extends StatelessWidget {
                   '• $step',
                   style: const TextStyle(
                     color: Colors.white70,
-                    fontSize: 11,
+                    fontSize: 12,
                     height: 1.3,
                   ),
                 ),

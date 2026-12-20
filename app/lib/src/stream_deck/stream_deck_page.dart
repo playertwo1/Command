@@ -856,9 +856,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       },
       child: Scaffold(
         backgroundColor: DeckTheme.of(context).background,
-        floatingActionButton: FullscreenFab(
+        floatingActionButton: FullscreenToggleFab(
           isFullscreen: widget.isFullscreen,
-          onToggle: widget.onToggleFullscreen,
+          onPressed: widget.onToggleFullscreen,
         ),
         appBar: widget.isFullscreen
             ? null

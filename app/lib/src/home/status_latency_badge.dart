@@ -70,7 +70,7 @@ class StatusLatencyBadge extends StatelessWidget {
               Text(
                 '$latencyMs ms$jitterText',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: fgColor,
                   fontFeatures: const [FontFeature.tabularFigures()],

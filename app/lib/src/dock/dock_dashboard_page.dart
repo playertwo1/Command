@@ -417,7 +417,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: DockDashboardPage.mutedText,
-                              fontSize: 11,
+                              fontSize: 12,
                               fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
@@ -753,7 +753,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
             label,
             style: TextStyle(
               color: accent,
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -1010,7 +1010,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               color: isStale
                   ? DockDashboardPage.mutedText.withValues(alpha: 0.7)
                   : DockDashboardPage.mutedText,
-              fontSize: 11,
+              fontSize: 12,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),

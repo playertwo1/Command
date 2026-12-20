@@ -684,7 +684,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white54,
-                        fontSize: 11.5,
+                        fontSize: 12,
                       ),
                     ),
                   ],
