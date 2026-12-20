@@ -7,28 +7,13 @@ import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MockCommandClient extends Mock implements CommandClient {}
 class MockSignalRService extends Mock implements SignalRService {}
-
-class _StubGuardService extends BiometricGuardService {
-  final bool allow;
-  int confirmCalls = 0;
-
-  _StubGuardService({required this.allow});
-
-  @override
-  Future<bool> confirmCriticalAction(
-    BuildContext context, {
-    required String actionTitle,
-  }) async {
-    confirmCalls++;
-    return allow;
-  }
-}
 
 void main() {
   setUpAll(() {
@@ -37,6 +22,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
   });
 
   group('F7 - Falhas, Tolerância a Quedas e Fidelidade Visual', () {
@@ -87,11 +73,13 @@ void main() {
 
     testWidgets('ConfigPage exige Guardião de PIN antes de abrir Backup Protegido por Senha', (tester) async {
       await tester.binding.setSurfaceSize(const Size(600, 1200));
-      final deniedGuard = _StubGuardService(allow: false);
+      final guard = BiometricGuardService();
+      await guard.setPin('7391');
+      await guard.setGuardEnabled(true);
 
       await tester.pumpWidget(
         MaterialApp(
-          home: ConfigPage(guardService: deniedGuard),
+          home: ConfigPage(guardService: guard),
         ),
       );
       await tester.pumpAndSettle();
@@ -101,7 +89,15 @@ void main() {
       await tester.tap(backupTile);
       await tester.pumpAndSettle();
 
-      expect(deniedGuard.confirmCalls, 1);
+      expect(find.text('Guardião de Segurança'), findsOneWidget);
+      expect(
+        find.text('Ação protegida: Acessar Backup Criptografado'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
       expect(find.text('Salvar Backup Protegido'), findsNothing);
     });
 
