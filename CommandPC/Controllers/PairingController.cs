@@ -186,6 +186,34 @@ namespace Command.Controllers
             return NoContent();
         }
 
+        public sealed record UpdateDeviceRoleRequest(string Role);
+
+        [Authorize(AuthenticationSchemes = "ApiKey")]
+        [HttpPost("devices/{deviceId}/role")]
+        public IActionResult UpdateRole(string deviceId, [FromBody] UpdateDeviceRoleRequest request)
+        {
+            if (request is null || string.IsNullOrWhiteSpace(request.Role))
+                return BadRequest(new { error = "ROLE_REQUIRED" });
+
+            string normalizedRole;
+            if (string.Equals(request.Role, "ViewerOnly", StringComparison.OrdinalIgnoreCase))
+                normalizedRole = "ViewerOnly";
+            else if (string.Equals(request.Role, "FullControl", StringComparison.OrdinalIgnoreCase))
+                normalizedRole = "FullControl";
+            else
+                return BadRequest(new { error = "INVALID_ROLE" });
+
+            if (!_credentials.UpdateRole(deviceId, normalizedRole))
+                return NotFound();
+
+            if (string.Equals(normalizedRole, "ViewerOnly", StringComparison.Ordinal))
+            {
+                _sessionService?.TryEndSession(deviceId, "RoleDowngraded");
+            }
+
+            return Ok(new { deviceId, role = normalizedRole });
+        }
+
         private bool IsLoopbackBrowserRequest()
         {
             var ip = HttpContext?.Connection?.RemoteIpAddress;

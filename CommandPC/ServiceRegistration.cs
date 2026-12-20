@@ -63,6 +63,9 @@ namespace Command
                 registry.AttachHubContext(sp.GetRequiredService<IHubContext<DeckHub>>());
                 return registry;
             });
+            services.AddSingleton<OperationIdempotencyStore>();
+            services.AddSingleton<IsolatedCollectorRunner>();
+            services.AddSingleton<LocalTaskIntentParser>();
             services.AddSingleton<ILegacyDataMigrationService, LegacyDataMigrationService>();
             services.AddHostedSingleton<TimerService>();
             services.AddHostedSingleton<InfoService>();
