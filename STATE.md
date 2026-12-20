@@ -1,5 +1,7 @@
 # STATE — ponto de retomada
 
+**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **U1 implementada** (contratos `UnifiedContracts`, `OperationIdempotencyStore`, `IsolatedCollectorRunner`, `GET /api/v1/capabilities`, espelho Dart `unified_contracts.dart`, [CONTRATOS-U1.md](docs/CONTRATOS-U1.md), [EXECUCAO-ROADMAP.md](docs/EXECUCAO-ROADMAP.md)). Evidência: `dotnet test` **830/830 PASS**, `flutter test test/unified_contracts_test.dart` **2/2 PASS**, `check.py --strict` **PASS** (0 falhas/avisos). Baseline Flutter completo: 781 PASS / 49 FAIL pré-existentes (`packages/material_ui/shaders/ink_sparkle.frag`). Medição física S25/Windows: `NOT_RUN`. Próxima fase: **U2**.
+
 **18/12/2026 · [Roadmap unificado](ROADMAP_UNIFICADO.md)** — próxima fase U1, contratos e medições. [Estudo e preservação](docs/ESTUDO-REMOTO.md). Planejamento registrado. Implementação, migração e homologação física NOT_RUN. H0 e pendências anteriores permanecem abertas. As indicações de próxima fase abaixo são históricas.
 
 [Galeria de referência](docs/roadmap/unificado/galeria.html) · 13 fases detalhadas, 92 telas e estados, 13 pranchas de fluxo. Revisão visual 02 com Roboto Flex, JetBrains Mono e ícones Lucide ([licença](docs/roadmap/unificado/LICENCA-LUCIDE.txt)). Referências baseadas no Status Amethyst e no trackpad Flutter. Propostas estáticas com dados fictícios. Aceite visual e testes físicos NOT_RUN. Próximo checkpoint [CP-U1](docs/roadmap/unificado/U1.md).
