@@ -152,22 +152,33 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
         crossAxisAlignment: CrossAxisAlignment.stretch, children: fields);
   }
 
-  Widget _selectedCard(IconData icon, String tooltip, VoidCallback? onPlay) {
-    final colors = CommandColors.of(context);
-    return Card(
-      color: colors.successContainer,
-      child: ListTile(
-        leading: Icon(icon, color: colors.success),
-        title: Text(_title!, overflow: TextOverflow.ellipsis),
-        subtitle: Text(tr('Som selecionado')),
+  Widget _selectedCard(IconData icon, String tooltip, VoidCallback? onPlay) =>
+      StatusBanner(
+        tone: StatusBannerTone.success,
+        icon: icon,
+        iconSize: 24,
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
         trailing: IconButton(
           icon: const Icon(Icons.play_arrow),
           tooltip: tooltip,
           onPressed: onPlay,
         ),
-      ),
-    );
-  }
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _title!,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            Text(
+              tr('Som selecionado'),
+              style: const TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+      );
 
   List<Widget> _myInstantsFields() {
     return [

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'friendly_pc_error.dart';
 
@@ -190,6 +191,11 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
         builder: (ctx) {
           final scheme = Theme.of(ctx).colorScheme;
           final colors = CommandColors.of(ctx);
+          final metadataTextColor = ensureMinContrast(
+            colors.muted,
+            colors.shell,
+            minRatio: kWcagMinNormalTextContrast,
+          );
           return AlertDialog(
             backgroundColor: colors.surface,
             shape: RoundedRectangleBorder(
@@ -239,7 +245,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                       'actionType': action.actionType,
                       'targetId': action.targetId,
                     }),
-                    style: TextStyle(color: colors.muted, fontSize: 12),
+                    style: TextStyle(color: metadataTextColor, fontSize: 12),
                   ),
                 ),
               ],

@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../config/pairing_flow.dart';
+import '../config/qr_scan_page.dart';
 import '../connection/connection_troubleshooter_sheet.dart';
 import '../connection/pc_store.dart';
 import '../connection/reconnection_fallback_service.dart';
@@ -574,6 +576,24 @@ class _StatusPageState extends State<StatusPage>
     );
   }
 
+  Future<void> _repairWithQr() async {
+    final rawQr = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => QrScanPage(
+          hintOverride: tr(
+            'Escaneie o novo QR no PC para atualizar o certificado e a credencial',
+          ),
+        ),
+      ),
+    );
+    if (rawQr == null || !mounted) return;
+    await const PairingFlow().handleScannedQr(
+      context,
+      rawQr,
+      onUpdated: overviewController.loadPc,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final signalR = overviewController.signalR ?? Injector.get<SignalRService>();
@@ -720,6 +740,7 @@ class _StatusPageState extends State<StatusPage>
                                         await overviewController.loadPc();
                                       },
                                       onReconnect: overviewController.reconnect,
+                                      onRepairWithQr: _repairWithQr,
                                     );
                                   },
                                   icon: const Icon(Icons.troubleshoot, size: 16),

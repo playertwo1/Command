@@ -21,3 +21,4 @@ export 'security_update_models.dart';
 export 'remote_input_models.dart';
 export 'starter_template_models.dart';
 export 'pairing_models.dart';
+export 'notification_mirror_models.dart';

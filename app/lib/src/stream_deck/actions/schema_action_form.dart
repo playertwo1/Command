@@ -434,35 +434,24 @@ class IntegrationWarning extends StatelessWidget {
       final state = signalR.stateOf(schema.stateEvent!);
       if (state['connected'] == true) return const SizedBox.shrink();
 
-      final colors = CommandColors.of(context);
       final page = settingsPage(schema.settings);
-      return Container(
+      return StatusBanner(
+        tone: StatusBannerTone.warning,
+        icon: Icons.warning_amber_rounded,
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: colors.warningContainer,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: colors.warning.withValues(alpha: 0.5)),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.warning_amber_rounded,
-                color: colors.warning, size: 20),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                tr('{name} não está conectado — esta ação não funciona até conectar.',
-                    {'name': schema.title}),
-                style: const TextStyle(fontSize: 12),
-              ),
-            ),
-            if (page != null)
-              TextButton(
+        borderRadius: 8,
+        trailing: page != null
+            ? TextButton(
                 onPressed: () => Navigator.of(context)
                     .push(MaterialPageRoute(builder: (_) => page)),
                 child: Text(tr('Configurar')),
-              ),
-          ],
+              )
+            : null,
+        child: Text(
+          tr('{name} não está conectado — esta ação não funciona até conectar.',
+              {'name': schema.title}),
+          style: const TextStyle(fontSize: 12),
         ),
       );
     });

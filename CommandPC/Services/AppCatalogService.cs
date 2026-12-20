@@ -22,45 +22,70 @@ namespace Command.Services
 
         private void RegisterDefaultAllowedApps()
         {
-            // 1. Obsidian (FL-1)
-            var obsidianPath = ResolveObsidianPath();
-            _allowedApps["obsidian"] = new AppCatalogItem
+            // Portable Windows system utilities available on any clean Windows installation.
+            _allowedApps["notepad"] = new AppCatalogItem
             {
-                Id = "obsidian",
-                Name = "Obsidian",
-                Description = "Base de conhecimento e notas (NexusVault)",
-                Icon = "description",
-                CanKill = false,
-                Executable = obsidianPath ?? "obsidian://open",
-                ProcessName = "Obsidian"
-            };
-
-            // 2. Orbit PJ (FL-2)
-            var orbitProjectDir = @"C:\Users\notefael\projetos\orbit-pj";
-            var editorPath = ResolveCodeEditorPath();
-            _allowedApps["orbit"] = new AppCatalogItem
-            {
-                Id = "orbit",
-                Name = "Orbit PJ",
-                Description = "Projeto Orbit no VS Code",
-                Icon = "terminal",
-                CanKill = false,
-                Executable = editorPath ?? "explorer.exe",
-                Arguments = $"\"{orbitProjectDir}\"",
-                ProcessName = "Code"
-            };
-
-            // 3. Bloco de Notas de Teste (FL-5) - permitido encerrar para testes de validação
-            _allowedApps["test_notepad"] = new AppCatalogItem
-            {
-                Id = "test_notepad",
-                Name = "Bloco de Notas (Teste)",
-                Description = "App de teste para abertura e encerramento controlado",
+                Id = "notepad",
+                Name = "Bloco de Notas",
+                Description = "Editor de texto do Windows",
                 Icon = "edit_note",
                 CanKill = true,
                 Executable = "notepad.exe",
                 ProcessName = "notepad"
             };
+
+            _allowedApps["calc"] = new AppCatalogItem
+            {
+                Id = "calc",
+                Name = "Calculadora",
+                Description = "Calculadora do Windows",
+                Icon = "calculate",
+                CanKill = false,
+                Executable = "calc.exe",
+                ProcessName = "CalculatorApp"
+            };
+
+            _allowedApps["explorer"] = new AppCatalogItem
+            {
+                Id = "explorer",
+                Name = "Explorador de Arquivos",
+                Description = "Explorador de arquivos do Windows",
+                Icon = "folder",
+                CanKill = false,
+                Executable = "explorer.exe",
+                ProcessName = "explorer"
+            };
+
+            // Optional desktop apps registered only when verified to exist on disk.
+            var obsidianPath = ResolveObsidianPath();
+            if (obsidianPath != null)
+            {
+                _allowedApps["obsidian"] = new AppCatalogItem
+                {
+                    Id = "obsidian",
+                    Name = "Obsidian",
+                    Description = "Base de conhecimento e notas",
+                    Icon = "description",
+                    CanKill = false,
+                    Executable = obsidianPath,
+                    ProcessName = "Obsidian"
+                };
+            }
+
+            var editorPath = ResolveCodeEditorPath();
+            if (editorPath != null)
+            {
+                _allowedApps["vscode"] = new AppCatalogItem
+                {
+                    Id = "vscode",
+                    Name = "VS Code",
+                    Description = "Editor de código Visual Studio Code",
+                    Icon = "code",
+                    CanKill = false,
+                    Executable = editorPath,
+                    ProcessName = "Code"
+                };
+            }
 
             RegisterStoreApp("claude", "Claude", "App Claude", "launch",
                 @"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude", "Claude");

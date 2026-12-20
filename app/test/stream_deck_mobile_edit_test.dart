@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
@@ -21,9 +23,11 @@ class _DeckClient extends CommandClient {
     buttons: [DeckButton(id: 'x', row: 0, column: 0, label: 'Teste')],
   );
   int moves = 0;
+  Future<List<DeckProfile>> Function()? onGetProfiles;
 
   @override
-  Future<List<DeckProfile>> getProfiles() async => [profile];
+  Future<List<DeckProfile>> getProfiles() async =>
+      onGetProfiles != null ? await onGetProfiles!() : [profile];
 
   List<Map<String, dynamic>> schema = [];
   DeckProfile? saved;
@@ -332,6 +336,230 @@ void main() {
       expect(client.presses.last.gesture, 'doubleTap');
 
       semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'cold start pendente exibe spinner dentro do Scaffold sem piscar estado vazio',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final completer = Completer<List<DeckProfile>>();
+      final client = _DeckClient()..onGetProfiles = () => completer.future;
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(SignalRService());
+      addTearDown(GetIt.I.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StreamDeckPage(isFullscreen: false, onToggleFullscreen: () {}),
+        ),
+      );
+
+      // Frame inicial (antes mesmo do _loadCache concluir): loading ativo, sem estado vazio.
+      expect(find.byType(Scaffold), findsOneWidget);
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byType(FullscreenFab), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Nenhum perfil encontrado'), findsNothing);
+
+      // Após resolver o cache vazio, enquanto getProfiles() segue pendente.
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Nenhum perfil encontrado'), findsNothing);
+      final editButtonWhileLoading = tester.widget<IconButton>(
+        find.ancestor(
+          of: find.byIcon(Icons.edit),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(editButtonWhileLoading.onPressed, isNull);
+
+      // Ao concluir o carregamento, o deck aparece e o botão de edição é habilitado.
+      completer.complete([client.profile]);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Teste'), findsOneWidget);
+      final editButtonLoaded = tester.widget<IconButton>(
+        find.ancestor(
+          of: find.byIcon(Icons.edit),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(editButtonLoaded.onPressed, isNotNull);
+    },
+  );
+
+  testWidgets(
+    'estado sem perfis renderiza dentro do Scaffold com ações ativas e recuperação',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      var returnEmpty = true;
+      final client = _DeckClient()
+        ..onGetProfiles = () async => returnEmpty ? const [] : [DeckProfile(
+              id: 'deck',
+              revision: 'initial',
+              rows: 2,
+              columns: 2,
+              useCustomGrid: true,
+              buttons: [DeckButton(id: 'x', row: 0, column: 0, label: 'Recuperado')],
+            )];
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(SignalRService());
+      addTearDown(GetIt.I.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StreamDeckPage(isFullscreen: false, onToggleFullscreen: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Scaffold), findsOneWidget);
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byType(FullscreenFab), findsOneWidget);
+      expect(find.byIcon(Icons.grid_off), findsOneWidget);
+      expect(find.text('Nenhum perfil encontrado'), findsOneWidget);
+      expect(find.text('Atualizar'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      // Ações de recuperação permanecem acessíveis no AppBar.
+      expect(find.byTooltip('Gerenciar perfis'), findsOneWidget);
+      expect(find.byTooltip('Perfil'), findsOneWidget);
+      expect(find.byTooltip('Configurações'), findsOneWidget);
+
+      // Edição de botões fica desabilitada sem perfil ativo (sem banner inerte).
+      final editButton = tester.widget<IconButton>(
+        find.ancestor(
+          of: find.byIcon(Icons.edit),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(editButton.onPressed, isNull);
+      await tester.tap(find.byTooltip('Editar botões'));
+      await tester.pump();
+      expect(
+        find.text('Modo de edição: toque num botão para editar'),
+        findsNothing,
+      );
+
+      // Botão Atualizar recarrega e exibe o perfil recuperado.
+      returnEmpty = false;
+      await tester.tap(find.text('Atualizar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nenhum perfil encontrado'), findsNothing);
+      expect(find.text('Recuperado'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'modo deckOnly em tela cheia mantém FullscreenFab visível no loading e no estado vazio',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final completer = Completer<List<DeckProfile>>();
+      final client = _DeckClient()..onGetProfiles = () => completer.future;
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(SignalRService());
+      addTearDown(GetIt.I.reset);
+
+      var isFullscreen = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          routes: {
+            '/config': (_) => const Scaffold(body: Text('Tela de Configurações')),
+          },
+          home: StatefulBuilder(
+            builder: (context, setState) => StreamDeckPage(
+              isFullscreen: isFullscreen,
+              onToggleFullscreen: () =>
+                  setState(() => isFullscreen = !isFullscreen),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Durante loading em tela cheia: sem AppBar, mas FullscreenFab acessível.
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.byTooltip('Sair de tela cheia'), findsOneWidget);
+
+      // Tocar no FullscreenFab revela o AppBar durante o loading.
+      await tester.tap(find.byTooltip('Sair de tela cheia'));
+      await tester.pump();
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byTooltip('Configurações'), findsOneWidget);
+
+      // Volta para tela cheia antes de resolver como lista vazia.
+      await tester.tap(find.byTooltip('Entrar em tela cheia'));
+      await tester.pump();
+      expect(find.byType(AppBar), findsNothing);
+
+      completer.complete(const []);
+      await tester.pumpAndSettle();
+
+      // Estado vazio em tela cheia: FullscreenFab continua visível e destrava o menu.
+      expect(find.text('Nenhum perfil encontrado'), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.byTooltip('Sair de tela cheia'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Sair de tela cheia'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Configurações'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tela de Configurações'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'preserva dica de deck vazio com perfil sem botões e banner de erro offline sem cache',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final emptyButtonsProfile = DeckProfile(
+        id: 'empty-deck',
+        revision: 'r1',
+        rows: 2,
+        columns: 2,
+        useCustomGrid: true,
+        buttons: const [],
+      );
+      final client = _DeckClient()
+        ..onGetProfiles = () async => [emptyButtonsProfile];
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(SignalRService());
+      addTearDown(GetIt.I.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StreamDeckPage(isFullscreen: false, onToggleFullscreen: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Seu deck está vazio'), findsOneWidget);
+      expect(find.text('Nenhum perfil encontrado'), findsNothing);
+
+      // Agora testa erro de rede sem perfis em cache em uma nova instância.
+      client.onGetProfiles = () async => throw Exception('offline');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StreamDeckPage(
+            key: const ValueKey('error-case'),
+            isFullscreen: false,
+            onToggleFullscreen: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Scaffold), findsOneWidget);
+      expect(find.byType(FullscreenFab), findsOneWidget);
+      expect(find.byIcon(Icons.wifi_off), findsOneWidget);
+      expect(find.byIcon(Icons.refresh), findsOneWidget);
+      expect(find.text('Nenhum perfil encontrado'), findsNothing);
     },
   );
 }

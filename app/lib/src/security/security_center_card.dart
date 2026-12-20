@@ -3,6 +3,7 @@ import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/security/paired_devices_sheet.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -141,7 +142,12 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   }
 
   Future<void> _handleOpenBackup() async {
-    if (widget.client == null) return;
+    if (widget.client == null) {
+      setState(() {
+        _checkError = tr('Bridge não conectada.');
+      });
+      return;
+    }
 
     final authorized = await _guard.confirmCriticalAction(
       context,
@@ -156,14 +162,14 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   Future<void> _handleOpenPairedDevices() async {
     if (widget.client == null) {
       setState(() {
-        _checkError = 'Bridge não conectada.';
+        _checkError = tr('Bridge não conectada.');
       });
       return;
     }
 
     final authorized = await _guard.confirmCriticalAction(
       context,
-      actionTitle: 'Gerenciar Dispositivos Pareados',
+      actionTitle: tr('Gerenciar Dispositivos Pareados'),
     );
 
     if (authorized && mounted) {
@@ -447,9 +453,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 color: accent,
                 size: 20,
               ),
-              label: const Text(
-                'Dispositivos Pareados',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              label: Text(
+                tr('Dispositivos Pareados'),
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
               ),
             ),
           ),

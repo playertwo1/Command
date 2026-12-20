@@ -346,11 +346,12 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
 
   Widget _statusCard() {
     return Watch((context) {
-      final colors = CommandColors.of(context);
       final live = Injector.get<SignalRService>().stateOf(spec.stateEvent);
       final connected = live['connected'] == true || _status.connected;
       final pending = _status.loginPending;
-      final color = connected ? colors.success : (pending ? colors.warning : colors.neutral);
+      final tone = connected
+          ? StatusBannerTone.success
+          : (pending ? StatusBannerTone.warning : StatusBannerTone.neutral);
       final account = (live['account'] as String?) ?? _status.account;
       final extra = connected ? spec.summary?.call(live) : null;
       final text = connected
@@ -358,14 +359,14 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
           : pending
               ? tr('Aguardando o login…')
               : (_status.message ?? tr('Desconectado.'));
-      return Card(
-        color: color.withValues(alpha: 0.15),
-        child: ListTile(
-          leading: Icon(
-              connected ? Icons.check_circle : (pending ? Icons.hourglass_top : Icons.link_off),
-              color: color),
-          title: Text(text),
-        ),
+      return StatusBanner(
+        tone: tone,
+        icon: connected
+            ? Icons.check_circle
+            : (pending ? Icons.hourglass_top : Icons.link_off),
+        iconSize: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Text(text),
       );
     });
   }

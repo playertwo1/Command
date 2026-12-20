@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:command/src/connection/connection_troubleshooter_service.dart';
 import 'package:command/src/connection/connection_troubleshooter_sheet.dart';
 import 'package:command/src/connection/constants.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -24,6 +25,7 @@ import 'pairing_flow.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
+import 'notification_mirroring_settings_page.dart';
 import '../welcome/welcome_page.dart';
 
 class ConfigPage extends StatefulWidget {
@@ -242,6 +244,18 @@ class ConfigPageState extends State<ConfigPage> {
     }
   }
 
+  Future<void> _openEncryptedBackup() async {
+    final authorized = await _guard.confirmCriticalAction(
+      context,
+      actionTitle: tr('Acessar Backup Criptografado'),
+    );
+    if (!authorized || !mounted) return;
+    await EncryptedBackupSheet.show(
+      context,
+      Injector.get<CommandClient>(),
+    );
+  }
+
   Future<void> _findServer() async {
     setState(() => _isLoading = true);
     try {
@@ -314,6 +328,11 @@ class ConfigPageState extends State<ConfigPage> {
       pc: activePc,
       targetIp: typedIp.isNotEmpty ? typedIp : activePc?.ip,
       service: widget.troubleshooterService,
+      onRepairWithQr: () => _pairWithQr(
+        hintOverride: tr(
+          'Escaneie o novo QR no PC para atualizar o certificado e a credencial',
+        ),
+      ),
     );
   }
 
@@ -764,17 +783,30 @@ class ConfigPageState extends State<ConfigPage> {
                 key: const Key('config_encrypted_backup_tile'),
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.lock_outline),
-                title: Text(tr('Backup Criptografado (AES-256)')),
+                title: Text(tr('Backup Protegido por Senha')),
                 subtitle: Text(
                   tr('Perfis, ícones, rotinas e permissões em um arquivo protegido por senha'),
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => EncryptedBackupSheet.show(
-                  context,
-                  Injector.get<CommandClient>(),
-                ),
+                onTap: _openEncryptedBackup,
               ),
-              const BackupButtons(dense: false),
+              ExpansionTile(
+                key: const Key('config_unencrypted_backup_disclosure'),
+                initiallyExpanded: false,
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: EdgeInsets.zero,
+                shape: const Border(),
+                collapsedShape: const Border(),
+                title: Text(
+                  tr('Backup sem senha (.command)'),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                children: const [
+                  BackupButtons(dense: false),
+                ],
+              ),
               const Divider(height: 32),
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -804,6 +836,22 @@ class ConfigPageState extends State<ConfigPage> {
                   ),
                 ),
               ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                ListTile(
+                  key: const Key('config_notification_mirroring_tile'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_paused_outlined),
+                  title: Text(tr('Espelhamento de Notificações')),
+                  subtitle: Text(
+                    tr('Enviar notificações de apps escolhidos para o Windows'),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const NotificationMirroringSettingsPage(),
+                    ),
+                  ),
+                ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                 ListTile(
                   contentPadding: EdgeInsets.zero,

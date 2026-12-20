@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
 import 'package:material_ui/material_ui.dart';
@@ -164,9 +165,13 @@ class PowerControlCardState extends State<PowerControlCard> {
     }
   }
 
-  Future<void> _handlePowerAction(String action, String actionName) async {
-    final endsSession = action == 'shutdown' || action == 'restart';
-    final pcName = _effectivePcName;
+  Future<bool> _showPowerConfirmationDialog({
+    required String title,
+    required String header,
+    required String description,
+    String? warning,
+    required String confirmLabel,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) {
@@ -176,7 +181,7 @@ class PowerControlCardState extends State<PowerControlCard> {
           backgroundColor: colors.surface,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
-            endsSession ? actionName : tr('Confirmar Controle de Sessão'),
+            title,
             style: TextStyle(color: colors.foreground, fontWeight: FontWeight.bold),
           ),
           content: Column(
@@ -184,7 +189,7 @@ class PowerControlCardState extends State<PowerControlCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                tr('PC-alvo: {pcName}\nDeseja realmente executar "{actionName}"?', {'pcName': pcName, 'actionName': actionName}),
+                header,
                 style: TextStyle(
                   color: scheme.primary,
                   fontWeight: FontWeight.bold,
@@ -193,239 +198,13 @@ class PowerControlCardState extends State<PowerControlCard> {
               ),
               const SizedBox(height: 10),
               Text(
-                endsSession
-                    ? tr('A sessão será encerrada. A conexão com este PC cai e o trabalho não salvo pode ser perdido.')
-                    : tr('Atenção: Ao bloquear ou suspender o PC, a captura de tela ficará indisponível até o desbloqueio local.'),
+                description,
                 style: TextStyle(color: colors.muted, fontSize: 13, height: 1.3),
               ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(tr('Cancelar'), style: TextStyle(color: colors.muted)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: scheme.primary,
-                foregroundColor: scheme.onPrimary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(
-                endsSession
-                    ? (action == 'restart' ? tr('Reiniciar agora') : tr('Desligar agora'))
-                    : tr('Confirmar Agora'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed == true && widget.client != null && mounted) {
-      final authorized = await _guard.confirmCriticalAction(
-        context,
-        actionTitle: actionName,
-      );
-      if (!authorized || !mounted) return;
-
-      setState(() => _isProcessing = true);
-      try {
-        final result = await widget.client!.executePowerAction(
-          action: action,
-          confirmed: true,
-        );
-
-        if (mounted) {
-          final colors = CommandColors.of(context);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                result.success
-                    ? tr('Ação "{actionName}" executada com sucesso!', {'actionName': actionName})
-                    : tr('Falha: {status}', {'status': result.errorMessage ?? result.status}),
-                style: TextStyle(color: result.success ? colors.onSuccess : colors.onDanger),
-              ),
-              backgroundColor: result.success ? colors.success : colors.danger,
-            ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          final colors = CommandColors.of(context);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                tr('Erro ao executar ação: {error}', {'error': friendlyPcError(e)}),
-                style: TextStyle(color: colors.onDanger),
-              ),
-              backgroundColor: colors.danger,
-            ),
-          );
-        }
-      } finally {
-        if (mounted) {
-          setState(() => _isProcessing = false);
-        }
-      }
-    }
-  }
-
-  Future<void> _handleDisplayOff() async {
-    final pcName = _effectivePcName;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final scheme = Theme.of(ctx).colorScheme;
-        final colors = CommandColors.of(ctx);
-        return AlertDialog(
-          backgroundColor: colors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(
-            tr('Desligar tela do PC'),
-            style: TextStyle(color: colors.foreground, fontWeight: FontWeight.bold),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr('PC-alvo: {pcName}', {'pcName': pcName}),
-                style: TextStyle(
-                  color: scheme.primary,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                tr('Apaga as telas conectadas a este PC sem bloquear a sessão, suspender ou desligar. O Command e as tarefas em execução continuam ativos.'),
-                style: TextStyle(color: colors.muted, fontSize: 13, height: 1.3),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                tr('Aviso: mexer no mouse ou teclado pode acender a tela novamente, e nem todos os monitores confirmam o estado físico.'),
-                style: TextStyle(color: colors.warning, fontSize: 12, height: 1.3),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(tr('Cancelar'), style: TextStyle(color: colors.muted)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: scheme.primary,
-                foregroundColor: scheme.onPrimary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(
-                tr('Desligar tela'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed == true && widget.client != null && mounted) {
-      final authorized = await _guard.confirmCriticalAction(
-        context,
-        actionTitle: tr('Desligar tela do PC'),
-      );
-      if (!authorized || !mounted) return;
-
-      setState(() => _isProcessing = true);
-      try {
-        final result = await widget.client!.executePowerAction(
-          action: 'display_off',
-          confirmed: true,
-        );
-
-        if (mounted) {
-          final colors = CommandColors.of(context);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                result.success
-                    ? (result.message ?? tr('Comando para desligar a tela enviado.'))
-                    : tr('Falha: {status}', {'status': result.errorMessage ?? result.status}),
-                style: TextStyle(color: result.success ? colors.onSuccess : colors.onDanger),
-              ),
-              backgroundColor: result.success ? colors.success : colors.danger,
-            ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          final colors = CommandColors.of(context);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                tr('Não foi possível desligar a tela: {error}', {'error': friendlyPcError(e)}),
-                style: TextStyle(color: colors.onDanger),
-              ),
-              backgroundColor: colors.danger,
-            ),
-          );
-        }
-      } finally {
-        if (mounted) {
-          setState(() => _isProcessing = false);
-        }
-      }
-    }
-  }
-
-  Future<void> _handleLidPolicyToggle(bool targetKeepAwake) async {
-    final client = widget.client;
-    final current = _lidStatus;
-    if (client == null || current == null || !current.canModify) return;
-
-    final pcName = _effectivePcName;
-    final prevLabel = current.previousAcActionLabel ?? tr('política anterior');
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final scheme = Theme.of(ctx).colorScheme;
-        final colors = CommandColors.of(ctx);
-        return AlertDialog(
-          backgroundColor: colors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(
-            targetKeepAwake
-                ? tr('Manter PC ligado com a tampa fechada')
-                : tr('Restaurar política da tampa'),
-            style: TextStyle(color: colors.foreground, fontWeight: FontWeight.bold),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr('PC-alvo: {pcName}', {'pcName': pcName}),
-                style: TextStyle(
-                  color: scheme.primary,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                targetKeepAwake
-                    ? tr('Configura "Não fazer nada" ao fechar a tampa somente na tomada, no plano de energia ativo. A configuração na bateria não será alterada.')
-                    : tr('Restaura a política anterior na tomada ({prevLabel}) sem alterar a configuração na bateria.', {'prevLabel': prevLabel}),
-                style: TextStyle(color: colors.muted, fontSize: 13, height: 1.3),
-              ),
-              if (targetKeepAwake) ...[
+              if (warning != null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  tr('Aviso: não guarde o notebook ligado em bolsa ou mochila fechada (risco de superaquecimento).'),
+                  warning,
                   style: TextStyle(color: colors.warning, fontSize: 12, height: 1.3),
                 ),
               ],
@@ -444,7 +223,7 @@ class PowerControlCardState extends State<PowerControlCard> {
               ),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: Text(
-                targetKeepAwake ? tr('Ativar na tomada') : tr('Restaurar agora'),
+                confirmLabel,
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
@@ -452,16 +231,146 @@ class PowerControlCardState extends State<PowerControlCard> {
         );
       },
     );
+    return confirmed == true;
+  }
 
-    if (confirmed != true || !mounted) return;
-
+  Future<bool> _authorizeCriticalAction(String actionTitle) async {
+    if (!mounted) return false;
     final authorized = await _guard.confirmCriticalAction(
       context,
-      actionTitle: targetKeepAwake
-          ? tr('Manter PC ligado com a tampa fechada')
-          : tr('Restaurar política da tampa'),
+      actionTitle: actionTitle,
     );
-    if (!authorized || !mounted) return;
+    return authorized && mounted;
+  }
+
+  void _showFeedbackSnackBar(String message, {bool isError = false}) {
+    if (!mounted) return;
+    final colors = CommandColors.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: TextStyle(color: isError ? colors.onDanger : colors.onSuccess),
+        ),
+        backgroundColor: isError ? colors.danger : colors.success,
+      ),
+    );
+  }
+
+  Future<void> _runPowerAction({
+    required String action,
+    required String guardTitle,
+    required String Function(PowerActionResult result) onSuccessMessage,
+    required String Function(Object error) onErrorMessage,
+  }) async {
+    if (widget.client == null || !mounted) return;
+
+    final authorized = await _authorizeCriticalAction(guardTitle);
+    if (!authorized) return;
+
+    final client = widget.client;
+    if (client == null) return;
+
+    setState(() => _isProcessing = true);
+    try {
+      final result = await client.executePowerAction(
+        action: action,
+        confirmed: true,
+      );
+
+      _showFeedbackSnackBar(
+        result.success
+            ? onSuccessMessage(result)
+            : tr('Falha: {status}', {'status': result.errorMessage ?? result.status}),
+        isError: !result.success,
+      );
+    } catch (e) {
+      _showFeedbackSnackBar(onErrorMessage(e), isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _isProcessing = false);
+      }
+    }
+  }
+
+  Future<void> _handlePowerAction(String action, String actionName) async {
+    final endsSession = action == 'shutdown' || action == 'restart';
+    final pcName = _effectivePcName;
+    final confirmed = await _showPowerConfirmationDialog(
+      title: endsSession ? actionName : tr('Confirmar Controle de Sessão'),
+      header: tr(
+        'PC-alvo: {pcName}\nDeseja realmente executar "{actionName}"?',
+        {'pcName': pcName, 'actionName': actionName},
+      ),
+      description: endsSession
+          ? tr('A sessão será encerrada. A conexão com este PC cai e o trabalho não salvo pode ser perdido.')
+          : tr('Atenção: Ao bloquear ou suspender o PC, a captura de tela ficará indisponível até o desbloqueio local.'),
+      confirmLabel: endsSession
+          ? (action == 'restart' ? tr('Reiniciar agora') : tr('Desligar agora'))
+          : tr('Confirmar Agora'),
+    );
+    if (!confirmed) return;
+
+    await _runPowerAction(
+      action: action,
+      guardTitle: actionName,
+      onSuccessMessage: (_) =>
+          tr('Ação "{actionName}" executada com sucesso!', {'actionName': actionName}),
+      onErrorMessage: (e) =>
+          tr('Erro ao executar ação: {error}', {'error': friendlyPcError(e)}),
+    );
+  }
+
+  Future<void> _handleDisplayOff() async {
+    final pcName = _effectivePcName;
+    final confirmed = await _showPowerConfirmationDialog(
+      title: tr('Desligar tela do PC'),
+      header: tr('PC-alvo: {pcName}', {'pcName': pcName}),
+      description: tr(
+        'Apaga as telas conectadas a este PC sem bloquear a sessão, suspender ou desligar. O Command e as tarefas em execução continuam ativos.',
+      ),
+      warning: tr(
+        'Aviso: mexer no mouse ou teclado pode acender a tela novamente, e nem todos os monitores confirmam o estado físico.',
+      ),
+      confirmLabel: tr('Desligar tela'),
+    );
+    if (!confirmed) return;
+
+    await _runPowerAction(
+      action: 'display_off',
+      guardTitle: tr('Desligar tela do PC'),
+      onSuccessMessage: (result) =>
+          result.message ?? tr('Comando para desligar a tela enviado.'),
+      onErrorMessage: (e) =>
+          tr('Não foi possível desligar a tela: {error}', {'error': friendlyPcError(e)}),
+    );
+  }
+
+  Future<void> _handleLidPolicyToggle(bool targetKeepAwake) async {
+    final client = widget.client;
+    final current = _lidStatus;
+    if (client == null || current == null || !current.canModify) return;
+
+    final pcName = _effectivePcName;
+    final prevLabel = current.previousAcActionLabel ?? tr('política anterior');
+    final actionTitle = targetKeepAwake
+        ? tr('Manter PC ligado com a tampa fechada')
+        : tr('Restaurar política da tampa');
+    final confirmed = await _showPowerConfirmationDialog(
+      title: actionTitle,
+      header: tr('PC-alvo: {pcName}', {'pcName': pcName}),
+      description: targetKeepAwake
+          ? tr('Configura "Não fazer nada" ao fechar a tampa somente na tomada, no plano de energia ativo. A configuração na bateria não será alterada.')
+          : tr('Restaura a política anterior na tomada ({prevLabel}) sem alterar a configuração na bateria.', {'prevLabel': prevLabel}),
+      warning: targetKeepAwake
+          ? tr('Aviso: não guarde o notebook ligado em bolsa ou mochila fechada (risco de superaquecimento).')
+          : null,
+      confirmLabel: targetKeepAwake ? tr('Ativar na tomada') : tr('Restaurar agora'),
+    );
+    if (!confirmed) return;
+
+    final authorized = await _authorizeCriticalAction(actionTitle);
+    if (!authorized) return;
 
     final generation = _lidGeneration;
     setState(() => _isLidUpdating = true);
@@ -475,42 +384,24 @@ class PowerControlCardState extends State<PowerControlCard> {
         _lidStatus = updated;
         _isLidUpdating = false;
       });
-      final colors = CommandColors.of(context);
       if (updated.hasError) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              updated.errorMessage ?? tr('Falha ao atualizar política da tampa.'),
-              style: TextStyle(color: colors.onDanger),
-            ),
-            backgroundColor: colors.danger,
-          ),
+        _showFeedbackSnackBar(
+          updated.errorMessage ?? tr('Falha ao atualizar política da tampa.'),
+          isError: true,
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              updated.keepAwakeOnAc
-                  ? tr('Tampa configurada para "Não fazer nada" na tomada.')
-                  : tr('Política anterior da tampa restaurada na tomada.'),
-              style: TextStyle(color: colors.onSuccess),
-            ),
-            backgroundColor: colors.success,
-          ),
+        _showFeedbackSnackBar(
+          updated.keepAwakeOnAc
+              ? tr('Tampa configurada para "Não fazer nada" na tomada.')
+              : tr('Política anterior da tampa restaurada na tomada.'),
         );
       }
     } catch (e) {
       if (!mounted || generation != _lidGeneration) return;
       setState(() => _isLidUpdating = false);
-      final colors = CommandColors.of(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr('Não foi possível alterar a política da tampa: {error}', {'error': friendlyPcError(e)}),
-            style: TextStyle(color: colors.onDanger),
-          ),
-          backgroundColor: colors.danger,
-        ),
+      _showFeedbackSnackBar(
+        tr('Não foi possível alterar a política da tampa: {error}', {'error': friendlyPcError(e)}),
+        isError: true,
       );
     }
   }
