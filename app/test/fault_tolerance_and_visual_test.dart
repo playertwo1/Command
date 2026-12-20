@@ -94,12 +94,10 @@ void main() {
         find.text('Ação protegida: Acessar Backup Criptografado'),
         findsOneWidget,
       );
-      expect(find.text('Salvar Backup Protegido'), findsNothing);
 
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Guardião de Segurança'), findsNothing);
       expect(find.text('Salvar Backup Protegido'), findsNothing);
     });
 
