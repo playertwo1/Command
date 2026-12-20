@@ -801,10 +801,15 @@ class SignalRService {
           final data = update['data'] as Map<String, dynamic>;
 
           final current = Map<String, dynamic>.from(volumeUpdates.value);
+          final now = DateTime.now().millisecondsSinceEpoch;
+          final prevEntry = current[deviceId];
+          final prevTs = prevEntry is Map ? prevEntry['timestamp'] : null;
+          final timestamp =
+              (prevTs is int && now <= prevTs) ? prevTs + 1 : now;
           current[deviceId] = {
             'type': type,
             'data': data,
-            'timestamp': DateTime.now().millisecondsSinceEpoch,
+            'timestamp': timestamp,
           };
           volumeUpdates.value = current;
 

@@ -35,4 +35,5 @@
     <string name="find_phone_notification_title">Command is ringing this device</string>
     <string name="find_phone_notification_body">Tap Stop Alarm to silence it.</string>
     <string name="find_phone_stop_action">Stop Alarm</string>
+    <string name="notification_mirror_service_label">Command Notification Mirroring</string>
 </resources>

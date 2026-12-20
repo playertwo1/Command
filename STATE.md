@@ -1,6 +1,22 @@
 # STATE — ponto de retomada
 
-**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **T1 implementada** (`LocalTaskIntentParser` PT-BR offline sem IA, `AssistantController` em `/api/v1/assistant/plan` e `/catalog`, negação/ambiguidade/conteúdo citado/dictation bloqueado, idempotência, `assistant.text` habilitado em `/api/v1/capabilities`). Evidência: `dotnet test` **843/843 PASS**. Teste físico S25/Windows: `NOT_RUN`. Próxima fase: **T2**.
+**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md) — U1 a U9 concluídas (escopo automatizado)** — **U9 implementada** (`NotebookBotMigrationPlanner` com dry-run, exclusão de Telegram/segredos, prevenção de executor duplicado, backup e rollback; [AUDITORIA-FINAL-ROADMAP.md](docs/AUDITORIA-FINAL-ROADMAP.md)). Evidência final: `dotnet test` **862/862 PASS**, `flutter test test/unified_contracts_test.dart test/viewport_coordinate_mapper_test.dart` **7/7 PASS**, `python scripts/check.py . --strict` **PASS (0 falhas/avisos)**. Pendências físicas (S25 Ultra, WebRTC, Whisper/Parakeet, tampa/bateria, shader `material_ui` pré-existente no Flutter) permanecem explicitamente como `NOT_RUN`.
+
+- **U8 implementada** (commit `099c1ff6`): `AlertLifecycleService`, `AlertsController`, CSV seguro. `dotnet test` **861/861 PASS**.
+
+- **T3 e T4 implementadas** (commit `f2098d74`): `MultiStepTaskRunner` e `VisualAssistanceGuard` (desabilitada por padrão). `dotnet test` **859/859 PASS**.
+
+- **U7 implementada** (commit `9164215c`): `ProtectedScheduleService`, `ProtectedScheduleU7Tests`. `dotnet test` **856/856 PASS**.
+
+- **U6 implementada** (commit `f55486d5`): `PowerPolicyGuardService`, preservação de override manual e `Unknown` sem retry. `dotnet test` **853/853 PASS**.
+
+- **U5 implementada** (commit `2d05e0f0`): `NotebookTelemetryService` via `IsolatedCollectorRunner`, `GET /api/v1/telemetry/notebook`. `dotnet test` **850/850 PASS**.
+
+- **U4 implementada** (commit `cde60542`): perfis MJPEG (`Economia`/`Equilíbrio`/`Nitidez`), `GET /api/v1/stream/profiles`, fallback seguro de WebRTC. `dotnet test` **848/848 PASS**.
+
+- **T2 implementada** (commit `9921e960`): `DictationSessionService`, `DictationController`, descarte imediato de áudio, foco e vocabulário. `dotnet test` **846/846 PASS**.
+
+- **T1 implementada** (commit `bdc08342`): `LocalTaskIntentParser`, `AssistantController`, `/api/v1/assistant/plan` e `/catalog`. `dotnet test` **843/843 PASS**.
 
 - **U3 implementada** (commit `a857b28c`): `ViewportCoordinateMapper`, `MonitorInfoDto`, `GET /api/v1/stream/monitors`. `dotnet test` **836/836 PASS**, `flutter test` **5/5 PASS**.
 

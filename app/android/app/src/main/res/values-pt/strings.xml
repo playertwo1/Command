@@ -35,4 +35,5 @@
     <string name="find_phone_notification_title">O Command está tocando este aparelho</string>
     <string name="find_phone_notification_body">Toque em Parar alarme para silenciar.</string>
     <string name="find_phone_stop_action">Parar alarme</string>
+    <string name="notification_mirror_service_label">Espelhamento de Notificações do Command</string>
 </resources>

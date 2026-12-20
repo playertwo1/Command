@@ -63,9 +63,15 @@ namespace Command
                 registry.AttachHubContext(sp.GetRequiredService<IHubContext<DeckHub>>());
                 return registry;
             });
+            services.AddSingleton<INotificationMirrorService>(NotificationMirrorService.Shared);
             services.AddSingleton<OperationIdempotencyStore>();
             services.AddSingleton<IsolatedCollectorRunner>();
+            services.AddSingleton<NotebookTelemetryService>();
+            services.AddSingleton<PowerPolicyGuardService>();
+            services.AddSingleton<ProtectedScheduleService>();
+            services.AddSingleton<AlertLifecycleService>();
             services.AddSingleton<LocalTaskIntentParser>();
+            services.AddSingleton<DictationSessionService>();
             services.AddSingleton<ILegacyDataMigrationService, LegacyDataMigrationService>();
             services.AddHostedSingleton<TimerService>();
             services.AddHostedSingleton<InfoService>();

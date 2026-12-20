@@ -4,6 +4,7 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
+import 'package:command/src/services/notification_mirroring_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -301,6 +302,72 @@ class BackgroundActionExecutor {
     }
     return null;
   }
+
+  /// Encaminha uma notificação permitida do Android para o PC pareado via HTTPS autenticado.
+  /// Descarta alertas >30s ou inválidos sem enfileirar e nunca persiste ou loga o corpo.
+  Future<BackgroundActionResult> forwardMirroredNotification(
+    Map<String, dynamic> args, {
+    DateTime? now,
+  }) async {
+    final pc = await _loadCurrentPc();
+    if (pc == null) {
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'no_pc_paired',
+      );
+    }
+
+    final rawTimestamp = args['timestamp']?.toString() ?? '';
+    final parsedTimestamp = DateTime.tryParse(rawTimestamp) ??
+        (args['postTimeMs'] is num
+            ? DateTime.fromMillisecondsSinceEpoch(
+                (args['postTimeMs'] as num).toInt(),
+                isUtc: true,
+              )
+            : null);
+    if (parsedTimestamp == null) {
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'invalid_timestamp',
+      );
+    }
+
+    final payload = NotificationMirroringService.prepareMirrorPayload(
+      notificationKey: args['notificationKey']?.toString() ?? '',
+      packageName: args['packageName']?.toString() ?? '',
+      appLabel: args['appLabel']?.toString() ?? '',
+      title: args['title']?.toString() ?? '',
+      text: args['text']?.toString() ?? '',
+      timestamp: parsedTimestamp,
+      now: now,
+    );
+    if (payload == null) {
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'dropped',
+      );
+    }
+
+    try {
+      final client = _clientFactory(pc);
+      final response = await client.mirrorNotification(payload);
+      return BackgroundActionResult(
+        ok: response.accepted,
+        message: '',
+        errorCode: response.accepted ? null : response.status,
+      );
+    } catch (_) {
+      // PC offline ou inacessível: descarta silenciosamente sem enfileirar nem criar alertas locais.
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'forward_failed',
+      );
+    }
+  }
 }
 
 /// Entry-point headless chamado pelo `BackgroundFlutterBridge.kt` em widgets e Quick Settings tiles.
@@ -323,6 +390,13 @@ Future<void> commandBackgroundEntryPoint() async {
       final action = args['action']?.toString() ?? '';
       final routineId = args['routineId']?.toString();
       final result = await executor.execute(action, routineId: routineId);
+      return result.toMap();
+    }
+    if (call.method == 'mirrorNotification') {
+      final args = call.arguments is Map
+          ? Map<String, dynamic>.from(call.arguments as Map)
+          : const <String, dynamic>{};
+      final result = await executor.forwardMirroredNotification(args);
       return result.toMap();
     }
     throw MissingPluginException('Method ${call.method} not implemented');
