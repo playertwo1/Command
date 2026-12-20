@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 using Command.Actions;
 using Command.Actions.Providers;
@@ -490,6 +491,325 @@ public sealed class InstalledAppPickerTests
         {
             config.DeleteProfile(id);
         }
+    }
+
+    [Fact]
+    public async Task InventoryRefreshWorker_RunsSingleStartupWarmup_AndZeroIdleRefreshesThereafter()
+    {
+        var inventory = new FakeInventory(new InstalledApp("w1", "Editor", "editor.exe", null, "Win32"));
+        var worker = new InstalledAppInventoryRefreshWorker(
+            inventory,
+            NullLogger<InstalledAppInventoryRefreshWorker>.Instance,
+            TimeSpan.FromMilliseconds(10));
+
+        await worker.StartAsync(CancellationToken.None);
+        Assert.NotNull(worker.ExecuteTask);
+        await worker.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, inventory.Refreshes);
+
+        // Once startup warm-up finishes, the worker exits and performs zero periodic idle scans.
+        await Task.Delay(50);
+        Assert.Equal(1, inventory.Refreshes);
+        Assert.True(worker.ExecuteTask.IsCompletedSuccessfully);
+        await worker.StopAsync(CancellationToken.None);
+
+        // Cancelling before the startup delay elapses performs zero scans.
+        var canceledInventory = new FakeInventory();
+        var delayedWorker = new InstalledAppInventoryRefreshWorker(
+            canceledInventory,
+            NullLogger<InstalledAppInventoryRefreshWorker>.Instance,
+            TimeSpan.FromSeconds(30));
+        await delayedWorker.StartAsync(CancellationToken.None);
+        await delayedWorker.StopAsync(CancellationToken.None);
+        Assert.Equal(0, canceledInventory.Refreshes);
+    }
+
+    [Fact]
+    public async Task GetInstalledApps_ReturnsCachedSnapshotImmediately_AndSchedulesSingleBackgroundRefreshWhenStale()
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var scanCount = 0;
+        var includeNewApp = false;
+        using var scanStarted = new ManualResetEventSlim(false);
+        using var allowScanToFinish = new ManualResetEventSlim(true);
+
+        var service = new InstalledAppDiscoveryService(
+            stalenessTtl: TimeSpan.FromMinutes(15),
+            maxIconCacheEntries: 64,
+            clock: () => now,
+            scanner: builder =>
+            {
+                var call = Interlocked.Increment(ref scanCount);
+                if (call == 2)
+                {
+                    scanStarted.Set();
+                    allowScanToFinish.Wait(TimeSpan.FromSeconds(5));
+                }
+                builder.Add("Editor", "editor.exe", null, "Win32", "app-paths:editor.exe");
+                if (Volatile.Read(ref includeNewApp))
+                    builder.Add("NewApp", "newapp.exe", null, "Win32", "app-paths:newapp.exe");
+            },
+            iconExtractor: (_, _) => null,
+            fileExists: _ => true);
+
+        // Initial warm-up
+        var initial = service.Refresh();
+        Assert.Single(initial);
+        Assert.Equal(1, scanCount);
+        Assert.Equal(now, service.LastRefreshedAtUtc);
+
+        var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, Array.Empty<IActionProvider>());
+        var controller = new ActionsController(executor) { ControllerContext = ContextFor(IPAddress.Loopback) };
+
+        // Fresh read (14m < 15m TTL): returns cached snapshot, schedules no refresh
+        now = now.AddMinutes(14);
+        var freshOptions = Assert.IsType<List<FieldOption>>(Assert.IsType<OkObjectResult>(controller.InstalledApps(service)).Value);
+        Assert.Single(freshOptions);
+        Assert.Null(service.InFlightRefreshTask);
+        Assert.Equal(1, scanCount);
+
+        // Stale read (15m >= 15m TTL): blocks scanner so we prove HTTP read returns immediately
+        now = now.AddMinutes(1);
+        Volatile.Write(ref includeNewApp, true);
+        allowScanToFinish.Reset();
+
+        var staleOptions1 = Assert.IsType<List<FieldOption>>(Assert.IsType<OkObjectResult>(controller.InstalledApps(service)).Value);
+        Assert.Single(staleOptions1);
+        Assert.True(scanStarted.Wait(TimeSpan.FromSeconds(5)));
+
+        // Second stale read while background refresh is in flight must not start a duplicate scan
+        var staleOptions2 = Assert.IsType<List<FieldOption>>(Assert.IsType<OkObjectResult>(controller.InstalledApps(service)).Value);
+        Assert.Single(staleOptions2);
+        var inFlight = service.InFlightRefreshTask;
+        Assert.NotNull(inFlight);
+
+        allowScanToFinish.Set();
+        await inFlight!.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, scanCount);
+        Assert.Equal(now, service.LastRefreshedAtUtc);
+
+        // Next read sees fresh catalog and schedules zero additional scans
+        var updatedOptions = Assert.IsType<List<FieldOption>>(Assert.IsType<OkObjectResult>(controller.InstalledApps(service)).Value);
+        Assert.Equal(2, updatedOptions.Count);
+        Assert.Null(service.InFlightRefreshTask);
+        Assert.Equal(2, scanCount);
+    }
+
+    [Fact]
+    public void PostInstalledAppsRefresh_ForcesFreshScanAndUpdatesTimestamp()
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var scanCount = 0;
+        var includeSecond = false;
+
+        var service = new InstalledAppDiscoveryService(
+            stalenessTtl: TimeSpan.FromMinutes(15),
+            clock: () => now,
+            scanner: builder =>
+            {
+                Interlocked.Increment(ref scanCount);
+                builder.Add("Editor", "editor.exe", null, "Win32", "app-paths:editor.exe");
+                if (includeSecond)
+                    builder.Add("Player", "player.exe", null, "Win32", "app-paths:player.exe");
+            },
+            iconExtractor: (_, _) => null,
+            fileExists: _ => true);
+
+        service.Refresh();
+        Assert.Equal(1, scanCount);
+        Assert.Equal(now, service.LastRefreshedAtUtc);
+
+        // Still fresh (1m < 15m), but POST /api/installed-apps/refresh must force an immediate fresh scan
+        now = now.AddMinutes(1);
+        includeSecond = true;
+
+        var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, Array.Empty<IActionProvider>());
+        var controller = new ActionsController(executor) { ControllerContext = ContextFor(IPAddress.Loopback) };
+        var refreshed = Assert.IsType<List<FieldOption>>(Assert.IsType<OkObjectResult>(controller.RefreshInstalledApps(service)).Value);
+
+        Assert.Equal(2, refreshed.Count);
+        Assert.Equal(2, scanCount);
+        Assert.Equal(now, service.LastRefreshedAtUtc);
+    }
+
+    [Fact]
+    public async Task ConcurrentRefreshCalls_CoalesceIntoSingleActiveScan()
+    {
+        var scanCount = 0;
+        using var scanStarted = new ManualResetEventSlim(false);
+        using var allowScanToFinish = new ManualResetEventSlim(false);
+
+        var service = new InstalledAppDiscoveryService(
+            stalenessTtl: TimeSpan.Zero,
+            scanner: builder =>
+            {
+                var call = Interlocked.Increment(ref scanCount);
+                if (call == 1)
+                {
+                    scanStarted.Set();
+                    allowScanToFinish.Wait(TimeSpan.FromSeconds(5));
+                }
+                builder.Add("Editor", "editor.exe", null, "Win32", "app-paths:editor.exe");
+            },
+            iconExtractor: (_, _) => null,
+            fileExists: _ => true);
+
+        var first = Task.Run(() => service.Refresh());
+        Assert.True(scanStarted.Wait(TimeSpan.FromSeconds(5)));
+
+        // Overlapping Refresh() and TriggerRefreshIfStale() must coalesce into the single active scan
+        using var waitersStarted = new CountdownEvent(2);
+        var second = Task.Run(() => { waitersStarted.Signal(); return service.Refresh(); });
+        var third = Task.Run(() => { waitersStarted.Signal(); return service.Refresh(); });
+        Assert.True(waitersStarted.Wait(TimeSpan.FromSeconds(5)));
+        await Task.Delay(30);
+        Assert.False(service.TriggerRefreshIfStale());
+
+        allowScanToFinish.Set();
+        var results = await Task.WhenAll(first, second, third).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(1, scanCount);
+        Assert.All(results, r => Assert.Equal("Editor", Assert.Single(r).Name));
+        Assert.Null(service.InFlightRefreshTask);
+
+        // A subsequent sequential Refresh() starts a fresh scan
+        service.Refresh();
+        Assert.Equal(2, scanCount);
+    }
+
+    [Fact]
+    public void IconCache_EvictsRemovedAppsOnNextRefresh_AndNeverExceedsConfiguredCap()
+    {
+        var currentApps = new List<(string Name, string Target)>
+        {
+            ("App1", "app1.exe"),
+            ("App2", "app2.exe"),
+            ("App3", "app3.exe"),
+            ("App4", "app4.exe"),
+            ("App5", "app5.exe"),
+        };
+        var extractions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var maxObservedCacheCount = 0;
+        InstalledAppDiscoveryService? service = null;
+
+        service = new InstalledAppDiscoveryService(
+            stalenessTtl: TimeSpan.FromMinutes(15),
+            maxIconCacheEntries: 3,
+            scanner: builder =>
+            {
+                foreach (var (name, target) in currentApps)
+                    builder.Add(name, target, null, "Win32", "app-paths:" + target);
+            },
+            iconExtractor: (target, _) =>
+            {
+                if (service != null)
+                    maxObservedCacheCount = Math.Max(maxObservedCacheCount, service.IconCacheCount);
+                extractions[target] = extractions.GetValueOrDefault(target) + 1;
+                return "data:image/png;base64," + target;
+            },
+            fileExists: _ => true);
+
+        // Refresh 1: 5 apps discovered, but cache cap is 3
+        var first = service.Refresh();
+        Assert.Equal(5, first.Count);
+        Assert.Equal(3, service.IconCacheCount);
+        Assert.True(maxObservedCacheCount <= 3);
+
+        // Refresh 2: catalog shrinks to App1 and App2 -> App3..App5 evicted; App1 & App2 served from cache
+        currentApps = new List<(string Name, string Target)>
+        {
+            ("App1", "app1.exe"),
+            ("App2", "app2.exe"),
+        };
+        var second = service.Refresh();
+        Assert.Equal(2, second.Count);
+        Assert.Equal(2, service.IconCacheCount);
+        Assert.True(service.ContainsIconCacheKey("app1.exe", null));
+        Assert.True(service.ContainsIconCacheKey("app2.exe", null));
+        Assert.False(service.ContainsIconCacheKey("app3.exe", null));
+        Assert.False(service.ContainsIconCacheKey("app4.exe", null));
+        Assert.False(service.ContainsIconCacheKey("app5.exe", null));
+        Assert.Equal(1, extractions["app1.exe"]);
+        Assert.Equal(1, extractions["app2.exe"]);
+
+        // Refresh 3: App2 removed, App6 added -> App2 evicted, App6 cached
+        currentApps = new List<(string Name, string Target)>
+        {
+            ("App1", "app1.exe"),
+            ("App6", "app6.exe"),
+        };
+        service.Refresh();
+        Assert.Equal(2, service.IconCacheCount);
+        Assert.True(service.ContainsIconCacheKey("app1.exe", null));
+        Assert.True(service.ContainsIconCacheKey("app6.exe", null));
+        Assert.False(service.ContainsIconCacheKey("app2.exe", null));
+
+        // Refresh 4: all apps removed -> cache completely empty
+        currentApps.Clear();
+        service.Refresh();
+        Assert.Equal(0, service.IconCacheCount);
+    }
+
+    [Fact]
+    public async Task PressButton_ResolvesFromWarmMemoryWithoutTriggeringRefreshEvenWhenStale()
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var scanCount = 0;
+
+        var service = new InstalledAppDiscoveryService(
+            stalenessTtl: TimeSpan.FromMinutes(15),
+            clock: () => now,
+            scanner: builder =>
+            {
+                Interlocked.Increment(ref scanCount);
+                builder.Add("Editor", "editor.exe", null, "Win32", "app-paths:editor.exe");
+            },
+            iconExtractor: (_, _) => null,
+            fileExists: _ => true);
+
+        var app = Assert.Single(service.Refresh());
+        Assert.Equal(1, scanCount);
+
+        // Advance well past staleness TTL; pressing a saved button must still resolve from memory with zero scans
+        now = now.AddHours(3);
+
+        var launcher = new FakeLauncher();
+        var provider = new CatalogAppProvider(Mock.Of<IAppCatalogService>(), service, launcher);
+        var executor = new ActionExecutorService(NullLogger<ActionExecutorService>.Instance, new IActionProvider[] { provider });
+        var config = new StreamDeckConfigService(NullLogger<StreamDeckConfigService>.Instance);
+        var profile = new DeckProfile
+        {
+            Id = "warm-press",
+            Buttons =
+            {
+                new DeckButton
+                {
+                    Id = "open-editor",
+                    Action = new DeckAction
+                    {
+                        Type = "catalog_app",
+                        Parameters = new() { ["appId"] = InstalledAppIds.Encode(app.Id) }
+                    }
+                }
+            }
+        };
+        typeof(StreamDeckConfigService).GetField("_cache", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(config, new List<DeckProfile> { profile });
+        var controller = new StreamDeckController(
+            config,
+            executor,
+            NullLogger<StreamDeckController>.Instance,
+            Mock.Of<IHubContext<DeckHub>>(),
+            new ButtonToggleService(NullLogger<ButtonToggleService>.Instance),
+            service)
+        {
+            ControllerContext = ContextFor(IPAddress.Parse("192.168.1.42"))
+        };
+
+        Assert.IsType<OkResult>(await controller.PressButton(new PressRequest { ProfileId = profile.Id, ButtonId = "open-editor" }));
+        Assert.Equal(app.Id, Assert.Single(launcher.Launched).Id);
+        Assert.Equal(1, scanCount);
+        Assert.Null(service.InFlightRefreshTask);
     }
 
     private static ControllerContext ContextFor(IPAddress address, bool authenticated = true) => new()

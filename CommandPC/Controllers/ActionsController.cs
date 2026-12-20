@@ -83,7 +83,9 @@ namespace Command.Controllers
         public IActionResult InstalledApps([FromServices] IInstalledAppDiscoveryService apps)
         {
             if (!CanSeeInstalledApps) return Forbid();
-            return Ok(InstalledAppOptions(apps.GetAll()));
+            var snapshot = apps.GetAll();
+            apps.TriggerRefreshIfStale();
+            return Ok(InstalledAppOptions(snapshot));
         }
 
         [HttpPost("/api/installed-apps/refresh")]

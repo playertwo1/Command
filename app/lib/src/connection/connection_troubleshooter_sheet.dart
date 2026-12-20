@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../config/pairing_flow.dart';
+import '../config/qr_scan_page.dart';
 import '../home/export_health_report_sheet.dart';
 import 'connection_event_log.dart';
 import 'connection_troubleshooter_service.dart';
@@ -17,6 +19,7 @@ Future<void> showConnectionTroubleshooterSheet({
   ConnectionTroubleshooterService? service,
   VoidCallback? onOpenSettings,
   VoidCallback? onReconnect,
+  VoidCallback? onRepairWithQr,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -29,6 +32,7 @@ Future<void> showConnectionTroubleshooterSheet({
       service: service,
       onOpenSettings: onOpenSettings,
       onReconnect: onReconnect,
+      onRepairWithQr: onRepairWithQr,
     ),
   );
 }
@@ -42,6 +46,7 @@ class ConnectionTroubleshooterSheet extends StatefulWidget {
   final ConnectionTroubleshooterService? service;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onReconnect;
+  final VoidCallback? onRepairWithQr;
 
   const ConnectionTroubleshooterSheet({
     super.key,
@@ -51,6 +56,7 @@ class ConnectionTroubleshooterSheet extends StatefulWidget {
     this.service,
     this.onOpenSettings,
     this.onReconnect,
+    this.onRepairWithQr,
   });
 
   @override
@@ -93,6 +99,31 @@ class _ConnectionTroubleshooterSheetState
       if (mounted) {
         setState(() => _running = false);
       }
+    }
+  }
+
+  Future<void> _handleRepairWithQr() async {
+    if (widget.onRepairWithQr != null) {
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+      widget.onRepairWithQr!();
+      return;
+    }
+
+    final rawQr = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => QrScanPage(
+          hintOverride: tr(
+            'Escaneie o novo QR no PC para atualizar o certificado e a credencial',
+          ),
+        ),
+      ),
+    );
+    if (rawQr == null || !mounted) return;
+    final paired = await const PairingFlow().handleScannedQr(context, rawQr);
+    if (paired && mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
     }
   }
 
@@ -146,6 +177,7 @@ class _ConnectionTroubleshooterSheetState
     final hasFailures = _checks.any((c) => c.status == TroubleshootStatus.fail);
     final hasWarnings =
         _checks.any((c) => c.status == TroubleshootStatus.warning);
+    final requiresRepair = _checks.any((c) => c.requiresRepair);
 
     return Material(
       color: theme.scaffoldBackgroundColor,
@@ -321,12 +353,39 @@ class _ConnectionTroubleshooterSheetState
               runSpacing: 8,
               alignment: WrapAlignment.end,
               children: [
+                if (requiresRepair)
+                  FilledButton.icon(
+                    key: const ValueKey('troubleshooter_repair_qr_button'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: statusTheme.error,
+                      foregroundColor: bestForegroundColor(statusTheme.error),
+                    ),
+                    onPressed: _running ? null : _handleRepairWithQr,
+                    icon: const Icon(Icons.qr_code_scanner, size: 16),
+                    label: Text(tr('Re-parear via QR')),
+                  ),
+                if (widget.onOpenSettings != null)
+                  TextButton.icon(
+                    key: const ValueKey('troubleshooter_settings_button'),
+                    onPressed: _running
+                        ? null
+                        : () {
+                            if (Navigator.of(context).canPop()) {
+                              Navigator.of(context).pop();
+                            }
+                            widget.onOpenSettings!();
+                          },
+                    icon: const Icon(Icons.settings_outlined, size: 16),
+                    label: Text(tr('Configurações')),
+                  ),
                 if (widget.onReconnect != null)
                   TextButton.icon(
                     onPressed: _running
                         ? null
                         : () {
-                            Navigator.of(context).pop();
+                            if (Navigator.of(context).canPop()) {
+                              Navigator.of(context).pop();
+                            }
                             widget.onReconnect!();
                           },
                     icon: const Icon(Icons.refresh, size: 16),

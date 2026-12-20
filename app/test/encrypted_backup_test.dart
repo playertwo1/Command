@@ -231,38 +231,70 @@ void main() {
         ),
       );
 
+      // Não exibe jargão técnico nem prévia JSON por padrão
+      expect(find.textContaining('AES-256-GCM'), findsNothing);
+      expect(find.textContaining('PBKDF2/Argon2'), findsNothing);
+      expect(find.byKey(const Key('btn_copy_backup_json')), findsNothing);
+
       // Tenta exportar com senha curta (< 6 caracteres)
-      final input = find.byType(TextField).first;
+      final input = find.byKey(const Key('input_export_passphrase'));
       await tester.enterText(input, '123');
       final exportBtn = find.byKey(const Key('btn_generate_encrypted_backup'));
       await tester.tap(exportBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('A senha mestra deve conter ao menos 6 caracteres.'), findsOneWidget);
+      expect(
+        find.text('A senha do backup deve ter pelo menos 6 caracteres.'),
+        findsOneWidget,
+      );
       expect(fakeClient.lastExportPassphrase, isNull);
     });
 
-    testWidgets('Exporta envelope com senha válida', (tester) async {
+    testWidgets('Exporta e inicia salvamento em um toque e mantém JSON colapsado em opções avançadas', (tester) async {
+      List<int>? savedBytes;
+      String? savedName;
+      String? savedMime;
+
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: EncryptedBackupSheet(client: fakeClient),
+            body: EncryptedBackupSheet(
+              client: fakeClient,
+              saveFile: (bytes, name, {String mimeType = 'application/zip'}) async {
+                savedBytes = bytes;
+                savedName = name;
+                savedMime = mimeType;
+              },
+            ),
           ),
         ),
       );
 
-      final input = find.byType(TextField).first;
+      final input = find.byKey(const Key('input_export_passphrase'));
       await tester.enterText(input, 'minha_senha_super_segura');
       final exportBtn = find.byKey(const Key('btn_generate_encrypted_backup'));
       await tester.tap(exportBtn);
       await tester.pumpAndSettle();
 
       expect(fakeClient.lastExportPassphrase, 'minha_senha_super_segura');
-      expect(find.text('Envelope Gerado (JSON):'), findsOneWidget);
+      expect(savedBytes, isNotNull);
+      expect(savedName, endsWith('.command.json'));
+      expect(savedMime, 'application/json');
+      expect(
+        find.text('Arquivo de backup pronto para salvar ou compartilhar.'),
+        findsOneWidget,
+      );
+
+      // JSON permanece oculto até expandir opções avançadas
+      expect(find.byKey(const Key('btn_copy_backup_json')), findsNothing);
+      await tester.tap(find.byKey(const Key('export_advanced_json_disclosure')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Texto do backup (JSON):'), findsOneWidget);
       expect(find.byKey(const Key('btn_copy_backup_json')), findsOneWidget);
     });
 
-    testWidgets('Restaura envelope criptografado na aba de restauração', (tester) async {
+    testWidgets('Restaura backup colando JSON nas opções avançadas na aba Restaurar', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -271,8 +303,13 @@ void main() {
         ),
       );
 
-      // Clica na aba Restaurar Backup
-      await tester.tap(find.text('Restaurar Backup'));
+      // Clica na aba Restaurar
+      await tester.tap(find.text('Restaurar'));
+      await tester.pumpAndSettle();
+
+      // Campo de colar JSON começa colapsado
+      expect(find.byKey(const Key('input_restore_envelope_json')), findsNothing);
+      await tester.tap(find.byKey(const Key('restore_advanced_json_disclosure')));
       await tester.pumpAndSettle();
 
       const sampleEnvelope = EncryptedBackupEnvelopeModel(
@@ -289,6 +326,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('input_restore_passphrase')), 'senha_correta');
 
       final restoreBtn = find.byKey(const Key('btn_execute_encrypted_restore'));
+      await tester.ensureVisible(restoreBtn);
       await tester.tap(restoreBtn);
       await tester.pumpAndSettle();
 
@@ -326,7 +364,7 @@ void main() {
       expect(parsed.skippedActions.first.buttonLabel, 'Abrir CMD');
     });
 
-    testWidgets('Exporta backup criptografado como arquivo com MIME application/json', (tester) async {
+    testWidgets('Exporta backup criptografado como arquivo com MIME application/json em um toque', (tester) async {
       List<int>? savedBytes;
       String? savedName;
       String? savedMime;
@@ -346,11 +384,11 @@ void main() {
         ),
       );
 
-      await tester.enterText(find.byType(TextField).first, 'senha_export_2026');
+      await tester.enterText(
+        find.byKey(const Key('input_export_passphrase')),
+        'senha_export_2026',
+      );
       await tester.tap(find.byKey(const Key('btn_generate_encrypted_backup')));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('btn_share_backup_file')));
       await tester.pumpAndSettle();
 
       expect(savedBytes, isNotNull);
@@ -382,7 +420,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Restaurar Backup'));
+      await tester.tap(find.text('Restaurar'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('btn_pick_encrypted_backup_file')));
@@ -415,7 +453,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Restaurar Backup'));
+      await tester.tap(find.text('Restaurar'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('btn_pick_encrypted_backup_file')));
@@ -447,7 +485,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Restaurar Backup'));
+      await tester.tap(find.text('Restaurar'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('btn_pick_encrypted_backup_file')));

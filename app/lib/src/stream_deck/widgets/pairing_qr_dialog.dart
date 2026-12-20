@@ -332,34 +332,20 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
 
     switch (_uiState) {
       case _PairingUiState.paired:
-        const green = Color(0xFF2E9E6B);
         final pairedText = tr('Dispositivo pareado com sucesso!');
         return AccessibleStatusRegion(
           announcement: pairedText,
           assertiveness: Assertiveness.polite,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: green.withValues(alpha: 0.14),
-              border: Border.all(color: green.withValues(alpha: 0.45)),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.check_circle_outline, color: green, size: 20),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    pairedText,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: green,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
+          child: StatusBanner(
+            tone: StatusBannerTone.success,
+            icon: Icons.check_circle_outline,
+            surfaceColor:
+                theme.dialogTheme.backgroundColor ?? colors.surfaceContainerHigh,
+            centerContent: true,
+            child: Text(
+              pairedText,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
         );

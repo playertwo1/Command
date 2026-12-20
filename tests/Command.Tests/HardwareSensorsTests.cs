@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Command.Models;
 using Command.Services;
@@ -148,6 +150,408 @@ namespace Command.Tests
             {
                 Assert.Null(batteryPercent);
             }
+        }
+
+        [Fact]
+        public void AmdThermal_InitializesOnce_ZeroAllocationGrowthAcrossReads_AndFreesOnShutdown()
+        {
+            var createCalls = 0;
+            var destroyCalls = 0;
+            var countCalls = 0;
+            var tempCalls = 0;
+            var freeModuleCalls = 0;
+            var totalAllocations = 0;
+            var liveAllocations = 0;
+            var events = new List<string>();
+
+            var amd = new GpuThermalReader.AmdThermal(
+                loader: () => new GpuThermalReader.AmdThermal.AmdBindings(
+                    Create: (alloc, connectedOnly) =>
+                    {
+                        createCalls++;
+                        Assert.Equal(1, connectedOnly);
+                        Assert.NotEqual(IntPtr.Zero, alloc(128));
+                        Assert.NotEqual(IntPtr.Zero, alloc(256));
+                        return 0;
+                    },
+                    Destroy: () =>
+                    {
+                        destroyCalls++;
+                        events.Add("destroy");
+                        return 0;
+                    },
+                    AdapterCount: (out int count) =>
+                    {
+                        countCalls++;
+                        count = 1;
+                        return 0;
+                    },
+                    Temperature: (int adapterIndex, int thermalController, ref GpuThermalReader.AmdThermal.AdlTemperature temperature) =>
+                    {
+                        tempCalls++;
+                        temperature.Temperature = 67500;
+                        return 0;
+                    },
+                    FreeModule: () =>
+                    {
+                        freeModuleCalls++;
+                        events.Add("freeModule");
+                    }),
+                allocMemory: size =>
+                {
+                    totalAllocations++;
+                    liveAllocations++;
+                    return Marshal.AllocHGlobal(size);
+                },
+                freeMemory: ptr =>
+                {
+                    liveAllocations--;
+                    events.Add("free");
+                    Marshal.FreeHGlobal(ptr);
+                });
+
+            for (var i = 0; i < 100; i++)
+            {
+                var reading = amd.Read();
+                Assert.Equal(67.5f, reading);
+            }
+
+            Assert.Equal(1, createCalls);
+            Assert.Equal(100, countCalls);
+            Assert.Equal(100, tempCalls);
+            Assert.Equal(2, totalAllocations);
+            Assert.Equal(2, liveAllocations);
+            Assert.Equal(0, destroyCalls);
+
+            amd.Shutdown();
+            amd.Shutdown();
+
+            Assert.Equal(1, destroyCalls);
+            Assert.Equal(0, liveAllocations);
+            Assert.Equal(1, freeModuleCalls);
+            Assert.Equal(new[] { "destroy", "free", "free", "freeModule" }, events);
+        }
+
+        [Fact]
+        public void AmdThermal_FailedCreate_FreesAllocationsAndDoesNotRetry()
+        {
+            var createCalls = 0;
+            var countCalls = 0;
+            var freeModuleCalls = 0;
+            var liveAllocations = 0;
+
+            var amd = new GpuThermalReader.AmdThermal(
+                loader: () => new GpuThermalReader.AmdThermal.AmdBindings(
+                    Create: (alloc, connectedOnly) =>
+                    {
+                        createCalls++;
+                        _ = alloc(64);
+                        return -1;
+                    },
+                    Destroy: () => 0,
+                    AdapterCount: (out int count) =>
+                    {
+                        countCalls++;
+                        count = 1;
+                        return 0;
+                    },
+                    Temperature: (int _, int _, ref GpuThermalReader.AmdThermal.AdlTemperature _) => 0,
+                    FreeModule: () => freeModuleCalls++),
+                allocMemory: size =>
+                {
+                    liveAllocations++;
+                    return Marshal.AllocHGlobal(size);
+                },
+                freeMemory: ptr =>
+                {
+                    liveAllocations--;
+                    Marshal.FreeHGlobal(ptr);
+                });
+
+            Assert.Null(amd.Read());
+            Assert.Null(amd.Read());
+            Assert.Null(amd.Read());
+
+            Assert.Equal(1, createCalls);
+            Assert.Equal(0, countCalls);
+            Assert.Equal(0, liveAllocations);
+            Assert.Equal(1, freeModuleCalls);
+        }
+
+        [Fact]
+        public void AmdThermal_Shutdown_IsNonThrowingAndStillFreesAllocationsWhenDestroyThrows()
+        {
+            var liveAllocations = 0;
+            var freeModuleCalls = 0;
+
+            var amd = new GpuThermalReader.AmdThermal(
+                loader: () => new GpuThermalReader.AmdThermal.AmdBindings(
+                    Create: (alloc, connectedOnly) =>
+                    {
+                        _ = alloc(64);
+                        return 0;
+                    },
+                    Destroy: () => throw new InvalidOperationException("simulated destroy failure"),
+                    AdapterCount: (out int count) =>
+                    {
+                        count = 1;
+                        return 0;
+                    },
+                    Temperature: (int _, int _, ref GpuThermalReader.AmdThermal.AdlTemperature temperature) =>
+                    {
+                        temperature.Temperature = 55000;
+                        return 0;
+                    },
+                    FreeModule: () => freeModuleCalls++),
+                allocMemory: size =>
+                {
+                    liveAllocations++;
+                    return Marshal.AllocHGlobal(size);
+                },
+                freeMemory: ptr =>
+                {
+                    liveAllocations--;
+                    Marshal.FreeHGlobal(ptr);
+                });
+
+            Assert.Equal(55.0f, amd.Read());
+            Assert.Equal(1, liveAllocations);
+
+            var ex = Record.Exception(() => amd.Shutdown());
+            Assert.Null(ex);
+            Assert.Equal(0, liveAllocations);
+            Assert.Equal(1, freeModuleCalls);
+        }
+
+        [Fact]
+        public void NvidiaThermal_InitializesOnce_AndUnloadsOnShutdown()
+        {
+            var initializeCalls = 0;
+            var unloadCalls = 0;
+            var enumCalls = 0;
+            var freeModuleCalls = 0;
+
+            var nvidia = new GpuThermalReader.NvidiaThermal(
+                loader: () => new GpuThermalReader.NvidiaThermal.NvidiaBindings(
+                    Initialize: () =>
+                    {
+                        initializeCalls++;
+                        return 0;
+                    },
+                    Unload: () =>
+                    {
+                        unloadCalls++;
+                        return 0;
+                    },
+                    EnumGpus: (IntPtr[] gpus, out int count) =>
+                    {
+                        enumCalls++;
+                        gpus[0] = new IntPtr(1);
+                        count = 1;
+                        return 0;
+                    },
+                    GetThermal: (IntPtr _, int _, ref GpuThermalReader.NvidiaThermal.NvThermalSettings settings) =>
+                    {
+                        settings.Sensor0.CurrentTemp = 71;
+                        return 0;
+                    },
+                    FreeModule: () => freeModuleCalls++));
+
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.Equal(71f, nvidia.Read());
+            }
+
+            Assert.Equal(1, initializeCalls);
+            Assert.Equal(5, enumCalls);
+            Assert.Equal(0, unloadCalls);
+
+            nvidia.Shutdown();
+            nvidia.Shutdown();
+
+            Assert.Equal(1, unloadCalls);
+            Assert.Equal(1, freeModuleCalls);
+        }
+
+        [Fact]
+        public void NvidiaThermal_FailedInitialize_DoesNotRetry()
+        {
+            var initializeCalls = 0;
+            var enumCalls = 0;
+            var freeModuleCalls = 0;
+
+            var nvidia = new GpuThermalReader.NvidiaThermal(
+                loader: () => new GpuThermalReader.NvidiaThermal.NvidiaBindings(
+                    Initialize: () =>
+                    {
+                        initializeCalls++;
+                        return -1;
+                    },
+                    Unload: () => 0,
+                    EnumGpus: (IntPtr[] _, out int count) =>
+                    {
+                        enumCalls++;
+                        count = 0;
+                        return 0;
+                    },
+                    GetThermal: (IntPtr _, int _, ref GpuThermalReader.NvidiaThermal.NvThermalSettings _) => 0,
+                    FreeModule: () => freeModuleCalls++));
+
+            Assert.Null(nvidia.Read());
+            Assert.Null(nvidia.Read());
+            Assert.Null(nvidia.Read());
+
+            Assert.Equal(1, initializeCalls);
+            Assert.Equal(0, enumCalls);
+            Assert.Equal(1, freeModuleCalls);
+        }
+
+        [Fact]
+        public void ReadAcpiThermalZone_DisablesAccessDeniedAndUnsupportedProbesForSession()
+        {
+            var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var perfCalls = 0;
+            var acpiCalls = 0;
+
+            using var provider = new HardwareSensorProvider(
+                readPerfThermalZone: () =>
+                {
+                    perfCalls++;
+                    throw new COMException("Invalid class", unchecked((int)0x80041010));
+                },
+                readMsAcpiThermalZone: () =>
+                {
+                    acpiCalls++;
+                    throw new UnauthorizedAccessException("Access denied");
+                },
+                utcNow: () => now,
+                wmiProbeCooldown: TimeSpan.FromSeconds(60),
+                shutdownGpuDrivers: () => { });
+
+            for (var i = 0; i < 10; i++)
+            {
+                Assert.Null(provider.ReadAcpiThermalZone());
+                now = now.AddSeconds(3);
+            }
+
+            now = now.AddHours(2);
+            Assert.Null(provider.ReadAcpiThermalZone());
+
+            Assert.Equal(1, perfCalls);
+            Assert.Equal(1, acpiCalls);
+        }
+
+        [Fact]
+        public void ReadAcpiThermalZone_TracksProbesIndependently_FallbackContinuesWhenPerfDisabled()
+        {
+            var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var perfCalls = 0;
+            var acpiCalls = 0;
+
+            using var provider = new HardwareSensorProvider(
+                readPerfThermalZone: () =>
+                {
+                    perfCalls++;
+                    throw new COMException("Invalid class", unchecked((int)0x80041010));
+                },
+                readMsAcpiThermalZone: () =>
+                {
+                    acpiCalls++;
+                    return 54.2f;
+                },
+                utcNow: () => now,
+                wmiProbeCooldown: TimeSpan.FromSeconds(60),
+                shutdownGpuDrivers: () => { });
+
+            for (var i = 0; i < 4; i++)
+            {
+                Assert.Equal(54.2f, provider.ReadAcpiThermalZone());
+                now = now.AddSeconds(3);
+            }
+
+            Assert.Equal(1, perfCalls);
+            Assert.Equal(4, acpiCalls);
+        }
+
+        [Fact]
+        public void ReadAcpiThermalZone_AppliesCooldownOnEmptyOrTransientFailure_AndRetriesAfterCooldown()
+        {
+            var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var perfCalls = 0;
+            var acpiCalls = 0;
+
+            using var provider = new HardwareSensorProvider(
+                readPerfThermalZone: () =>
+                {
+                    perfCalls++;
+                    return perfCalls switch
+                    {
+                        1 => null,
+                        2 => throw new TimeoutException("Transient WMI timeout"),
+                        _ => 58.0f
+                    };
+                },
+                readMsAcpiThermalZone: () =>
+                {
+                    acpiCalls++;
+                    throw new COMException("WBEM_E_ACCESS_DENIED", unchecked((int)0x80041003));
+                },
+                utcNow: () => now,
+                wmiProbeCooldown: TimeSpan.FromSeconds(60),
+                shutdownGpuDrivers: () => { });
+
+            // Tick 0: perf returns null (enters 60s cooldown), acpi fails with access denied (disabled).
+            Assert.Null(provider.ReadAcpiThermalZone());
+            Assert.Equal(1, perfCalls);
+            Assert.Equal(1, acpiCalls);
+
+            // Subsequent 3-second ticks within cooldown: zero WMI probe executions.
+            for (var seconds = 3; seconds < 60; seconds += 3)
+            {
+                now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(seconds);
+                Assert.Null(provider.ReadAcpiThermalZone());
+            }
+            Assert.Equal(1, perfCalls);
+            Assert.Equal(1, acpiCalls);
+
+            // At 60s: perf retries and fails transiently (enters another 60s cooldown); acpi stays disabled.
+            now = new DateTime(2026, 1, 1, 0, 1, 0, DateTimeKind.Utc);
+            Assert.Null(provider.ReadAcpiThermalZone());
+            Assert.Equal(2, perfCalls);
+            Assert.Equal(1, acpiCalls);
+
+            // At 90s: still in cooldown.
+            now = new DateTime(2026, 1, 1, 0, 1, 30, DateTimeKind.Utc);
+            Assert.Null(provider.ReadAcpiThermalZone());
+            Assert.Equal(2, perfCalls);
+            Assert.Equal(1, acpiCalls);
+
+            // At 120s: perf retries and succeeds.
+            now = new DateTime(2026, 1, 1, 0, 2, 0, DateTimeKind.Utc);
+            Assert.Equal(58.0f, provider.ReadAcpiThermalZone());
+            Assert.Equal(3, perfCalls);
+            Assert.Equal(1, acpiCalls);
+
+            // At 123s: healthy perf probe runs normally without cooldown.
+            now = new DateTime(2026, 1, 1, 0, 2, 3, DateTimeKind.Utc);
+            Assert.Equal(58.0f, provider.ReadAcpiThermalZone());
+            Assert.Equal(4, perfCalls);
+            Assert.Equal(1, acpiCalls);
+        }
+
+        [Fact]
+        public void HardwareSensorProvider_Dispose_InvokesGpuShutdownOnce()
+        {
+            var shutdownCalls = 0;
+            var provider = new HardwareSensorProvider(
+                readPerfThermalZone: () => null,
+                readMsAcpiThermalZone: () => null,
+                shutdownGpuDrivers: () => shutdownCalls++);
+
+            provider.Dispose();
+            provider.Dispose();
+
+            Assert.Equal(1, shutdownCalls);
         }
 
         private class FakeHardwareSensorProvider : IHardwareSensorProvider

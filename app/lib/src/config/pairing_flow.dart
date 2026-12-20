@@ -6,6 +6,7 @@ import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/signalr_service.dart';
+import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,6 +19,8 @@ typedef ConnectionApplier = Future<void> Function(
   String credential, {
   String? certificatePin,
 });
+typedef EmptyDeckChecker = Future<bool> Function();
+typedef PostPairingTemplatePicker = Future<void> Function(BuildContext context);
 
 /// Fluxo compartilhado de pareamento via QR usado por [WelcomePage] e [ConfigPage].
 /// Suporta o QR unificado (`command://control-pair`, que devolve API key + credencial
@@ -28,11 +31,48 @@ class PairingFlow {
     this.exchangeTicket = exchangeControlPairingTicket,
     this.fetchName = fetchPcName,
     this.applyConnection = _defaultApplyConnection,
+    this.isDeckEmpty = _defaultIsDeckEmpty,
+    this.showTemplatePicker = _defaultShowTemplatePicker,
   });
 
   final TicketExchanger exchangeTicket;
   final PcNameFetcher fetchName;
   final ConnectionApplier applyConnection;
+  final EmptyDeckChecker isDeckEmpty;
+  final PostPairingTemplatePicker showTemplatePicker;
+
+  static Future<bool> _defaultIsDeckEmpty() async {
+    try {
+      final profiles = await Injector.get<CommandClient>().getProfiles();
+      return profiles.isEmpty || profiles.every((p) => p.buttons.isEmpty);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> _defaultShowTemplatePicker(BuildContext context) async {
+    await StarterTemplatesDialog.show(context, onboardingMode: true);
+  }
+
+  Future<bool> _finishPairingAndNavigate(BuildContext context) async {
+    if (!context.mounted) return true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(tr('Pareado com sucesso!'))),
+    );
+    var shouldOfferTemplates = false;
+    try {
+      shouldOfferTemplates = await isDeckEmpty();
+    } catch (_) {
+      shouldOfferTemplates = false;
+    }
+    if (!context.mounted) return true;
+    if (shouldOfferTemplates) {
+      await showTemplatePicker(context);
+    }
+    if (!context.mounted) return true;
+    Navigator.of(context).pushNamedAndRemoveUntil('/home', (_) => false);
+    return true;
+  }
 
   static Future<void> _defaultApplyConnection(
     String baseUrl,
@@ -53,10 +93,10 @@ class PairingFlow {
         certificatePin: certificatePin,
       );
     } else {
-      client.setBaseUrl(baseUrl);
-      client.setCertificatePin(null);
-      client.setBearerToken(null);
-      client.setApiKey(credential);
+      client.configureUnpinnedHttp(
+        baseUrl: baseUrl,
+        apiKey: credential,
+      );
       await signalR.updateUrl(baseUrl, apiKey: credential);
     }
   }
@@ -140,11 +180,7 @@ class PairingFlow {
         );
 
         if (!context.mounted) return true;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('Pareado com sucesso!'))),
-        );
-        Navigator.of(context).pushNamedAndRemoveUntil('/home', (_) => false);
-        return true;
+        return await _finishPairingAndNavigate(context);
       }
 
       // Compatibilidade com builds antigos do PC que ainda não retornam apiKey no exchange.
@@ -223,10 +259,6 @@ class PairingFlow {
     await applyConnection(baseUrl, qr.apiKey);
 
     if (!context.mounted) return true;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(tr('Pareado com sucesso!'))),
-    );
-    Navigator.of(context).pushNamedAndRemoveUntil('/home', (_) => false);
-    return true;
+    return await _finishPairingAndNavigate(context);
   }
 }

@@ -42,6 +42,9 @@ class _ControllableClient extends CommandClient {
   int getJobsCalls = 0;
 
   @override
+  Future<List<int>> exportBackup() async => [1, 2, 3, 4];
+
+  @override
   Future<BackupImportResult> importBackupDetailed(
     List<int> bytes, {
     bool stripPrivileged = false,
@@ -654,6 +657,38 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.byType(CircularProgressIndicator), findsNothing);
         }
+      },
+    );
+
+    testWidgets(
+      'BackupButtons shows confirmation SnackBar after unencrypted export',
+      (tester) async {
+        final client = _ControllableClient();
+        if (GetIt.I.isRegistered<CommandClient>()) {
+          await GetIt.I.unregister<CommandClient>();
+        }
+        GetIt.I.registerSingleton<CommandClient>(client);
+
+        String? savedFileName;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: BackupButtons(
+                dense: false,
+                saveFile: (bytes, name) async {
+                  savedFileName = name;
+                },
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Exportar backup do deck'));
+        await tester.pumpAndSettle();
+
+        expect(savedFileName, isNotNull);
+        expect(savedFileName, endsWith('.command'));
+        expect(find.text('Backup salvo: $savedFileName'), findsOneWidget);
       },
     );
   });
