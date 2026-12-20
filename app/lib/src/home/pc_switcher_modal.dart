@@ -130,7 +130,7 @@ class PcSwitcherModal extends StatelessWidget {
                         child: Text(
                           tr('Ativo'),
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.bold,
                             color: primary,
                           ),

@@ -100,7 +100,7 @@ void main() {
 
     test('buildAppTheme works across all 11 accent choices in Light and Dark modes', () {
       for (final accent in kAccentChoices) {
-        final settings = ThemeSettings(presetId: 'ametista', accent: accent);
+        final settings = ThemeSettings(presetId: 'ametista', accent: accent.color);
         final darkTheme = buildAppTheme(settings, Brightness.dark);
         final lightTheme = buildAppTheme(settings, Brightness.light);
 

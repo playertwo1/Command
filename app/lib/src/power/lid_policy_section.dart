@@ -36,12 +36,12 @@ class LidPolicySection extends StatelessWidget {
     if (!isConnected) {
       content = Text(
         tr('Conecte-se ao PC para consultar a política da tampa.'),
-        style: TextStyle(color: colors.muted, fontSize: 11),
+        style: TextStyle(color: colors.muted, fontSize: 12),
       );
     } else if (isLoading && current == null) {
       content = Text(
         tr('Consultando política da tampa...'),
-        style: TextStyle(color: colors.muted, fontSize: 11),
+        style: TextStyle(color: colors.muted, fontSize: 12),
       );
     } else if (fetchError != null && current == null) {
       content = Row(
@@ -51,14 +51,14 @@ class LidPolicySection extends StatelessWidget {
           Expanded(
             child: Text(
               fetchError!,
-              style: TextStyle(color: error, fontSize: 11),
+              style: TextStyle(color: error, fontSize: 12),
             ),
           ),
           TextButton(
             onPressed: onRetryLoad,
             child: Text(
               tr('Tentar novamente'),
-              style: const TextStyle(fontSize: 11),
+              style: const TextStyle(fontSize: 12),
             ),
           ),
         ],
@@ -71,12 +71,12 @@ class LidPolicySection extends StatelessWidget {
             tr(
               'Host desatualizado: atualize o Command no PC para controlar a tampa.',
             ),
-        style: TextStyle(color: colors.muted, fontSize: 11),
+        style: TextStyle(color: colors.muted, fontSize: 12),
       );
     } else if (!current.lidPresent || current.state == 'unsupported_no_lid') {
       content = Text(
         tr('PC sem tampa (desktop ou hardware incompatível).'),
-        style: TextStyle(color: colors.muted, fontSize: 11),
+        style: TextStyle(color: colors.muted, fontSize: 12),
       );
     } else if (current.state == 'blocked_by_policy' ||
         current.state == 'permission_denied') {
@@ -90,7 +90,7 @@ class LidPolicySection extends StatelessWidget {
           Icon(Icons.gpp_maybe_outlined, size: 16, color: warning),
           const SizedBox(width: 6),
           Expanded(
-            child: Text(msg, style: TextStyle(color: warning, fontSize: 11)),
+            child: Text(msg, style: TextStyle(color: warning, fontSize: 12)),
           ),
         ],
       );
@@ -112,7 +112,7 @@ class LidPolicySection extends StatelessWidget {
               tr('Ao desativar, restaura: {action}', {
                 'action': current.previousAcActionLabel,
               }),
-              style: TextStyle(color: success, fontSize: 11),
+              style: TextStyle(color: success, fontSize: 12),
             ),
           ),
         if (current.state == 'configured_externally')
@@ -122,7 +122,7 @@ class LidPolicySection extends StatelessWidget {
               tr(
                 'Já configurado externamente no Windows (não gerenciado pelo Command).',
               ),
-              style: TextStyle(color: warning, fontSize: 11),
+              style: TextStyle(color: warning, fontSize: 12),
             ),
           ),
       ];
@@ -136,7 +136,7 @@ class LidPolicySection extends StatelessWidget {
               'ac': acLabel,
               'dc': dcLabel,
             }),
-            labelStyle: TextStyle(color: colors.muted, fontSize: 11),
+            labelStyle: TextStyle(color: colors.muted, fontSize: 12),
             subtitle: subtitleChildren.isEmpty
                 ? null
                 : Column(
@@ -160,7 +160,7 @@ class LidPolicySection extends StatelessWidget {
                           tr(
                             'Intervenção local necessária: verifique as Opções de Energia no Windows.',
                           ),
-                      style: TextStyle(color: error, fontSize: 11),
+                      style: TextStyle(color: error, fontSize: 12),
                     ),
                   ),
                 ],
@@ -172,7 +172,7 @@ class LidPolicySection extends StatelessWidget {
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 current.warningMessage!,
-                style: TextStyle(color: warning, fontSize: 11),
+                style: TextStyle(color: warning, fontSize: 12),
               ),
             ),
           if (current.keepAwakeOnAc)
@@ -180,7 +180,7 @@ class LidPolicySection extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 tr('Não guarde o notebook ligado em bolsa fechada.'),
-                style: TextStyle(color: warning, fontSize: 11),
+                style: TextStyle(color: warning, fontSize: 12),
               ),
             ),
         ],
@@ -223,7 +223,7 @@ class LidPolicySection extends StatelessWidget {
                   tr('Somente na tomada'),
                   style: TextStyle(
                     color: accent,
-                    fontSize: 10,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

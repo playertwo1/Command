@@ -98,7 +98,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                                   '${controller.fps} FPS',
                                   style: TextStyle(
                                     color: colors.success,
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -258,7 +258,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                                     const SizedBox(width: 4),
                                     Text(
                                       tr('Toque para tela cheia'),
-                                      style: TextStyle(color: colors.onScrimMuted, fontSize: 10),
+                                      style: TextStyle(color: colors.onScrimMuted, fontSize: 12),
                                     ),
                                   ],
                                 ),

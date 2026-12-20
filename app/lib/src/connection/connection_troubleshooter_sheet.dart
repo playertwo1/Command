@@ -320,7 +320,7 @@ class _ConnectionTroubleshooterSheetState
                                   child: Text(
                                     check.remediation!,
                                     style: theme.textTheme.bodySmall?.copyWith(
-                                      fontSize: 11.5,
+                                      fontSize: 12,
                                     ),
                                   ),
                                 ),

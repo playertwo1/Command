@@ -283,7 +283,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                           tr('Protege comandos de sessão, backups e rotinas'),
                           style: TextStyle(
                             color: colors.muted,
-                            fontSize: 11,
+                            fontSize: 12,
                           ),
                         ),
                         value: _guard.isGuardEnabled,
@@ -338,7 +338,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                         ),
                                         style: TextStyle(
                                           color: colors.muted,
-                                          fontSize: 11,
+                                          fontSize: 12,
                                         ),
                                       ),
                                     ],
@@ -404,7 +404,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                         ),
                                         style: TextStyle(
                                           color: colors.muted,
-                                          fontSize: 11,
+                                          fontSize: 12,
                                         ),
                                       ),
                                     ],
@@ -637,7 +637,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                             'Handles: ${_stabilityStatus!.handleCount}',
                             style: TextStyle(
                               color: colors.muted,
-                              fontSize: 11,
+                              fontSize: 12,
                               fontFamily: 'monospace',
                             ),
                           ),

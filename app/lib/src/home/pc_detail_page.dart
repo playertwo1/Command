@@ -111,7 +111,7 @@ class _PcDetailPageState extends State<PcDetailPage>
                           disk.name,
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 11,
+                            fontSize: 12,
                             color: theme.colorScheme.primary,
                           ),
                         ),
@@ -130,7 +130,7 @@ class _PcDetailPageState extends State<PcDetailPage>
                     '${disk.usagePercent.toStringAsFixed(1)}% (${(disk.totalGb - disk.availableGb).toStringAsFixed(0)}/${disk.totalGb.toStringAsFixed(0)} GB)',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                   ),
                 ],

@@ -601,9 +601,9 @@ class _StatusPageState extends State<StatusPage>
     final colors = CommandColors.of(context);
 
     return Scaffold(
-      floatingActionButton: FullscreenFab(
+      floatingActionButton: FullscreenToggleFab(
         isFullscreen: widget.isFullscreen,
-        onToggle: widget.onToggleFullscreen,
+        onPressed: widget.onToggleFullscreen,
       ),
       appBar: widget.isFullscreen
           ? null
@@ -704,7 +704,7 @@ class _StatusPageState extends State<StatusPage>
                                         style: theme.textTheme.bodySmall?.copyWith(
                                           color:
                                               theme.colorScheme.onSurfaceVariant,
-                                          fontSize: 11,
+                                          fontSize: 12,
                                         ),
                                       ),
                                     ],

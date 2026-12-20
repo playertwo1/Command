@@ -251,6 +251,7 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
     } else {
       interactiveChild = GestureDetector(
         behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
         onTapDown: widget.onTapDown,
         onTapUp: widget.onTapUp,
         onTapCancel: widget.onTapCancel,

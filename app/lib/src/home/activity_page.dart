@@ -128,9 +128,9 @@ class _ActivityPageState extends State<ActivityPage>
         final remainingCount = totalCount - shownCount;
 
         return Scaffold(
-          floatingActionButton: FullscreenFab(
+          floatingActionButton: FullscreenToggleFab(
             isFullscreen: widget.isFullscreen,
-            onToggle: widget.onToggleFullscreen,
+            onPressed: widget.onToggleFullscreen,
           ),
           appBar: widget.isFullscreen
               ? null
@@ -371,7 +371,7 @@ class _ActivityPageState extends State<ActivityPage>
                                             ? colors.danger
                                             : theme
                                                   .colorScheme.onSurfaceVariant,
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         fontFamily: 'monospace',
                                       ),
                                     ),
@@ -384,7 +384,7 @@ class _ActivityPageState extends State<ActivityPage>
                                           ),
                                           style: TextStyle(
                                             color: colors.warning,
-                                            fontSize: 10,
+                                            fontSize: 12,
                                           ),
                                         ),
                                       )
@@ -397,7 +397,7 @@ class _ActivityPageState extends State<ActivityPage>
                                           ),
                                           style: TextStyle(
                                             color: colors.danger,
-                                            fontSize: 10,
+                                            fontSize: 12,
                                           ),
                                         ),
                                       ),
@@ -415,7 +415,7 @@ class _ActivityPageState extends State<ActivityPage>
                                   child: Text(
                                     job.status,
                                     style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       color: color,
                                       fontWeight: FontWeight.bold,
                                       fontFamily: 'monospace',

@@ -358,7 +358,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
             title,
             style: TextStyle(
               color: colors.muted,
-              fontSize: 10,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.4,
             ),
@@ -622,7 +622,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                       filled: true,
                       fillColor: colors.surface,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      counterStyle: TextStyle(color: colors.muted, fontSize: 11),
+                      counterStyle: TextStyle(color: colors.muted, fontSize: 12),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: BorderSide(color: colors.border),

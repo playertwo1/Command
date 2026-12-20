@@ -201,7 +201,7 @@ class StatusTransferCard extends StatelessWidget {
                     subtitle: Text(
                       '${file.formattedSize} · SHA: ${file.checksumSha256.length > 8 ? file.checksumSha256.substring(0, 8) : file.checksumSha256}...',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),

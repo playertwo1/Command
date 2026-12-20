@@ -73,7 +73,7 @@ class StatusMetricCard extends StatelessWidget {
           Text(
             text,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.bold,
               color: color,
             ),
