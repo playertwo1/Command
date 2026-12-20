@@ -11,9 +11,9 @@ enum _TwoFingerMode {
   zoom,
 }
 
-/// Manages multi-touch pointer tracking, two-finger tap recognition,
-/// pinch-zoom vs two-finger scroll disambiguation, direct-touch coordinate
-/// mapping, and tap ripple feedback for the trackpad.
+/// Manages multi-touch pointer tracking, two- and three-finger tap recognition,
+/// pinch-zoom vs two-finger scroll disambiguation, drag-lock state,
+/// direct-touch coordinate mapping, and tap ripple feedback for the trackpad.
 class TrackpadGestureController extends ChangeNotifier {
   static const Duration defaultTwoFingerTapTimeout = Duration(milliseconds: 300);
   static const Duration defaultTapRippleDuration = Duration(milliseconds: 350);
@@ -38,6 +38,7 @@ class TrackpadGestureController extends ChangeNotifier {
   final double scrollLockDistance;
 
   bool _directTouchMode;
+  bool _isDragLocked = false;
   Offset? _tapRipplePosition;
   Timer? _rippleTimer;
   bool _disposed = false;
@@ -47,7 +48,7 @@ class TrackpadGestureController extends ChangeNotifier {
   final Map<int, Offset> _pointerPositions = <int, Offset>{};
   final Set<int> _movedPointers = <int>{};
   int _maxPointerCountInGesture = 0;
-  bool _twoFingerTapCandidate = false;
+  bool _multiFingerTapCandidate = false;
   bool _pointerMovedBeyondSlop = false;
   Duration? _gestureStartTimestamp;
   bool _suppressNextSingleTap = false;
@@ -86,24 +87,62 @@ class TrackpadGestureController extends ChangeNotifier {
         _directTouchMode = initialDirectTouchMode;
 
   bool get directTouchMode => _directTouchMode;
+  bool get isDragLocked => _isDragLocked;
   int get pointerCount => _pointerCount;
   Offset? get tapRipplePosition => _tapRipplePosition;
 
   void toggleDirectTouchMode() {
-    _directTouchMode = !_directTouchMode;
-    _notify();
+    setDirectTouchMode(!_directTouchMode);
   }
 
   void setDirectTouchMode(bool enabled) {
     if (_directTouchMode == enabled) return;
+    if (enabled && _isDragLocked) {
+      unawaited(releaseDragLockIfActive());
+    }
     _directTouchMode = enabled;
     _notify();
+  }
+
+  Future<void> toggleDragLock() => setDragLock(!_isDragLocked);
+
+  Future<void> setDragLock(bool locked) async {
+    if (locked == _isDragLocked) return;
+    if (locked) {
+      if (_isInputBlocked() || _directTouchMode) return;
+      _isDragLocked = true;
+      _notify();
+      await _onMouseClick('left', action: 'down');
+    } else {
+      _isDragLocked = false;
+      _notify();
+      await _onMouseClick('left', action: 'up');
+    }
+  }
+
+  Future<void> releaseDragLockIfActive() async {
+    if (!_isDragLocked) return;
+    await setDragLock(false);
+  }
+
+  void clearDragLockState() {
+    if (!_isDragLocked) return;
+    _isDragLocked = false;
+    _notify();
+  }
+
+  void handleLeftButtonTap() {
+    if (_isDragLocked) {
+      unawaited(releaseDragLockIfActive());
+      return;
+    }
+    unawaited(_onMouseClick('left'));
   }
 
   void handlePointerDown(PointerDownEvent event) {
     if (_pointerDownPositions.isEmpty) {
       _maxPointerCountInGesture = 0;
-      _twoFingerTapCandidate = false;
+      _multiFingerTapCandidate = false;
       _pointerMovedBeyondSlop = false;
       _gestureStartTimestamp = event.timeStamp;
       _suppressNextSingleTap = false;
@@ -121,10 +160,12 @@ class TrackpadGestureController extends ChangeNotifier {
       _maxPointerCountInGesture = count;
     }
 
-    if (!_directTouchMode && _maxPointerCountInGesture == 2 && !_pointerMovedBeyondSlop) {
-      _twoFingerTapCandidate = true;
-    } else if (_maxPointerCountInGesture > 2) {
-      _twoFingerTapCandidate = false;
+    if (!_directTouchMode &&
+        (_maxPointerCountInGesture == 2 || _maxPointerCountInGesture == 3) &&
+        !_pointerMovedBeyondSlop) {
+      _multiFingerTapCandidate = true;
+    } else if (_maxPointerCountInGesture > 3) {
+      _multiFingerTapCandidate = false;
     }
 
     _pointerCount = count;
@@ -141,7 +182,7 @@ class TrackpadGestureController extends ChangeNotifier {
       }
       if (distance > touchSlop) {
         _pointerMovedBeyondSlop = true;
-        _twoFingerTapCandidate = false;
+        _multiFingerTapCandidate = false;
       }
     }
   }
@@ -152,24 +193,28 @@ class TrackpadGestureController extends ChangeNotifier {
     _movedPointers.remove(event.pointer);
     final count = _pointerDownPositions.length;
 
-    bool shouldSendTwoFingerRightClick = false;
+    String? multiFingerTapButton;
     if (count == 0) {
       final elapsed = _gestureStartTimestamp != null
           ? event.timeStamp - _gestureStartTimestamp!
           : Duration.zero;
       if (!_directTouchMode &&
-          _twoFingerTapCandidate &&
-          _maxPointerCountInGesture == 2 &&
+          _multiFingerTapCandidate &&
           !_pointerMovedBeyondSlop &&
           !_multiFingerGestureUsed &&
           elapsed <= twoFingerTapTimeout) {
-        shouldSendTwoFingerRightClick = true;
-        _suppressNextSingleTap = true;
+        if (_maxPointerCountInGesture == 2) {
+          multiFingerTapButton = 'right';
+          _suppressNextSingleTap = true;
+        } else if (_maxPointerCountInGesture == 3) {
+          multiFingerTapButton = 'middle';
+          _suppressNextSingleTap = true;
+        }
       } else if (_multiFingerGestureUsed || _maxPointerCountInGesture >= 2) {
         _suppressNextSingleTap = true;
       }
       _maxPointerCountInGesture = 0;
-      _twoFingerTapCandidate = false;
+      _multiFingerTapCandidate = false;
       _pointerMovedBeyondSlop = false;
       _gestureStartTimestamp = null;
       _multiFingerGestureUsed = false;
@@ -181,8 +226,8 @@ class TrackpadGestureController extends ChangeNotifier {
     _pointerCount = count;
     _notify();
 
-    if (shouldSendTwoFingerRightClick) {
-      unawaited(_onMouseClick('right'));
+    if (multiFingerTapButton != null) {
+      unawaited(_onMouseClick(multiFingerTapButton));
     }
   }
 
@@ -190,7 +235,7 @@ class TrackpadGestureController extends ChangeNotifier {
     _pointerDownPositions.remove(event.pointer);
     _pointerPositions.remove(event.pointer);
     _movedPointers.remove(event.pointer);
-    _twoFingerTapCandidate = false;
+    _multiFingerTapCandidate = false;
     final count = _pointerDownPositions.length;
     if (count == 0) {
       if (_multiFingerGestureUsed || _maxPointerCountInGesture >= 2) {
@@ -214,6 +259,10 @@ class TrackpadGestureController extends ChangeNotifier {
       return;
     }
     if (_pointerCount >= 2 || _multiFingerGestureUsed) {
+      return;
+    }
+    if (_isDragLocked) {
+      unawaited(releaseDragLockIfActive());
       return;
     }
     unawaited(_onMouseClick('left'));
@@ -270,7 +319,7 @@ class TrackpadGestureController extends ChangeNotifier {
     if (details.pointerCount >= 2) {
       if (_directTouchMode) {
         _multiFingerGestureUsed = true;
-        _twoFingerTapCandidate = false;
+        _multiFingerTapCandidate = false;
         _viewportController?.updateGesture(
           scale: details.scale,
           focalPoint: details.localFocalPoint,
@@ -280,7 +329,7 @@ class TrackpadGestureController extends ChangeNotifier {
 
       if (_twoFingerMode == _TwoFingerMode.zoom) {
         _multiFingerGestureUsed = true;
-        _twoFingerTapCandidate = false;
+        _multiFingerTapCandidate = false;
         _viewportController?.updateGesture(
           scale: _computeEffectiveScale(details.scale),
           focalPoint: details.localFocalPoint,
@@ -290,7 +339,7 @@ class TrackpadGestureController extends ChangeNotifier {
 
       if (_twoFingerMode == _TwoFingerMode.scroll) {
         _multiFingerGestureUsed = true;
-        _twoFingerTapCandidate = false;
+        _multiFingerTapCandidate = false;
         _onMouseScroll(
           details.focalPointDelta.dx.round(),
           details.focalPointDelta.dy.round(),
@@ -317,7 +366,7 @@ class TrackpadGestureController extends ChangeNotifier {
       if (scaleDelta >= pinchScaleThreshold && _viewportController != null) {
         _twoFingerMode = _TwoFingerMode.zoom;
         _multiFingerGestureUsed = true;
-        _twoFingerTapCandidate = false;
+        _multiFingerTapCandidate = false;
         _viewportController.updateGesture(
           scale: effectiveScale,
           focalPoint: details.localFocalPoint,
@@ -326,7 +375,7 @@ class TrackpadGestureController extends ChangeNotifier {
           _pendingScrollDelta.distance >= scrollLockDistance) {
         _twoFingerMode = _TwoFingerMode.scroll;
         _multiFingerGestureUsed = true;
-        _twoFingerTapCandidate = false;
+        _multiFingerTapCandidate = false;
         _onMouseScroll(
           _pendingScrollDelta.dx.round(),
           _pendingScrollDelta.dy.round(),

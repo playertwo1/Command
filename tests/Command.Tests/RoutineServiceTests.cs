@@ -23,29 +23,92 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void RoutineService_InitializesThreeDefaultPresets()
+        public void RoutineService_InitializesThreePortableDefaultPresets()
         {
             var service = new RoutineService(_appCatalog);
             var routines = service.GetRoutines();
 
             Assert.NotNull(routines);
-            Assert.True(routines.Count >= 3);
+            Assert.Equal(3, routines.Count);
 
-            var studyVault = routines.FirstOrDefault(r => r.Id == "preset_study_vault");
-            Assert.NotNull(studyVault);
-            Assert.True(studyVault.IsPreset);
-            Assert.True(studyVault.RequiresConfirmation);
-            Assert.Equal(2, studyVault.Steps.Count);
+            var quickCapture = routines.FirstOrDefault(r => r.Id == "preset_quick_capture");
+            Assert.NotNull(quickCapture);
+            Assert.True(quickCapture.IsPreset);
+            Assert.True(quickCapture.RequiresConfirmation);
+            Assert.Equal(2, quickCapture.Steps.Count);
 
-            var devOrbit = routines.FirstOrDefault(r => r.Id == "preset_dev_orbit");
-            Assert.NotNull(devOrbit);
-            Assert.True(devOrbit.IsPreset);
-            Assert.True(devOrbit.RequiresConfirmation);
+            var focusMode = routines.FirstOrDefault(r => r.Id == "preset_focus_mode");
+            Assert.NotNull(focusMode);
+            Assert.True(focusMode.IsPreset);
+            Assert.True(focusMode.RequiresConfirmation);
+            Assert.Equal(2, focusMode.Steps.Count);
 
-            var focusCleanup = routines.FirstOrDefault(r => r.Id == "preset_focus_cleanup");
-            Assert.NotNull(focusCleanup);
-            Assert.True(focusCleanup.IsPreset);
-            Assert.True(focusCleanup.RequiresConfirmation);
+            var lockWorkstation = routines.FirstOrDefault(r => r.Id == "preset_lock_workstation");
+            Assert.NotNull(lockWorkstation);
+            Assert.True(lockWorkstation.IsPreset);
+            Assert.True(lockWorkstation.RequiresConfirmation);
+            Assert.Equal(2, lockWorkstation.Steps.Count);
+
+            // Personal author presets must no longer be seeded.
+            Assert.DoesNotContain(routines, r => r.Id == "preset_study_vault");
+            Assert.DoesNotContain(routines, r => r.Id == "preset_dev_orbit");
+            Assert.DoesNotContain(routines, r => r.Id == "preset_focus_cleanup");
+            foreach (var r in routines)
+            {
+                Assert.DoesNotContain("notefael", r.Description ?? "", StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("orbit", r.Description ?? "", StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("NexusVault", r.Description ?? "", StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain(r.Steps, s => string.Equals(s.TargetId, "test_notepad", StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        [Fact]
+        public async Task RoutineService_AllDefaultPresets_ValidateAndExecuteWithoutMissingApps()
+        {
+            var service = new RoutineService(_appCatalog);
+            foreach (var preset in service.GetRoutines())
+            {
+                var result = await service.ExecuteRoutineAsync(preset.Id, confirmed: true);
+                Assert.Equal("succeeded", result.OverallStatus);
+                Assert.Equal(preset.Steps.Count, result.StepResults.Count);
+                Assert.All(result.StepResults, s => Assert.Equal("succeeded", s.Status));
+            }
+        }
+
+        [Fact]
+        public void RoutineService_PreservesExistingRoutinesJsonWithoutOverwrite()
+        {
+            var storagePath = Path.Combine(Path.GetTempPath(), $"command-existing-routines-{Guid.NewGuid():N}.json");
+            try
+            {
+                var customJson = """
+                [
+                  {
+                    "id": "user_custom_1",
+                    "name": "Minha Rotina Existente",
+                    "description": "Criada antes da atualização",
+                    "icon": "star",
+                    "isPreset": false,
+                    "requiresConfirmation": true,
+                    "steps": [
+                      { "stepId": "s1", "actionType": "delay", "targetId": "", "delayMs": 100, "continueOnError": false }
+                    ]
+                  }
+                ]
+                """;
+                File.WriteAllText(storagePath, customJson);
+
+                var service = new RoutineService(_appCatalog, storagePath: storagePath);
+                var routines = service.GetRoutines();
+
+                var single = Assert.Single(routines);
+                Assert.Equal("user_custom_1", single.Id);
+                Assert.Equal("Minha Rotina Existente", single.Name);
+            }
+            finally
+            {
+                if (File.Exists(storagePath)) File.Delete(storagePath);
+            }
         }
 
         [Fact]
@@ -77,17 +140,17 @@ namespace Command.Tests
             };
             Assert.Throws<InvalidOperationException>(() => service.SaveCustomRoutine(routineWithCmd));
 
-            // 3. Rejeita app.kill em app protegido (obsidian possui CanKill=false)
-            var routineKillObsidian = new RoutineDefinitionDto
+            // 3. Rejeita app.kill em app protegido (calc possui CanKill=false)
+            var routineKillCalc = new RoutineDefinitionDto
             {
-                Id = "custom_kill_obsidian",
-                Name = "Encerrar Obsidian",
+                Id = "custom_kill_calc",
+                Name = "Encerrar Calculadora",
                 Steps = new List<RoutineStepDto>
                 {
-                    new() { ActionType = "app.kill", TargetId = "obsidian" }
+                    new() { ActionType = "app.kill", TargetId = "calc" }
                 }
             };
-            Assert.Throws<InvalidOperationException>(() => service.SaveCustomRoutine(routineKillObsidian));
+            Assert.Throws<InvalidOperationException>(() => service.SaveCustomRoutine(routineKillCalc));
 
             // 4. Rejeita tipo de ação arbitrária desconhecida
             var routineInvalidAction = new RoutineDefinitionDto
@@ -115,7 +178,7 @@ namespace Command.Tests
                 Icon = "star",
                 Steps = new List<RoutineStepDto>
                 {
-                    new() { ActionType = "app.launch", TargetId = "obsidian", DelayMs = 200 },
+                    new() { ActionType = "app.launch", TargetId = "notepad", DelayMs = 200 },
                     new() { ActionType = "delay", DelayMs = 500 }
                 }
             };
@@ -136,9 +199,9 @@ namespace Command.Tests
             var service = new RoutineService(_appCatalog);
 
             // Preset agora pode ser excluído conforme solicitado pelo usuário (v1.6 Fase R4)
-            bool deletedPreset = service.DeleteCustomRoutine("preset_study_vault");
+            bool deletedPreset = service.DeleteCustomRoutine("preset_quick_capture");
             Assert.True(deletedPreset);
-            Assert.Null(service.GetRoutine("preset_study_vault"));
+            Assert.Null(service.GetRoutine("preset_quick_capture"));
 
             // Rotina customizada pode ser deletada
             var custom = new RoutineDefinitionDto
@@ -232,7 +295,7 @@ namespace Command.Tests
             var service = new RoutineService(_appCatalog);
 
             // Sem confirmação explícita -> abortado
-            var response = await service.ExecuteRoutineAsync("preset_study_vault", confirmed: false);
+            var response = await service.ExecuteRoutineAsync("preset_quick_capture", confirmed: false);
 
             Assert.Equal("aborted", response.OverallStatus);
             Assert.Empty(response.StepResults);
