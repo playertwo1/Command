@@ -19,12 +19,12 @@ class StatusTempHistoryCard extends StatelessWidget {
 
   Widget _buildMetric(
     ThemeData theme,
-    StatusTheme status,
+    CommandColors colors,
     String label,
     double? now,
     List<double> values,
   ) {
-    final color = thermalColor(now, status);
+    final color = thermalColor(now, colors);
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -77,7 +77,7 @@ class StatusTempHistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
+    final colors = CommandColors.of(context);
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -96,16 +96,16 @@ class StatusTempHistoryCard extends StatelessWidget {
               leading: Icon(
                 Icons.device_thermostat,
                 size: 20,
-                color: status.accent,
+                color: theme.colorScheme.primary,
               ),
               title: tr('Histórico de Temperatura (60s)'),
             ),
             const SizedBox(height: 14),
             Row(
               children: [
-                _buildMetric(theme, status, 'CPU', stats.cpuTempC, _series((s) => s.cpuTempC)),
+                _buildMetric(theme, colors, 'CPU', stats.cpuTempC, _series((s) => s.cpuTempC)),
                 const SizedBox(width: 16),
-                _buildMetric(theme, status, 'GPU', stats.gpuTempC, _series((s) => s.gpuTempC)),
+                _buildMetric(theme, colors, 'GPU', stats.gpuTempC, _series((s) => s.gpuTempC)),
               ],
             ),
           ],

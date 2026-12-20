@@ -828,7 +828,7 @@ class ConfigPageState extends State<ConfigPage> {
                           dense: true,
                           leading: Icon(
                             Icons.computer,
-                            color: StatusTheme.of(context).accent,
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                           title: Text(
                             dev.name,
@@ -877,67 +877,66 @@ class ConfigPageState extends State<ConfigPage> {
               ],
               if (_scanReturnedEmpty && _discoveredDevices.isEmpty) ...[
                 const SizedBox(height: 12),
-                Card(
-                  key: const ValueKey('empty_lan_scan_card'),
-                  color: StatusTheme.of(context).warning.withValues(alpha: 0.1),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: StatusTheme.of(context)
-                          .warning
-                          .withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
+                Builder(
+                  builder: (context) {
+                    final cmdColors = CommandColors.of(context);
+                    return Card(
+                      key: const ValueKey('empty_lan_scan_card'),
+                      color: cmdColors.warning.withValues(alpha: 0.1),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: cmdColors.warning.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Icon(
-                              Icons.wifi_find,
-                              color: StatusTheme.onTintedSurface(
-                                StatusTheme.of(context).warning,
-                                Theme.of(context).colorScheme.surface,
-                                tintAlpha: 0.1,
-                              ),
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                tr('Nenhum PC encontrado na rede local'),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.wifi_find,
+                                  color: cmdColors.warning,
+                                  size: 20,
                                 ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    tr('Nenhum PC encontrado na rede local'),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tr(
+                                'Execute o diagnóstico guiado para verificar Wi-Fi, sub-rede, mDNS (UDP 5353) e portas da Bridge.',
+                              ),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: FilledButton.tonalIcon(
+                                key: const ValueKey(
+                                  'run_diagnostics_empty_scan_button',
+                                ),
+                                onPressed: _openTroubleshooter,
+                                icon: const Icon(Icons.troubleshoot, size: 16),
+                                label: Text(tr('Executar Diagnóstico')),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          tr(
-                            'Execute o diagnóstico guiado para verificar Wi-Fi, sub-rede, mDNS (UDP 5353) e portas da Bridge.',
-                          ),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton.tonalIcon(
-                            key: const ValueKey(
-                              'run_diagnostics_empty_scan_button',
-                            ),
-                            onPressed: _openTroubleshooter,
-                            icon: const Icon(Icons.troubleshoot, size: 16),
-                            label: Text(tr('Executar Diagnóstico')),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                      ),
+                    );
+                  },
                 ),
               ],
               const SizedBox(height: 16),

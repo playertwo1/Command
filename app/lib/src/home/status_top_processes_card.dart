@@ -39,7 +39,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
   Widget _buildTopProcessRow(
     TopProcessItem proc,
     ThemeData theme,
-    StatusTheme status, {
+    CommandColors colors, {
     required bool isMemory,
   }) {
     final valStr = isMemory
@@ -97,7 +97,9 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
               fontFamily: 'monospace',
               fontWeight: FontWeight.w600,
               fontSize: 12,
-              color: isMemory ? status.info : status.accent,
+              color: isMemory
+                  ? colors.info
+                  : theme.colorScheme.primary,
             ),
           ),
         ],
@@ -108,12 +110,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
-    final selectedTabFg = StatusTheme.onTintedSurface(
-      status.accent,
-      theme.colorScheme.surface,
-      tintAlpha: 0.25,
-    );
+    final colors = CommandColors.of(context);
     final sortIndex = _effectiveSortIndex;
     final procs = sortIndex == 0
         ? (widget.topProcesses?.byMemory ?? const <TopProcessItem>[])
@@ -141,7 +138,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                     Icon(
                       Icons.analytics_outlined,
                       size: 20,
-                      color: status.accent,
+                      color: theme.colorScheme.primary,
                     ),
                     const SizedBox(width: 8),
                     Text(
@@ -180,12 +177,16 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
                           color: sortIndex == 0
-                              ? status.accent.withValues(alpha: 0.25)
+                              ? theme.colorScheme.primary.withValues(
+                                  alpha: 0.25,
+                                )
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
                           border: sortIndex == 0
                               ? Border.all(
-                                  color: status.accent.withValues(alpha: 0.6),
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: 0.6,
+                                  ),
                                 )
                               : null,
                         ),
@@ -198,7 +199,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                                   ? FontWeight.bold
                                   : FontWeight.normal,
                               color: sortIndex == 0
-                                  ? selectedTabFg
+                                  ? theme.colorScheme.primary
                                   : theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -216,12 +217,16 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
                           color: sortIndex == 1
-                              ? status.accent.withValues(alpha: 0.25)
+                              ? theme.colorScheme.primary.withValues(
+                                  alpha: 0.25,
+                                )
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
                           border: sortIndex == 1
                               ? Border.all(
-                                  color: status.accent.withValues(alpha: 0.6),
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: 0.6,
+                                  ),
                                 )
                               : null,
                         ),
@@ -234,7 +239,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                                   ? FontWeight.bold
                                   : FontWeight.normal,
                               color: sortIndex == 1
-                                  ? selectedTabFg
+                                  ? theme.colorScheme.primary
                                   : theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -269,7 +274,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
                 _buildTopProcessRow(
                   proc,
                   theme,
-                  status,
+                  colors,
                   isMemory: sortIndex == 0,
                 ),
                 if (proc != procs.last)

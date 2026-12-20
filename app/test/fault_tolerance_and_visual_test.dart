@@ -6,8 +6,8 @@ import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -95,7 +95,6 @@ void main() {
         find.text('Ação protegida: Acessar Backup Criptografado'),
         findsOneWidget,
       );
-
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
 

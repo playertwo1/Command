@@ -1,6 +1,5 @@
+import 'package:command/core/theme/command_colors.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../theme/status_theme.dart';
 
 /// Semantic state categories rendered by [SectionStateView].
 ///
@@ -50,20 +49,20 @@ class SectionStateView extends StatelessWidget {
     };
   }
 
-  Color _resolvedAccent(ColorScheme colors, StatusTheme status) =>
+  Color _resolvedAccent(ColorScheme scheme, CommandColors commandColors) =>
       switch (kind) {
-        SectionStateKind.loading => status.accent,
-        SectionStateKind.offline => status.error,
-        SectionStateKind.empty => colors.onSurfaceVariant,
-        SectionStateKind.error => status.error,
+        SectionStateKind.loading => scheme.primary,
+        SectionStateKind.offline => commandColors.danger,
+        SectionStateKind.empty => scheme.onSurfaceVariant,
+        SectionStateKind.error => commandColors.danger,
       };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final status = StatusTheme.of(context);
-    final accent = _resolvedAccent(colors, status);
+    final commandColors = CommandColors.of(context);
+    final accent = _resolvedAccent(colors, commandColors);
     final shouldShowSpinner = showSpinner ?? (kind == SectionStateKind.loading);
 
     return Padding(
