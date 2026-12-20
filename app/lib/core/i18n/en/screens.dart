@@ -716,6 +716,40 @@ const Map<String, String> enScreens = {
       'Failed to validate authentication with the Bridge.',
   'Tente reconectar ou refaça o pareamento via QR Code.':
       'Try reconnecting or re-pair via QR Code.',
+  'Porta de controle HTTPS ({port})': 'HTTPS control port ({port})',
+  'Autenticação (Bearer HTTPS)': 'Authentication (Bearer HTTPS)',
+  'Validando credencial do dispositivo via HTTPS…':
+      'Validating device credential over HTTPS…',
+  'Verificação ignorada porque o certificado HTTPS da Bridge não foi validado.':
+      'Check skipped because the Bridge HTTPS certificate could not be validated.',
+  'Verificação ignorada porque a porta HTTPS de controle não respondeu.':
+      'Check skipped because the HTTPS control port did not respond.',
+  'Refaça o pareamento via QR para atualizar o certificado antes de validar o token.':
+      'Re-pair via QR to update the certificate before validating the token.',
+  'Resolva primeiro a conectividade da porta HTTPS para validar a credencial do dispositivo.':
+      'Resolve HTTPS port connectivity first to validate the device credential.',
+  'Porta HTTPS {port} acessível com certificado validado ({ms} ms).':
+      'HTTPS port {port} reachable with verified certificate ({ms} ms).',
+  'Servidor HTTPS respondeu com status {code} na porta {port}.':
+      'HTTPS server responded with status {code} on port {port}.',
+  'Certificado TLS da Bridge não corresponde ao pin salvo (porta {port}).':
+      'Bridge TLS certificate does not match the saved pin (port {port}).',
+  'O certificado do PC foi regenerado ou alterado. Use "Re-parear via QR" para atualizar a confiança do dispositivo.':
+      'The PC certificate was regenerated or changed. Use "Re-pair via QR" to refresh device trust.',
+  'Falha de rede na porta HTTPS {port}.': 'Network failure on HTTPS port {port}.',
+  'Não foi possível validar a porta HTTPS {port}.':
+      'Could not validate HTTPS port {port}.',
+  'Credencial do dispositivo aceita pela Bridge via HTTPS.':
+      'Device credential accepted by the Bridge over HTTPS.',
+  'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).':
+      'Device token revoked or rejected by the Bridge (HTTP {code}).',
+  'O pareamento foi revogado ou expirou no PC. Use "Re-parear via QR" para autorizar este dispositivo novamente.':
+      'Pairing was revoked or expired on the PC. Use "Re-pair via QR" to authorize this device again.',
+  'Tempo esgotado ao validar a credencial via HTTPS.':
+      'Timed out while validating the credential over HTTPS.',
+  'Re-parear via QR': 'Re-pair via QR',
+  'Escaneie o novo QR no PC para atualizar o certificado e a credencial':
+      'Scan the new QR on the PC to update the certificate and credential',
 
   // Sugestões de comandos rápidos locais
   'abrir obsidian': 'Open Obsidian',
