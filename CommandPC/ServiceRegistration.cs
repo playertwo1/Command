@@ -57,6 +57,7 @@ namespace Command
             services.AddSingleton<IRemoteControlSessionService, RemoteControlSessionService>();
             services.AddSingleton<OperationIdempotencyStore>();
             services.AddSingleton<IsolatedCollectorRunner>();
+            services.AddSingleton<LocalTaskIntentParser>();
             services.AddSingleton<ILegacyDataMigrationService, LegacyDataMigrationService>();
             services.AddHostedSingleton<TimerService>();
             services.AddHostedSingleton<InfoService>();

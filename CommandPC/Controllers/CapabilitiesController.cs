@@ -65,7 +65,13 @@ namespace Command.Controllers
                     "1.16.0",
                     "FullControl",
                     isFullControl ? null : CommandErrorCodes.PermissionDenied),
-                ["assistant.text"] = new("assistant.text", false, false, "1.17.0", "FullControl", "PLANNED_T1"),
+                ["assistant.text"] = new(
+                    "assistant.text",
+                    true,
+                    isFullControl,
+                    "1.16.0",
+                    "FullControl",
+                    isFullControl ? null : CommandErrorCodes.PermissionDenied),
                 ["voice.dictation"] = new("voice.dictation", false, false, "1.17.0", "FullControl", "PLANNED_T2"),
                 ["alerts.history"] = new("alerts.history", false, false, "1.18.0", "ViewerOnly", "PLANNED_U8"),
             };
