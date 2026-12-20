@@ -1,5 +1,13 @@
 # STATE — ponto de retomada
 
+**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md)** — **T1 implementada** (`LocalTaskIntentParser` PT-BR offline sem IA, `AssistantController` em `/api/v1/assistant/plan` e `/catalog`, negação/ambiguidade/conteúdo citado/dictation bloqueado, idempotência, `assistant.text` habilitado em `/api/v1/capabilities`). Evidência: `dotnet test` **843/843 PASS**. Teste físico S25/Windows: `NOT_RUN`. Próxima fase: **T2**.
+
+- **U3 implementada** (commit `a857b28c`): `ViewportCoordinateMapper`, `MonitorInfoDto`, `GET /api/v1/stream/monitors`. `dotnet test` **836/836 PASS**, `flutter test` **5/5 PASS**.
+
+- **U2 implementada** (commit `e7266444`): `[Authorize]` em `/api/stream` e `/api/v1/stream`, `expiresAtUtc`/`timeoutSeconds`, `EndSession` 403 para não-dono, `POST /api/v1/pairing/devices/{id}/role` com revogação imediata no downgrade. `dotnet test` **834/834 PASS**.
+
+- **U1 implementada** (commit `b30c88f0`): contratos `UnifiedContracts`, `OperationIdempotencyStore`, `IsolatedCollectorRunner`, `GET /api/v1/capabilities`, espelho Dart `unified_contracts.dart`, [CONTRATOS-U1.md](docs/CONTRATOS-U1.md). `dotnet test` **830/830 PASS**, `flutter test test/unified_contracts_test.dart` **2/2 PASS**, `check.py --strict` **PASS**. Baseline Flutter completo: 781 PASS / 49 FAIL pré-existentes (`packages/material_ui/shaders/ink_sparkle.frag`).
+
 **18/12/2026 · [Roadmap unificado](ROADMAP_UNIFICADO.md)** — próxima fase U1, contratos e medições. [Estudo e preservação](docs/ESTUDO-REMOTO.md). Planejamento registrado. Implementação, migração e homologação física NOT_RUN. H0 e pendências anteriores permanecem abertas. As indicações de próxima fase abaixo são históricas.
 
 [Galeria de referência](docs/roadmap/unificado/galeria.html) · 13 fases detalhadas, 92 telas e estados, 13 pranchas de fluxo. Revisão visual 02 com Roboto Flex, JetBrains Mono e ícones Lucide ([licença](docs/roadmap/unificado/LICENCA-LUCIDE.txt)). Referências baseadas no Status Amethyst e no trackpad Flutter. Propostas estáticas com dados fictícios. Aceite visual e testes físicos NOT_RUN. Próximo checkpoint [CP-U1](docs/roadmap/unificado/U1.md).
