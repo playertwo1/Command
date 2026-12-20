@@ -151,7 +151,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
                 key: const Key('self_revoke_warning_banner'),
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.14),
+                  color: StatusTheme.of(context).warning.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: Colors.amberAccent.withValues(alpha: 0.45),
@@ -351,7 +351,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
               key: const Key('paired_devices_error_banner'),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.red.withValues(alpha: 0.15),
+                color: StatusTheme.of(context).error.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: Colors.redAccent.withValues(alpha: 0.35),

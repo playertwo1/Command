@@ -840,7 +840,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       key: const Key('encrypted_restore_summary_card'),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.green.withValues(alpha: 0.12),
+        color: StatusTheme.of(context).success.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.greenAccent.withValues(alpha: 0.7)),
       ),

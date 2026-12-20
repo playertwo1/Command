@@ -884,10 +884,13 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                           final status = Injector.get<SignalRService>()
                               .connectionStatus
                               .watch(context);
-                          Color color = Colors.grey;
-                          if (status == "Connected") color = Colors.green;
+                          final statusTheme = StatusTheme.of(context);
+                          Color color = statusTheme.neutral;
+                          if (status == "Connected") {
+                            color = statusTheme.success;
+                          }
                           if (status.startsWith("Conn Error")) {
-                            color = Colors.red;
+                            color = statusTheme.error;
                           }
                           return IconButton(
                             onPressed: () {
