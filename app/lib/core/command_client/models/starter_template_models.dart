@@ -33,6 +33,8 @@ class StarterTemplateSummary {
   final int rows;
   final int columns;
   final int buttonCount;
+  final List<String> autoSwitchApps;
+  final String? requiredIntegration;
   final List<StarterTemplateButtonPreview> previewButtons;
 
   const StarterTemplateSummary({
@@ -44,11 +46,15 @@ class StarterTemplateSummary {
     required this.rows,
     required this.columns,
     required this.buttonCount,
+    this.autoSwitchApps = const [],
+    this.requiredIntegration,
     required this.previewButtons,
   });
 
   factory StarterTemplateSummary.fromJson(Map<String, dynamic> json) {
     final rawButtons = json['previewButtons'] as List? ?? const [];
+    final rawAutoSwitch = json['autoSwitchApps'] as List? ?? const [];
+    final rawIntegration = json['requiredIntegration'] as String?;
     return StarterTemplateSummary(
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
@@ -58,6 +64,14 @@ class StarterTemplateSummary {
       rows: (json['rows'] as num?)?.toInt() ?? 3,
       columns: (json['columns'] as num?)?.toInt() ?? 4,
       buttonCount: (json['buttonCount'] as num?)?.toInt() ?? rawButtons.length,
+      autoSwitchApps: rawAutoSwitch
+          .map((e) => '$e'.trim())
+          .where((e) => e.isNotEmpty)
+          .toList(),
+      requiredIntegration:
+          rawIntegration != null && rawIntegration.trim().isNotEmpty
+              ? rawIntegration.trim()
+              : null,
       previewButtons: rawButtons
           .whereType<Map>()
           .map((m) => StarterTemplateButtonPreview.fromJson(Map<String, dynamic>.from(m)))

@@ -14,6 +14,7 @@ class ConnectionCheckResult {
   final String summary;
   final String? remediation;
   final int? durationMs;
+  final bool requiresRepair;
 
   const ConnectionCheckResult({
     required this.id,
@@ -22,20 +23,24 @@ class ConnectionCheckResult {
     required this.summary,
     this.remediation,
     this.durationMs,
+    this.requiresRepair = false,
   });
 
   ConnectionCheckResult copyWith({
+    String? title,
     TroubleshootStatus? status,
     String? summary,
     String? remediation,
     int? durationMs,
+    bool? requiresRepair,
   }) => ConnectionCheckResult(
     id: id,
-    title: title,
+    title: title ?? this.title,
     status: status ?? this.status,
     summary: summary ?? this.summary,
     remediation: remediation ?? this.remediation,
     durationMs: durationMs ?? this.durationMs,
+    requiresRepair: requiresRepair ?? this.requiresRepair,
   );
 
   Map<String, dynamic> toJson({required bool sanitize}) => {
@@ -48,6 +53,7 @@ class ConnectionCheckResult {
           ? ConnectionEventLog.sanitizeText(remediation!)
           : remediation,
     if (durationMs != null) 'durationMs': durationMs,
+    if (requiresRepair) 'requiresRepair': true,
   };
 }
 

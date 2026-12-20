@@ -221,7 +221,7 @@ void main() {
       // Encrypted backup appears once (in Backup section) and not duplicated in SecurityCenterCard.
       expect(find.byKey(const Key('config_encrypted_backup_tile')), findsOneWidget);
       expect(find.byKey(const Key('btn_open_encrypted_backup')), findsNothing);
-      expect(find.text('Backup Criptografado (AES-256)'), findsOneWidget);
+      expect(find.text('Backup Protegido por Senha'), findsOneWidget);
 
       // Required keys remain present.
       expect(find.byKey(const Key('switch_biometric_guard')), findsOneWidget);
@@ -285,7 +285,7 @@ void main() {
       expect(find.text('Guardião de Segurança'), findsOneWidget);
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
-      expect(find.text('Exportar Backup'), findsNothing);
+      expect(find.text('Salvar Backup Protegido'), findsNothing);
 
       // Entering valid PIN opens EncryptedBackupSheet.
       await tester.tap(backupTile);
@@ -294,8 +294,9 @@ void main() {
       await tester.tap(find.text('Autorizar'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Exportar Backup'), findsOneWidget);
-      expect(find.text('Restaurar Backup'), findsOneWidget);
+      expect(find.text('Exportar'), findsOneWidget);
+      expect(find.text('Restaurar'), findsOneWidget);
+      expect(find.text('Salvar Backup Protegido'), findsOneWidget);
     },
   );
 

@@ -47,6 +47,7 @@ class ConnectionTroubleshooterService {
   final Future<List<DiscoveredCommandDevice>> Function(Duration timeout)?
       _discoverDevices;
   final http.Client? _httpClient;
+  final http.Client Function(PinnedTlsConfig config) _pinnedClientFactory;
   final Future<TcpProbeOutcome> Function(String host, int port, Duration timeout)?
       _probeTcpPort;
   final ConnectionEventLog _eventLog;
@@ -56,12 +57,14 @@ class ConnectionTroubleshooterService {
     Future<List<DiscoveredCommandDevice>> Function(Duration timeout)?
         discoverDevices,
     http.Client? httpClient,
+    http.Client Function(PinnedTlsConfig config)? pinnedClientFactory,
     Future<TcpProbeOutcome> Function(String host, int port, Duration timeout)?
         probeTcpPort,
     ConnectionEventLog? eventLog,
   })  : _getLocalWifiIp = getLocalWifiIp,
         _discoverDevices = discoverDevices,
         _httpClient = httpClient,
+        _pinnedClientFactory = pinnedClientFactory ?? createPinnedHttpClient,
         _probeTcpPort = probeTcpPort,
         _eventLog = eventLog ?? ConnectionEventLog.instance;
 
@@ -245,8 +248,11 @@ class ConnectionTroubleshooterService {
     final probePort = effectiveIp != null
         ? effectivePort
         : (discovered.firstOrNull?.port ?? effectivePort);
-    final probeControlPort =
-        discovered.firstOrNull?.controlPort ?? defaultControlPort;
+    final probeControlPort = int.tryParse(pc?.controlPort ?? '') ??
+        discovered.firstOrNull?.controlPort ??
+        defaultControlPort;
+    final certificatePin = pc?.controlCertificatePin?.trim();
+    final usePinnedControl = !kIsWeb && (pc?.hasPinnedControl ?? false);
 
     // 4. HTTP /api/ping
     checks[3] = checks[3].copyWith(
@@ -278,8 +284,10 @@ class ConnectionTroubleshooterService {
     }
     emit();
 
-    // 5. Porta HTTPS de controle (4788)
+    // 5. Porta HTTPS de controle
+    final httpsTitle = _httpsControlTitle(probeControlPort);
     checks[4] = checks[4].copyWith(
+      title: httpsTitle,
       status: TroubleshootStatus.running,
       summary: tr('Verificando porta HTTPS {port}…', {
         'port': '$probeControlPort',
@@ -298,14 +306,22 @@ class ConnectionTroubleshooterService {
         probeHost,
         probeControlPort,
         boundedTimeout,
+        certificatePin: certificatePin,
       );
     }
+    final httpsControlReachable = checks[4].status == TroubleshootStatus.pass;
     emit();
 
-    // 6. Autenticação (API Key)
+    // 6. Autenticação (Bearer HTTPS ou API Key legada)
+    final authTitle = usePinnedControl
+        ? tr('Autenticação (Bearer HTTPS)')
+        : tr('Autenticação (API Key)');
     checks[5] = checks[5].copyWith(
+      title: authTitle,
       status: TroubleshootStatus.running,
-      summary: tr('Validando chave de autenticação (API Key)…'),
+      summary: usePinnedControl
+          ? tr('Validando credencial do dispositivo via HTTPS…')
+          : tr('Validando chave de autenticação (API Key)…'),
     );
     emit();
 
@@ -315,6 +331,35 @@ class ConnectionTroubleshooterService {
         summary: tr('Nenhum PC selecionado para testar autenticação.'),
         durationMs: 0,
       );
+    } else if (usePinnedControl) {
+      if (!httpsControlReachable) {
+        checks[5] = checks[5].copyWith(
+          status: TroubleshootStatus.warning,
+          summary: checks[4].requiresRepair
+              ? tr(
+                  'Verificação ignorada porque o certificado HTTPS da Bridge não foi validado.',
+                )
+              : tr(
+                  'Verificação ignorada porque a porta HTTPS de controle não respondeu.',
+                ),
+          remediation: checks[4].requiresRepair
+              ? tr(
+                  'Refaça o pareamento via QR para atualizar o certificado antes de validar o token.',
+                )
+              : tr(
+                  'Resolva primeiro a conectividade da porta HTTPS para validar a credencial do dispositivo.',
+                ),
+          durationMs: 0,
+        );
+      } else {
+        checks[5] = await _probePinnedAuth(
+          probeHost,
+          probeControlPort,
+          certificatePin!,
+          pc!.controlCredential!,
+          boundedTimeout,
+        );
+      }
     } else if (!httpReachable) {
       checks[5] = checks[5].copyWith(
         status: TroubleshootStatus.warning,
@@ -525,11 +570,28 @@ class ConnectionTroubleshooterService {
     }
   }
 
+  String _httpsControlTitle(int port) => port == defaultControlPort
+      ? tr('Porta de controle HTTPS (4788)')
+      : tr('Porta de controle HTTPS ({port})', {'port': '$port'});
+
   Future<ConnectionCheckResult> _probeHttpsControlPort(
     String host,
     int port,
-    Duration timeout,
-  ) async {
+    Duration timeout, {
+    String? certificatePin,
+  }) async {
+    final title = _httpsControlTitle(port);
+    final trimmedPin = certificatePin?.trim();
+    if (!kIsWeb && trimmedPin != null && trimmedPin.isNotEmpty) {
+      return _probePinnedHttpsPing(
+        host,
+        port,
+        trimmedPin,
+        timeout,
+        title: title,
+      );
+    }
+
     final sw = Stopwatch()..start();
     final outcome = _probeTcpPort != null
         ? await _probeTcpPort(host, port, timeout)
@@ -540,7 +602,7 @@ class ConnectionTroubleshooterService {
       case TcpProbeOutcome.reachable:
         return ConnectionCheckResult(
           id: 'https_control',
-          title: tr('Porta de controle HTTPS (4788)'),
+          title: title,
           status: TroubleshootStatus.pass,
           summary: tr('Porta HTTPS {port} acessível ({ms} ms).', {
             'port': '$port',
@@ -551,7 +613,7 @@ class ConnectionTroubleshooterService {
       case TcpProbeOutcome.refused:
         return ConnectionCheckResult(
           id: 'https_control',
-          title: tr('Porta de controle HTTPS (4788)'),
+          title: title,
           status: TroubleshootStatus.fail,
           summary: tr('Conexão recusada na porta HTTPS {port}.', {
             'port': '$port',
@@ -565,7 +627,7 @@ class ConnectionTroubleshooterService {
       case TcpProbeOutcome.timeout:
         return ConnectionCheckResult(
           id: 'https_control',
-          title: tr('Porta de controle HTTPS (4788)'),
+          title: title,
           status: TroubleshootStatus.fail,
           summary: tr('Tempo esgotado na porta HTTPS {port}.', {
             'port': '$port',
@@ -579,7 +641,7 @@ class ConnectionTroubleshooterService {
       case TcpProbeOutcome.error:
         return ConnectionCheckResult(
           id: 'https_control',
-          title: tr('Porta de controle HTTPS (4788)'),
+          title: title,
           status: TroubleshootStatus.warning,
           summary: tr('Não foi possível verificar a porta HTTPS {port}.', {
             'port': '$port',
@@ -589,6 +651,255 @@ class ConnectionTroubleshooterService {
           ),
           durationMs: sw.elapsedMilliseconds,
         );
+    }
+  }
+
+  Future<ConnectionCheckResult> _probePinnedHttpsPing(
+    String host,
+    int port,
+    String certificatePin,
+    Duration timeout, {
+    required String title,
+  }) async {
+    final sw = Stopwatch()..start();
+    final config = PinnedTlsConfig(
+      host: host,
+      port: port,
+      certificatePin: certificatePin.toLowerCase(),
+    );
+    final client = _pinnedClientFactory(config);
+    try {
+      final uri = Uri.parse('https://$host:$port/api/ping');
+      final response = await client.get(uri).timeout(timeout);
+      sw.stop();
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ConnectionCheckResult(
+          id: 'https_control',
+          title: title,
+          status: TroubleshootStatus.pass,
+          summary: tr(
+            'Porta HTTPS {port} acessível com certificado validado ({ms} ms).',
+            {
+              'port': '$port',
+              'ms': '${sw.elapsedMilliseconds}',
+            },
+          ),
+          durationMs: sw.elapsedMilliseconds,
+        );
+      }
+      return ConnectionCheckResult(
+        id: 'https_control',
+        title: title,
+        status: TroubleshootStatus.fail,
+        summary: tr('Servidor HTTPS respondeu com status {code} na porta {port}.', {
+          'code': '${response.statusCode}',
+          'port': '$port',
+        }),
+        remediation: tr(
+          'Reinicie o Command Bridge no PC para reativar o listener HTTPS da porta {port}.',
+          {'port': '$port'},
+        ),
+        durationMs: sw.elapsedMilliseconds,
+      );
+    } on TlsException {
+      sw.stop();
+      return ConnectionCheckResult(
+        id: 'https_control',
+        title: title,
+        status: TroubleshootStatus.fail,
+        summary: tr(
+          'Certificado TLS da Bridge não corresponde ao pin salvo (porta {port}).',
+          {'port': '$port'},
+        ),
+        remediation: tr(
+          'O certificado do PC foi regenerado ou alterado. Use "Re-parear via QR" para atualizar a confiança do dispositivo.',
+        ),
+        durationMs: sw.elapsedMilliseconds,
+        requiresRepair: true,
+      );
+    } on TimeoutException {
+      sw.stop();
+      return ConnectionCheckResult(
+        id: 'https_control',
+        title: title,
+        status: TroubleshootStatus.fail,
+        summary: tr('Tempo esgotado na porta HTTPS {port}.', {
+          'port': '$port',
+        }),
+        remediation: tr(
+          'Use "Liberar no firewall (rede local)" na bandeja do Windows para liberar a porta TCP {port}.',
+          {'port': '$port'},
+        ),
+        durationMs: sw.elapsedMilliseconds,
+      );
+    } on SocketException catch (e) {
+      sw.stop();
+      final msg = e.message.toLowerCase();
+      final isRefused = msg.contains('refused') || msg.contains('recusada');
+      return ConnectionCheckResult(
+        id: 'https_control',
+        title: title,
+        status: TroubleshootStatus.fail,
+        summary: isRefused
+            ? tr('Conexão recusada na porta HTTPS {port}.', {'port': '$port'})
+            : tr('Falha de rede na porta HTTPS {port}.', {'port': '$port'}),
+        remediation: isRefused
+            ? tr(
+                'Reinicie o Command Bridge no PC para reativar o listener HTTPS da porta {port}.',
+                {'port': '$port'},
+              )
+            : tr(
+                'Verifique o Firewall do Windows e confirme se o Command Bridge está em execução.',
+              ),
+        durationMs: sw.elapsedMilliseconds,
+      );
+    } catch (_) {
+      sw.stop();
+      return ConnectionCheckResult(
+        id: 'https_control',
+        title: title,
+        status: TroubleshootStatus.fail,
+        summary: tr('Não foi possível validar a porta HTTPS {port}.', {
+          'port': '$port',
+        }),
+        remediation: tr(
+          'Verifique o Firewall do Windows e confirme se o Command Bridge está em execução.',
+        ),
+        durationMs: sw.elapsedMilliseconds,
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<ConnectionCheckResult> _probePinnedAuth(
+    String host,
+    int port,
+    String certificatePin,
+    String bearerToken,
+    Duration timeout,
+  ) async {
+    final title = tr('Autenticação (Bearer HTTPS)');
+    final sw = Stopwatch()..start();
+    final config = PinnedTlsConfig(
+      host: host,
+      port: port,
+      certificatePin: certificatePin.toLowerCase(),
+    );
+    final client = _pinnedClientFactory(config);
+    final headers = {'Authorization': 'Bearer $bearerToken'};
+    try {
+      final uri = Uri.parse('https://$host:$port/api/v1/diagnostics/network');
+      final response = await client.get(uri, headers: headers).timeout(timeout);
+      sw.stop();
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ConnectionCheckResult(
+          id: 'auth',
+          title: title,
+          status: TroubleshootStatus.pass,
+          summary: tr('Credencial do dispositivo aceita pela Bridge via HTTPS.'),
+          durationMs: sw.elapsedMilliseconds,
+        );
+      }
+
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        return ConnectionCheckResult(
+          id: 'auth',
+          title: title,
+          status: TroubleshootStatus.fail,
+          summary: tr(
+            'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).',
+            {'code': '${response.statusCode}'},
+          ),
+          remediation: tr(
+            'O pareamento foi revogado ou expirou no PC. Use "Re-parear via QR" para autorizar este dispositivo novamente.',
+          ),
+          durationMs: sw.elapsedMilliseconds,
+          requiresRepair: true,
+        );
+      }
+
+      if (response.statusCode == 404) {
+        final fallbackResp = await client
+            .get(Uri.parse('https://$host:$port/api/metrics'), headers: headers)
+            .timeout(timeout);
+        if (fallbackResp.statusCode >= 200 && fallbackResp.statusCode < 300) {
+          return ConnectionCheckResult(
+            id: 'auth',
+            title: title,
+            status: TroubleshootStatus.pass,
+            summary: tr('Credencial do dispositivo aceita pela Bridge via HTTPS.'),
+            durationMs: sw.elapsedMilliseconds,
+          );
+        }
+        if (fallbackResp.statusCode == 401 || fallbackResp.statusCode == 403) {
+          return ConnectionCheckResult(
+            id: 'auth',
+            title: title,
+            status: TroubleshootStatus.fail,
+            summary: tr(
+              'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).',
+              {'code': '${fallbackResp.statusCode}'},
+            ),
+            remediation: tr(
+              'O pareamento foi revogado ou expirou no PC. Use "Re-parear via QR" para autorizar este dispositivo novamente.',
+            ),
+            durationMs: sw.elapsedMilliseconds,
+            requiresRepair: true,
+          );
+        }
+      }
+
+      return ConnectionCheckResult(
+        id: 'auth',
+        title: title,
+        status: TroubleshootStatus.warning,
+        summary: tr('Resposta inesperada ao validar autenticação (HTTP {code}).', {
+          'code': '${response.statusCode}',
+        }),
+        durationMs: sw.elapsedMilliseconds,
+      );
+    } on TlsException {
+      sw.stop();
+      return ConnectionCheckResult(
+        id: 'auth',
+        title: title,
+        status: TroubleshootStatus.fail,
+        summary: tr(
+          'Certificado TLS da Bridge não corresponde ao pin salvo (porta {port}).',
+          {'port': '$port'},
+        ),
+        remediation: tr(
+          'O certificado do PC foi regenerado ou alterado. Use "Re-parear via QR" para atualizar a confiança do dispositivo.',
+        ),
+        durationMs: sw.elapsedMilliseconds,
+        requiresRepair: true,
+      );
+    } on TimeoutException {
+      sw.stop();
+      return ConnectionCheckResult(
+        id: 'auth',
+        title: title,
+        status: TroubleshootStatus.fail,
+        summary: tr('Tempo esgotado ao validar a credencial via HTTPS.'),
+        remediation: tr('Verifique a estabilidade da rede local e tente novamente.'),
+        durationMs: sw.elapsedMilliseconds,
+      );
+    } catch (_) {
+      sw.stop();
+      return ConnectionCheckResult(
+        id: 'auth',
+        title: title,
+        status: TroubleshootStatus.fail,
+        summary: tr('Falha ao validar a autenticação com a Bridge.'),
+        remediation: tr(
+          'Tente reconectar ou refaça o pareamento via QR Code.',
+        ),
+        durationMs: sw.elapsedMilliseconds,
+      );
+    } finally {
+      client.close();
     }
   }
 
@@ -630,6 +941,7 @@ class ConnectionTroubleshooterService {
             'A chave foi revogada ou alterada no PC. Refaça o pareamento usando "Parear dispositivo (QR)…" no Windows.',
           ),
           durationMs: sw.elapsedMilliseconds,
+          requiresRepair: true,
         );
       }
 
@@ -662,6 +974,7 @@ class ConnectionTroubleshooterService {
               'A chave foi revogada ou alterada no PC. Refaça o pareamento usando "Parear dispositivo (QR)…" no Windows.',
             ),
             durationMs: sw.elapsedMilliseconds,
+            requiresRepair: true,
           );
         }
       }
