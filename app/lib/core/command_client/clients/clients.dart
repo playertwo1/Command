@@ -3,6 +3,7 @@ export 'diagnostics_client.dart';
 export 'integrations_client.dart';
 export 'media_client.dart';
 export 'mixer_client.dart';
+export 'notifications_client.dart';
 export 'pairing_client.dart';
 export 'power_client.dart';
 export 'remote_input_client.dart';

@@ -25,6 +25,7 @@ import 'pairing_flow.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
+import 'notification_mirroring_settings_page.dart';
 import '../welcome/welcome_page.dart';
 
 class ConfigPage extends StatefulWidget {
@@ -836,6 +837,22 @@ class ConfigPageState extends State<ConfigPage> {
                   ),
                 ),
               ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                ListTile(
+                  key: const Key('config_notification_mirroring_tile'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_paused_outlined),
+                  title: Text(tr('Espelhamento de Notificações')),
+                  subtitle: Text(
+                    tr('Enviar notificações de apps escolhidos para o Windows'),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const NotificationMirroringSettingsPage(),
+                    ),
+                  ),
+                ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
