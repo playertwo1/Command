@@ -68,7 +68,12 @@ Future<BackupImportResult?> runBackupImportFlow(
       messenger.showSnackBar(SnackBar(content: Text(blocked.message)));
       return null;
     }
-    final stripSafe = await _showPrivilegedWarningDialog(context, blocked);
+    final stripSafe = await showPrivilegedBackupWarningDialog(
+      context,
+      privilegedCount: blocked.privilegedCount,
+      safeButtonCount: blocked.safeButtonCount,
+      privilegedButtons: blocked.privilegedButtons,
+    );
     if (stripSafe != true || !context.mounted) return null;
     try {
       result = await runWithBlockingProgress(
@@ -108,10 +113,15 @@ Future<BackupImportResult?> runBackupImportFlow(
   return result;
 }
 
-Future<bool?> _showPrivilegedWarningDialog(
-  BuildContext context,
-  PrivilegedImportBlockedException blocked,
-) {
+/// Exibe o diálogo de aviso quando um backup contém ações privilegiadas
+/// que só podem ser importadas pelo configurador no PC.
+Future<bool?> showPrivilegedBackupWarningDialog(
+  BuildContext context, {
+  required int privilegedCount,
+  required int safeButtonCount,
+  required List<String> privilegedButtons,
+  Key? confirmButtonKey,
+}) {
   final muted = Theme.of(context).colorScheme.onSurfaceVariant;
   return showDialog<bool>(
     context: context,
@@ -128,18 +138,18 @@ Future<bool?> _showPrivilegedWarningDialog(
                 tr(
                   'Este arquivo tem {priv} botão(ões) que abrem programas, atalhos avançados ou requisições HTTP. '
                   'Por segurança, esses botões só podem ser importados pelo configurador no PC (http://localhost:4787).',
-                  {'priv': blocked.privilegedCount},
+                  {'priv': privilegedCount},
                 ),
               ),
               const SizedBox(height: 10),
               Text(
                 tr(
                   'Você pode importar apenas os {safe} botão(ões) seguros agora e completar o restante no PC.',
-                  {'safe': blocked.safeButtonCount},
+                  {'safe': safeButtonCount},
                 ),
                 style: TextStyle(color: muted),
               ),
-              if (blocked.privilegedButtons.isNotEmpty) ...[
+              if (privilegedButtons.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
                   tr('Botões bloqueados:'),
@@ -150,7 +160,7 @@ Future<bool?> _showPrivilegedWarningDialog(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    for (final label in blocked.privilegedButtons.take(8))
+                    for (final label in privilegedButtons.take(8))
                       Chip(
                         label: Text(label),
                         visualDensity: VisualDensity.compact,
@@ -168,6 +178,7 @@ Future<bool?> _showPrivilegedWarningDialog(
           child: Text(tr('Cancelar')),
         ),
         FilledButton(
+          key: confirmButtonKey,
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(tr('Importar só os seguros')),
         ),

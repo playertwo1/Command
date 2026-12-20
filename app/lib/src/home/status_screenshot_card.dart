@@ -13,7 +13,7 @@ class StatusScreenshotCard extends StatelessWidget {
   final Uint8List? lastScreenshotBytes;
   final bool capturing;
   final String? error;
-  final VoidCallback onCapture;
+  final VoidCallback? onCapture;
   final bool capturedViaShortcut;
   final List<DisplayInfo> displays;
   final String? selectedDisplayId;

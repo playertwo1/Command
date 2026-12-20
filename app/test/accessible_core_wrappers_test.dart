@@ -5,6 +5,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/pc_dashboard_card.dart';
 import 'package:command/src/home/status_health_alerts_banner.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/health_alert_service.dart';
 import 'package:command/src/services/signalr_service.dart';

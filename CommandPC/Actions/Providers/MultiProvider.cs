@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Command.Lib;
 using Command.Models;
 using Microsoft.Extensions.Logging;
 
@@ -9,10 +10,12 @@ namespace Command.Actions.Providers
 {
     /// <summary>
     /// Executa uma sequência de ações. parameters["steps"] = JSON de
-    /// [{type, parameters, delayMs}]; delayMs é aguardado ANTES de cada passo.
+    /// [{type, parameters, delayMs, continueOnError}]; delayMs é aguardado ANTES de cada passo.
     /// </summary>
     public class MultiProvider : IActionProvider
     {
+        public const int MaxStepDelayMs = 60000;
+
         private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
         private readonly ILogger<MultiProvider> _logger;
@@ -50,20 +53,47 @@ namespace Command.Actions.Providers
 #pragma warning restore CA1031
             if (steps == null) return;
 
-            foreach (var step in steps)
+            for (var i = 0; i < steps.Count; i++)
             {
+                var step = steps[i];
                 if (string.IsNullOrWhiteSpace(step.Type)) continue;
                 if (string.Equals(step.Type, Type, StringComparison.OrdinalIgnoreCase))
                     continue; // não aninha multi
-                if (step.DelayMs > 0)
-                    await Task.Delay(step.DelayMs);
+                var delayMs = Math.Clamp(step.DelayMs, 0, MaxStepDelayMs);
+                if (delayMs > 0)
+                    await Task.Delay(delayMs);
                 var result = await c.ExecuteAsync(new DeckAction
                 {
                     Type = step.Type!,
                     Parameters = step.Parameters ?? new Dictionary<string, string>()
-                });
+                }, continueOnError: step.ContinueOnError);
                 if (!result.Success)
+                {
+                    if (step.ContinueOnError)
+                    {
+                        _logger.LogWarning(
+                            "Multi-ação: passo {StepNumber} ({StepType}) falhou ({ErrorCode}: {ErrorMessage}), continuando por continueOnError=true",
+                            i + 1,
+                            step.Type,
+                            result.ErrorCode,
+                            result.ErrorMessage);
+                        continue;
+                    }
+
+                    _logger.LogWarning(
+                        "Multi-ação: passo {StepNumber} ({StepType}) falhou ({ErrorCode}: {ErrorMessage}), interrompendo sequência",
+                        i + 1,
+                        step.Type,
+                        result.ErrorCode,
+                        result.ErrorMessage);
+                    c.ReportFailure(ActionExecutionResult.Fail(
+                        ActionExecutionResult.ExecutionFailedCode,
+                        L.T("Passo {step} ({type}) falhou: {error}",
+                            ("step", i + 1),
+                            ("type", step.Type!),
+                            ("error", result.ErrorMessage ?? L.T("Não foi possível executar a ação.")))));
                     break;
+                }
             }
         }
     }

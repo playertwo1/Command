@@ -406,5 +406,39 @@ void main() {
       expect(client.moveCalls, hasLength(1));
       expect(client.calls.last, 'end:pc-1');
     });
+
+    test('releases held mouse button before endSession and switchPc and clears lock when blocked', () async {
+      final clientA = _FakeSessionClient();
+      final clientB = _FakeSessionClient();
+      var blockedCount = 0;
+
+      final coordinator = TrackpadSessionCoordinator(
+        client: clientA,
+        initialPc: pcA,
+        availablePcs: const [pcA, pcB],
+        clientForPc: (pc) => pc.id == pcB.id ? clientB : clientA,
+        streamController: streamController,
+        onInputBlocked: () => blockedCount++,
+      );
+      addTearDown(coordinator.dispose);
+      coordinator.toggleStream();
+      await coordinator.startSession();
+
+      // Hold left button, then switch PC -> must release left button on PC A before ending session.
+      await coordinator.sendMouseClick('left', action: 'down');
+      await coordinator.switchPc(pcB);
+
+      expect(clientA.calls, ['start:pc-1', 'click:left:down', 'click:left:up', 'end:pc-1']);
+      expect(clientB.calls, ['start:pc-2']);
+      expect(blockedCount, 1);
+
+      // Hold left button on PC B, then session expires -> onInputBlocked fires and no stale up on endSession.
+      await coordinator.sendMouseClick('left', action: 'down');
+      coordinator.handleException(const RemoteInputSessionExpiredException('NO_ACTIVE_SESSION'));
+      expect(blockedCount, 2);
+
+      await coordinator.endSession();
+      expect(clientB.calls, ['start:pc-2', 'click:left:down', 'end:pc-2']);
+    });
   });
 }
