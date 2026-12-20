@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// Componente visual leve de sparkline (60s) para métricas de hardware (Command v0.2 - S5).
 class MetricSparkline extends StatelessWidget {
+  static const double _trendDeadband = 1.0;
+
   final List<double> values;
   final Color? lineColor;
   final double strokeWidth;
@@ -11,6 +13,10 @@ class MetricSparkline extends StatelessWidget {
   final double height;
   final double? width;
   final bool showLastDot;
+  final String? metricLabel;
+  final String unit;
+  final int fractionDigits;
+  final String? semanticLabel;
 
   const MetricSparkline({
     super.key,
@@ -22,22 +28,86 @@ class MetricSparkline extends StatelessWidget {
     this.height = 36.0,
     this.width,
     this.showLastDot = true,
+    this.metricLabel,
+    this.unit = '',
+    this.fractionDigits = 1,
+    this.semanticLabel,
   });
+
+  String _formatValue(double value) => '${value.toStringAsFixed(fractionDigits)}$unit';
+
+  String _resolveSemanticLabel() {
+    if (semanticLabel != null) {
+      return semanticLabel!;
+    }
+
+    final trimmedMetric = metricLabel?.trim();
+    final hasMetric = trimmedMetric != null && trimmedMetric.isNotEmpty;
+
+    if (values.isEmpty) {
+      return hasMetric
+          ? tr('Gráfico de {metric} (60s): sem dados', {'metric': trimmedMetric})
+          : tr('Gráfico (60s): sem dados');
+    }
+
+    double minValue = values.first;
+    double maxValue = values.first;
+    for (int i = 1; i < values.length; i++) {
+      final value = values[i];
+      if (value < minValue) minValue = value;
+      if (value > maxValue) maxValue = value;
+    }
+
+    final latestValue = values.last;
+    final delta = latestValue - values.first;
+    final String trend;
+    if (values.length < 2 || delta.abs() <= _trendDeadband) {
+      trend = tr('estável');
+    } else if (delta > _trendDeadband) {
+      trend = tr('em alta');
+    } else {
+      trend = tr('em queda');
+    }
+
+    final args = <String, Object?>{
+      if (hasMetric) 'metric': trimmedMetric,
+      'latest': _formatValue(latestValue),
+      'min': _formatValue(minValue),
+      'max': _formatValue(maxValue),
+      'trend': trend,
+    };
+
+    return hasMetric
+        ? tr(
+            'Gráfico de {metric} (60s): atual {latest}, mín {min}, máx {max}, tendência {trend}',
+            args,
+          )
+        : tr(
+            'Gráfico (60s): atual {latest}, mín {min}, máx {max}, tendência {trend}',
+            args,
+          );
+  }
 
   @override
   Widget build(BuildContext context) {
     final effectiveLineColor = lineColor ?? StatusTheme.of(context).accent;
-    return SizedBox(
-      height: height,
-      width: width ?? double.infinity,
-      child: CustomPaint(
-        painter: _SparklinePainter(
-          values: values,
-          lineColor: effectiveLineColor,
-          strokeWidth: strokeWidth,
-          minY: minY,
-          maxY: maxY,
-          showLastDot: showLastDot,
+    final resolvedLabel = _resolveSemanticLabel();
+    return Semantics(
+      container: true,
+      image: true,
+      label: resolvedLabel,
+      child: SizedBox(
+        height: height,
+        width: width ?? double.infinity,
+        child: CustomPaint(
+          painter: _SparklinePainter(
+            values: values,
+            lineColor: effectiveLineColor,
+            strokeWidth: strokeWidth,
+            minY: minY,
+            maxY: maxY,
+            showLastDot: showLastDot,
+          ),
         ),
       ),
     );

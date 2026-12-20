@@ -84,6 +84,17 @@
             </intent-filter>
         </service>
 
+        <!-- Espelhamento opt-in unidirecional de notificações Android -> Windows -->
+        <service
+            android:name=".CommandNotificationListenerService"
+            android:exported="true"
+            android:label="@string/notification_mirror_service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
+
         <!-- Preferências do Quick Settings Tile (toque longo no tile) -->
         <activity
             android:name=".QuickTilePreferencesActivity"
@@ -116,6 +127,11 @@
         <intent>
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
+        </intent>
+        <!-- Listar apps instalados com ícone de launcher para a allowlist de espelhamento (Android 11+). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
         </intent>
     </queries>
 </manifest>

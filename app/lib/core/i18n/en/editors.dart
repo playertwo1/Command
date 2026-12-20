@@ -230,4 +230,13 @@ const Map<String, String> enEditors = {
       'Use the chips and picker for OS-reserved shortcuts (e.g. Alt+Tab, Win+D, Ctrl+W).',
   'No celular, apenas teclas da lista permitida podem ser salvas.':
       'On mobile, only keys from the allowlist can be saved.',
+  'Passo {n}': 'Step {n}',
+  'Mover passo para cima': 'Move step up',
+  'Mover passo para baixo': 'Move step down',
+  'Ação do passo': 'Step action',
+  'Continuar em caso de erro': 'Continue on error',
+  'Testar': 'Test',
+  'Adicione ao menos um passo para testar.': 'Add at least one step to test.',
+  'Multi-ação executada com sucesso.': 'Multi-action executed successfully.',
+  'Falha ao testar multi-ação: {error}': 'Failed to test multi-action: {error}',
 };

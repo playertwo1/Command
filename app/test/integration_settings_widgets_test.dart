@@ -1,3 +1,4 @@
+import 'package:command/core/core.dart';
 import 'package:command/src/config/integration_settings_widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -75,25 +76,27 @@ void main() {
 
   group('IntegrationStatusCard', () {
     testWidgets(
-      'renders Card tinted at 0.15 alpha with colored leading icon and status text',
+      'renders StatusBanner with the given tone, icon, padding, and status text',
       (tester) async {
         await tester.pumpWidget(
           _wrap(
             const IntegrationStatusCard(
-              color: Colors.green,
+              tone: StatusBannerTone.success,
               icon: Icons.check_circle,
               text: 'Conectado.',
             ),
           ),
         );
 
-        final card = tester.widget<Card>(find.byType(Card));
-        expect(card.color, Colors.green.withValues(alpha: 0.15));
-
-        final icon = tester.widget<Icon>(find.byIcon(Icons.check_circle));
-        expect(icon.color, Colors.green);
-
-        expect(find.byType(ListTile), findsOneWidget);
+        final banner = tester.widget<StatusBanner>(find.byType(StatusBanner));
+        expect(banner.tone, StatusBannerTone.success);
+        expect(banner.icon, Icons.check_circle);
+        expect(banner.iconSize, 24);
+        expect(
+          banner.padding,
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        );
+        expect(find.byIcon(Icons.check_circle), findsOneWidget);
         expect(find.text('Conectado.'), findsOneWidget);
       },
     );

@@ -1,3 +1,4 @@
+import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Card expansível com passo a passo numerado para configurar uma integração.
@@ -45,27 +46,27 @@ class IntegrationGuideCard extends StatelessWidget {
   }
 }
 
-/// Card colorido com o status atual da conexão de uma integração.
+/// Banner colorido com o status atual da conexão de uma integração.
 class IntegrationStatusCard extends StatelessWidget {
-  final Color color;
+  final StatusBannerTone tone;
   final IconData icon;
   final String text;
 
   const IntegrationStatusCard({
     super.key,
-    required this.color,
+    required this.tone,
     required this.icon,
     required this.text,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: color.withValues(alpha: 0.15),
-      child: ListTile(
-        leading: Icon(icon, color: color),
-        title: Text(text),
-      ),
+    return StatusBanner(
+      tone: tone,
+      icon: icon,
+      iconSize: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Text(text),
     );
   }
 }

@@ -325,7 +325,9 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
       final live = Injector.get<SignalRService>().stateOf(spec.stateEvent);
       final connected = live['connected'] == true || _status.connected;
       final pending = _status.loginPending;
-      final color = connected ? Colors.green : (pending ? Colors.amber : Colors.blueGrey);
+      final tone = connected
+          ? StatusBannerTone.success
+          : (pending ? StatusBannerTone.warning : StatusBannerTone.neutral);
       final account = (live['account'] as String?) ?? _status.account;
       final extra = connected ? spec.summary?.call(live) : null;
       final text = connected
@@ -334,7 +336,7 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
               ? tr('Aguardando o login…')
               : (_status.message ?? tr('Desconectado.'));
       return IntegrationStatusCard(
-        color: color,
+        tone: tone,
         icon: connected
             ? Icons.check_circle
             : (pending ? Icons.hourglass_top : Icons.link_off),

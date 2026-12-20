@@ -160,20 +160,20 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
       final connected = ds['connected'] == true;
       final channel = ds['channelName'];
 
-      Color color;
+      StatusBannerTone tone;
       IconData icon;
       String text;
       if (!configured) {
-        color = Colors.orange;
+        tone = StatusBannerTone.warning;
         icon = Icons.warning_amber_rounded;
         text = tr('Não configurado — preencha o Client ID e o Secret abaixo.');
       } else if (!connected) {
-        color = Colors.blueGrey;
+        tone = StatusBannerTone.neutral;
         icon = Icons.link_off;
         text = tr('Configurado, mas desconectado. Com o Discord aberto no PC, toque em '
             '"Conectar" (não precisa preencher os campos de novo).');
       } else {
-        color = Colors.green;
+        tone = StatusBannerTone.success;
         icon = Icons.check_circle;
         text = (channel != null && '$channel'.isNotEmpty)
             ? tr('Conectado — no canal "{channel}".', {'channel': channel})
@@ -181,7 +181,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
       }
 
       return IntegrationStatusCard(
-        color: color,
+        tone: tone,
         icon: icon,
         text: text,
       );

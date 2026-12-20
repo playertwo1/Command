@@ -142,7 +142,7 @@ void main() {
       expect(clicks, isEmpty);
     });
 
-    test('three-finger touch cancels two-finger tap candidate', () {
+    test('three-finger tap within 300ms triggers middle click and suppresses next single tap', () {
       controller.handlePointerDown(const PointerDownEvent(
         pointer: 1,
         position: Offset(100, 100),
@@ -170,14 +170,125 @@ void main() {
         position: Offset(140, 100),
         timeStamp: Duration(milliseconds: 170),
       ));
+      expect(clicks, isEmpty);
       controller.handlePointerUp(const PointerUpEvent(
         pointer: 3,
         position: Offset(180, 100),
         timeStamp: Duration(milliseconds: 180),
       ));
 
+      expect(clicks, [
+        {'button': 'middle', 'action': 'click'},
+      ]);
+      expect(controller.pointerCount, 0);
+
+      // Follow-up single tap from GestureDetector must be suppressed once.
+      controller.handleTrackpadTap();
+      expect(clicks, hasLength(1));
+
+      // Next independent single tap triggers left click.
+      controller.handleTrackpadTap();
+      expect(clicks, [
+        {'button': 'middle', 'action': 'click'},
+        {'button': 'left', 'action': 'click'},
+      ]);
+    });
+
+    test('four-finger touch cancels multi-finger tap candidate', () {
+      for (var i = 1; i <= 4; i++) {
+        controller.handlePointerDown(PointerDownEvent(
+          pointer: i,
+          position: Offset(60.0 * i, 100),
+          timeStamp: Duration(milliseconds: 100 + i * 10),
+        ));
+      }
+      expect(controller.pointerCount, 4);
+
+      for (var i = 1; i <= 4; i++) {
+        controller.handlePointerUp(PointerUpEvent(
+          pointer: i,
+          position: Offset(60.0 * i, 100),
+          timeStamp: Duration(milliseconds: 160 + i * 10),
+        ));
+      }
+
       expect(clicks, isEmpty);
       expect(controller.pointerCount, 0);
+    });
+
+    test('three-finger tap exceeding timeout or touch slop does not trigger middle click', () {
+      // Exceeding timeout
+      for (var i = 1; i <= 3; i++) {
+        controller.handlePointerDown(PointerDownEvent(
+          pointer: i,
+          position: Offset(60.0 * i, 100),
+          timeStamp: Duration(milliseconds: 100 + i * 10),
+        ));
+      }
+      for (var i = 1; i <= 3; i++) {
+        controller.handlePointerUp(PointerUpEvent(
+          pointer: i,
+          position: Offset(60.0 * i, 100),
+          timeStamp: Duration(milliseconds: 420 + i * 10),
+        ));
+      }
+      expect(clicks, isEmpty);
+
+      // Moving beyond slop
+      for (var i = 1; i <= 3; i++) {
+        controller.handlePointerDown(PointerDownEvent(
+          pointer: i,
+          position: Offset(60.0 * i, 100),
+          timeStamp: Duration(milliseconds: 500 + i * 10),
+        ));
+      }
+      controller.handlePointerMove(const PointerMoveEvent(
+        pointer: 2,
+        position: Offset(120, 100 + kTouchSlop + 5),
+        timeStamp: Duration(milliseconds: 540),
+      ));
+      for (var i = 1; i <= 3; i++) {
+        controller.handlePointerUp(PointerUpEvent(
+          pointer: i,
+          position: Offset(60.0 * i, 100),
+          timeStamp: Duration(milliseconds: 560 + i * 10),
+        ));
+      }
+      expect(clicks, isEmpty);
+    });
+
+    test('drag-lock sends left down on lock and left up on trackpad tap or mode switch', () async {
+      expect(controller.isDragLocked, isFalse);
+
+      await controller.toggleDragLock();
+      expect(controller.isDragLocked, isTrue);
+      expect(clicks, [
+        {'button': 'left', 'action': 'down'},
+      ]);
+
+      // Tapping trackpad releases drag-lock instead of sending a normal left click.
+      controller.handleTrackpadTap();
+      expect(controller.isDragLocked, isFalse);
+      expect(clicks, [
+        {'button': 'left', 'action': 'down'},
+        {'button': 'left', 'action': 'up'},
+      ]);
+
+      // Lock again, then switch to direct-touch mode -> releases drag-lock.
+      await controller.setDragLock(true);
+      expect(controller.isDragLocked, isTrue);
+      controller.setDirectTouchMode(true);
+      expect(controller.directTouchMode, isTrue);
+      expect(controller.isDragLocked, isFalse);
+      expect(clicks.last, {'button': 'left', 'action': 'up'});
+
+      // Cannot engage drag-lock while in direct-touch mode or when input is blocked.
+      await controller.toggleDragLock();
+      expect(controller.isDragLocked, isFalse);
+      controller.setDirectTouchMode(false);
+      inputBlocked = true;
+      await controller.toggleDragLock();
+      expect(controller.isDragLocked, isFalse);
     });
 
     test('pointer cancel aborts two-finger tap and resets count', () {
