@@ -14,20 +14,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 class MockCommandClient extends Mock implements CommandClient {}
 class MockSignalRService extends Mock implements SignalRService {}
 
-class _StubGuardService extends BiometricGuardService {
-  final bool allow;
-  int confirmCalls = 0;
-
-  _StubGuardService({required this.allow});
+class _EnabledPinGuardService extends BiometricGuardService {
+  @override
+  bool get isGuardEnabled => true;
 
   @override
-  Future<bool> confirmCriticalAction(
-    BuildContext context, {
-    required String actionTitle,
-  }) async {
-    confirmCalls++;
-    return allow;
-  }
+  bool get hasPin => true;
 }
 
 void main() {
@@ -87,11 +79,11 @@ void main() {
 
     testWidgets('ConfigPage exige Guardião de PIN antes de abrir Backup Protegido por Senha', (tester) async {
       await tester.binding.setSurfaceSize(const Size(600, 1200));
-      final deniedGuard = _StubGuardService(allow: false);
+      final guard = _EnabledPinGuardService();
 
       await tester.pumpWidget(
         MaterialApp(
-          home: ConfigPage(guardService: deniedGuard),
+          home: ConfigPage(guardService: guard),
         ),
       );
       await tester.pumpAndSettle();
@@ -101,7 +93,15 @@ void main() {
       await tester.tap(backupTile);
       await tester.pumpAndSettle();
 
-      expect(deniedGuard.confirmCalls, 1);
+      expect(find.text('Guardião de Segurança'), findsOneWidget);
+      expect(
+        find.text('Ação protegida: Acessar Backup Criptografado'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
       expect(find.text('Salvar Backup Protegido'), findsNothing);
     });
 
