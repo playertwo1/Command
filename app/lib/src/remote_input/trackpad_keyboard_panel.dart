@@ -416,6 +416,27 @@ class TrackpadKeyboardPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final status = StatusTheme.of(context);
+    final accentOnChip = TrackpadPalette.onDark(
+      status.accent,
+      TrackpadPalette.buttonBg,
+    );
+    final accentOnTrackpad = TrackpadPalette.onDark(
+      status.accent,
+      TrackpadPalette.trackpadColor,
+    );
+    final accentOnSurface = TrackpadPalette.onDark(
+      status.accent,
+      TrackpadPalette.surface,
+    );
+    final hintColor = TrackpadPalette.onDark(
+      status.mutedText,
+      TrackpadPalette.trackpadColor,
+    );
+    final counterColor = TrackpadPalette.onDark(
+      status.mutedText,
+      TrackpadPalette.surface,
+    );
     final activeModifiers = controller.activeModifiers;
     final keyboardMode = controller.mode;
 
@@ -429,9 +450,9 @@ class TrackpadKeyboardPanel extends StatelessWidget {
         showCheckmark: false,
         selected: selected,
         backgroundColor: TrackpadPalette.buttonBg,
-        selectedColor: TrackpadPalette.amethystAccent.withValues(alpha: 0.25),
+        selectedColor: accentOnChip.withValues(alpha: 0.25),
         side: BorderSide(
-          color: selected ? TrackpadPalette.amethystAccent : TrackpadPalette.borderColor,
+          color: selected ? accentOnChip : TrackpadPalette.borderColor,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
@@ -439,7 +460,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
         label: Text(
           modifier,
           style: TextStyle(
-            color: selected ? TrackpadPalette.amethystAccent : Colors.white,
+            color: selected ? accentOnChip : Colors.white,
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
@@ -473,10 +494,10 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                     ),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.upload_rounded,
                       size: 16,
-                      color: TrackpadPalette.amethystAccent,
+                      color: accentOnChip,
                     ),
                     label: Text(
                       tr('Enviar área de transferência'),
@@ -499,10 +520,13 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                     ),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.download_rounded,
                       size: 16,
-                      color: Color(0xFF34D5A0),
+                      color: TrackpadPalette.onDark(
+                        status.success,
+                        TrackpadPalette.buttonBg,
+                      ),
                     ),
                     label: Text(
                       tr('Trazer do PC'),
@@ -525,10 +549,10 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                 showCheckmark: false,
                 selected: keyboardMode == KeyboardInputMode.live,
                 backgroundColor: TrackpadPalette.buttonBg,
-                selectedColor: TrackpadPalette.amethystAccent.withValues(alpha: 0.25),
+                selectedColor: accentOnChip.withValues(alpha: 0.25),
                 side: BorderSide(
                   color: keyboardMode == KeyboardInputMode.live
-                      ? TrackpadPalette.amethystAccent
+                      ? accentOnChip
                       : TrackpadPalette.borderColor,
                 ),
                 shape: RoundedRectangleBorder(
@@ -538,14 +562,14 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                   Icons.bolt,
                   size: 14,
                   color: keyboardMode == KeyboardInputMode.live
-                      ? TrackpadPalette.amethystAccent
+                      ? accentOnChip
                       : Colors.white70,
                 ),
                 label: Text(
                   tr('Ao vivo'),
                   style: TextStyle(
                     color: keyboardMode == KeyboardInputMode.live
-                        ? TrackpadPalette.amethystAccent
+                        ? accentOnChip
                         : Colors.white,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -561,10 +585,10 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                 showCheckmark: false,
                 selected: keyboardMode == KeyboardInputMode.compose,
                 backgroundColor: TrackpadPalette.buttonBg,
-                selectedColor: TrackpadPalette.amethystAccent.withValues(alpha: 0.25),
+                selectedColor: accentOnChip.withValues(alpha: 0.25),
                 side: BorderSide(
                   color: keyboardMode == KeyboardInputMode.compose
-                      ? TrackpadPalette.amethystAccent
+                      ? accentOnChip
                       : TrackpadPalette.borderColor,
                 ),
                 shape: RoundedRectangleBorder(
@@ -574,14 +598,14 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                   Icons.edit_note,
                   size: 14,
                   color: keyboardMode == KeyboardInputMode.compose
-                      ? TrackpadPalette.amethystAccent
+                      ? accentOnChip
                       : Colors.white70,
                 ),
                 label: Text(
                   tr('Compor'),
                   style: TextStyle(
                     color: keyboardMode == KeyboardInputMode.compose
-                        ? TrackpadPalette.amethystAccent
+                        ? accentOnChip
                         : Colors.white,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -610,10 +634,10 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                   onSubmitted: (_) => controller.handleLiveEnter(),
                   style: const TextStyle(color: Colors.white, fontSize: 14),
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.bolt,
                       size: 18,
-                      color: TrackpadPalette.amethystAccent,
+                      color: accentOnTrackpad,
                     ),
                     prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                     filled: true,
@@ -629,7 +653,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: TrackpadPalette.amethystAccent),
+                      borderSide: BorderSide(color: accentOnTrackpad),
                     ),
                   ),
                 ),
@@ -649,8 +673,8 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                               tr('Digite aqui — enviado em tempo real ao PC...'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white54,
+                              style: TextStyle(
+                                color: hintColor,
                                 fontSize: 13,
                               ),
                             ),
@@ -677,11 +701,11 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                     style: const TextStyle(color: Colors.white, fontSize: 14),
                     decoration: InputDecoration(
                       hintText: tr('Digite o texto para enviar ao PC...'),
-                      hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                      hintStyle: TextStyle(color: hintColor, fontSize: 13),
                       filled: true,
                       fillColor: TrackpadPalette.trackpadColor,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      counterStyle: const TextStyle(color: Colors.white38, fontSize: 11),
+                      counterStyle: TextStyle(color: counterColor, fontSize: 11),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: const BorderSide(color: TrackpadPalette.borderColor),
@@ -692,7 +716,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: TrackpadPalette.amethystAccent),
+                        borderSide: BorderSide(color: accentOnTrackpad),
                       ),
                     ),
                   ),
@@ -701,8 +725,8 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                 IconButton.filled(
                   key: const Key('send-text-button'),
                   style: IconButton.styleFrom(
-                    backgroundColor: TrackpadPalette.amethystAccent,
-                    foregroundColor: Colors.black,
+                    backgroundColor: accentOnSurface,
+                    foregroundColor: bestForegroundColor(accentOnSurface),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),

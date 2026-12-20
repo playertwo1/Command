@@ -1,6 +1,40 @@
 # STATE — ponto de retomada
 
-**Atualizado:** 2026-12-12 · **Marco ativo:** Onda v1.6 (release 1.15.1) · **Estado:** IN_PROGRESS
+**20/12/2026 · Execução contínua do [Roadmap unificado](ROADMAP_UNIFICADO.md) — U1 a U9 concluídas (escopo automatizado)** — **U9 implementada** (`NotebookBotMigrationPlanner` com dry-run, exclusão de Telegram/segredos, prevenção de executor duplicado, backup e rollback; [AUDITORIA-FINAL-ROADMAP.md](docs/AUDITORIA-FINAL-ROADMAP.md)). Evidência final: `dotnet test` **862/862 PASS**, `flutter test test/unified_contracts_test.dart test/viewport_coordinate_mapper_test.dart` **7/7 PASS**, `python scripts/check.py . --strict` **PASS (0 falhas/avisos)**. Pendências físicas (S25 Ultra, WebRTC, Whisper/Parakeet, tampa/bateria, shader `material_ui` pré-existente no Flutter) permanecem explicitamente como `NOT_RUN`.
+
+- **U8 implementada** (commit `099c1ff6`): `AlertLifecycleService`, `AlertsController`, CSV seguro. `dotnet test` **861/861 PASS**.
+
+- **T3 e T4 implementadas** (commit `f2098d74`): `MultiStepTaskRunner` e `VisualAssistanceGuard` (desabilitada por padrão). `dotnet test` **859/859 PASS**.
+
+- **U7 implementada** (commit `9164215c`): `ProtectedScheduleService`, `ProtectedScheduleU7Tests`. `dotnet test` **856/856 PASS**.
+
+- **U6 implementada** (commit `f55486d5`): `PowerPolicyGuardService`, preservação de override manual e `Unknown` sem retry. `dotnet test` **853/853 PASS**.
+
+- **U5 implementada** (commit `2d05e0f0`): `NotebookTelemetryService` via `IsolatedCollectorRunner`, `GET /api/v1/telemetry/notebook`. `dotnet test` **850/850 PASS**.
+
+- **U4 implementada** (commit `cde60542`): perfis MJPEG (`Economia`/`Equilíbrio`/`Nitidez`), `GET /api/v1/stream/profiles`, fallback seguro de WebRTC. `dotnet test` **848/848 PASS**.
+
+- **T2 implementada** (commit `9921e960`): `DictationSessionService`, `DictationController`, descarte imediato de áudio, foco e vocabulário. `dotnet test` **846/846 PASS**.
+
+- **T1 implementada** (commit `bdc08342`): `LocalTaskIntentParser`, `AssistantController`, `/api/v1/assistant/plan` e `/catalog`. `dotnet test` **843/843 PASS**.
+
+- **U3 implementada** (commit `a857b28c`): `ViewportCoordinateMapper`, `MonitorInfoDto`, `GET /api/v1/stream/monitors`. `dotnet test` **836/836 PASS**, `flutter test` **5/5 PASS**.
+
+- **U2 implementada** (commit `e7266444`): `[Authorize]` em `/api/stream` e `/api/v1/stream`, `expiresAtUtc`/`timeoutSeconds`, `EndSession` 403 para não-dono, `POST /api/v1/pairing/devices/{id}/role` com revogação imediata no downgrade. `dotnet test` **834/834 PASS**.
+
+- **U1 implementada** (commit `b30c88f0`): contratos `UnifiedContracts`, `OperationIdempotencyStore`, `IsolatedCollectorRunner`, `GET /api/v1/capabilities`, espelho Dart `unified_contracts.dart`, [CONTRATOS-U1.md](docs/CONTRATOS-U1.md). `dotnet test` **830/830 PASS**, `flutter test test/unified_contracts_test.dart` **2/2 PASS**, `check.py --strict` **PASS**. Baseline Flutter completo: 781 PASS / 49 FAIL pré-existentes (`packages/material_ui/shaders/ink_sparkle.frag`).
+
+**18/12/2026 · [Roadmap unificado](ROADMAP_UNIFICADO.md)** — próxima fase U1, contratos e medições. [Estudo e preservação](docs/ESTUDO-REMOTO.md). Planejamento registrado. Implementação, migração e homologação física NOT_RUN. H0 e pendências anteriores permanecem abertas. As indicações de próxima fase abaixo são históricas.
+
+[Galeria de referência](docs/roadmap/unificado/galeria.html) · 13 fases detalhadas, 92 telas e estados, 13 pranchas de fluxo. Revisão visual 02 com Roboto Flex, JetBrains Mono e ícones Lucide ([licença](docs/roadmap/unificado/LICENCA-LUCIDE.txt)). Referências baseadas no Status Amethyst e no trackpad Flutter. Propostas estáticas com dados fictícios. Aceite visual e testes físicos NOT_RUN. Próximo checkpoint [CP-U1](docs/roadmap/unificado/U1.md).
+
+[Estudo de tarefas por texto e ditado](docs/ESTUDO-TEXTO-VOZ.md) integrado ao planejamento em 18/12/2026. U1 inclui contratos de execução, confirmação e voz. T1–T4 propostas, sem implementação. Testes dos upstreams, modelos e aparelhos NOT_RUN.
+
+GitHub confirmou notebook-bot arquivado em 18/12/2026 após reserva local verificada. PR #11 preservada sem merge. Instalações existentes e Telegram não foram alterados.
+
+[Prompt de início no Claude](docs/PROMPT-CLAUDE-U1.md) · Revalidar os estudos contra a main integrada até 6d1c79c antes de implementar.
+
+**Registro anterior:** 2026-12-12 · **Marco ativo:** Onda v1.6 (release 1.16.0) · **Estado:** IN_PROGRESS
 
 ## Textos em inglês e erros legíveis no app (2026-12-12)
 
@@ -31,6 +65,14 @@
 - Build local de release deve usar o mesmo código: `flutter build apk --release --build-name=X.Y.Z --build-number=$(python scripts/android_version_code.py X.Y.Z)`. O `+1017` do `pubspec.yaml` não serve mais para releases depois da próxima publicada pelo CI.
 - Evidência: `python scripts/test_android_version_code.py` 5/5 PASS; `actionlint` 1.7.7 sem achados em `release.yml`; `python scripts/check.py . --strict` PASS. Execução real do `Command Release` e atualização do APK 1.15.0 no S25: NOT_RUN.
 - Achado fora do escopo: as releases desde a `command-v1.12.1` não têm `releases.win.json`, `assets.win.json`, `RELEASES` nem o `.nupkg`; o `AppUpdater` (Velopack `GithubSource`) não encontra feed nessas releases. Os nomes `Command.apk` e `Command-win-x64.zip` do workflow também diferem dos assets publicados localmente (ver PR #29).
+
+## Release 1.16.0 (2026-12-18)
+
+- Versão decidida pelo semantic-release a partir dos commits desde `command-v1.15.1`: 28 `feat`, sem `BREAKING`, logo minor 1.15.1 -> 1.16.0. Inclui as PRs já em `main` (rotinas na aba Ações com atalho Android e PIN de 4 dígitos, PIN guard, conexão pareada por HTTPS fixado, troubleshooter, backup v2 cifrado, Now Playing, unificação i18n Flutter/Android, migração para `material_ui`).
+- Android `1.16.0+1016000` (fórmula de `scripts/android_version_code.py`, 1.16.0 -> 1016000); `CommandPC.csproj` segue com `<Version>` próprio e é sobrescrito pelo `-p:Version` do workflow.
+- Commit de bump em branch local `release/1.16.0`, sem push e sem tag. Publicação pelo `Command Release` (workflow_dispatch) quando aprovado.
+- Evidência: `python scripts/test_android_version_code.py` 5/5 PASS; `flutter analyze --no-fatal-infos` 0 erros, 0 avisos ("No issues found").
+- NOT_RUN: execução real do `Command Release` e atualização do APK 1.15.1 no aparelho.
 
 ## Release 1.15.1 (2026-12-14)
 

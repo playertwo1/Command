@@ -46,16 +46,29 @@ O **Command** conecta o aplicativo Android ao serviço de bandeja do Windows pel
   - 🛡️ Papel por dispositivo e guardião de PIN/biometria.
   - 🔐 Backup AES-256-GCM e pacotes conferidos por SHA-256.
 
-### Baixar a 1.13.0
+### Baixar a 1.17.0
 
-O APK mais recente está na [release 1.13.0](https://github.com/playertwo1/Command/releases/tag/command-v1.13.0) e o instalador Windows na [release 1.12.0](https://github.com/playertwo1/Command/releases/tag/command-v1.12.0).
+Os downloads estão na [release 1.17.0](https://github.com/playertwo1/Command/releases/tag/command-v1.17.0).
 
 | Arquivo | Uso |
 |---|---|
-| `Command-Setup.exe` | Instalador do PC, Windows x64 (na release `command-v1.12.0`). Fica na bandeja. Não traz assinatura Authenticode. |
-| `Command-v1.13.0.apk` | App Android, versão 1.13.0 (código 1014). O certificado é o mesmo da 1.12.1. |
+| `Command-Setup.exe` / `Command-Setup-v1.17.0.exe` | Instalador do PC, Windows x64 (`1.17.0`, com feed Velopack). Fica na bandeja. |
+| `Command-v1.17.0.apk` / `Command.apk` | App Android, versão 1.17.0 (código 1017000). O certificado é o mesmo da 1.16.0. |
 
-O hash do APK está em `SHA256SUMS-v1.13.0.txt` na release `command-v1.13.0`. Depois de instalar o PC, clique com o botão direito no ícone da bandeja, escolha parear e leia o QR no celular. Os dois aparelhos precisam estar na mesma rede.
+SHA-256 do APK: `3220c89c82005eec1f969f6cd67088c5bab41274540335d763759eb4cd1159d8` · SHA-256 do Setup: `7c3aac480eb94dbffde77d07c28f451cb21e75324c915751a398e98b427ad108`. Todos os hashes estão em `SHA256SUMS-v1.17.0.txt`.
+
+### Novidades da 1.17.0 (Roadmap Unificado U1–U9 e T1–T4)
+- **Contratos e capacidades (`U1`):** manifesto `GET /api/v1/capabilities` por role efetiva, `OperationIdempotencyStore` contra duplicação e `IsolatedCollectorRunner` com prazo real em .NET 8.
+- **Sessão remota segura (`U2`):** autenticação obrigatória (`PairedDevice,ApiKey`) em `/api/stream/desktop` e `/api/v1/stream/desktop`, `expiresAtUtc` explícito, `EndSession` protegido para o dono e `POST /api/v1/pairing/devices/{id}/role` com revogação imediata ao rebaixar para `ViewerOnly`.
+- **Tela, monitores e coordenadas (`U3`):** `GET /api/v1/stream/monitors` com suporte a origem negativa e `ViewportCoordinateMapper` com rejeição de margens, zoom/pan, geração e split de deltas.
+- **Assistente por texto (`T1`):** `LocalTaskIntentParser` em PT-BR 100% local/offline (`POST /api/v1/assistant/plan` e `GET /api/v1/assistant/catalog`), sem dependência de IA, com bloqueio de negação, ambiguidade e conteúdo citado.
+- **Sessões de voz e ditado (`T2`):** `DictationSessionService` e `/api/v1/dictation/*` sem fallback de nuvem, com descarte imediato de áudio, guarda de foco/campo protegido e vocabulário/snippets literais (modelos Whisper/Parakeet em avaliação local).
+- **Vídeo adaptativo (`U4`):** perfis `Economia`, `Equilíbrio` e `Nitidez` em `GET /api/v1/stream/profiles`, mantendo MJPEG otimizado com fallback seguro enquanto o benchmark físico WebRTC estiver pendente.
+- **Telemetria, energia e automações (`U5`–`U7`):** `/api/v1/telemetry/notebook` (preservação `Stale` sem zerar bateria), `PowerPolicyGuardService` (override manual preservado e `Unknown` sem retry) e `ProtectedScheduleService` (cooldown, expiração e teto de recuperação).
+- **Execução multi-etapa e guarda visual (`T3`–`T4`):** `MultiStepTaskRunner` com pausa manual e estado `Partial`; `VisualAssistanceGuard` experimental mantida desabilitada por padrão.
+- **Alertas e migração (`U8`–`U9`):** `/api/v1/alerts` com deduplicação, ack/resolve, retenção e CSV protegido contra formula injection; `NotebookBotMigrationPlanner` com dry-run, exclusão de Telegram/segredos, backup e rollback.
+
+> **Nota:** o escopo automatizado (.NET **862/862 PASS**, governança `check.py --strict` **PASS**) está concluído; itens físicos (S25 Ultra, WebRTC, Whisper/Parakeet e tampa/bateria reais) seguem registrados como `NOT_RUN` em [`docs/AUDITORIA-FINAL-ROADMAP.md`](docs/AUDITORIA-FINAL-ROADMAP.md).
 
 ---
 

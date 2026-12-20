@@ -260,7 +260,7 @@ class _ActionsPageState extends State<ActionsPage>
                 'chars': '${text.length}',
               }),
             ),
-            backgroundColor: const Color(0xFF34D5A0),
+            backgroundColor: StatusTheme.of(context).success,
           ),
         );
       }
@@ -322,7 +322,7 @@ class _ActionsPageState extends State<ActionsPage>
                 'preview': _clipboardPreview(payload.text!),
               }),
             ),
-            backgroundColor: const Color(0xFF34D5A0),
+            backgroundColor: StatusTheme.of(context).success,
           ),
         );
       }
@@ -353,6 +353,13 @@ class _ActionsPageState extends State<ActionsPage>
   }
 
   Widget _buildClipboardCard(ThemeData theme) {
+    final status = StatusTheme.of(context);
+    final ctaBg = status.accent;
+    final ctaFg =
+        contrastRatio(Colors.white, ctaBg) >=
+            contrastRatio(Colors.black, ctaBg)
+        ? Colors.white
+        : Colors.black;
     return Card(
       key: const Key('clipboard-sync-card'),
       elevation: 0,
@@ -370,10 +377,10 @@ class _ActionsPageState extends State<ActionsPage>
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.content_paste_rounded,
                   size: 20,
-                  color: Color(0xFFA78BFA),
+                  color: status.accent,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -411,8 +418,8 @@ class _ActionsPageState extends State<ActionsPage>
                   child: ElevatedButton.icon(
                     key: const Key('home-send-clipboard-button'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFA78BFA),
-                      foregroundColor: Colors.black,
+                      backgroundColor: ctaBg,
+                      foregroundColor: ctaFg,
                       padding: const EdgeInsets.symmetric(
                         vertical: 10,
                         horizontal: 12,
@@ -532,6 +539,11 @@ class _ActionsPageState extends State<ActionsPage>
   Future<void> _handleDownloadFile(TransferItem file) async {
     final result = await overviewController.downloadFile(file);
     if (!mounted || result == null) return;
+    final status = StatusTheme.of(context);
+    Color onBg(Color bg) =>
+        contrastRatio(Colors.white, bg) >= contrastRatio(Colors.black, bg)
+        ? Colors.white
+        : Colors.black;
     if (result.errorMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -539,8 +551,9 @@ class _ActionsPageState extends State<ActionsPage>
             tr('Falha ao baixar o arquivo: {error}', {
               'error': result.errorMessage,
             }),
+            style: TextStyle(color: onBg(status.error)),
           ),
-          backgroundColor: const Color(0xFFF87171),
+          backgroundColor: status.error,
         ),
       );
       return;
@@ -553,8 +566,9 @@ class _ActionsPageState extends State<ActionsPage>
               '{fileName}: Download concluído! SHA-256 verificado ({v}...)',
               {'fileName': result.fileName, 'v': result.shaPrefix ?? ''},
             ),
+            style: TextStyle(color: onBg(status.success)),
           ),
-          backgroundColor: const Color(0xFF34D5A0),
+          backgroundColor: status.success,
         ),
       );
     } else {
@@ -565,8 +579,9 @@ class _ActionsPageState extends State<ActionsPage>
               'AVISO DE SEGURANÇA: Divergência de checksum SHA-256 no arquivo {fileName}!',
               {'fileName': result.fileName},
             ),
+            style: TextStyle(color: onBg(status.error)),
           ),
-          backgroundColor: Colors.redAccent,
+          backgroundColor: status.error,
         ),
       );
     }
@@ -607,6 +622,7 @@ class _ActionsPageState extends State<ActionsPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
     final signalR = overviewController.signalR;
 
     return ListenableBuilder(
@@ -631,7 +647,7 @@ class _ActionsPageState extends State<ActionsPage>
                         Text(
                           targetPc.name,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: const Color(0xFFA78BFA),
+                            color: status.accent,
                           ),
                         ),
                     ],

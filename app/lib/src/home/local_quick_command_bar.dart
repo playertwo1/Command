@@ -152,9 +152,13 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
 
   BiometricGuardService get _guard =>
       widget.guardService ?? BiometricGuardService.instance;
-
-  static const Color amethystAccent = Color(0xFFA78BFA);
   static const Color barBackground = Color(0xFF161424);
+
+  Color _accentOn(BuildContext context, Color bg) => ensureMinContrast(
+        StatusTheme.of(context).accent,
+        bg,
+        minRatio: kWcagMinNormalTextContrast,
+      );
 
   @override
   void dispose() {
@@ -187,83 +191,86 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
     Future<bool> showConfirmDialog(BuildContext dialogHostContext) async {
       final confirmed = await showDialog<bool>(
         context: dialogHostContext,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF1A1829),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: Text(
-            tr('Confirmar Ação Rápida'),
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
+        builder: (ctx) {
+          final dialogAccent = _accentOn(ctx, const Color(0xFF1A1829));
+          return AlertDialog(
+            backgroundColor: const Color(0xFF1A1829),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                action.title,
-                style: const TextStyle(
-                  color: amethystAccent,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+            title: Text(
+              tr('Confirmar Ação Rápida'),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  action.title,
+                  style: TextStyle(
+                    color: dialogAccent,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                action.reason,
-                style: const TextStyle(color: Colors.white70, fontSize: 14),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                tr('PC-alvo: {targetPcName}', {
-                  'targetPcName': widget.targetPcName,
-                }),
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(8),
+                const SizedBox(height: 8),
+                Text(
+                  action.reason,
+                  style: const TextStyle(color: Colors.white70, fontSize: 14),
                 ),
-                child: Text(
-                  tr('Ação: {actionType} | Alvo: {targetId}', {
-                    'actionType': action.actionType,
-                    'targetId': action.targetId,
+                const SizedBox(height: 12),
+                Text(
+                  tr('PC-alvo: {targetPcName}', {
+                    'targetPcName': widget.targetPcName,
                   }),
-                  style: const TextStyle(color: Colors.white38, fontSize: 12),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    tr('Ação: {actionType} | Alvo: {targetId}', {
+                      'actionType': action.actionType,
+                      'targetId': action.targetId,
+                    }),
+                    style: const TextStyle(color: Colors.white38, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: Text(
+                  tr('Cancelar'),
+                  style: const TextStyle(color: Colors.white60),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: dialogAccent,
+                  foregroundColor: bestForegroundColor(dialogAccent),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: Text(
+                  tr('Executar Agora'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(
-                tr('Cancelar'),
-                style: const TextStyle(color: Colors.white60),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: amethystAccent,
-                foregroundColor: Colors.black,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(
-                tr('Executar Agora'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       );
       return confirmed == true;
     }
@@ -316,6 +323,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
 
   @override
   Widget build(BuildContext context) {
+    final accent = _accentOn(context, barBackground);
     final suggestions = QuickCommandParser.localizedSuggestions();
     final chipLabelColor = ensureMinContrast(
       Theme.of(context).colorScheme.onSurfaceVariant,
@@ -332,7 +340,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
           decoration: BoxDecoration(
             color: barBackground,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: amethystAccent.withValues(alpha: 0.2)),
+            border: Border.all(color: accent.withValues(alpha: 0.2)),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.3),
@@ -343,7 +351,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.flash_on_outlined, color: amethystAccent, size: 22),
+              Icon(Icons.flash_on_outlined, color: accent, size: 22),
               const SizedBox(width: 10),
               Expanded(
                 child: TextField(
@@ -367,14 +375,14 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                 ),
               ),
               if (_isProcessing)
-                const SizedBox(
+                SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: amethystAccent),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: accent),
                 )
               else
                 AccessibleIconButton(
-                  icon: const Icon(Icons.arrow_forward_rounded, color: amethystAccent, size: 20),
+                  icon: Icon(Icons.arrow_forward_rounded, color: accent, size: 20),
                   tooltip: tr('Executar comando rápido'),
                   splashRadius: 20,
                   padding: EdgeInsets.zero,
@@ -399,7 +407,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                     side: BorderSide(
-                      color: amethystAccent.withValues(alpha: 0.25),
+                      color: accent.withValues(alpha: 0.25),
                     ),
                   ),
                   child: InkWell(

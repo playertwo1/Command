@@ -96,6 +96,35 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final status = StatusTheme.of(context);
+    final surface = theme.colorScheme.surface;
+    final accentOnTint = StatusTheme.onTintedSurface(
+      status.accent,
+      surface,
+      tintAlpha: 0.15,
+    );
+    final errorOnTint = StatusTheme.onTintedSurface(
+      status.error,
+      surface,
+      tintAlpha: 0.15,
+    );
+    final successOnTint = StatusTheme.onTintedSurface(
+      status.success,
+      surface,
+      tintAlpha: 0.15,
+    );
+    final openCtaBg = status.success;
+    final openCtaFg =
+        contrastRatio(Colors.white, openCtaBg) >=
+            contrastRatio(Colors.black, openCtaBg)
+        ? Colors.white
+        : Colors.black;
+    final ctaBg = _isSuccess ? status.success : status.accent;
+    final ctaFg =
+        contrastRatio(Colors.white, ctaBg) >=
+            contrastRatio(Colors.black, ctaBg)
+        ? Colors.white
+        : Colors.black;
     final pcName = widget.targetPc?.name ?? tr('PC Pareado (Command)');
     final subject = widget.subject?.trim();
 
@@ -116,12 +145,12 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+                    color: status.accent.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
                     _validUrl != null ? Icons.link_rounded : Icons.content_paste_go_rounded,
-                    color: const Color(0xFFA78BFA),
+                    color: accentOnTint,
                     size: 24,
                   ),
                 ),
@@ -213,7 +242,7 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: _isTooLarge
-                              ? const Color(0xFFF87171)
+                              ? status.error
                               : theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -228,17 +257,17 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF87171).withValues(alpha: 0.15),
+                  color: status.error.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.error_outline, color: Color(0xFFF87171), size: 20),
+                    Icon(Icons.error_outline, color: errorOnTint, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         tr('O texto excede o limite de 64 KiB.'),
-                        style: const TextStyle(color: Color(0xFFF87171), fontSize: 12),
+                        style: TextStyle(color: errorOnTint, fontSize: 12),
                       ),
                     ),
                   ],
@@ -251,17 +280,17 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF87171).withValues(alpha: 0.15),
+                  color: status.error.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.error_outline, color: Color(0xFFF87171), size: 20),
+                    Icon(Icons.error_outline, color: errorOnTint, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         _errorMessage!,
-                        style: const TextStyle(color: Color(0xFFF87171), fontSize: 12),
+                        style: TextStyle(color: errorOnTint, fontSize: 12),
                       ),
                     ),
                   ],
@@ -274,20 +303,20 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF34D5A0).withValues(alpha: 0.15),
+                  color: status.success.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.check_circle, color: Color(0xFF34D5A0), size: 20),
+                    Icon(Icons.check_circle, color: successOnTint, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         _openedUrl
                             ? tr('Link aberto no navegador do PC e copiado para a área de transferência!')
                             : tr('Texto copiado para a área de transferência do PC!'),
-                        style: const TextStyle(
-                          color: Color(0xFF34D5A0),
+                        style: TextStyle(
+                          color: successOnTint,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
@@ -305,18 +334,18 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                 child: ElevatedButton.icon(
                   key: const Key('share-text-open-on-pc'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF34D5A0),
-                    foregroundColor: Colors.black,
+                    backgroundColor: openCtaBg,
+                    foregroundColor: openCtaFg,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                   icon: _isSending
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: openCtaFg),
                         )
                       : const Icon(Icons.open_in_browser_rounded),
                   label: Text(
@@ -334,20 +363,18 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
               child: ElevatedButton.icon(
                 key: const Key('share-text-copy-to-pc'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _isSuccess
-                      ? const Color(0xFF34D5A0)
-                      : const Color(0xFFA78BFA),
-                  foregroundColor: Colors.black,
+                  backgroundColor: ctaBg,
+                  foregroundColor: ctaFg,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
                 icon: _isSending
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: ctaFg),
                       )
                     : Icon(_isSuccess ? Icons.check : Icons.content_copy_rounded),
                 label: Text(

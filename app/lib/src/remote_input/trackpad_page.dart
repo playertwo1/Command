@@ -195,7 +195,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isSuccess ? const Color(0xFF34D5A0) : null,
+        backgroundColor: isSuccess ? StatusTheme.of(context).success : null,
       ),
     );
   }

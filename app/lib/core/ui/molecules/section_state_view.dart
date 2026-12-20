@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../theme/status_theme.dart';
+
 /// Semantic state categories rendered by [SectionStateView].
 ///
 /// Each kind maps to a distinct icon, accent color, and visual treatment so
@@ -38,10 +40,6 @@ class SectionStateView extends StatelessWidget {
   final bool? showSpinner;
   final EdgeInsetsGeometry padding;
 
-  static const Color _loadingAccent = Color(0xFFA78BFA);
-  static const Color _offlineAccent = Color(0xFFF87171);
-  static const Color _errorAccent = Color(0xFFF87171);
-
   IconData get _resolvedIcon {
     if (icon != null) return icon!;
     return switch (kind) {
@@ -52,18 +50,20 @@ class SectionStateView extends StatelessWidget {
     };
   }
 
-  Color _resolvedAccent(ColorScheme colors) => switch (kind) {
-    SectionStateKind.loading => _loadingAccent,
-    SectionStateKind.offline => _offlineAccent,
-    SectionStateKind.empty => colors.onSurfaceVariant,
-    SectionStateKind.error => _errorAccent,
-  };
+  Color _resolvedAccent(ColorScheme colors, StatusTheme status) =>
+      switch (kind) {
+        SectionStateKind.loading => status.accent,
+        SectionStateKind.offline => status.error,
+        SectionStateKind.empty => colors.onSurfaceVariant,
+        SectionStateKind.error => status.error,
+      };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final accent = _resolvedAccent(colors);
+    final status = StatusTheme.of(context);
+    final accent = _resolvedAccent(colors, status);
     final shouldShowSpinner = showSpinner ?? (kind == SectionStateKind.loading);
 
     return Padding(
