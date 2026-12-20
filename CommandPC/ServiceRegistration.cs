@@ -60,6 +60,7 @@ namespace Command
             services.AddSingleton<NotebookTelemetryService>();
             services.AddSingleton<PowerPolicyGuardService>();
             services.AddSingleton<ProtectedScheduleService>();
+            services.AddSingleton<AlertLifecycleService>();
             services.AddSingleton<LocalTaskIntentParser>();
             services.AddSingleton<DictationSessionService>();
             services.AddSingleton<ILegacyDataMigrationService, LegacyDataMigrationService>();

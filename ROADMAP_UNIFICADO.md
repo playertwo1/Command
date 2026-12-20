@@ -17,8 +17,8 @@
 | [U7](docs/roadmap/unificado/U7.md) | Apps, agentes e automações | CP-U7 | Implementada |
 | [T3](docs/roadmap/unificado/T3.md) | Executar e acompanhar tarefas de várias etapas | CP-T3 | Implementada |
 | [T4](docs/roadmap/unificado/T4.md) | Experimento de assistência visual | CP-T4 | Desabilitada por padrão (guard implementado) |
-| [U8](docs/roadmap/unificado/U8.md) | Alertas, histórico e relatórios | CP-U8 | Em andamento |
-| [U9](docs/roadmap/unificado/U9.md) | Migração e homologação única | CP-U9 | Não iniciada |
+| [U8](docs/roadmap/unificado/U8.md) | Alertas, histórico e relatórios | CP-U8 | Implementada |
+| [U9](docs/roadmap/unificado/U9.md) | Migração e homologação única | CP-U9 | Em andamento |
 
 ## Regras de execução
 
