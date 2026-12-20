@@ -2,8 +2,8 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/pairing_flow.dart';
 import 'package:command/src/config/qr_scan_page.dart';
 import 'package:command/src/connection/constants.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -66,11 +66,19 @@ class WelcomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final canPop = Navigator.of(context).canPop();
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
     );
 
     return Scaffold(
+      appBar: canPop
+          ? AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+            )
+          : null,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
@@ -172,6 +180,11 @@ class WelcomePage extends StatelessWidget {
                 TextButton(
                   onPressed: () => _goToManualConfig(context),
                   child: Text(tr('Configurar IP manualmente')),
+                )
+              else if (canPop)
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(tr('Voltar')),
                 ),
               TextButton(
                 onPressed: () => _openSite(context),

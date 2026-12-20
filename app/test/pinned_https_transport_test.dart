@@ -433,6 +433,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('legacy_repair_banner')), findsNothing);
+        expect(find.text('IP do Servidor'), findsNothing);
+        expect(find.text('Salvar'), findsNothing);
         expect(
           find.text(
             'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.',
@@ -440,6 +442,230 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('digite o IP'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'ConfigPage saveAndGoBack on mobile with unrecognized IP leaves PcStore and SharedPreferences unchanged',
+      (tester) async {
+        final signalR = _RecordingSignalR();
+        final client = CommandClient(baseUrl: 'https://192.168.1.50:4788');
+        GetIt.I.registerSingleton<CommandClient>(client);
+        GetIt.I.registerSingleton<SignalRService>(signalR);
+        GetIt.I.registerSingleton<PcConnections>(PcConnections(signalR));
+
+        final pin = List.filled(64, 'e').join();
+        final pc = await PcStore.upsert(
+          name: 'PinnedPC',
+          ip: '192.168.1.50',
+          port: '4787',
+          controlPort: '4788',
+          apiKey: 'legacy-key',
+        );
+        await PcStore.setControlCredential(
+          pcId: pc.id,
+          deviceId: 'dev-1',
+          certificatePin: pin,
+          credential: 'cred-1',
+          controlPort: '4788',
+        );
+
+        final prefs = await SharedPreferences.getInstance();
+        final ipBefore = prefs.getString(Constants.ipAddrKey);
+        final portBefore = prefs.getString(Constants.portKey);
+        final currentIdBefore = PcStore.currentId;
+
+        final configKey = GlobalKey<ConfigPageState>();
+        await tester.pumpWidget(
+          MaterialApp(
+            routes: {
+              '/': (_) => ConfigPage(key: configKey),
+              '/home': (_) => const Scaffold(body: Text('home-route')),
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await configKey.currentState!.saveAndGoBack(ipOverride: '192.168.1.99');
+        await tester.pumpAndSettle();
+
+        final pcsAfter = await PcStore.load();
+        expect(pcsAfter, hasLength(1));
+        expect(pcsAfter.single.id, equals(pc.id));
+        expect(pcsAfter.single.ip, equals('192.168.1.50'));
+        expect(PcStore.currentId, equals(currentIdBefore));
+        expect(prefs.getString(Constants.ipAddrKey), equals(ipBefore));
+        expect(prefs.getString(Constants.portKey), equals(portBefore));
+        expect(find.byKey(const Key('legacy_repair_banner')), findsNothing);
+        expect(find.text('home-route'), findsNothing);
+        expect(
+          find.textContaining('Pareie pelo QR no PC para ativar HTTPS seguro'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Atualizar IP updates pinned PC and reconnects when pinned HTTPS probe succeeds',
+      (tester) async {
+        final signalR = _RecordingSignalR();
+        final client = CommandClient(baseUrl: 'https://192.168.1.50:4788');
+        GetIt.I.registerSingleton<CommandClient>(client);
+        GetIt.I.registerSingleton<SignalRService>(signalR);
+        GetIt.I.registerSingleton<PcConnections>(PcConnections(signalR));
+
+        final pin = List.filled(64, 'a').join();
+        final pc = await PcStore.upsert(
+          name: 'WorkPC',
+          ip: '192.168.1.50',
+          port: '4787',
+          controlPort: '4788',
+          apiKey: 'legacy-key',
+        );
+        await PcStore.setControlCredential(
+          pcId: pc.id,
+          deviceId: 'dev-1',
+          certificatePin: pin,
+          credential: 'pinned-bearer-token',
+          controlPort: '4788',
+        );
+
+        final mockHttp = _CapturingHttpClient({'100.64.12.34': 200});
+        final reconnection = ReconnectionFallbackService(httpClient: mockHttp);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ConfigPage(reconnectionService: reconnection),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.pumpAndSettle();
+        expect(find.text('Atualizar IP'), findsOneWidget);
+
+        await tester.tap(find.text('Atualizar IP'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('update_pc_ip_field')),
+          '100.64.12.34',
+        );
+        await tester.tap(find.byKey(const Key('btn_confirm_update_pc_ip')));
+        await tester.pumpAndSettle();
+
+        expect(mockHttp.requests, hasLength(1));
+        expect(
+          mockHttp.requests.single.url.toString(),
+          equals('https://100.64.12.34:4788/api/ping'),
+        );
+        expect(
+          mockHttp.requests.single.headers['Authorization'],
+          equals('Bearer pinned-bearer-token'),
+        );
+        expect(mockHttp.requests.single.headers['X-API-KEY'], isNull);
+
+        final pcs = await PcStore.load();
+        expect(pcs, hasLength(1));
+        expect(pcs.single.ip, equals('100.64.12.34'));
+        expect(pcs.single.hasPinnedControl, isTrue);
+        expect(client.currentBaseUrl, equals('https://100.64.12.34:4788'));
+        expect(client.bearerToken, equals('pinned-bearer-token'));
+        expect(client.certificatePin, equals(pin));
+        expect(signalR.initCalls, hasLength(1));
+        expect(
+          signalR.initCalls.single.baseUrl,
+          equals('https://100.64.12.34:4788'),
+        );
+        expect(
+          signalR.initCalls.single.bearer,
+          equals('pinned-bearer-token'),
+        );
+        expect(signalR.initCalls.single.pin, equals(pin));
+        expect(signalR.initCalls.single.apiKey, isNull);
+        expect(
+          find.text('IP atualizado para 100.64.12.34 com sucesso.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Atualizar IP keeps profile intact on failed probe and SplashPage still routes to /home',
+      (tester) async {
+        final signalR = _RecordingSignalR();
+        final client = CommandClient(baseUrl: 'https://192.168.1.50:4788');
+        GetIt.I.registerSingleton<CommandClient>(client);
+        GetIt.I.registerSingleton<SignalRService>(signalR);
+        GetIt.I.registerSingleton<PcConnections>(PcConnections(signalR));
+
+        final pin = List.filled(64, 'b').join();
+        final pc = await PcStore.upsert(
+          name: 'WorkPC',
+          ip: '192.168.1.50',
+          port: '4787',
+          controlPort: '4788',
+          apiKey: 'legacy-key',
+        );
+        await PcStore.setControlCredential(
+          pcId: pc.id,
+          deviceId: 'dev-1',
+          certificatePin: pin,
+          credential: 'pinned-bearer-token',
+          controlPort: '4788',
+        );
+
+        final prefs = await SharedPreferences.getInstance();
+        final mockHttp = _CapturingHttpClient({'192.168.1.99': 500});
+        final reconnection = ReconnectionFallbackService(httpClient: mockHttp);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ConfigPage(reconnectionService: reconnection),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Atualizar IP'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('update_pc_ip_field')),
+          '192.168.1.99',
+        );
+        await tester.tap(find.byKey(const Key('btn_confirm_update_pc_ip')));
+        await tester.pumpAndSettle();
+
+        final pcs = await PcStore.load();
+        expect(pcs, hasLength(1));
+        expect(pcs.single.ip, equals('192.168.1.50'));
+        expect(PcStore.currentId, equals(pc.id));
+        expect(prefs.getString(Constants.ipAddrKey), equals('192.168.1.50'));
+        expect(signalR.initCalls, isEmpty);
+        expect(find.byKey(const Key('legacy_repair_banner')), findsNothing);
+        expect(
+          find.textContaining('Não foi possível verificar o certificado'),
+          findsOneWidget,
+        );
+
+        // Next launch: SplashPage must still route to /home.
+        await tester.pumpWidget(
+          MaterialApp(
+            key: const ValueKey('relaunch_splash_app'),
+            routes: {
+              '/': (_) => const SplashPage(),
+              '/config': (_) => const Scaffold(body: Text('config-route')),
+              '/home': (_) => const Scaffold(body: Text('home-route')),
+              '/welcome': (_) => const Scaffold(body: Text('welcome-route')),
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('home-route'), findsOneWidget);
+        expect(find.text('config-route'), findsNothing);
       },
     );
   });

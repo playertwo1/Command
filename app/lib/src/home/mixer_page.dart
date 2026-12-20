@@ -65,7 +65,7 @@ class MixerDeviceCard extends StatelessWidget {
                       Text(
                         tr('Padrão'),
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: colorScheme.onPrimaryContainer,
                         ),
@@ -78,9 +78,8 @@ class MixerDeviceCard extends StatelessWidget {
               return TextButton(
                 onPressed: () => controller.setDefaultDevice(item.id!),
                 style: TextButton.styleFrom(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  minimumSize: const Size(44, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(48, 48),
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),
                 child: Text(
@@ -106,7 +105,7 @@ class MixerDeviceCard extends StatelessWidget {
                 isInput: isInput,
               ),
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             ),
           ],
         ),
