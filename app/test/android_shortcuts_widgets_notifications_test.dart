@@ -641,6 +641,180 @@ void main() {
       // Work mode success does NOT emit a duplicate OS notification.
       expect(adapter.shown.length, notificationsBeforeSuccess);
     });
+
+    test('workModePayload builds command://shortcut/work_mode with optional encoded routineId', () {
+      expect(
+        MobileNotificationService.workModePayload(),
+        'command://shortcut/work_mode',
+      );
+      expect(
+        MobileNotificationService.workModePayload(routineId: '   '),
+        'command://shortcut/work_mode',
+      );
+      expect(
+        MobileNotificationService.workModePayload(routineId: 'preset_dev_orbit'),
+        'command://shortcut/work_mode?routineId=preset_dev_orbit',
+      );
+
+      final encoded = MobileNotificationService.workModePayload(
+        routineId: 'dev mode & focus',
+      );
+      final parsed = parseShortcutUri(encoded);
+      expect(parsed, isNotNull);
+      expect(parsed!.action, AndroidShortcutAction.workMode);
+      expect(parsed.routineId, 'dev mode & focus');
+    });
+
+    test('populates launchUri, deep-link payload, and respects suppressForegroundNotification across all four requiresForeground branches', () async {
+      const pc = SavedPc(
+        id: 'pc1',
+        name: 'Workstation',
+        ip: '192.168.1.20',
+        port: '4787',
+      );
+      final client = _MockCommandClient();
+      when(() => client.getRoutines()).thenAnswer(
+        (_) async => const [
+          RoutineDefinitionData(
+            id: 'preset_focus',
+            name: 'Limpeza de Foco',
+            description: '',
+            icon: 'cleaning_services',
+            requiresConfirmation: true,
+          ),
+        ],
+      );
+
+      String? boundRoutineId;
+      bool pinGuardEnabled = false;
+
+      final adapter = _FakeNotificationAdapter(grantPermission: true);
+      final notifications = MobileNotificationService(adapter: adapter);
+      await notifications.initialize(requestPermission: true);
+
+      final executor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => client,
+        loadBoundRoutineId: (_) async => boundRoutineId,
+        isPinGuardEnabled: () async => pinGuardEnabled,
+        notificationService: notifications,
+      );
+
+      // 1. Unbound routine
+      final unboundRes = await executor.execute('work_mode');
+      await Future<void>.delayed(Duration.zero);
+      expect(unboundRes.ok, isFalse);
+      expect(unboundRes.requiresForeground, isTrue);
+      expect(unboundRes.routineId, isNull);
+      expect(unboundRes.errorCode, 'routine_unbound');
+      expect(unboundRes.launchUri, 'command://shortcut/work_mode');
+      expect(adapter.shown.length, 1);
+      expect(adapter.shown.last.payload, 'command://shortcut/work_mode');
+
+      final unboundSuppressed = await executor.execute(
+        'work_mode',
+        suppressForegroundNotification: true,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(unboundSuppressed.requiresForeground, isTrue);
+      expect(unboundSuppressed.errorCode, 'routine_unbound');
+      expect(unboundSuppressed.launchUri, 'command://shortcut/work_mode');
+      expect(adapter.shown.length, 1);
+
+      // 2. PIN guard active
+      boundRoutineId = 'preset_focus';
+      pinGuardEnabled = true;
+      final pinRes = await executor.execute('work_mode');
+      await Future<void>.delayed(Duration.zero);
+      expect(pinRes.ok, isFalse);
+      expect(pinRes.requiresForeground, isTrue);
+      expect(pinRes.routineId, 'preset_focus');
+      expect(pinRes.errorCode, 'pin_guard_enabled');
+      expect(
+        pinRes.launchUri,
+        'command://shortcut/work_mode?routineId=preset_focus',
+      );
+      expect(adapter.shown.length, 2);
+      expect(
+        adapter.shown.last.payload,
+        'command://shortcut/work_mode?routineId=preset_focus',
+      );
+
+      final pinSuppressed = await executor.execute(
+        'work_mode',
+        suppressForegroundNotification: true,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(pinSuppressed.requiresForeground, isTrue);
+      expect(pinSuppressed.errorCode, 'pin_guard_enabled');
+      expect(
+        pinSuppressed.launchUri,
+        'command://shortcut/work_mode?routineId=preset_focus',
+      );
+      expect(adapter.shown.length, 2);
+
+      // 3. Bound routine missing on PC
+      pinGuardEnabled = false;
+      boundRoutineId = 'deleted_routine';
+      final missingRes = await executor.execute('work_mode');
+      await Future<void>.delayed(Duration.zero);
+      expect(missingRes.ok, isFalse);
+      expect(missingRes.requiresForeground, isTrue);
+      expect(missingRes.routineId, isNull);
+      expect(missingRes.errorCode, 'routine_not_found');
+      expect(missingRes.launchUri, 'command://shortcut/work_mode');
+      expect(adapter.shown.length, 3);
+      expect(adapter.shown.last.payload, 'command://shortcut/work_mode');
+
+      final missingSuppressed = await executor.execute(
+        'work_mode',
+        suppressForegroundNotification: true,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(missingSuppressed.requiresForeground, isTrue);
+      expect(missingSuppressed.errorCode, 'routine_not_found');
+      expect(missingSuppressed.launchUri, 'command://shortcut/work_mode');
+      expect(adapter.shown.length, 3);
+
+      // 4. Bound routine requires confirmation
+      boundRoutineId = 'preset_focus';
+      final confirmRes = await executor.execute('work_mode');
+      await Future<void>.delayed(Duration.zero);
+      expect(confirmRes.ok, isFalse);
+      expect(confirmRes.requiresForeground, isTrue);
+      expect(confirmRes.routineId, 'preset_focus');
+      expect(confirmRes.errorCode, 'confirmation_required');
+      expect(
+        confirmRes.launchUri,
+        'command://shortcut/work_mode?routineId=preset_focus',
+      );
+      expect(adapter.shown.length, 4);
+      expect(
+        adapter.shown.last.payload,
+        'command://shortcut/work_mode?routineId=preset_focus',
+      );
+
+      final confirmSuppressed = await executor.execute(
+        'work_mode',
+        suppressForegroundNotification: true,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(confirmSuppressed.requiresForeground, isTrue);
+      expect(confirmSuppressed.errorCode, 'confirmation_required');
+      expect(
+        confirmSuppressed.launchUri,
+        'command://shortcut/work_mode?routineId=preset_focus',
+      );
+      expect(adapter.shown.length, 4);
+
+      verifyNever(
+        () => client.executeRoutine(
+          any(),
+          confirmed: any(named: 'confirmed'),
+          deviceId: any(named: 'deviceId'),
+        ),
+      );
+    });
   });
 
   group('StatusPage Shortcut Routing Widget Tests', () {
