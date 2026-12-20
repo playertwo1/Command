@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:command/core/core.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
@@ -73,7 +74,12 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
       Colors.black,
     );
     final directTouchMode = widget.gestureController.directTouchMode;
+    final isDragLocked = widget.gestureController.isDragLocked;
     final tapRipplePosition = widget.gestureController.tapRipplePosition;
+    final warningOnOverlay = TrackpadPalette.onDark(
+      status.warning,
+      Colors.black,
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
@@ -284,7 +290,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                                 ),
                                                 const SizedBox(height: 4),
                                                 Text(
-                                                  tr('Arraste: mover · Toque: esquerdo · Duplo: abrir\n2 dedos: direito · Arraste 2 dedos: rolar'),
+                                                  tr('Arraste: mover · Toque: esquerdo · Duplo: abrir\n2 dedos: direito · 3 dedos: meio · 2 dedos arraste: rolar\nSegure Esquerdo: travar arraste'),
                                                   textAlign: TextAlign.center,
                                                   style: TextStyle(
                                                     color: ensureMinContrast(
@@ -310,6 +316,58 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                       ),
                     ),
                   ),
+                  if (isDragLocked)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: AccessibleSurface(
+                        key: const Key('drag-lock-pill'),
+                        minHeight: 28,
+                        toggled: true,
+                        semanticLabel: tr(
+                          'Arraste travado. Toque para soltar o botão esquerdo',
+                        ),
+                        excludeSemantics: true,
+                        borderRadius: BorderRadius.circular(10),
+                        focusBackgroundColor: Colors.black,
+                        onTap: () => unawaited(
+                          widget.gestureController.releaseDragLockIfActive(),
+                        ),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 28),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.78),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: warningOnOverlay.withValues(alpha: 0.8),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.lock,
+                                size: 13,
+                                color: warningOnOverlay,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                tr('Arraste travado'),
+                                style: TextStyle(
+                                  color: warningOnOverlay,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   // Indicador de modo e FPS no canto superior direito
                   Positioned(
                     top: 8,

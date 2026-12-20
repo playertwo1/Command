@@ -118,14 +118,14 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byTooltip(tr('Tela cheia')), findsOneWidget);
+        expect(find.byTooltip(tr('Entrar em tela cheia')), findsOneWidget);
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
 
         await tester.tap(find.byType(FullscreenToggleFab));
         await tester.pumpAndSettle();
 
-        expect(find.byTooltip(tr('Sair da tela cheia')), findsOneWidget);
+        expect(find.byTooltip(tr('Sair de tela cheia')), findsOneWidget);
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       } finally {

@@ -30,4 +30,5 @@
     <string name="bg_action_failed">Could not complete the action.</string>
     <string name="bg_action_error">Failed to run action (%1$s).</string>
     <string name="bg_action_unsupported">Unsupported action.</string>
+    <string name="notification_mirror_service_label">Command Notification Mirroring</string>
 </resources>

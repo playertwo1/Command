@@ -216,11 +216,12 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
   }
 
   Widget _statusCard(bool paired, bool pushOn, int deviceCount) {
+    final status = StatusTheme.of(context);
     return Card(
       child: ListTile(
         leading: Icon(
           paired ? Icons.cloud_done : Icons.cloud_off,
-          color: paired ? Colors.green : Colors.grey,
+          color: paired ? status.success : status.neutral,
         ),
         title: Text(paired ? tr('Conta vinculada') : tr('Não vinculado')),
         subtitle: Text(paired
@@ -292,7 +293,9 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
                   : tr('Expirado — gere outro'),
               style: TextStyle(
                 fontSize: 12,
-                color: _secondsLeft > 20 ? Colors.grey : Colors.orange,
+                color: _secondsLeft > 20
+                    ? StatusTheme.of(context).mutedText
+                    : StatusTheme.of(context).warning,
               ),
             ),
           ],
@@ -330,7 +333,9 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
               dense: true,
               leading: Icon(
                 online ? Icons.lightbulb : Icons.lightbulb_outline,
-                color: online ? Colors.amber : Colors.grey,
+                color: online
+                    ? StatusTheme.of(context).warning
+                    : StatusTheme.of(context).neutral,
               ),
               title: Text('${device['name']}'),
               subtitle: Text(
@@ -355,7 +360,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
 
   Widget _oemWarningCard() {
     return Card(
-      color: Colors.orange.withValues(alpha: 0.08),
+      color: StatusTheme.of(context).warning.withValues(alpha: 0.08),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

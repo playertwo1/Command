@@ -176,7 +176,11 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
         children: [
           if (_label != null) _small(_label!),
           if (error) ...[
-            const Icon(Icons.error_outline, size: 22, color: Colors.amber),
+            Icon(
+              Icons.error_outline,
+              size: 22,
+              color: StatusTheme.of(context).warning,
+            ),
             if (sub != null) _small(sub),
           ] else
             Flexible(

@@ -231,7 +231,8 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
     return Watch((context) {
       final s = Injector.get<SignalRService>().obsState.value;
       final connected = s['connected'] == true;
-      final color = connected ? Colors.green : Colors.blueGrey;
+      final tone =
+          connected ? StatusBannerTone.success : StatusBannerTone.neutral;
       final scene = s['currentScene'];
       final rec = s['recording'] == true;
       final live = s['streaming'] == true;
@@ -243,12 +244,12 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
               (rec ? ' · ${tr('GRAVANDO')}' : '') +
               (live ? ' · ${tr('AO VIVO')}' : '')
           : tr('Desconectado. Abra o OBS, ative o obs-websocket e toque em Conectar.');
-      return Card(
-        color: color.withValues(alpha: 0.15),
-        child: ListTile(
-          leading: Icon(connected ? Icons.check_circle : Icons.link_off, color: color),
-          title: Text(text),
-        ),
+      return StatusBanner(
+        tone: tone,
+        icon: connected ? Icons.check_circle : Icons.link_off,
+        iconSize: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Text(text),
       );
     });
   }

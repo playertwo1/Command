@@ -29,6 +29,8 @@ class CommandHttpTransport {
   final String baseUrl;
   final bool _customDio;
   String? _certificatePin;
+  PinnedTlsConfig? _activePinnedConfig;
+  bool _isPinnedAdapterActive = false;
 
   CommandHttpTransport({
     required this.baseUrl,
@@ -114,17 +116,45 @@ class CommandHttpTransport {
     _applyPinnedAdapter();
   }
 
+  /// Configura o transporte para HTTP sem certificate pinning, limpando
+  /// credenciais Bearer e aplicando a chave de API informada em uma única etapa.
+  void configureUnpinnedHttp({
+    required String baseUrl,
+    String? apiKey,
+  }) {
+    dio.options.baseUrl = baseUrl;
+    _certificatePin = null;
+    setBearerToken(null);
+    setApiKey(apiKey);
+    _applyPinnedAdapter();
+  }
+
+  /// Fecha o [Dio] gerenciado internamente por este transporte.
+  /// Não altera nem fecha instâncias injetadas externamente (`dio` customizado).
+  void close({bool force = false}) {
+    if (_customDio) return;
+    dio.close(force: force);
+  }
+
   void _applyPinnedAdapter() {
     if (_customDio || kIsWeb) return;
     final config = PinnedTlsConfig.tryFromBaseUrl(
       dio.options.baseUrl,
       _certificatePin,
     );
-    if (config != null) {
-      dio.httpClientAdapter = createPinnedDioAdapter(config);
-    } else {
-      dio.httpClientAdapter = HttpClientAdapter();
+    final shouldBePinned = config != null;
+    if (shouldBePinned == _isPinnedAdapterActive &&
+        config == _activePinnedConfig) {
+      return;
     }
+
+    final previousAdapter = dio.httpClientAdapter;
+    dio.httpClientAdapter = config != null
+        ? createPinnedDioAdapter(config)
+        : HttpClientAdapter();
+    _activePinnedConfig = config;
+    _isPinnedAdapterActive = shouldBePinned;
+    previousAdapter.close(force: true);
   }
 
   /// Monta o mapa de cabeçalhos incluindo `X-Device-Id` quando informado.

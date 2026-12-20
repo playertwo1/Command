@@ -1,4 +1,3 @@
-import 'package:command/core/i18n/i18n.dart';
 import 'package:command/core/ui/atoms/fullscreen_fab.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,8 +18,6 @@ class FullscreenToggleFab extends StatelessWidget {
     return FullscreenFab(
       isFullscreen: isFullscreen,
       onToggle: onPressed,
-      enterTooltip: tr('Tela cheia'),
-      exitTooltip: tr('Sair da tela cheia'),
     );
   }
 }

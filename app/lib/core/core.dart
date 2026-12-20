@@ -41,6 +41,7 @@ export 'ui/molecules/volume_control.dart';
 export 'ui/molecules/media_control_widget.dart';
 export 'ui/molecules/fullscreen_toggle_fab.dart';
 export 'ui/molecules/section_state_view.dart';
+export 'ui/molecules/status_banner.dart';
 export 'ui/molecules/blocking_progress_dialog.dart';
 
 

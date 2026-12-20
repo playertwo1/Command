@@ -2,14 +2,33 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:command/core/core.dart';
-
+import 'package:command/src/home/friendly_pc_error.dart';
+import 'package:command/src/stream_deck/actions/action_picker.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Multi-ação: passos em sequência, cada um com uma espera antes.
+/// Limite seguro de espera antes de cada passo (60 s), espelhando MultiProvider.MaxStepDelayMs.
+const int maxMultiStepDelayMs = 60000;
+
+class _MultiStepEntry {
+  final int id;
+  String type;
+  Map<String, String> parameters;
+  int delayMs;
+  bool continueOnError;
+
+  _MultiStepEntry({
+    required this.id,
+    required this.type,
+    required this.parameters,
+    this.delayMs = 0,
+    this.continueOnError = false,
+  });
+}
+
+/// Multi-ação: passos em sequência, cada um com uma espera antes e tolerância opcional a erro.
 ///
-/// Passo no editor: {type: hotkey|launch_app|mute, param, delayMs, _k (chave estável)}.
-/// No botão vira o JSON [{type, parameters, delayMs}] que o PC executa.
+/// No botão vira o JSON [{type, parameters, delayMs, continueOnError}] que o PC executa.
 class MultiActionEditor extends StatefulWidget {
   final ActionEditorArgs args;
 
@@ -20,14 +39,17 @@ class MultiActionEditor extends StatefulWidget {
 }
 
 class _MultiActionEditorState extends State<MultiActionEditor> {
-  List<Map<String, dynamic>> _steps = [];
+  List<_MultiStepEntry> _steps = [];
   int _seq = 0;
+  bool _testing = false;
 
   @override
   void initState() {
     super.initState();
     _steps = _decode(widget.args.initial['steps']);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _emit());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _emit();
+    });
   }
 
   void _emit() => widget.args.onChanged({'steps': _encode(_steps)});
@@ -37,71 +59,86 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
     _emit();
   }
 
-  List<Map<String, dynamic>> _decode(String? json) {
+  bool get _hasExecutableSteps =>
+      _steps.any((s) => s.type.isNotEmpty && s.type != 'none');
+
+  List<_MultiStepEntry> _decode(String? json) {
     if (json == null || json.isEmpty) return [];
     try {
       final list = jsonDecode(json) as List;
-      return list.map<Map<String, dynamic>>((e) {
-        final m = e as Map<String, dynamic>;
-        final t = m['type'] as String? ?? 'hotkey';
-        final p = (m['parameters'] as Map?)?.cast<String, dynamic>() ?? {};
-        String editorType = t;
-        String param = '';
-        if (t == 'hotkey') {
-          param = p['keys']?.toString() ?? '';
-        } else if (t == 'launch_app') {
-          param = p['path']?.toString() ?? '';
-        } else if (t == 'mixer') {
-          editorType = 'mute';
-          param = p['processName']?.toString() ?? '';
-        }
-        return {
-          'type': editorType,
-          'param': param,
-          'delayMs': (m['delayMs'] as num?)?.toInt() ?? 0,
-          '_k': _seq++,
-        };
-      }).toList();
+      final decoded = <_MultiStepEntry>[];
+      for (final e in list) {
+        if (e is! Map) continue;
+        final type = (e['type'] as String? ?? 'none').trim();
+        final rawParams = e['parameters'];
+        final params = rawParams is Map
+            ? rawParams.map((k, v) => MapEntry('$k', v?.toString() ?? ''))
+            : <String, String>{};
+        final delayMs =
+            ((e['delayMs'] as num?)?.toInt() ?? 0).clamp(0, maxMultiStepDelayMs);
+        final continueOnError = e['continueOnError'] == true;
+        decoded.add(
+          _MultiStepEntry(
+            id: _seq++,
+            type: type.isEmpty ? 'none' : type,
+            parameters: params,
+            delayMs: delayMs,
+            continueOnError: continueOnError,
+          ),
+        );
+      }
+      return decoded;
     } catch (_) {
       return [];
     }
   }
 
-  String _encode(List<Map<String, dynamic>> steps) {
-    final out = steps.map((s) {
-      final type = s['type'] as String? ?? 'hotkey';
-      final param = (s['param'] as String? ?? '').trim();
-      final delayMs = (s['delayMs'] as int?) ?? 0;
-      if (type == 'mute') {
-        return {
-          'type': 'mixer',
-          'parameters': {'operation': 'toggleMute', 'processName': param},
-          'delayMs': delayMs,
-        };
-      } else if (type == 'launch_app') {
-        return {
-          'type': 'launch_app',
-          'parameters': {'path': param},
-          'delayMs': delayMs,
-        };
-      }
-      return {
-        'type': 'hotkey',
-        'parameters': {'keys': param},
-        'delayMs': delayMs,
-      };
-    }).toList();
+  String _encode(List<_MultiStepEntry> steps) {
+    final out = <Map<String, dynamic>>[];
+    for (final s in steps) {
+      if (s.type.isEmpty || s.type == 'none') continue;
+      out.add({
+        'type': s.type,
+        'parameters': Map<String, String>.from(s.parameters),
+        'delayMs': s.delayMs.clamp(0, maxMultiStepDelayMs),
+        'continueOnError': s.continueOnError,
+      });
+    }
     return jsonEncode(out);
   }
 
-  String _paramLabel(String type) {
-    switch (type) {
-      case 'launch_app':
-        return tr('Caminho do app (.exe)');
-      case 'mute':
-        return tr('Nome do app (processo)');
-      default:
-        return tr('Teclas (ex.: ^C = Ctrl+C)');
+  void _moveStep(int index, int delta) {
+    final target = index + delta;
+    if (target < 0 || target >= _steps.length) return;
+    _update(() {
+      final item = _steps.removeAt(index);
+      _steps.insert(target, item);
+    });
+  }
+
+  /// Executa a sequência em rascunho no PC via POST /api/StreamDeck/execute.
+  Future<void> _testRun() async {
+    final encoded = _encode(_steps);
+    final steps = jsonDecode(encoded) as List;
+    if (steps.isEmpty) {
+      _snack(tr('Adicione ao menos um passo para testar.'));
+      return;
+    }
+    setState(() => _testing = true);
+    try {
+      final client = Injector.get<CommandClient>();
+      await client.executeAction(
+        DeckAction(type: 'multi', parameters: {'steps': encoded}),
+      );
+      if (!mounted) return;
+      _snack(tr('Multi-ação executada com sucesso.'));
+    } catch (e) {
+      if (!mounted) return;
+      _snack(
+        tr('Falha ao testar multi-ação: {error}', {'error': friendlyPcError(e)}),
+      );
+    } finally {
+      if (mounted) setState(() => _testing = false);
     }
   }
 
@@ -142,102 +179,149 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
         Text(tr('Passos (executados em sequência):'),
             style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
-        ..._steps.map((step) {
-          final k = step['_k'];
-          return Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          key: ValueKey('t$k'),
-                          initialValue: step['type'] as String,
-                          isDense: true,
-                          decoration: InputDecoration(
-                              labelText: tr('Tipo'), border: const OutlineInputBorder()),
-                          items: [
-                            if (!remote) ...[
-                              DropdownMenuItem(
-                                  value: 'hotkey', child: Text(tr('Atalho'))),
-                              DropdownMenuItem(
-                                  value: 'launch_app', child: Text(tr('Abrir app'))),
-                            ],
-                            DropdownMenuItem(
-                                value: 'mute', child: Text(tr('Mutar app'))),
-                          ],
-                          onChanged: (v) =>
-                              _update(() => step['type'] = v ?? 'hotkey'),
-                        ),
-                      ),
-                      AccessibleIconButton(
-                        icon: const Icon(Icons.delete_outline,
-                            color: Colors.redAccent),
-                        tooltip: tr('Remover ação'),
-                        onPressed: () => _update(() => _steps.remove(step)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    key: ValueKey('p$k'),
-                    initialValue: step['param'] as String? ?? '',
-                    decoration: InputDecoration(
-                      labelText: _paramLabel(step['type'] as String),
-                      isDense: true,
-                      border: const OutlineInputBorder(),
-                    ),
-                    onChanged: (v) {
-                      step['param'] = v;
-                      _emit();
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    key: ValueKey('d$k'),
-                    initialValue: (step['delayMs'] as int).toString(),
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: tr('Esperar antes (ms)'),
-                      isDense: true,
-                      border: const OutlineInputBorder(),
-                    ),
-                    onChanged: (v) {
-                      step['delayMs'] = int.tryParse(v) ?? 0;
-                      _emit();
-                    },
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
+        for (var index = 0; index < _steps.length; index++)
+          _buildStepCard(index, _steps[index], remote),
         Wrap(
           spacing: 8,
+          runSpacing: 4,
           children: [
             TextButton.icon(
-              onPressed: () => _update(() => _steps.add({
-                    'type': remote ? 'mute' : 'hotkey',
-                    'param': '',
-                    'delayMs': 0,
-                    '_k': _seq++,
-                  })),
+              key: const Key('multi_add_step_button'),
+              onPressed: () => _update(
+                () => _steps.add(
+                  _MultiStepEntry(
+                    id: _seq++,
+                    type: 'none',
+                    parameters: {},
+                  ),
+                ),
+              ),
               icon: const Icon(Icons.add),
               label: Text(tr('Adicionar passo')),
             ),
             // Gravar lê o teclado do PC: só no configurador, no próprio PC.
             if (!remote)
               TextButton.icon(
+                key: const Key('multi_record_button'),
                 onPressed: _record,
-                icon: const Icon(Icons.fiber_manual_record, color: Colors.redAccent),
+                icon: const Icon(Icons.fiber_manual_record,
+                    color: Colors.redAccent),
                 label: Text(tr('Gravar do teclado')),
               ),
+            TextButton.icon(
+              key: const Key('multi_test_button'),
+              onPressed: _testing || !_hasExecutableSteps ? null : _testRun,
+              icon: _testing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.play_arrow),
+              label: Text(tr('Testar')),
+            ),
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildStepCard(int index, _MultiStepEntry step, bool remote) {
+    final k = step.id;
+    return Card(
+      key: ValueKey('multi_step_$k'),
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr('Passo {n}', {'n': index + 1}),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                AccessibleIconButton(
+                  key: ValueKey('multi_step_up_$k'),
+                  icon: const Icon(Icons.arrow_upward),
+                  tooltip: tr('Mover passo para cima'),
+                  onPressed: index > 0 ? () => _moveStep(index, -1) : null,
+                ),
+                AccessibleIconButton(
+                  key: ValueKey('multi_step_down_$k'),
+                  icon: const Icon(Icons.arrow_downward),
+                  tooltip: tr('Mover passo para baixo'),
+                  onPressed: index < _steps.length - 1
+                      ? () => _moveStep(index, 1)
+                      : null,
+                ),
+                AccessibleIconButton(
+                  key: ValueKey('multi_step_delete_$k'),
+                  icon: const Icon(Icons.delete_outline,
+                      color: Colors.redAccent),
+                  tooltip: tr('Remover passo'),
+                  onPressed: () => _update(() => _steps.removeAt(index)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ActionPicker(
+              key: ValueKey('multi_step_picker_$k'),
+              initial: step.type == 'none'
+                  ? null
+                  : DeckAction(
+                      type: step.type,
+                      parameters: Map<String, String>.from(step.parameters),
+                    ),
+              onChanged: (action) {
+                setState(() {
+                  step.type = action?.type ?? 'none';
+                  step.parameters = Map<String, String>.from(
+                    action?.parameters ?? const {},
+                  );
+                });
+                _emit();
+              },
+              remote: remote,
+              profiles: widget.args.profiles,
+              activeProfileId: widget.args.activeProfileId,
+              suggestLabel: (_) {},
+              suggestIcon: (_) {},
+              excludeTypes: const {'multi'},
+              label: tr('Ação do passo'),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              key: ValueKey('d$k'),
+              initialValue: step.delayMs.toString(),
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: tr('Esperar antes (ms)'),
+                hintText: '0–$maxMultiStepDelayMs',
+                isDense: true,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (v) {
+                final parsed = int.tryParse(v.trim()) ?? 0;
+                step.delayMs = parsed.clamp(0, maxMultiStepDelayMs);
+                _emit();
+              },
+            ),
+            const SizedBox(height: 4),
+            SwitchListTile(
+              key: ValueKey('multi_step_continue_$k'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(tr('Continuar em caso de erro')),
+              value: step.continueOnError,
+              onChanged: (v) => _update(() => step.continueOnError = v),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
