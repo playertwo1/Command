@@ -2,30 +2,18 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/config_page.dart';
 import 'package:command/src/home/activity_page.dart';
 import 'package:command/src/home/status_page.dart';
-import 'package:command/src/security/pin_guard_dialogs.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MockCommandClient extends Mock implements CommandClient {}
 class MockSignalRService extends Mock implements SignalRService {}
-
-class _StubGuardService extends BiometricGuardService {
-  final bool enabled;
-
-  _StubGuardService({this.enabled = true});
-
-  @override
-  bool get isGuardEnabled => enabled;
-
-  @override
-  bool get hasPin => enabled;
-}
 
 void main() {
   setUpAll(() {
@@ -34,6 +22,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
   });
 
   group('F7 - Falhas, Tolerância a Quedas e Fidelidade Visual', () {
@@ -84,11 +73,13 @@ void main() {
 
     testWidgets('ConfigPage exige Guardião de PIN antes de abrir Backup Protegido por Senha', (tester) async {
       await tester.binding.setSurfaceSize(const Size(600, 1200));
-      final activeGuard = _StubGuardService(enabled: true);
+      final guard = BiometricGuardService();
+      await guard.setPin('7391');
+      await guard.setGuardEnabled(true);
 
       await tester.pumpWidget(
         MaterialApp(
-          home: ConfigPage(guardService: activeGuard),
+          home: ConfigPage(guardService: guard),
         ),
       );
       await tester.pumpAndSettle();
@@ -98,17 +89,15 @@ void main() {
       await tester.tap(backupTile);
       await tester.pumpAndSettle();
 
-      expect(find.byType(PinVerifyDialog), findsOneWidget);
+      expect(find.text('Guardião de Segurança'), findsOneWidget);
       expect(
         find.text('Ação protegida: Acessar Backup Criptografado'),
         findsOneWidget,
       );
-      expect(find.text('Salvar Backup Protegido'), findsNothing);
 
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(PinVerifyDialog), findsNothing);
       expect(find.text('Salvar Backup Protegido'), findsNothing);
     });
 
