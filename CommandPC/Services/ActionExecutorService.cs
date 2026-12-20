@@ -64,13 +64,14 @@ namespace Command.Services
             }
 
             ActionExecutionResult? chainedFailure = null;
+            ActionContext? context = null;
             try
             {
                 _logger.LogInformation("Executing action type: {Type}", action.Type);
-                var context = new ActionContext(action, buttonId, async (next, id) =>
+                context = new ActionContext(action, buttonId, async (next, id, continueOnError) =>
                 {
                     var stepResult = await ExecuteActionAsync(next, id, confirmed);
-                    if (!stepResult.Success && chainedFailure == null)
+                    if (!stepResult.Success && !continueOnError && chainedFailure == null)
                         chainedFailure = stepResult;
                     return stepResult;
                 })
@@ -89,11 +90,12 @@ namespace Command.Services
             }
 #pragma warning restore CA1031
 
-            if (chainedFailure != null)
+            var effectiveFailure = context?.ReportedFailure ?? chainedFailure;
+            if (effectiveFailure != null)
             {
                 return ActionExecutionResult.Fail(
-                    ActionExecutionResult.ExecutionFailedCode,
-                    chainedFailure.ErrorMessage ?? L.T("Não foi possível executar a ação."));
+                    effectiveFailure.ErrorCode ?? ActionExecutionResult.ExecutionFailedCode,
+                    effectiveFailure.ErrorMessage ?? L.T("Não foi possível executar a ação."));
             }
 
             return ActionExecutionResult.Ok();

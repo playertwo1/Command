@@ -9,7 +9,7 @@ namespace Command.Lib
     /// </summary>
     public static partial class L
     {
-        private static readonly Dictionary<string, string> En = new(StringComparer.Ordinal)
+        internal static readonly Dictionary<string, string> En = new(StringComparer.Ordinal)
         {
             // ---- Categorias ----
             ["Sistema"] = "System",
@@ -205,6 +205,7 @@ namespace Command.Lib
             [" Botão: \"{label}\"."] = " Button: \"{label}\".",
             ["Gravar macro só funciona no configurador do PC (http://localhost:4787)."] =
                 "Macro recording only works in the PC configurator (http://localhost:4787).",
+            ["Passo {step} ({type}) falhou: {error}"] = "Step {step} ({type}) failed: {error}",
             ["O backup tem botões que abrem programas, enviam atalhos ou fazem requisições. Importe pelo configurador no PC (http://localhost:4787)."] =
                 "The backup has buttons that open programs, send shortcuts or make requests. Import it from the PC configurator (http://localhost:4787).",
 
@@ -387,6 +388,19 @@ namespace Command.Lib
             ["Todas as 4 regras de entrada estão presentes (TCP 4787, TCP 4788, UDP 7573 e UDP 5353)."] = "All 4 inbound rules are present (TCP 4787, TCP 4788, UDP 7573, and UDP 5353).",
             ["Regras ausentes no Firewall: {ports}."] = "Missing Firewall rules: {ports}.",
             ["Clique em \"Corrigir regras do firewall\" para liberar todas as portas na rede local."] = "Click \"Fix firewall rules\" to allow all required ports on your local network.",
+            ["Encerrar controle remoto ({device})"] = "End remote control ({device})",
+            ["Controle remoto ativo pelo dispositivo {device}."] = "Remote control active from device {device}.",
+            ["Nenhum dado ou perfil da versão anterior foi encontrado neste computador."] = "No data or profile from the previous version was found on this computer.",
+            ["Foram encontrados dados de perfis e configurações da versão anterior no seu computador ({count} arquivo(s)).\n\nDeseja migrar esses dados com segurança para o Command?\n\nOs arquivos originais serão preservados intactos."] = "Profile and settings data from the previous version were found on your computer ({count} file(s)).\n\nDo you want to safely migrate this data to Command?\n\nThe original files will be kept intact.",
+            ["Migração concluída com sucesso ({migrated} arquivo(s) migrado(s))."] = "Migration completed successfully ({migrated} file(s) migrated).",
+            ["A migração teve {failed} falha(s). Os dados originais foram mantidos intactos."] = "Migration had {failed} failure(s). The original data was kept intact.",
+            ["Pastas de destino…"] = "Destination folders…",
+            ["Encerrar controle remoto"] = "End remote control",
+            ["Migrar dados da versão anterior…"] = "Migrate data from previous version…",
+            ["Command — Pastas de destino"] = "Command — Destination folders",
+            ["Remover selecionada"] = "Remove selected",
+            ["Escolher pasta e adicionar…"] = "Choose folder and add…",
+            ["Nome (vazio = nome da pasta) e ícone:"] = "Name (empty = folder name) and icon:",
 
             // ---- Modelos iniciais e importação Elgato ----
             ["Modelo não encontrado."] = "Template not found.",
@@ -399,8 +413,38 @@ namespace Command.Lib
             ["Atalhos seguros de teclado, Pomodoro, cronômetro e relógio."] = "Safe keyboard shortcuts, Pomodoro, stopwatch, and clock.",
             ["Controles de Live"] = "Streaming Controls",
             ["Mudo de microfone e áudio, mídia, cronômetro, contador e atalhos rápidos."] = "Mic and audio mute, media, stopwatch, counter, and quick shortcuts.",
+            ["Mudo de microfone e áudio, transmissão e gravação no OBS, mídia, cronômetro e contador."] = "Mic and audio mute, OBS streaming and recording, media, stopwatch, and counter.",
             ["Monitor do Sistema"] = "System Monitor",
             ["CPU, memória, GPU, rede, temperatura, relógio e controle rápido de áudio."] = "CPU, memory, GPU, network, temperature, clock, and quick audio controls.",
+            ["Transmissão, gravação, câmera virtual, replay buffer e captura de cena nativos do OBS."] = "Native OBS streaming, recording, virtual camera, replay buffer, and scene screenshot.",
+            ["Microfone, ensurdecer, modo de voz, volume e sair da call via Discord RPC."] = "Microphone, deafen, voice mode, volume, and leave call via Discord RPC.",
+            ["Reprodução, curtir, aleatório, repetir, volume e faixa atual pela integração Spotify."] = "Playback, like, shuffle, repeat, volume, and now playing via Spotify integration.",
+            ["Paleta de comandos, abrir arquivo, depuração, busca global e Pomodoro para desenvolvimento."] = "Command palette, quick open, debugging, global search, and Pomodoro for development.",
+            ["Transmitir"] = "Stream",
+            ["Gravar"] = "Record",
+            ["Pausar Grav."] = "Pause Rec",
+            ["Câmera Virtual"] = "Virtual Cam",
+            ["Salvar Replay"] = "Save Replay",
+            ["Capturar Cena"] = "Scene Shot",
+            ["Capítulo"] = "Chapter",
+            ["Mutar Mic"] = "Mute Mic",
+            ["Ensurdecer"] = "Deafen",
+            ["Modo de Voz"] = "Voice Mode",
+            ["Sair da Call"] = "Leave Call",
+            ["Áudio -"] = "Audio -",
+            ["Áudio +"] = "Audio +",
+            ["Curtir"] = "Like",
+            ["Aleatório"] = "Shuffle",
+            ["Repetir"] = "Repeat",
+            ["Paleta"] = "Palette",
+            ["Abrir Arquivo"] = "Open File",
+            ["Barra Lateral"] = "Sidebar",
+            ["Salvar"] = "Save",
+            ["Comentar"] = "Comment",
+            ["Depurar"] = "Debug",
+            ["Parar Debug"] = "Stop Debug",
+            ["Buscar"] = "Search",
+            ["Definição"] = "Definition",
             ["Anterior"] = "Previous",
             ["Próxima"] = "Next",
             ["Mudo Áudio"] = "Mute Audio",
@@ -422,6 +466,9 @@ namespace Command.Lib
             ["Tempo Live"] = "Stream Time",
             ["Temperatura"] = "Temperature",
             ["Rede"] = "Network",
+
+            // ---- Espelhamento de notificações ----
+            ["Pausar notificações do celular"] = "Pause phone notifications",
         };
     }
 }

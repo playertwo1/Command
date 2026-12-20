@@ -138,6 +138,7 @@ namespace Command.Models
         public string? Type { get; set; }
         public Dictionary<string, string>? Parameters { get; set; }
         public int DelayMs { get; set; }
+        public bool ContinueOnError { get; set; } = false;
     }
 
     /// <summary>

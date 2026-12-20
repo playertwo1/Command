@@ -55,8 +55,13 @@ namespace Command
             services.AddSingleton<ISystemStabilityMonitor, SystemStabilityMonitor>();
             services.AddSingleton<Lib.Input.IRemoteInputInjector, Lib.Input.WindowsRemoteInputInjector>();
             services.AddSingleton<IRemoteControlSessionService, RemoteControlSessionService>();
+            services.AddSingleton<INotificationMirrorService>(NotificationMirrorService.Shared);
             services.AddSingleton<OperationIdempotencyStore>();
             services.AddSingleton<IsolatedCollectorRunner>();
+            services.AddSingleton<NotebookTelemetryService>();
+            services.AddSingleton<PowerPolicyGuardService>();
+            services.AddSingleton<ProtectedScheduleService>();
+            services.AddSingleton<AlertLifecycleService>();
             services.AddSingleton<LocalTaskIntentParser>();
             services.AddSingleton<DictationSessionService>();
             services.AddSingleton<ILegacyDataMigrationService, LegacyDataMigrationService>();
