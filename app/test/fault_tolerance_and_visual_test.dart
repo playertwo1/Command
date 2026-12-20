@@ -74,7 +74,7 @@ void main() {
     testWidgets('ConfigPage exige Guardião de PIN antes de abrir Backup Protegido por Senha', (tester) async {
       await tester.binding.setSurfaceSize(const Size(600, 1200));
       final guard = BiometricGuardService();
-      await guard.setPin('1234');
+      await guard.setPin('7391');
       await guard.setGuardEnabled(true);
 
       await tester.pumpWidget(
@@ -89,7 +89,12 @@ void main() {
       await tester.tap(backupTile);
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('field_pin_verify')), findsOneWidget);
+      expect(find.text('Guardião de Segurança'), findsOneWidget);
+      expect(
+        find.text('Ação protegida: Acessar Backup Criptografado'),
+        findsOneWidget,
+      );
+
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
 
