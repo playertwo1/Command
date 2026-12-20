@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:material_ui/material_ui.dart';
@@ -502,9 +503,32 @@ void main() {
       await tester.tap(backupBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('Backup Criptografado (AES-256)'), findsWidgets);
-      expect(find.text('Exportar Backup'), findsOneWidget);
-      expect(find.text('Restaurar Backup'), findsOneWidget);
+      expect(find.text('Backup Protegido por Senha'), findsOneWidget);
+      expect(find.text('Exportar'), findsOneWidget);
+      expect(find.text('Restaurar'), findsOneWidget);
+    });
+
+    testWidgets('Exibe banner de erro quando Backup é acionado com bridge desconectada',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SecurityCenterCard(
+                client: null,
+                guardService: guardService,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('btn_open_encrypted_backup')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('security_center_error_banner')), findsOneWidget);
+      expect(find.text('Bridge não conectada.'), findsOneWidget);
+      expect(find.text('Backup Protegido por Senha'), findsNothing);
     });
 
     testWidgets('Renderiza SecurityCenterCard e diálogos de PIN integralmente em inglês',
@@ -716,21 +740,249 @@ void main() {
         await tester.tap(find.byKey(const Key('btn_open_paired_devices')));
         await tester.pumpAndSettle();
 
+        expect(find.textContaining('FullControl'), findsNothing);
+        expect(find.textContaining('ViewerOnly'), findsNothing);
+
         await tester.tap(
           find.byKey(
             const Key(
-              'role_dropdown_11111111-2222-3333-4444-555555555555',
+              'role_option_11111111-2222-3333-4444-555555555555_ViewerOnly',
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('ViewerOnly (Somente leitura)').last);
-        await tester.pumpAndSettle();
-
         expect(
           fakeClient.updatedRoles['11111111-2222-3333-4444-555555555555'],
           'ViewerOnly',
+        );
+      },
+    );
+
+    testWidgets(
+      'Renderiza botão de Dispositivos Pareados, erro offline e confirmação de PIN em inglês',
+      (tester) async {
+        AppLanguage.choice.value = 'en';
+
+        // Offline state (client == null)
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SecurityCenterCard(
+                  client: null,
+                  guardService: guardService,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Paired Devices'), findsOneWidget);
+        expect(find.text('Dispositivos Pareados'), findsNothing);
+
+        await tester.tap(find.byKey(const Key('btn_open_paired_devices')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Bridge not connected.'), findsOneWidget);
+        expect(find.text('Bridge não conectada.'), findsNothing);
+
+        // Connected state with PIN guard enabled
+        await guardService.setPin('4321');
+        await guardService.setGuardEnabled(true);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SecurityCenterCard(
+                  client: fakeClient,
+                  guardService: guardService,
+                  currentDeviceId: '11111111-2222-3333-4444-555555555555',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_open_paired_devices')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Protected action: Manage Paired Devices'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Gerenciar Dispositivos'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Renderiza PairedDevicesSheet em inglês sem nomes de enum nem overflow em 390x844',
+      (tester) async {
+        AppLanguage.choice.value = 'en';
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SecurityCenterCard(
+                  client: fakeClient,
+                  guardService: guardService,
+                  currentDeviceId: '11111111-2222-3333-4444-555555555555',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_open_paired_devices')));
+        await tester.pumpAndSettle();
+
+        // Localized header, subtitle, badges, metadata, segmented role chips, revoke, footer
+        expect(find.text('Paired Devices'), findsWidgets);
+        expect(
+          find.text(
+            'Audit devices with access to this PC, adjust control roles, or revoke lost devices.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Pixel 9 Pro'), findsOneWidget);
+        expect(find.text('This device'), findsOneWidget);
+        expect(find.text('Active session'), findsOneWidget);
+        expect(find.textContaining('Device aaaaaaaa'), findsOneWidget);
+        expect(find.textContaining('Unknown platform'), findsOneWidget);
+        expect(find.textContaining('Paired: '), findsWidgets);
+        expect(find.textContaining('Last seen: '), findsWidgets);
+        expect(find.textContaining('Never'), findsOneWidget);
+        expect(find.text('Full control'), findsNWidgets(2));
+        expect(find.text('Viewer only'), findsNWidgets(2));
+        expect(find.text('Revoke'), findsNWidgets(2));
+        expect(
+          find.text(
+            'Revoking a device invalidates its credential and ends its active session without disconnecting other paired devices.',
+          ),
+          findsOneWidget,
+        );
+
+        // No raw C# enum names or Portuguese strings leaked
+        expect(find.textContaining('FullControl'), findsNothing);
+        expect(find.textContaining('ViewerOnly'), findsNothing);
+        expect(find.text('Dispositivos Pareados'), findsNothing);
+        expect(find.text('Este dispositivo'), findsNothing);
+        expect(find.text('Sessão ativa'), findsNothing);
+        expect(find.text('Controle total'), findsNothing);
+        expect(find.text('Somente leitura'), findsNothing);
+        expect(find.text('Revogar'), findsNothing);
+        expect(find.textContaining('Pareado:'), findsNothing);
+        expect(find.textContaining('Último acesso:'), findsNothing);
+        expect(find.textContaining('Dispositivo aaaaaaaa'), findsNothing);
+
+        // Role toggle maps cleanly to API wire values
+        await tester.tap(
+          find.byKey(
+            const Key(
+              'role_option_11111111-2222-3333-4444-555555555555_ViewerOnly',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          fakeClient.updatedRoles['11111111-2222-3333-4444-555555555555'],
+          'ViewerOnly',
+        );
+
+        await tester.tap(
+          find.byKey(
+            const Key(
+              'role_option_11111111-2222-3333-4444-555555555555_FullControl',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          fakeClient.updatedRoles['11111111-2222-3333-4444-555555555555'],
+          'FullControl',
+        );
+
+        // Self-revoke dialog in English
+        final revokeSelfBtn = find.byKey(
+          const Key(
+            'btn_revoke_device_11111111-2222-3333-4444-555555555555',
+          ),
+        );
+        await tester.ensureVisible(revokeSelfBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(revokeSelfBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Revoke this device?'), findsOneWidget);
+        expect(
+          find.text(
+            'Warning: this is the device currently in use. Revoking it will end your remote control of this PC until you pair again via QR.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Cancel'), findsOneWidget);
+
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        // Revoke legacy device dialog & SnackBar in English
+        final revokeLegacyBtn = find.byKey(
+          const Key(
+            'btn_revoke_device_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+          ),
+        );
+        await tester.ensureVisible(revokeLegacyBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(revokeLegacyBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Revoke paired device?'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('btn_confirm_revoke_device')));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('revoked.'), findsOneWidget);
+        expect(find.textContaining('revogado.'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Renderiza estado vazio do PairedDevicesSheet em inglês',
+      (tester) async {
+        AppLanguage.choice.value = 'en';
+        final emptyClient = FakeSecurityClient(pairedDevices: const []);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SecurityCenterCard(
+                  client: emptyClient,
+                  guardService: guardService,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_open_paired_devices')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('No paired devices found.'), findsOneWidget);
+        expect(
+          find.text('Nenhum dispositivo pareado encontrado.'),
+          findsNothing,
         );
       },
     );

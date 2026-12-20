@@ -100,9 +100,12 @@ class StreamDeckController {
     // Primeira carga: mostra na hora o último deck salvo; o do PC substitui quando chegar.
     // Com o PC desligado (sem "connection refused"), a espera pode passar de 20 s.
     if (profiles.value.isEmpty) {
+      isLoading.value = true;
+      error.value = null;
       final cached = await _loadCache();
       if (cached.isNotEmpty && profiles.value.isEmpty) {
         profiles.value = cached;
+        isLoading.value = false;
         unawaited(_selectInitial(cached));
       }
     }

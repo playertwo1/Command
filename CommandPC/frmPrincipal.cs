@@ -22,6 +22,7 @@ namespace Command
         private ToolStripMenuItem _firewallItem = null!;
         private ToolStripMenuItem _updateItem = null!;
         private ToolStripMenuItem _endRemoteControlItem = null!;
+        private ToolStripMenuItem _pauseNotificationsItem = null!;
 
         public frmPrincipal()
         {
@@ -258,6 +259,17 @@ namespace Command
                 Services.RemoteControlSessionService.Shared.ForceEndSession("TerminatedFromTray");
             };
 
+            _pauseNotificationsItem = new ToolStripMenuItem(L.Ui("Pausar notificações do celular"))
+            {
+                CheckOnClick = true,
+                Checked = Services.NotificationMirrorService.Shared.IsPaused,
+            };
+            _pauseNotificationsItem.Click += (_, _) =>
+            {
+                Services.NotificationMirrorService.Shared.SetPaused(_pauseNotificationsItem.Checked);
+            };
+            Services.NotificationMirrorService.Shared.PauseChanged += OnNotificationMirrorPauseChanged;
+
             _autoStartItem = new ToolStripMenuItem(L.Ui("Iniciar com o Windows"))
             {
                 CheckOnClick = true,
@@ -306,6 +318,7 @@ namespace Command
             menu.Items.Add(pairedDevicesItem);
             menu.Items.Add(foldersItem);
             menu.Items.Add(_endRemoteControlItem);
+            menu.Items.Add(_pauseNotificationsItem);
             menu.Items.Add(_autoStartItem);
             menu.Items.Add(_firewallItem);
             menu.Items.Add(diagnosticsItem);
@@ -379,8 +392,65 @@ namespace Command
 #pragma warning restore CA1031
         }
 
+        /// <summary>
+        /// Fallback de exibição de notificação espelhada via NotifyIcon.ShowBalloonTip
+        /// quando o Windows Toast nativo não estiver disponível.
+        /// </summary>
+        internal void ShowMirroredNotificationBalloon(string title, string text)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+
+            try
+            {
+                var safeTitle = string.IsNullOrWhiteSpace(title) ? "Command" : title;
+                var safeText = string.IsNullOrWhiteSpace(text) ? safeTitle : text;
+                BeginInvoke(() =>
+                {
+                    if (!IsDisposed)
+                    {
+                        ntiTray.ShowBalloonTip(5000, safeTitle, safeText, ToolTipIcon.Info);
+                    }
+                });
+            }
+#pragma warning disable CA1031 // Best-effort WinForms tray marshal; form may be disposing
+            catch (Exception ex)
+            {
+                Lib.Log.Debug($"Tray: falha ao exibir balloon fallback ({ex.GetType().Name})");
+            }
+#pragma warning restore CA1031
+        }
+
+        private void OnNotificationMirrorPauseChanged(bool paused)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+
+            try
+            {
+                BeginInvoke(() =>
+                {
+                    if (!IsDisposed && _pauseNotificationsItem != null)
+                    {
+                        _pauseNotificationsItem.Checked = paused;
+                    }
+                });
+            }
+#pragma warning disable CA1031 // Best-effort WinForms tray marshal; form may be disposing
+            catch (Exception ex)
+            {
+                Lib.Log.Debug($"Tray: falha ao sincronizar estado de pausa de notificações ({ex.GetType().Name})");
+            }
+#pragma warning restore CA1031
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            Services.NotificationMirrorService.Shared.PauseChanged -= OnNotificationMirrorPauseChanged;
             // Remove o ícone para não deixar "fantasma" na bandeja.
             ntiTray.Visible = false;
             _updateCts.Cancel();
