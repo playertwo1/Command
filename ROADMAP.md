@@ -1,6 +1,8 @@
 # ROADMAP — Command
 
-**Visão e MVP:** [PROJECT.md](PROJECT.md) · **Ponto de Retomada:** [STATE.md](STATE.md) · **Detalhamento do Escopo Ativo:** [ROADMAP_V1.5.md](ROADMAP_V1.5.md)
+**18/12/2026 · [Roadmap unificado](ROADMAP_UNIFICADO.md)** — próxima fase U1, contratos e medições. [Estudo e preservação](docs/ESTUDO-REMOTO.md). Planejamento registrado. Implementação, migração e homologação física NOT_RUN. H0 e pendências anteriores permanecem abertas. As indicações de próxima fase abaixo são históricas.
+
+**Visão e MVP:** [PROJECT.md](PROJECT.md) · **Ponto de Retomada:** [STATE.md](STATE.md) · **Histórico da onda anterior:** [ROADMAP_V1.5.md](ROADMAP_V1.5.md)
 
 ---
 
