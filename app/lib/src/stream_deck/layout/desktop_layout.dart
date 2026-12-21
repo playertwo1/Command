@@ -10,6 +10,7 @@ import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
 import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
 import 'package:command/src/stream_deck/widgets/connection_chip.dart';
 import 'package:command/src/stream_deck/widgets/pairing_qr_dialog.dart';
+import 'package:command/src/stream_deck/widgets/share_push_dialog.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
 import 'package:material_ui/material_ui.dart';
@@ -168,6 +169,22 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                         const Padding(
                           padding: EdgeInsets.symmetric(horizontal: 8),
                           child: ConnectionChip(),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: OutlinedButton.icon(
+                            key: const ValueKey('send-to-phone-button'),
+                            onPressed: () => SharePushDialog.show(context),
+                            icon: const Icon(Icons.send_to_mobile, size: 18),
+                            label: Text(tr('Enviar para o celular')),
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                          ),
                         ),
                         Padding(
                           padding: const EdgeInsets.only(right: 8),

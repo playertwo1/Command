@@ -208,12 +208,16 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           children: [
             Text(
               tr('Gerenciador de Arquivos'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             Text(
               widget.targetPcName == null
                   ? location
                   : '${widget.targetPcName} · $location',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12, color: colors.muted),
             ),
           ],
@@ -256,71 +260,84 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
             alignment: Alignment.centerLeft,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.2),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_currentPath.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.arrow_upward, size: 20),
-                      tooltip: tr('Subir Nível'),
-                      onPressed: _navigateUp,
-                    ),
-                  AccessibleSurface(
-                    key: const ValueKey('breadcrumb_root'),
-                    minWidth: 24,
-                    minHeight: 32,
-                    borderRadius: BorderRadius.circular(6),
-                    semanticLabel: '${tr('Pasta')}: $_rootId',
-                    excludeSemantics: true,
-                    onTap: () => _navigateToCrumbIndex(-1),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 4,
-                      ),
-                      child: Text(
-                        _rootId,
-                        style: TextStyle(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (_currentPath.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.arrow_upward, size: 20),
+                    tooltip: tr('Subir Nível'),
+                    onPressed: _navigateUp,
                   ),
-                  for (int i = 0; i < crumbs.length; i++) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Text('/', style: TextStyle(color: colors.muted)),
-                    ),
-                    AccessibleSurface(
-                      key: ValueKey('breadcrumb_crumb_$i'),
-                      minWidth: 24,
-                      minHeight: 32,
-                      borderRadius: BorderRadius.circular(6),
-                      semanticLabel: '${tr('Pasta')}: ${crumbs[i]}',
-                      excludeSemantics: true,
-                      onTap: () => _navigateToCrumbIndex(i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          crumbs[i],
-                          style: TextStyle(
-                            color: i == crumbs.length - 1 ? colors.foreground : scheme.primary,
-                            fontWeight: i == crumbs.length - 1 ? FontWeight.bold : FontWeight.normal,
-                            fontSize: 13,
+                Expanded(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    runSpacing: 4,
+                    children: [
+                      AccessibleSurface(
+                        key: const ValueKey('breadcrumb_root'),
+                        minWidth: 24,
+                        minHeight: 32,
+                        borderRadius: BorderRadius.circular(6),
+                        semanticLabel: '${tr('Pasta')}: $_rootId',
+                        excludeSemantics: true,
+                        onTap: () => _navigateToCrumbIndex(-1),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            _rootId,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ],
-              ),
+                      for (int i = 0; i < crumbs.length; i++) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Text('/', style: TextStyle(color: colors.muted)),
+                        ),
+                        AccessibleSurface(
+                          key: ValueKey('breadcrumb_crumb_$i'),
+                          minWidth: 24,
+                          minHeight: 32,
+                          borderRadius: BorderRadius.circular(6),
+                          semanticLabel: '${tr('Pasta')}: ${crumbs[i]}',
+                          excludeSemantics: true,
+                          onTap: () => _navigateToCrumbIndex(i),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              crumbs[i],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: i == crumbs.length - 1
+                                    ? colors.foreground
+                                    : scheme.primary,
+                                fontWeight: i == crumbs.length - 1
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
 

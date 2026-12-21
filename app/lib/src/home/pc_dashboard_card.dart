@@ -120,29 +120,44 @@ class PcDashboardCard extends StatelessWidget {
                 isPrimarySlot: true,
               )
             else
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _pcCard(
-                        context,
-                        primaryPc,
-                        primaryConnection,
-                        isPrimarySlot: true,
-                      ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                  final stackVertically =
+                      constraints.maxWidth < 300 || textScale >= 1.3;
+                  final firstCard = _pcCard(
+                    context,
+                    primaryPc,
+                    primaryConnection,
+                    isPrimarySlot: true,
+                  );
+                  final secondCard = _pcCard(
+                    context,
+                    secondaryPc,
+                    secondaryConnection,
+                    isPrimarySlot: false,
+                  );
+                  if (stackVertically) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        firstCard,
+                        const SizedBox(height: 8),
+                        secondCard,
+                      ],
+                    );
+                  }
+                  return IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: firstCard),
+                        const SizedBox(width: 8),
+                        Expanded(child: secondCard),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _pcCard(
-                        context,
-                        secondaryPc,
-                        secondaryConnection,
-                        isPrimarySlot: false,
-                      ),
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
             if (!showInlineTelemetry &&
                 totalSavedPcs > 2 &&
@@ -212,24 +227,18 @@ class PcDashboardCard extends StatelessWidget {
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (!online && !revoked && showWolHint) ...[
-            Text(
-              ' · WoL',
+          Flexible(
+            child: Text(
+              !online && !revoked && showWolHint ? '$label · WoL' : label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: color,
                 fontSize: 12,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
               ),
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -306,19 +315,19 @@ class PcDashboardCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    tr('PC Conectado'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                Text(
+                  tr('PC Conectado'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(width: 8),
                 _buildStatusPill(
                   online: online,
                   revoked: revoked,
@@ -326,10 +335,8 @@ class PcDashboardCard extends StatelessWidget {
                 ),
                 if (stats != null &&
                     stats.hasBattery &&
-                    stats.batteryPercent != null) ...[
-                  const SizedBox(width: 6),
+                    stats.batteryPercent != null)
                   _buildBatteryPill(stats, colors, theme.colorScheme),
-                ],
               ],
             ),
             const SizedBox(height: 10),
