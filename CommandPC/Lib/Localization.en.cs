@@ -473,6 +473,24 @@ namespace Command.Lib
             ["Temperatura"] = "Temperature",
             ["Rede"] = "Network",
 
+            // ---- Bateria do celular e tocar alarme ----
+            ["Tocar celular"] = "Ring phone",
+            ["Tocar celular ({name})"] = "Ring phone ({name})",
+            ["Celular conectado"] = "Connected phone",
+            ["Celular conectado: {name}"] = "Connected phone: {name}",
+            ["Celular ({name}): {percent}%"] = "Phone ({name}): {percent}%",
+            ["Celular ({name}): {percent}% (carregando)"] = "Phone ({name}): {percent}% (charging)",
+            ["Bateria: {percent}%"] = "Battery: {percent}%",
+            ["Bateria: {percent}% (carregando)"] = "Battery: {percent}% (charging)",
+            ["carregando"] = "charging",
+            ["Conectado"] = "Connected",
+            ["Alarme enviado para \"{name}\"."] = "Alarm sent to \"{name}\".",
+            ["\"{name}\" está offline no momento."] = "\"{name}\" is currently offline.",
+            ["\"{name}\" está offline no momento. Conecte o app Command no celular para tocar o alarme."] = "\"{name}\" is currently offline. Connect the Command app on your phone to ring the alarm.",
+            ["Nenhum celular conectado no momento."] = "No phone is currently connected.",
+            ["Não foi possível tocar \"{name}\": {error}"] = "Could not ring \"{name}\": {error}",
+            ["O dispositivo não está conectado no momento."] = "The device is not currently connected.",
+
             // ---- Share Push (PC -> Celular) ----
             ["Enviar arquivo para o celular…"] = "Send file to phone…",
             ["Enviar arquivo para o celular"] = "Send file to phone",
@@ -483,6 +501,7 @@ namespace Command.Lib
             ["A área de transferência não contém um link http/https."] = "The clipboard does not contain an http/https link.",
             ["Link enviado para o celular."] = "Link sent to phone.",
             ["Não foi possível enviar o link para o celular."] = "Could not send link to phone.",
+
 
             // ---- Espelhamento de notificações ----
             ["Pausar notificações do celular"] = "Pause phone notifications",
