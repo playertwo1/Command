@@ -375,6 +375,30 @@ const Map<String, String> enConfig = {
   'Nenhum aplicativo elegível encontrado neste dispositivo.':
       'No eligible apps found on this device.',
   'Nenhum aplicativo corresponde à busca.': 'No apps match your search.',
+  'Nenhum aplicativo permitido ainda.': 'No allowed apps yet.',
+  'Espelhamento pausado no Windows': 'Mirroring paused on Windows',
+  'Os alertas do celular não serão exibidos até você retomar o espelhamento na bandeja do Windows.':
+      'Phone alerts will not be shown until you resume mirroring in the Windows tray.',
+  'Nenhum app permitido': 'No apps allowed',
+  'Escolha pelo menos um aplicativo abaixo para começar a espelhar notificações para o Windows.':
+      'Choose at least one app below to start mirroring notifications to Windows.',
+  'Enviar notificação de teste': 'Send test notification',
+  'Enviando notificação de teste…': 'Sending test notification…',
+  'Notificação de teste': 'Test notification',
+  'O espelhamento de notificações está funcionando no Windows.':
+      'Notification mirroring is working on Windows.',
+  'Notificação de teste exibida no Windows.':
+      'Test notification displayed on Windows.',
+  'Espelhamento pausado no Windows. Retome na bandeja do Windows para ver alertas.':
+      'Mirroring is paused on Windows. Resume it in the Windows tray to see alerts.',
+  'Notificação de teste enviada ({status}).':
+      'Test notification sent ({status}).',
+  'Não foi possível conectar ao PC para enviar a notificação de teste.':
+      'Could not connect to the PC to send the test notification.',
+  'Ativação não concluída. Conceda o acesso às notificações do Android para ativar o espelhamento.':
+      'Activation was not completed. Grant Android notification access to enable mirroring.',
+  'Todos': 'All',
+  'Permitidos': 'Allowed',
   'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.':
       'To add another PC, pair with the QR code shown in the Windows tray.',
   'Atualizar IP': 'Update IP',

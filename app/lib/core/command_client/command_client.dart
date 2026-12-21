@@ -250,4 +250,6 @@ class CommandClient {
     MirroredNotificationPayload payload,
   ) =>
       notifications.mirrorNotification(payload);
+  Future<NotificationMirrorStatus> getMirrorStatus() =>
+      notifications.getMirrorStatus();
 }

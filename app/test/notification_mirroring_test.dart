@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/config/notification_mirroring_settings_page.dart';
 import 'package:command/src/connection/pc_store.dart';
@@ -7,6 +9,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Minimal valid 1x1 transparent PNG for testing app icon thumbnail rendering.
+final Uint8List _kSamplePngBytes = Uint8List.fromList(const [
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+  0x42, 0x60, 0x82,
+]);
 
 class _FakeMirrorAdapter implements NotificationMirrorPlatformAdapter {
   _FakeMirrorAdapter({
@@ -261,10 +276,16 @@ void main() {
   });
 
   group('NotificationMirroringSettingsPage', () {
-    Widget wrapPage(NotificationMirroringService service) {
+    Widget wrapPage(
+      NotificationMirroringService service, {
+      CommandClient? client,
+    }) {
       return MaterialApp(
         theme: ThemeData.dark(useMaterial3: true),
-        home: NotificationMirroringSettingsPage(service: service),
+        home: NotificationMirroringSettingsPage(
+          service: service,
+          client: client,
+        ),
       );
     }
 
@@ -337,6 +358,320 @@ void main() {
 
       expect(adapter.openSettingsCalls, 1);
       expect(service.isEnabled, isFalse);
+    });
+
+    testWidgets('completes pending activation automatically on resume when permission is granted', (tester) async {
+      final adapter = _FakeMirrorAdapter(
+        permissionGranted: false,
+        installedApps: const [
+          InstalledAndroidApp(packageName: 'com.whatsapp', appLabel: 'WhatsApp'),
+        ],
+      );
+      final mockClient = _MockCommandClient();
+      when(() => mockClient.getMirrorStatus()).thenAnswer(
+        (_) async => const NotificationMirrorStatus(isPaused: false),
+      );
+      final service = NotificationMirroringService(adapter: adapter);
+
+      await tester.pumpWidget(wrapPage(service, client: mockClient));
+      await tester.pumpAndSettle();
+
+      // Tap master switch without permission: opens settings without flashing an error SnackBar.
+      await tester.tap(find.byKey(const Key('switch_notification_mirror_enabled')));
+      await tester.pumpAndSettle();
+
+      expect(adapter.openSettingsCalls, 1);
+      expect(service.isEnabled, isFalse);
+      expect(find.byType(SnackBar), findsNothing);
+
+      // User grants permission in Android settings and returns to the app.
+      adapter.permissionGranted = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(service.isEnabled, isTrue);
+      expect(adapter.lastSyncedEnabled, isTrue);
+      final masterSwitch = tester.widget<SwitchListTile>(
+        find.byKey(const Key('switch_notification_mirror_enabled')),
+      );
+      expect(masterSwitch.value, isTrue);
+      // Inline empty-allowlist warning prompts user to pick at least one app.
+      expect(find.byKey(const Key('empty_allowlist_banner')), findsOneWidget);
+
+      // Verify setting was persisted across service reloads.
+      final reloaded = NotificationMirroringService(adapter: adapter);
+      await reloaded.load();
+      expect(reloaded.isEnabled, isTrue);
+    });
+
+    testWidgets('keeps switch off and shows brief notice on resume when permission remains denied', (tester) async {
+      final adapter = _FakeMirrorAdapter(
+        permissionGranted: false,
+        installedApps: const [
+          InstalledAndroidApp(packageName: 'com.whatsapp', appLabel: 'WhatsApp'),
+        ],
+      );
+      final service = NotificationMirroringService(adapter: adapter);
+
+      await tester.pumpWidget(wrapPage(service));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('switch_notification_mirror_enabled')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+
+      // User returns without granting permission.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(service.isEnabled, isFalse);
+      expect(
+        find.text(
+          'Ativação não concluída. Conceda o acesso às notificações do Android para ativar o espelhamento.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('shows Windows paused banner and degrades gracefully when PC is unreachable', (tester) async {
+      final adapter = _FakeMirrorAdapter(
+        permissionGranted: true,
+        installedApps: const [
+          InstalledAndroidApp(packageName: 'com.whatsapp', appLabel: 'WhatsApp'),
+        ],
+      );
+      final mockClient = _MockCommandClient();
+      when(() => mockClient.getMirrorStatus()).thenAnswer(
+        (_) async => const NotificationMirrorStatus(isPaused: true),
+      );
+      final service = NotificationMirroringService(adapter: adapter);
+
+      await tester.pumpWidget(wrapPage(service, client: mockClient));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('windows_paused_banner')), findsOneWidget);
+      expect(find.text('Espelhamento pausado no Windows'), findsOneWidget);
+      verify(() => mockClient.getMirrorStatus()).called(1);
+
+      // PC becomes unreachable on manual refresh: banner clears gracefully, local edits still work.
+      when(() => mockClient.getMirrorStatus()).thenThrow(
+        DioException(
+          requestOptions: RequestOptions(path: '/api/v1/notifications/mirror/status'),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('btn_refresh_notification_permission')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('windows_paused_banner')), findsNothing);
+      await tester.tap(find.byKey(const Key('switch_notification_mirror_enabled')));
+      await tester.pumpAndSettle();
+      expect(service.isEnabled, isTrue);
+    });
+
+    testWidgets('shows empty-allowlist warning when enabled with 0 apps and hides it once 1 app is enabled', (tester) async {
+      final adapter = _FakeMirrorAdapter(
+        permissionGranted: true,
+        installedApps: const [
+          InstalledAndroidApp(packageName: 'com.whatsapp', appLabel: 'WhatsApp'),
+        ],
+      );
+      final mockClient = _MockCommandClient();
+      when(() => mockClient.getMirrorStatus()).thenAnswer(
+        (_) async => const NotificationMirrorStatus(isPaused: false),
+      );
+      final service = NotificationMirroringService(adapter: adapter);
+
+      await tester.pumpWidget(wrapPage(service, client: mockClient));
+      await tester.pumpAndSettle();
+
+      // Mirroring is off initially: no empty-allowlist warning yet.
+      expect(find.byKey(const Key('empty_allowlist_banner')), findsNothing);
+
+      // Turn mirroring on with 0 apps allowed -> amber warning appears.
+      await tester.tap(find.byKey(const Key('switch_notification_mirror_enabled')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('empty_allowlist_banner')), findsOneWidget);
+      expect(find.text('Nenhum app permitido'), findsOneWidget);
+
+      // Enable one app -> warning disappears immediately.
+      await tester.ensureVisible(find.byKey(const Key('mirror_app_com.whatsapp')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('mirror_app_com.whatsapp')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('empty_allowlist_banner')), findsNothing);
+    });
+
+    testWidgets('sends test notification and displays displayed, paused, and connection error feedback', (tester) async {
+      final adapter = _FakeMirrorAdapter(
+        permissionGranted: true,
+        installedApps: const [
+          InstalledAndroidApp(packageName: 'com.whatsapp', appLabel: 'WhatsApp'),
+        ],
+      );
+      final mockClient = _MockCommandClient();
+      when(() => mockClient.getMirrorStatus()).thenAnswer(
+        (_) async => const NotificationMirrorStatus(isPaused: false),
+      );
+      final service = NotificationMirroringService(adapter: adapter);
+      await service.load();
+      await service.setEnabled(true);
+      await service.setPackageAllowed('com.whatsapp', true);
+
+      await tester.pumpWidget(wrapPage(service, client: mockClient));
+      await tester.pumpAndSettle();
+
+      // 1) Displayed
+      when(() => mockClient.mirrorNotification(any())).thenAnswer(
+        (_) async => const MirroredNotificationResult(
+          accepted: true,
+          displayed: true,
+          status: 'displayed',
+        ),
+      );
+      await tester.tap(find.byKey(const Key('btn_send_test_notification')));
+      await tester.pumpAndSettle();
+      expect(find.text('Notificação de teste exibida no Windows.'), findsOneWidget);
+
+      // 2) Paused on Windows
+      when(() => mockClient.mirrorNotification(any())).thenAnswer(
+        (_) async => const MirroredNotificationResult(
+          accepted: true,
+          displayed: false,
+          status: 'paused',
+        ),
+      );
+      await tester.tap(find.byKey(const Key('btn_send_test_notification')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Espelhamento pausado no Windows. Retome na bandeja do Windows para ver alertas.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('windows_paused_banner')), findsOneWidget);
+
+      // 3) Connection failed
+      when(() => mockClient.mirrorNotification(any())).thenThrow(
+        DioException(
+          requestOptions: RequestOptions(path: '/api/v1/notifications/mirror'),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('btn_send_test_notification')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Não foi possível conectar ao PC para enviar a notificação de teste.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('shows app icons or monograms, hides raw packages unless duplicated, and filters with Todos/Permitidos chips', (tester) async {
+      final adapter = _FakeMirrorAdapter(
+        permissionGranted: true,
+        installedApps: [
+          InstalledAndroidApp(
+            packageName: 'com.whatsapp',
+            appLabel: 'WhatsApp',
+            iconBytes: _kSamplePngBytes,
+          ),
+          const InstalledAndroidApp(
+            packageName: 'com.google.android.gm',
+            appLabel: 'Gmail',
+          ),
+          const InstalledAndroidApp(
+            packageName: 'com.google.android.apps.messaging',
+            appLabel: 'Mensagens',
+          ),
+          const InstalledAndroidApp(
+            packageName: 'com.samsung.messaging',
+            appLabel: 'Mensagens',
+          ),
+        ],
+      );
+      final service = NotificationMirroringService(adapter: adapter);
+      await service.load();
+      await service.setPackageAllowed('com.whatsapp', true);
+      await service.setPackageAllowed('com.google.android.gm', true);
+
+      await tester.pumpWidget(wrapPage(service));
+      await tester.pumpAndSettle();
+
+      // Icon image rendered for WhatsApp, monogram fallback rendered for Gmail.
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.text('G'), findsOneWidget);
+
+      // Unique labels hide raw package names; duplicate 'Mensagens' labels show package names.
+      expect(find.text('com.whatsapp'), findsNothing);
+      expect(find.text('com.google.android.gm'), findsNothing);
+      expect(find.text('com.google.android.apps.messaging'), findsOneWidget);
+      expect(find.text('com.samsung.messaging'), findsOneWidget);
+
+      // Select 'Permitidos' filter chip -> shows only enabled apps.
+      await tester.tap(find.byKey(const Key('filter_chip_allowed_apps')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mirror_app_com.whatsapp')), findsOneWidget);
+      expect(find.byKey(const Key('mirror_app_com.google.android.gm')), findsOneWidget);
+      expect(
+        find.byKey(const Key('mirror_app_com.google.android.apps.messaging')),
+        findsNothing,
+      );
+
+      // Search respects the active 'Permitidos' filter.
+      await tester.enterText(
+        find.byKey(const Key('input_search_mirror_apps')),
+        'Whats',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mirror_app_com.whatsapp')), findsOneWidget);
+      expect(find.byKey(const Key('mirror_app_com.google.android.gm')), findsNothing);
+
+      // Switch back to 'Todos' and clear search -> all apps visible again.
+      await tester.tap(find.byKey(const Key('filter_chip_all_apps')));
+      await tester.enterText(find.byKey(const Key('input_search_mirror_apps')), '');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('mirror_app_com.google.android.apps.messaging')),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('NotificationMirrorStatus & NotificationsClient', () {
+    test('parses both camelCase and PascalCase isPaused JSON payloads', () {
+      expect(NotificationMirrorStatus.fromJson({'isPaused': true}).isPaused, isTrue);
+      expect(NotificationMirrorStatus.fromJson({'isPaused': false}).isPaused, isFalse);
+      expect(NotificationMirrorStatus.fromJson({'IsPaused': true}).isPaused, isTrue);
+      expect(NotificationMirrorStatus.fromJson({}).isPaused, isFalse);
+    });
+
+    test('getMirrorStatus calls GET /api/v1/notifications/mirror/status', () async {
+      final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:4787'));
+      String? requestedPath;
+      String? requestedMethod;
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requestedPath = options.path;
+            requestedMethod = options.method;
+            handler.resolve(
+              Response<dynamic>(
+                requestOptions: options,
+                statusCode: 200,
+                data: {'isPaused': true},
+              ),
+            );
+          },
+        ),
+      );
+      final client = CommandClient(baseUrl: 'http://127.0.0.1:4787', dio: dio);
+      final status = await client.getMirrorStatus();
+
+      expect(requestedMethod, 'GET');
+      expect(requestedPath, '/api/v1/notifications/mirror/status');
+      expect(status.isPaused, isTrue);
+      client.close(force: true);
     });
   });
 }
