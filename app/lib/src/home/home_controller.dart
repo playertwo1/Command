@@ -325,6 +325,34 @@ class HomeController {
     }
   }
 
+  /// Ajusta o volume da saída padrão do PC em `delta` pontos percentuais (0..100).
+  /// Faz fallback para a primeira saída disponível quando `defaultOutputId` não está definido
+  /// ou não corresponde a nenhuma saída atual, e evita chamadas de rede em lista vazia ou nos limites.
+  Future<void> stepDefaultOutputVolume(int delta) async {
+    final list = outputs.value;
+    if (list.isEmpty || delta == 0) return;
+
+    final preferredId = defaultOutputId.value;
+    var target = list.first;
+    if (preferredId != null && preferredId.isNotEmpty) {
+      for (final entity in list) {
+        if (entity.id == preferredId || entity.device.id == preferredId) {
+          target = entity;
+          break;
+        }
+      }
+    }
+
+    final targetId = target.id ?? target.device.id;
+    if (targetId == null || targetId.isEmpty) return;
+
+    final currentVolume = target.volume;
+    final nextVolume = (currentVolume + delta).clamp(0, 100);
+    if (nextVolume == currentVolume) return;
+
+    await setVolume(targetId, nextVolume);
+  }
+
   Future<void> toggleMute(String id, bool currentMute,
       {bool isInput = false}) async {
     try {

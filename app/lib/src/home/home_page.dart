@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../routines/routine_shortcut_store.dart';
 import '../services/android_shortcut_service.dart';
 import '../services/biometric_guard_service.dart';
+import '../services/hardware_volume_service.dart';
 import '../services/mobile_notification_service.dart';
 import '../services/signalr_service.dart';
 import '../stream_deck/stream_deck_page.dart';
@@ -23,6 +24,7 @@ class HomePage extends StatefulWidget {
     super.key,
     this.controller,
     this.shortcutService,
+    this.hardwareVolumeService,
     this.notificationService,
     this.overviewController,
     this.signalRService,
@@ -32,6 +34,7 @@ class HomePage extends StatefulWidget {
 
   final HomeController? controller;
   final AndroidShortcutService? shortcutService;
+  final HardwareVolumeService? hardwareVolumeService;
   final MobileNotificationService? notificationService;
   final PcOverviewController? overviewController;
   final SignalRService? signalRService;
@@ -56,19 +59,26 @@ class HomePage extends StatefulWidget {
   HomePageState createState() => HomePageState();
 }
 
-class HomePageState extends State<HomePage> {
+class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final HomeController controller;
   late final bool _ownsController;
   late final AndroidShortcutService _shortcutService;
+  late final HardwareVolumeService _hardwareVolumeService;
   late final MobileNotificationService _notificationService;
   final PageController _pageController = PageController();
   final ValueNotifier<AndroidShortcutRequest?> _shortcutRequestNotifier =
       ValueNotifier<AndroidShortcutRequest?>(null);
   PcOverviewController? _ownedOverviewController;
   int selectedIndex = 0;
+  bool _isForeground = true;
+  bool _isCurrentRoute = true;
+  bool _hardwareVolumeInterceptEnabled = false;
   bool _showRoutineBindingPrompt = false;
   void Function()? _deckOnlyCleanup;
   StreamSubscription<AndroidShortcutRequest>? _shortcutSub;
+
+  static const int _audioTabIndex = 3;
+  static const int _hardwareVolumeStep = 5;
 
   PcOverviewController get overviewController =>
       widget.overviewController ?? _ownedOverviewController!;
@@ -79,6 +89,8 @@ class HomePageState extends State<HomePage> {
     _ownsController = widget.controller == null;
     controller = widget.controller ?? HomeController();
     _shortcutService = widget.shortcutService ?? AndroidShortcutService.instance;
+    _hardwareVolumeService =
+        widget.hardwareVolumeService ?? HardwareVolumeService.instance;
     _notificationService =
         widget.notificationService ?? MobileNotificationService.instance;
     if (widget.overviewController == null) {
@@ -87,17 +99,65 @@ class HomePageState extends State<HomePage> {
         clientOverride: widget.client,
       );
     }
+    if (!kIsWeb) {
+      WidgetsBinding.instance.addObserver(this);
+      _hardwareVolumeService.setVolumeKeyHandler(_handleHardwareVolumeKey);
+    }
     // Modo só deck abre em tela cheia (e sai dela quando é desligado). Roda já na
     // primeira vez, com o valor carregado no startup.
     _deckOnlyCleanup = effect(() {
       final deckOnly = ThemeController.instance.deckOnly.value;
-      untracked(() => controller.isFullscreen.value = deckOnly);
+      untracked(() {
+        controller.isFullscreen.value = deckOnly;
+        _syncHardwareVolumeIntercept(deckOnly: deckOnly);
+      });
     });
     // No web o foco é configurar o deck; não precisa do polling de mixer.
     if (!kIsWeb) {
       controller.startPolling();
       overviewController.initialize();
       _initAndroidBridges();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (kIsWeb) return;
+    _isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    _syncHardwareVolumeIntercept();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (kIsWeb) return;
+    _isForeground = state == AppLifecycleState.resumed;
+    _syncHardwareVolumeIntercept();
+  }
+
+  bool _shouldInterceptHardwareVolume({bool? deckOnly}) {
+    final isDeckOnly = deckOnly ?? ThemeController.instance.deckOnly.value;
+    return !kIsWeb &&
+        _isForeground &&
+        _isCurrentRoute &&
+        !isDeckOnly &&
+        selectedIndex == _audioTabIndex;
+  }
+
+  void _syncHardwareVolumeIntercept({bool? deckOnly}) {
+    if (kIsWeb) return;
+    final shouldIntercept = _shouldInterceptHardwareVolume(deckOnly: deckOnly);
+    if (_hardwareVolumeInterceptEnabled == shouldIntercept) return;
+    _hardwareVolumeInterceptEnabled = shouldIntercept;
+    unawaited(_hardwareVolumeService.setInterceptEnabled(shouldIntercept));
+  }
+
+  void _handleHardwareVolumeKey(String direction) {
+    if (!mounted || !_shouldInterceptHardwareVolume()) return;
+    if (direction == 'up') {
+      unawaited(controller.stepDefaultOutputVolume(_hardwareVolumeStep));
+    } else if (direction == 'down') {
+      unawaited(controller.stepDefaultOutputVolume(-_hardwareVolumeStep));
     }
   }
 
@@ -126,6 +186,7 @@ class HomePageState extends State<HomePage> {
         _showRoutineBindingPrompt = true;
       }
     });
+    _syncHardwareVolumeIntercept();
   }
 
   Future<void> _consumeInitialShortcut() async {
@@ -152,6 +213,7 @@ class HomePageState extends State<HomePage> {
         });
       }
       setState(() => selectedIndex = targetIndex);
+      _syncHardwareVolumeIntercept();
     }
     _shortcutRequestNotifier.value =
         request.action == AndroidShortcutAction.openAudio ? null : request;
@@ -159,6 +221,14 @@ class HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    if (!kIsWeb) {
+      WidgetsBinding.instance.removeObserver(this);
+      _hardwareVolumeService.setVolumeKeyHandler(null);
+      if (_hardwareVolumeInterceptEnabled) {
+        _hardwareVolumeInterceptEnabled = false;
+        unawaited(_hardwareVolumeService.setInterceptEnabled(false));
+      }
+    }
     _shortcutSub?.cancel();
     _shortcutRequestNotifier.dispose();
     _deckOnlyCleanup?.call();
@@ -239,6 +309,7 @@ class HomePageState extends State<HomePage> {
           setState(() {
             selectedIndex = index;
           });
+          _syncHardwareVolumeIntercept();
         },
         children: [
           StatusPage(
@@ -404,5 +475,6 @@ class HomePageState extends State<HomePage> {
       curve: Curves.easeInOut,
     );
     setState(() => selectedIndex = index);
+    _syncHardwareVolumeIntercept();
   }
 }
