@@ -38,115 +38,169 @@ class AudioPage extends StatelessWidget {
               ],
             ),
       body: Watch((context) {
+        final status = StatusTheme.of(context);
         final outputs = controller.outputs.value;
         final inputs = controller.inputs.value;
+        final commandErr = controller.commandError.value;
         final mediaSessions = controller.mediaSessions.value;
         final activeSession = controller.selectedMediaSession;
         final callAudioState = controller.callAudioState.value;
         final isUpdatingCallAudio = controller.isUpdatingCallAudio.value;
 
-        return LayoutBuilder(
-          builder: (context, c) {
-            final wide = c.maxWidth > 600; // deitado/tablet
-            final callBanner = (callAudioState != null && callAudioState.active)
-                ? _activeCallBanner(
-                    context,
-                    callAudioState,
-                    isUpdatingCallAudio,
-                  )
-                : null;
-            final nowPlaying = activeSession != null
-                ? _nowPlayingSection(
-                    context,
-                    mediaSessions.values.toList(),
-                    activeSession,
-                  )
-                : null;
+        return Column(
+          children: [
+            if (commandErr != null && commandErr.isNotEmpty)
+              Container(
+                key: const Key('audio_command_error_banner'),
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: status.error.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: status.error.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.error_outline,
+                      color: status.error,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        commandErr,
+                        style: TextStyle(
+                          color: status.error,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    AccessibleIconButton(
+                      key: const Key('btn_dismiss_audio_command_error'),
+                      tooltip: tr('Fechar'),
+                      icon: Icon(
+                        Icons.close,
+                        size: 18,
+                        color: status.error,
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: controller.clearCommandError,
+                    ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final wide = c.maxWidth > 600; // deitado/tablet
+                  final callBanner =
+                      (callAudioState != null && callAudioState.active)
+                          ? _activeCallBanner(
+                              context,
+                              callAudioState,
+                              isUpdatingCallAudio,
+                            )
+                          : null;
+                  final nowPlaying = activeSession != null
+                      ? _nowPlayingSection(
+                          context,
+                          mediaSessions.values.toList(),
+                          activeSession,
+                        )
+                      : null;
 
-            if (wide) {
-              // Lado a lado, cada coluna com seu próprio scroll/refresh.
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (callBanner != null) callBanner,
-                  if (nowPlaying != null) nowPlaying,
-                  Expanded(
-                    child: Row(
+                  if (wide) {
+                    // Lado a lado, cada coluna com seu próprio scroll/refresh.
+                    return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (callBanner != null) callBanner,
+                        if (nowPlaying != null) nowPlaying,
                         Expanded(
-                          child: _labeled(
-                            'Saídas',
-                            Icons.volume_up,
-                            MixerList(
-                              devices: outputs,
-                              controller: controller,
-                              isInput: false,
-                              onRefresh: () async {
-                                await controller.fetchOutputs();
-                                await controller.fetchMediaSessions();
-                              },
-                            ),
-                          ),
-                        ),
-                        const VerticalDivider(width: 1),
-                        Expanded(
-                          child: _labeled(
-                            'Entradas',
-                            Icons.mic,
-                            MixerList(
-                              devices: inputs,
-                              controller: controller,
-                              isInput: true,
-                              onRefresh: () async {
-                                await controller.fetchInputs();
-                                await controller.fetchMediaSessions();
-                              },
-                            ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _labeled(
+                                  'Saídas',
+                                  Icons.volume_up,
+                                  MixerList(
+                                    devices: outputs,
+                                    controller: controller,
+                                    isInput: false,
+                                    onRefresh: () async {
+                                      await controller.fetchOutputs();
+                                      await controller.fetchMediaSessions();
+                                    },
+                                  ),
+                                ),
+                              ),
+                              const VerticalDivider(width: 1),
+                              Expanded(
+                                child: _labeled(
+                                  'Entradas',
+                                  Icons.mic,
+                                  MixerList(
+                                    devices: inputs,
+                                    controller: controller,
+                                    isInput: true,
+                                    onRefresh: () async {
+                                      await controller.fetchInputs();
+                                      await controller.fetchMediaSessions();
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                ],
-              );
-            }
+                    );
+                  }
 
-            // Em pé: scroll contínuo (Tocando agora, Saídas, depois Entradas).
-            return RefreshIndicator(
-              onRefresh: () async {
-                await controller.fetchMediaSessions();
-                await controller.fetchOutputs();
-                await controller.fetchInputs();
-              },
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 80),
-                children: [
-                  if (callBanner != null) callBanner,
-                  if (nowPlaying != null) nowPlaying,
-                  _header('Saídas', Icons.volume_up),
-                  if (outputs.isEmpty)
-                    _empty('Nenhuma saída encontrada.')
-                  else
-                    ...outputs.map((e) => MixerDeviceCard(
-                          item: e,
-                          controller: controller,
-                          isInput: false,
-                        )),
-                  const SizedBox(height: 8),
-                  _header('Entradas', Icons.mic),
-                  if (inputs.isEmpty)
-                    _empty('Nenhuma entrada encontrada.')
-                  else
-                    ...inputs.map((e) => MixerDeviceCard(
-                          item: e,
-                          controller: controller,
-                          isInput: true,
-                        )),
-                ],
+                  // Em pé: scroll contínuo (Tocando agora, Saídas, depois Entradas).
+                  return RefreshIndicator(
+                    onRefresh: () async {
+                      await controller.fetchMediaSessions();
+                      await controller.fetchOutputs();
+                      await controller.fetchInputs();
+                    },
+                    child: ListView(
+                      padding: const EdgeInsets.only(bottom: 80),
+                      children: [
+                        if (callBanner != null) callBanner,
+                        if (nowPlaying != null) nowPlaying,
+                        _header('Saídas', Icons.volume_up),
+                        if (outputs.isEmpty)
+                          _empty('Nenhuma saída encontrada.')
+                        else
+                          ...outputs.map((e) => MixerDeviceCard(
+                                item: e,
+                                controller: controller,
+                                isInput: false,
+                              )),
+                        const SizedBox(height: 8),
+                        _header('Entradas', Icons.mic),
+                        if (inputs.isEmpty)
+                          _empty('Nenhuma entrada encontrada.')
+                        else
+                          ...inputs.map((e) => MixerDeviceCard(
+                                item: e,
+                                controller: controller,
+                                isInput: true,
+                              )),
+                      ],
+                    ),
+                  );
+                },
               ),
-            );
-          },
+            ),
+          ],
         );
       }),
     );

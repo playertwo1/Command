@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/home/media_command_error.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -16,9 +17,12 @@ class HomeController {
   late final defaultInputId = signal<String?>(null);
   late final isLoading = signal(false);
   late final error = signal<String?>(null);
+  late final commandError = signal<String?>(null);
   late final isFullscreen = signal(false);
   late final callAudioState = signal<CallAudioPolicyState?>(null);
   late final isUpdatingCallAudio = signal(false);
+
+  int _pendingInitialLoads = 0;
 
   Timer? _pollingTimer;
   Timer? _mediaRefreshDebounce;
@@ -84,6 +88,14 @@ class HomeController {
     if (state.containsKey('defaultInput')) {
       defaultInputId.value = state['defaultInput'] as String?;
     }
+  }
+
+  void clearCommandError() {
+    commandError.value = null;
+  }
+
+  Future<void> refreshAudio() async {
+    await Future.wait([fetchOutputs(), fetchInputs()]);
   }
 
   void startPolling() {
@@ -174,6 +186,7 @@ class HomeController {
     // Don't show loading on periodic refresh
     final isInitialLoad = outputs.value.isEmpty;
     if (isInitialLoad) {
+      _pendingInitialLoads++;
       isLoading.value = true;
     }
 
@@ -186,7 +199,8 @@ class HomeController {
       debugPrint('DEBUG ERROR (outputs): $e');
     } finally {
       if (isInitialLoad) {
-        isLoading.value = false;
+        _pendingInitialLoads = (_pendingInitialLoads - 1).clamp(0, 999);
+        isLoading.value = _pendingInitialLoads > 0;
       }
     }
   }
@@ -195,6 +209,7 @@ class HomeController {
     // Don't show loading on periodic refresh
     final isInitialLoad = inputs.value.isEmpty;
     if (isInitialLoad) {
+      _pendingInitialLoads++;
       isLoading.value = true;
     }
 
@@ -216,7 +231,8 @@ class HomeController {
       debugPrint('DEBUG ERROR (inputs): $e');
     } finally {
       if (isInitialLoad) {
-        isLoading.value = false;
+        _pendingInitialLoads = (_pendingInitialLoads - 1).clamp(0, 999);
+        isLoading.value = _pendingInitialLoads > 0;
       }
     }
   }
@@ -369,11 +385,12 @@ class HomeController {
       final updated = isInput
           ? await _client.setInput(id, data)
           : await _client.setOutput(id, data);
+      commandError.value = null;
       if (!_applyMixerMaster(id, updated, isInput: isInput)) {
         unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
@@ -384,11 +401,12 @@ class HomeController {
       final updated = isInput
           ? await _client.setInput(id, data)
           : await _client.setOutput(id, data);
+      commandError.value = null;
       if (!_applyMixerMaster(id, updated, isInput: isInput)) {
         unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
@@ -400,11 +418,12 @@ class HomeController {
       final updated = isInput
           ? await _client.setInput(deviceId, data)
           : await _client.setOutput(deviceId, data);
+      commandError.value = null;
       if (!_applyMixerMaster(deviceId, updated, isInput: isInput)) {
         unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
@@ -416,11 +435,12 @@ class HomeController {
       final updated = isInput
           ? await _client.setInput(deviceId, data)
           : await _client.setOutput(deviceId, data);
+      commandError.value = null;
       if (!_applyMixerMaster(deviceId, updated, isInput: isInput)) {
         unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 

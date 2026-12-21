@@ -37,6 +37,7 @@ namespace Command
             services.AddSingleton<IScreenStreamService, ScreenStreamService>();
             services.AddSingleton<IDestinationFolderStore>(DestinationFolderStore.Shared);
             services.AddSingleton<ITransferService, TransferService>();
+            services.AddSingleton<ISharePushService, SharePushService>();
             services.AddSingleton<IWindowsServiceMonitor, WindowsServiceMonitor>();
             services.AddSingleton<ITopProcessesService, TopProcessesService>();
             services.AddSingleton<IWebhookNotificationService, WebhookNotificationService>();
@@ -55,6 +56,7 @@ namespace Command
             services.AddSingleton<ISystemStabilityMonitor, SystemStabilityMonitor>();
             services.AddSingleton<Lib.Input.IRemoteInputInjector, Lib.Input.WindowsRemoteInputInjector>();
             services.AddSingleton<IRemoteControlSessionService, RemoteControlSessionService>();
+            services.AddSingleton<IClipboardService, WindowsClipboardService>();
             services.AddSingleton<INotificationMirrorService>(NotificationMirrorService.Shared);
             services.AddSingleton<ICallAudioMediaAdapter, DefaultCallAudioMediaAdapter>();
             services.AddSingleton<ICallAudioOutputAdapter, DefaultCallAudioOutputAdapter>();
@@ -83,6 +85,7 @@ namespace Command
         public static IServiceCollection AddActionProviders(this IServiceCollection services)
         {
             services.AddSingleton<IActionProvider, HotkeyProvider>();
+            services.AddSingleton<IActionProvider, TypeTextProvider>();
             services.AddSingleton<IActionProvider, LaunchAppProvider>();
             services.AddSingleton<IActionProvider, ActivateWindowProvider>();
             services.AddSingleton<IActionProvider, MediaProvider>();

@@ -19,6 +19,7 @@ export 'routine_models.dart';
 export 'power_models.dart';
 export 'security_update_models.dart';
 export 'remote_input_models.dart';
+export 'clipboard_models.dart';
 export 'starter_template_models.dart';
 export 'pairing_models.dart';
 export 'display_models.dart';
