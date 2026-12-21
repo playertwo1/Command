@@ -103,7 +103,42 @@ class MainActivity : FlutterFragmentActivity() {
                         ?.mapNotNull { it as? String }
                         ?: emptyList()
                     NotificationMirrorConfigStore.saveConfig(this, enabled, packages)
+                    if (!enabled) {
+                        NativeNotificationForwarder.resetConnectionAndCache()
+                    }
                     result.success(null)
+                }
+                "setTarget" -> {
+                    val baseUrl = call.argument<String>("baseUrl")?.trim().orEmpty()
+                    val certPin = call.argument<String>("controlCertificatePin")
+                    val apiKey = call.argument<String>("apiKey")
+                    val acceptLanguage = call.argument<String>("acceptLanguage")?.trim().orEmpty()
+                    val controlCredential = call.argument<String>("controlCredential")
+                    val appContext = applicationContext
+                    worker.execute {
+                        if (baseUrl.isEmpty()) {
+                            NativeNotificationForwarder.clearTarget(appContext)
+                        } else {
+                            NativeNotificationForwarder.updateTarget(
+                                appContext,
+                                MirrorTargetConfig(
+                                    baseUrl = baseUrl,
+                                    controlCertificatePin = certPin,
+                                    apiKey = apiKey,
+                                    acceptLanguage = acceptLanguage.ifEmpty { "pt-BR" },
+                                    controlCredential = controlCredential,
+                                ),
+                            )
+                        }
+                        runOnUiThread { result.success(null) }
+                    }
+                }
+                "clearTarget" -> {
+                    val appContext = applicationContext
+                    worker.execute {
+                        NativeNotificationForwarder.clearTarget(appContext)
+                        runOnUiThread { result.success(null) }
+                    }
                 }
                 else -> result.notImplemented()
             }

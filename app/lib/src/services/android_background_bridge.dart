@@ -190,20 +190,24 @@ class BackgroundActionExecutor {
 
   Future<BackgroundActionResult> _executeCaptureScreen(SavedPc pc) async {
     final client = _clientFactory(pc);
-    final reqId = 'bg_sc_${DateTime.now().millisecondsSinceEpoch}';
-    await client.captureScreenshot(
-      requestId: reqId,
-      deviceId: pc.id,
-    );
-    final msg = MobileNotificationService.sanitizeNotificationText(
-      tr('Tela capturada em {name}.', {'name': pc.name}),
-    );
-    _notificationService.notifyJobCompleted(
-      title: tr('Captura de Tela'),
-      message: msg,
-      payload: MobileNotificationService.actionsTapPayload,
-    );
-    return BackgroundActionResult(ok: true, message: msg);
+    try {
+      final reqId = 'bg_sc_${DateTime.now().millisecondsSinceEpoch}';
+      await client.captureScreenshot(
+        requestId: reqId,
+        deviceId: pc.id,
+      );
+      final msg = MobileNotificationService.sanitizeNotificationText(
+        tr('Tela capturada em {name}.', {'name': pc.name}),
+      );
+      _notificationService.notifyJobCompleted(
+        title: tr('Captura de Tela'),
+        message: msg,
+        payload: MobileNotificationService.actionsTapPayload,
+      );
+      return BackgroundActionResult(ok: true, message: msg);
+    } finally {
+      client.close();
+    }
   }
 
   Future<BackgroundActionResult> _executeWorkModeRoutine(
@@ -266,69 +270,73 @@ class BackgroundActionExecutor {
     }
 
     final client = _clientFactory(pc);
-    final routines = await client.getRoutines();
-    final target = selectWorkModeRoutine(routines, preferredId: effectiveId);
-    if (target == null) {
+    try {
+      final routines = await client.getRoutines();
+      final target = selectWorkModeRoutine(routines, preferredId: effectiveId);
+      if (target == null) {
+        final msg = MobileNotificationService.sanitizeNotificationText(
+          tr('A rotina vinculada não foi encontrada em {name}. Escolha outra em Ações.', {
+            'name': pc.name,
+          }),
+        );
+        final launchUri = MobileNotificationService.workModePayload();
+        if (!suppressForegroundNotification) {
+          _notificationService.notifyJobCompleted(
+            title: tr('Atalho Android'),
+            message: msg,
+            payload: launchUri,
+          );
+        }
+        return BackgroundActionResult(
+          ok: false,
+          message: msg,
+          requiresForeground: true,
+          errorCode: 'routine_not_found',
+          launchUri: launchUri,
+        );
+      }
+
+      if (target.requiresConfirmation) {
+        final msg = MobileNotificationService.sanitizeNotificationText(
+          tr('Abra o Command para confirmar a execução de "{routine}".', {
+            'routine': target.name,
+          }),
+        );
+        final launchUri = MobileNotificationService.workModePayload(
+          routineId: target.id,
+        );
+        if (!suppressForegroundNotification) {
+          _notificationService.notifyJobCompleted(
+            title: tr('Confirmação necessária'),
+            message: msg,
+            payload: launchUri,
+          );
+        }
+        return BackgroundActionResult(
+          ok: false,
+          message: msg,
+          requiresForeground: true,
+          routineId: target.id,
+          errorCode: 'confirmation_required',
+          launchUri: launchUri,
+        );
+      }
+
+      await client.executeRoutine(
+        target.id,
+        confirmed: true,
+        deviceId: pc.id,
+      );
       final msg = MobileNotificationService.sanitizeNotificationText(
-        tr('A rotina vinculada não foi encontrada em {name}. Escolha outra em Ações.', {
+        tr('Rotina "{routine}" executada em {name}.', {
+          'routine': target.name,
           'name': pc.name,
         }),
       );
-      final launchUri = MobileNotificationService.workModePayload();
-      if (!suppressForegroundNotification) {
-        _notificationService.notifyJobCompleted(
-          title: tr('Atalho Android'),
-          message: msg,
-          payload: launchUri,
-        );
-      }
-      return BackgroundActionResult(
-        ok: false,
-        message: msg,
-        requiresForeground: true,
-        errorCode: 'routine_not_found',
-        launchUri: launchUri,
-      );
+      return BackgroundActionResult(ok: true, message: msg, routineId: target.id);
+    } finally {
+      client.close();
     }
-
-    if (target.requiresConfirmation) {
-      final msg = MobileNotificationService.sanitizeNotificationText(
-        tr('Abra o Command para confirmar a execução de "{routine}".', {
-          'routine': target.name,
-        }),
-      );
-      final launchUri = MobileNotificationService.workModePayload(
-        routineId: target.id,
-      );
-      if (!suppressForegroundNotification) {
-        _notificationService.notifyJobCompleted(
-          title: tr('Confirmação necessária'),
-          message: msg,
-          payload: launchUri,
-        );
-      }
-      return BackgroundActionResult(
-        ok: false,
-        message: msg,
-        requiresForeground: true,
-        routineId: target.id,
-        errorCode: 'confirmation_required',
-        launchUri: launchUri,
-      );
-    }
-
-    await client.executeRoutine(
-      target.id,
-      confirmed: true,
-      deviceId: pc.id,
-    );
-    final msg = MobileNotificationService.sanitizeNotificationText(
-      tr('Rotina "{routine}" executada em {name}.', {
-        'routine': target.name,
-        'name': pc.name,
-      }),
-    );
-    return BackgroundActionResult(ok: true, message: msg, routineId: target.id);
   }
 
   Future<BackgroundActionResult> _executeDeckButton(
@@ -529,8 +537,8 @@ class BackgroundActionExecutor {
       );
     }
 
+    final client = _clientFactory(pc);
     try {
-      final client = _clientFactory(pc);
       final response = await client.mirrorNotification(payload);
       return BackgroundActionResult(
         ok: response.accepted,
@@ -544,6 +552,8 @@ class BackgroundActionExecutor {
         message: '',
         errorCode: 'forward_failed',
       );
+    } finally {
+      client.close();
     }
   }
 }
