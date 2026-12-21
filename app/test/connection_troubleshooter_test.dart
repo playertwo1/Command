@@ -583,7 +583,13 @@ void main() {
       await tester.tap(runDiagBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('Diagnóstico de Conexão'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ConnectionTroubleshooterSheet),
+          matching: find.text('Diagnóstico de Conexão'),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('troubleshoot_check_wifi')),
         findsOneWidget,
@@ -639,6 +645,109 @@ void main() {
       expect(preview, contains('## 4. Diagnóstico de Conexão'));
       expect(preview, contains('192.168.*.***'));
     });
+
+    testWidgets(
+      'StatusPage troubleshooter sheet renders Configurações button, dismisses sheet, and navigates to /config',
+      (tester) async {
+        final signalR = SignalRService();
+        signalR.connectionStatus.value = 'Disconnected';
+
+        await tester.pumpWidget(
+          MaterialApp(
+            routes: {
+              '/': (_) => StatusPage(
+                    isFullscreen: false,
+                    onToggleFullscreen: () {},
+                    signalRService: signalR,
+                  ),
+              '/config': (_) => const Scaffold(body: Text('config-screen')),
+            },
+          ),
+        );
+        await tester.pump();
+
+        await tester.tap(find.byKey(const ValueKey('troubleshoot_bridge_button')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        final settingsBtn =
+            find.byKey(const ValueKey('troubleshooter_settings_button'));
+        expect(settingsBtn, findsOneWidget);
+        expect(
+          find.descendant(of: settingsBtn, matching: find.text('Configurações')),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(settingsBtn);
+        await tester.tap(settingsBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ConnectionTroubleshooterSheet), findsNothing);
+        expect(find.text('config-screen'), findsOneWidget);
+
+        // Drain background probe timeouts started by the default troubleshooter service.
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(seconds: 4));
+        }
+      },
+    );
+
+    testWidgets(
+      'mobile ConnectionTroubleshooterService remediations for http_ping and subnet reference QR pairing instead of manual IP entry',
+      (tester) async {
+        final noHostService = ConnectionTroubleshooterService(
+          getLocalWifiIp: () async => '192.168.1.10',
+          discoverDevices: (_) async => const [],
+          httpClient: MockClient((_) async => http.Response('ok', 200)),
+          probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ConnectionTroubleshooterSheet(
+                service: noHostService,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('QR Code'), findsWidgets);
+        expect(find.textContaining('informe o IP manualmente'), findsNothing);
+        expect(find.textContaining('digite o IP do PC'), findsNothing);
+
+        final noHostResult = await noHostService.run();
+        final noHostById = {for (final c in noHostResult.checks) c.id: c};
+        expect(noHostById['subnet']!.remediation, contains('QR Code'));
+        expect(
+          noHostById['subnet']!.remediation,
+          isNot(contains('digite o IP')),
+        );
+        expect(noHostById['http_ping']!.remediation, contains('QR Code'));
+        expect(
+          noHostById['http_ping']!.remediation,
+          isNot(contains('informe o IP manualmente')),
+        );
+
+        final genericErrorService = ConnectionTroubleshooterService(
+          getLocalWifiIp: () async => '192.168.1.10',
+          discoverDevices: (_) async => const [],
+          httpClient: MockClient((_) async => throw StateError('unexpected')),
+          probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+        );
+        final errResult = await genericErrorService.run(
+          targetIp: '192.168.1.42',
+          targetPort: '4787',
+        );
+        final errById = {for (final c in errResult.checks) c.id: c};
+        expect(errById['http_ping']!.remediation, contains('QR Code'));
+        expect(
+          errById['http_ping']!.remediation,
+          isNot(contains('Confirme o IP')),
+        );
+      },
+    );
 
     testWidgets(
       'ConnectionTroubleshooterSheet exposes isLiveRegion and announces running -> failure (assertive) and pass (polite) without stealing focus',
