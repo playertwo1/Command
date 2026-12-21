@@ -79,4 +79,43 @@ namespace Command.Models
         public string CurrentPath { get; set; } = string.Empty;
         public List<DirectoryItemDto> Items { get; set; } = new();
     }
+
+    public sealed record SharePushRequest(
+        string? Kind = null,
+        string? FilePath = null,
+        string? Url = null,
+        string? DeviceId = null);
+
+    public sealed class SharePushPayloadDto
+    {
+        public string PushId { get; set; } = string.Empty;
+        public string Kind { get; set; } = string.Empty;
+        public string? FileName { get; set; }
+        public long? SizeBytes { get; set; }
+        public string? Sha256 { get; set; }
+        public string? Token { get; set; }
+        public string? Url { get; set; }
+        public string SenderHost { get; set; } = string.Empty;
+        public DateTimeOffset ExpiresAtUtc { get; set; }
+    }
+
+    public sealed class PushTokenRegistrationResult
+    {
+        public bool Success { get; set; }
+        public string ErrorCode { get; set; } = string.Empty;
+        public string ErrorMessage { get; set; } = string.Empty;
+        public string Token { get; set; } = string.Empty;
+        public string FileName { get; set; } = string.Empty;
+        public long SizeBytes { get; set; }
+        public string Sha256 { get; set; } = string.Empty;
+        public DateTimeOffset ExpiresAtUtc { get; set; }
+    }
+
+    public sealed class SharePushCreateResult
+    {
+        public bool Success { get; set; }
+        public string ErrorCode { get; set; } = string.Empty;
+        public string ErrorMessage { get; set; } = string.Empty;
+        public SharePushPayloadDto? Payload { get; set; }
+    }
 }

@@ -17,6 +17,7 @@ namespace Command
     public class Program
     {
         public static frmPrincipal? FrmPrincipal { get; private set; }
+        public static IServiceProvider? HostServices { get; private set; }
 
         /// <summary>Primeira execucao depois de instalar pelo Command-Setup.exe.</summary>
         public static bool FirstRunAfterInstall { get; private set; }
@@ -410,7 +411,15 @@ namespace Command
         private static async Task RunWebAppAsync(string[] args, CancellationToken token)
         {
             var host = CreateHostBuilder(args).Build();
-            await host.RunAsync(token);
+            HostServices = host.Services;
+            try
+            {
+                await host.RunAsync(token);
+            }
+            finally
+            {
+                HostServices = null;
+            }
         }
 
         private static void RunCheckMigration()
