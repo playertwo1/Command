@@ -37,6 +37,7 @@ namespace Command
             services.AddSingleton<IScreenStreamService, ScreenStreamService>();
             services.AddSingleton<IDestinationFolderStore>(DestinationFolderStore.Shared);
             services.AddSingleton<ITransferService, TransferService>();
+            services.AddSingleton<ISharePushService, SharePushService>();
             services.AddSingleton<IWindowsServiceMonitor, WindowsServiceMonitor>();
             services.AddSingleton<ITopProcessesService, TopProcessesService>();
             services.AddSingleton<IWebhookNotificationService, WebhookNotificationService>();
@@ -79,6 +80,7 @@ namespace Command
         public static IServiceCollection AddActionProviders(this IServiceCollection services)
         {
             services.AddSingleton<IActionProvider, HotkeyProvider>();
+            services.AddSingleton<IActionProvider, TypeTextProvider>();
             services.AddSingleton<IActionProvider, LaunchAppProvider>();
             services.AddSingleton<IActionProvider, ActivateWindowProvider>();
             services.AddSingleton<IActionProvider, MediaProvider>();
