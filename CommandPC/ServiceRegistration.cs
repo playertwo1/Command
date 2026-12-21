@@ -55,6 +55,7 @@ namespace Command
             services.AddSingleton<ISystemStabilityMonitor, SystemStabilityMonitor>();
             services.AddSingleton<Lib.Input.IRemoteInputInjector, Lib.Input.WindowsRemoteInputInjector>();
             services.AddSingleton<IRemoteControlSessionService, RemoteControlSessionService>();
+            services.AddSingleton<IClipboardService, WindowsClipboardService>();
             services.AddSingleton<INotificationMirrorService>(NotificationMirrorService.Shared);
             services.AddSingleton<OperationIdempotencyStore>();
             services.AddSingleton<IsolatedCollectorRunner>();
