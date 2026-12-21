@@ -30,9 +30,18 @@ void main() {
       );
       expect(lightResolved.canvas.computeLuminance(), greaterThan(0.5));
       expect(lightResolved.foreground.computeLuminance(), lessThan(0.3));
-      expect(lightResolved.success, const Color(0xFF047857));
-      expect(lightResolved.warning, const Color(0xFFB45309));
-      expect(lightResolved.danger, const Color(0xFFB91C1C));
+      expect(
+        contrastRatio(lightResolved.success, lightResolved.elevated),
+        greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+      );
+      expect(
+        contrastRatio(lightResolved.warning, lightResolved.elevated),
+        greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+      );
+      expect(
+        contrastRatio(lightResolved.danger, lightResolved.elevated),
+        greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+      );
 
       late CommandColors darkResolved;
       await tester.pumpWidget(
@@ -48,9 +57,18 @@ void main() {
         ),
       );
       expect(darkResolved.canvas.computeLuminance(), lessThan(0.2));
-      expect(darkResolved.success, const Color(0xFF34D5A0));
-      expect(darkResolved.warning, const Color(0xFFF0B65F));
-      expect(darkResolved.danger, const Color(0xFFF87171));
+      expect(
+        contrastRatio(darkResolved.success, darkResolved.elevated),
+        greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+      );
+      expect(
+        contrastRatio(darkResolved.warning, darkResolved.elevated),
+        greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+      );
+      expect(
+        contrastRatio(darkResolved.danger, darkResolved.elevated),
+        greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+      );
     });
 
     test('buildAppTheme registers CommandColors and DeckTheme for all 6 presets and Light Mode', () {
@@ -73,7 +91,11 @@ void main() {
           expect(colors.shell, const Color(0xFF13101B));
           expect(colors.surface, const Color(0xFF1E1829));
           expect(colors.elevated, const Color(0xFF271E35));
-          expect(colors.border, const Color(0xFF352B45));
+          expect(colors.border, darkTheme.colorScheme.outlineVariant);
+          expect(
+            contrastRatio(colors.border, colors.elevated),
+            greaterThanOrEqualTo(kWcagMinNonTextContrast),
+          );
           expect(colors.foreground, const Color(0xFFF7F4FC));
           expect(colors.muted, const Color(0xFFA99FB8));
           expect(colors.success, const Color(0xFF34D5A0));

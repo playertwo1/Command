@@ -210,14 +210,19 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
   if (dark) {
     // Superfícies do tema, em degraus a partir do fundo.
     Color step(double t) => Color.lerp(preset.background, preset.outline, t)!;
+    final elevated = CommandColors.elevatedForPreset(preset);
     final darkReferenceSurface = [
       preset.background,
       preset.surface,
       preset.tile,
+      elevated,
       step(0.14),
     ].reduce((a, b) => a.computeLuminance() >= b.computeLuminance() ? a : b);
     final outlineStroke = ensureMinContrast(
-      preset.outline.withValues(alpha: 0.45),
+      Color.alphaBlend(
+        preset.outline.withValues(alpha: 0.45),
+        darkReferenceSurface,
+      ),
       darkReferenceSurface,
       minRatio: kWcagMinNonTextContrast,
     );

@@ -470,9 +470,9 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                   child: OutlinedButton.icon(
                     key: const Key('trackpad-send-clipboard-button'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: TrackpadPalette.borderColor),
-                      backgroundColor: TrackpadPalette.buttonBg,
+                      foregroundColor: colors.foreground,
+                      side: BorderSide(color: colors.border),
+                      backgroundColor: colors.elevated,
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -481,7 +481,11 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                     icon: Icon(
                       Icons.upload_rounded,
                       size: 16,
-                      color: accentOnChip,
+                      color: ensureMinContrast(
+                        scheme.primary,
+                        colors.elevated,
+                        minRatio: kWcagMinNonTextContrast,
+                      ),
                     ),
                     label: Text(
                       tr('Enviar área de transferência'),
@@ -496,9 +500,9 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                   child: OutlinedButton.icon(
                     key: const Key('trackpad-pull-clipboard-button'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: TrackpadPalette.borderColor),
-                      backgroundColor: TrackpadPalette.buttonBg,
+                      foregroundColor: colors.foreground,
+                      side: BorderSide(color: colors.border),
+                      backgroundColor: colors.elevated,
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -507,10 +511,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                     icon: Icon(
                       Icons.download_rounded,
                       size: 16,
-                      color: TrackpadPalette.onDark(
-                        status.success,
-                        TrackpadPalette.buttonBg,
-                      ),
+                      color: colors.success,
                     ),
                     label: Text(
                       tr('Trazer do PC'),
