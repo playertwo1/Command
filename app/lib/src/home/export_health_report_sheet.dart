@@ -69,17 +69,7 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
-    final shareBtnFg =
-        contrastRatio(Colors.white, status.accent) >=
-            contrastRatio(Colors.black, status.accent)
-        ? Colors.white
-        : Colors.black;
-    final copySnackFg =
-        contrastRatio(Colors.white, status.success) >=
-            contrastRatio(Colors.black, status.success)
-        ? Colors.white
-        : Colors.black;
+    final colors = CommandColors.of(context);
     final input = HealthReportInput(
       pc: widget.pc,
       stats: widget.stats,
@@ -110,38 +100,25 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
             top: Radius.circular(20),
           ),
           border: Border.all(
-            color: status.accent.withValues(alpha: 0.3),
+            color: theme.colorScheme.primary.withValues(alpha: 0.3),
             width: 1,
           ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.health_and_safety_outlined,
-                      color: status.accent,
-                      size: 24,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      tr('Diagnóstico do PC'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                AccessibleIconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  tooltip: tr('Fechar'),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
+            AccessibleSectionHeader.sheet(
+              leading: Icon(
+                Icons.health_and_safety_outlined,
+                color: theme.colorScheme.primary,
+                size: 24,
+              ),
+              title: tr('Diagnóstico do PC'),
+              trailing: AccessibleIconButton(
+                icon: const Icon(Icons.close, size: 20),
+                tooltip: tr('Fechar'),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
             ),
             const SizedBox(height: 12),
             Row(
@@ -187,12 +164,12 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                   'Mascara IP de rede local e omite identificadores privados',
                 ),
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
               value: _sanitize,
-              activeThumbColor: status.accent,
+              activeThumbColor: theme.colorScheme.primary,
               onChanged: (val) {
                 setState(() => _sanitize = val);
               },
@@ -217,7 +194,7 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                     key: const ValueKey('report_preview_text'),
                     style: const TextStyle(
                       fontFamily: 'monospace',
-                      fontSize: 11,
+                      fontSize: 12,
                       height: 1.4,
                     ),
                   ),
@@ -242,9 +219,9 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                             tr(
                               'Relatório copiado para a área de transferência!',
                             ),
-                            style: TextStyle(color: copySnackFg),
+                            style: TextStyle(color: colors.onSuccess),
                           ),
-                          backgroundColor: status.success,
+                          backgroundColor: colors.success,
                           duration: const Duration(seconds: 2),
                         ),
                       );
@@ -256,8 +233,8 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                   child: FilledButton.icon(
                     key: const ValueKey('export_dialog_share_button'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: status.accent,
-                      foregroundColor: shareBtnFg,
+                      backgroundColor: theme.colorScheme.primary,
+                      foregroundColor: theme.colorScheme.onPrimary,
                     ),
                     icon: const Icon(Icons.share, size: 16),
                     label: Text(tr('Compartilhar')),

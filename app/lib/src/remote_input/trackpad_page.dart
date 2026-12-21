@@ -190,16 +190,21 @@ class _TrackpadPageState extends State<TrackpadPage>
 
   void _handleFeedback(TrackpadFeedbackMessage feedback) {
     if (!mounted) return;
+    final colors = CommandColors.of(context);
+    final isWarning = feedback.severity == TrackpadFeedbackSeverity.warning;
     final messenger = ScaffoldMessenger.of(context);
     if (feedback.replaceCurrent) {
       messenger.removeCurrentSnackBar();
     }
     messenger.showSnackBar(
       SnackBar(
-        content: Text(feedback.message),
-        backgroundColor: feedback.severity == TrackpadFeedbackSeverity.warning
-            ? Colors.orangeAccent
-            : Colors.redAccent,
+        content: Text(
+          feedback.message,
+          style: TextStyle(
+            color: isWarning ? colors.onWarning : colors.onDanger,
+          ),
+        ),
+        backgroundColor: isWarning ? colors.warning : colors.danger,
       ),
     );
   }
@@ -233,12 +238,13 @@ class _TrackpadPageState extends State<TrackpadPage>
     return ListenableBuilder(
       listenable: _controllersListenable,
       builder: (context, _) {
+        final colors = CommandColors.of(context);
         final streamEnabled = _sessionCoordinator.streamEnabled;
         final directTouchMode = _gestureController.directTouchMode;
         final showKeyboardPanel = _keyboardController.showPanel;
 
         return Scaffold(
-          backgroundColor: TrackpadPalette.background,
+          backgroundColor: colors.canvas,
           appBar: TrackpadAppBar(
             streamEnabled: streamEnabled,
             directTouchMode: directTouchMode,

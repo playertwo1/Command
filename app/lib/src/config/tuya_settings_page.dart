@@ -216,12 +216,12 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
   }
 
   Widget _statusCard(bool paired, bool pushOn, int deviceCount) {
-    final status = StatusTheme.of(context);
+    final colors = CommandColors.of(context);
     return Card(
       child: ListTile(
         leading: Icon(
           paired ? Icons.cloud_done : Icons.cloud_off,
-          color: paired ? status.success : status.neutral,
+          color: paired ? colors.success : colors.neutral,
         ),
         title: Text(paired ? tr('Conta vinculada') : tr('Não vinculado')),
         subtitle: Text(paired
@@ -256,6 +256,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
   }
 
   Widget _qrCard() {
+    final colors = CommandColors.of(context);
     final qrBytes = Base64ImageCache.decode(_qrBase64);
     return Card(
       child: Padding(
@@ -293,9 +294,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
                   : tr('Expirado — gere outro'),
               style: TextStyle(
                 fontSize: 12,
-                color: _secondsLeft > 20
-                    ? StatusTheme.of(context).mutedText
-                    : StatusTheme.of(context).warning,
+                color: _secondsLeft > 20 ? colors.muted : colors.warning,
               ),
             ),
           ],
@@ -325,6 +324,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
               ),
             ),
           ...devices.map((d) {
+            final colors = CommandColors.of(context);
             final device = d as Map;
             final online = device['online'] == true;
             final room = (device['roomName'] as String?)?.trim();
@@ -333,15 +333,13 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
               dense: true,
               leading: Icon(
                 online ? Icons.lightbulb : Icons.lightbulb_outline,
-                color: online
-                    ? StatusTheme.of(context).warning
-                    : StatusTheme.of(context).neutral,
+                color: online ? colors.warning : colors.neutral,
               ),
               title: Text('${device['name']}'),
               subtitle: Text(
                 '$roomPart${device['productName'] ?? device['category']} · '
                 '${online ? "online" : "offline"}',
-                style: const TextStyle(fontSize: 11),
+                style: const TextStyle(fontSize: 12),
               ),
             );
           }),
@@ -350,7 +348,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Text(
               tr('Atualizar consome cota da API da Tuya — use só ao adicionar aparelhos.'),
-              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ),
         ],
@@ -360,7 +358,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
 
   Widget _oemWarningCard() {
     return Card(
-      color: StatusTheme.of(context).warning.withValues(alpha: 0.08),
+      color: CommandColors.of(context).warningContainer,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

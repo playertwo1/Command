@@ -276,29 +276,8 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
-    final surface = theme.colorScheme.surface;
-    final accentOnTint = StatusTheme.onTintedSurface(
-      status.accent,
-      surface,
-      tintAlpha: 0.15,
-    );
-    final errorOnTint = StatusTheme.onTintedSurface(
-      status.error,
-      surface,
-      tintAlpha: 0.15,
-    );
-    final successOnTint = StatusTheme.onTintedSurface(
-      status.success,
-      surface,
-      tintAlpha: 0.15,
-    );
-    final ctaBg = _isSuccess ? status.success : status.accent;
-    final ctaFg =
-        contrastRatio(Colors.white, ctaBg) >=
-            contrastRatio(Colors.black, ctaBg)
-        ? Colors.white
-        : Colors.black;
+    final colors = CommandColors.of(context);
+    final accent = theme.colorScheme.primary;
     final pcName = widget.targetPc?.name ?? tr('PC Pareado (Command)');
 
     return Container(
@@ -316,12 +295,12 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: status.accent.withValues(alpha: 0.15),
+                  color: accent.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   Icons.send_to_mobile,
-                  color: accentOnTint,
+                  color: accent,
                   size: 24,
                 ),
               ),
@@ -375,7 +354,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                   children: [
                     Icon(
                       Icons.insert_drive_file,
-                      color: status.accent,
+                      color: accent,
                       size: 20,
                     ),
                     const SizedBox(width: 8),
@@ -460,14 +439,14 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: status.error.withValues(alpha: 0.15),
+                color: colors.dangerContainer,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
                 children: [
                   Icon(
                     Icons.error_outline,
-                    color: errorOnTint,
+                    color: colors.danger,
                     size: 20,
                   ),
                   const SizedBox(width: 8),
@@ -475,7 +454,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                     child: Text(
                       _errorMessage!,
                       style: TextStyle(
-                        color: errorOnTint,
+                        color: colors.danger,
                         fontSize: 12,
                       ),
                     ),
@@ -490,14 +469,14 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: status.success.withValues(alpha: 0.15),
+                color: colors.successContainer,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
                 children: [
                   Icon(
                     Icons.check_circle,
-                    color: successOnTint,
+                    color: colors.success,
                     size: 20,
                   ),
                   const SizedBox(width: 8),
@@ -507,7 +486,7 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                           ? tr('Arquivo enviado com sucesso para a pasta inbound do PC!')
                           : tr('Arquivo enviado com sucesso para "{name}" no PC!', {'name': _selected!.name}),
                       style: TextStyle(
-                        color: successOnTint,
+                        color: colors.success,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
@@ -523,8 +502,12 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
             width: double.infinity,
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: ctaBg,
-                foregroundColor: ctaFg,
+                backgroundColor: _isSuccess
+                    ? colors.success
+                    : accent,
+                foregroundColor: _isSuccess
+                    ? colors.onSuccess
+                    : theme.colorScheme.onPrimary,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -536,7 +519,9 @@ class _ShareReceiverSheetState extends State<ShareReceiverSheet> {
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: ctaFg,
+                        color: _isSuccess
+                            ? colors.onSuccess
+                            : theme.colorScheme.onPrimary,
                       ),
                     )
                   : Icon(_isSuccess ? Icons.check : Icons.upload_rounded),

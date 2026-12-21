@@ -214,16 +214,21 @@ class _PresenterPageState extends State<PresenterPage>
 
   void _handleFeedback(TrackpadFeedbackMessage feedback) {
     if (!mounted) return;
+    final colors = CommandColors.of(context);
+    final isWarning = feedback.severity == TrackpadFeedbackSeverity.warning;
     final messenger = ScaffoldMessenger.of(context);
     if (feedback.replaceCurrent) {
       messenger.removeCurrentSnackBar();
     }
     messenger.showSnackBar(
       SnackBar(
-        content: Text(feedback.message),
-        backgroundColor: feedback.severity == TrackpadFeedbackSeverity.warning
-            ? Colors.orangeAccent
-            : Colors.redAccent,
+        content: Text(
+          feedback.message,
+          style: TextStyle(
+            color: isWarning ? colors.onWarning : colors.onDanger,
+          ),
+        ),
+        backgroundColor: isWarning ? colors.warning : colors.danger,
       ),
     );
   }
@@ -252,7 +257,8 @@ class _PresenterPageState extends State<PresenterPage>
 
   @override
   Widget build(BuildContext context) {
-    final accent = TrackpadPalette.accentOn(context, TrackpadPalette.surface);
+    final colors = CommandColors.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
     final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     return ListenableBuilder(
@@ -261,19 +267,19 @@ class _PresenterPageState extends State<PresenterPage>
         final blocked = _sessionCoordinator.isInputBlocked;
 
         return Scaffold(
-          backgroundColor: TrackpadPalette.background,
+          backgroundColor: colors.canvas,
           appBar: AppBar(
-            backgroundColor: TrackpadPalette.surface,
+            backgroundColor: colors.shell,
             elevation: 0,
             titleSpacing: 8,
             title: Text(
               tr('Apresentador'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: colors.foreground,
               ),
             ),
             actions: [
@@ -408,10 +414,10 @@ class _PresenterPageState extends State<PresenterPage>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.volume_up_outlined,
                           size: 14,
-                          color: Colors.white60,
+                          color: colors.muted,
                         ),
                         const SizedBox(width: 6),
                         Flexible(
@@ -419,8 +425,8 @@ class _PresenterPageState extends State<PresenterPage>
                             tr('Botões de volume navegam os slides'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white70,
+                            style: TextStyle(
+                              color: colors.muted,
                               fontSize: 12,
                             ),
                           ),
@@ -449,6 +455,7 @@ class _PresenterTimerBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -456,15 +463,15 @@ class _PresenterTimerBar extends StatelessWidget {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: TrackpadPalette.surface,
+            color: colors.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: TrackpadPalette.borderColor),
+            border: Border.all(color: colors.border),
           ),
           child: Row(
             children: [
               Icon(
                 Icons.timer_outlined,
-                color: running ? accent : Colors.white70,
+                color: running ? accent : colors.muted,
                 size: 20,
               ),
               const SizedBox(width: 10),
@@ -477,20 +484,20 @@ class _PresenterTimerBar extends StatelessWidget {
                       tr('Cronômetro da apresentação'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 11,
+                      style: TextStyle(
+                        color: colors.muted,
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                     Text(
                       controller.formattedTime,
                       key: const Key('presenter-timer-display'),
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: colors.foreground,
                         fontSize: 26,
                         fontWeight: FontWeight.bold,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -504,16 +511,16 @@ class _PresenterTimerBar extends StatelessWidget {
                 toggled: running,
                 icon: Icon(
                   running ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  color: running ? accent : Colors.white,
+                  color: running ? accent : colors.foreground,
                 ),
                 onPressed: controller.toggle,
               ),
               AccessibleIconButton(
                 key: const Key('presenter-timer-reset'),
                 tooltip: tr('Zerar cronômetro'),
-                icon: const Icon(
+                icon: Icon(
                   Icons.replay_rounded,
-                  color: Colors.white70,
+                  color: colors.muted,
                 ),
                 onPressed: controller.reset,
               ),
@@ -618,12 +625,13 @@ class _SecondaryActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
     return Semantics(
       button: true,
       enabled: enabled,
       label: '$label ($shortcut)',
       child: Material(
-        color: TrackpadPalette.buttonBg,
+        color: colors.elevated,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -632,7 +640,7 @@ class _SecondaryActionTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: TrackpadPalette.borderColor),
+              border: Border.all(color: colors.border),
             ),
             child: Opacity(
               opacity: enabled ? 1.0 : 0.45,
@@ -646,9 +654,9 @@ class _SecondaryActionTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
+                    style: TextStyle(
+                      color: colors.foreground,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -657,9 +665,9 @@ class _SecondaryActionTile extends StatelessWidget {
                     shortcut,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white60,
-                      fontSize: 10,
+                    style: TextStyle(
+                      color: colors.muted,
+                      fontSize: 12,
                     ),
                   ),
                 ],
@@ -689,10 +697,11 @@ class _GyroPointerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
     final bgColor = isPointing
         ? accent.withValues(alpha: 0.24)
-        : TrackpadPalette.buttonBg;
-    final borderColor = isPointing ? accent : TrackpadPalette.borderColor;
+        : colors.elevated;
+    final borderColor = isPointing ? accent : colors.border;
 
     return Semantics(
       button: true,
@@ -722,7 +731,7 @@ class _GyroPointerButton extends StatelessWidget {
               children: [
                 Icon(
                   isPointing ? Icons.gps_fixed_rounded : Icons.adjust_rounded,
-                  color: isPointing ? Colors.white : accent,
+                  color: isPointing ? colors.foreground : accent,
                   size: 22,
                 ),
                 const SizedBox(width: 10),
@@ -735,8 +744,8 @@ class _GyroPointerButton extends StatelessWidget {
                         tr('Ponteiro'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: colors.foreground,
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
                         ),
@@ -748,7 +757,7 @@ class _GyroPointerButton extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: isPointing ? Colors.white : Colors.white70,
+                          color: isPointing ? colors.foreground : colors.muted,
                           fontSize: 12,
                         ),
                       ),
@@ -786,12 +795,13 @@ class _SlideNavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
     final bgColor = isPrimary
         ? accent.withValues(alpha: 0.22)
-        : TrackpadPalette.buttonBg;
+        : colors.elevated;
     final borderColor = isPrimary
         ? accent.withValues(alpha: 0.7)
-        : TrackpadPalette.borderColor;
+        : colors.border;
 
     return Semantics(
       button: true,
@@ -820,13 +830,13 @@ class _SlideNavButton extends StatelessWidget {
                     Icon(
                       icon,
                       size: isPrimary ? 44 : 34,
-                      color: isPrimary ? Colors.white : accent,
+                      color: isPrimary ? colors.foreground : accent,
                     ),
                     const SizedBox(height: 8),
                     Text(
                       label,
                       style: TextStyle(
-                        color: Colors.white,
+                        color: colors.foreground,
                         fontSize: isPrimary ? 24 : 20,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 0.3,
