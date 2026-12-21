@@ -410,14 +410,15 @@ class _StatusPageState extends State<StatusPage>
   Future<void> _handleSwitchPc(SavedPc pc) async {
     final switched = await overviewController.switchPc(pc);
     if (switched && mounted) {
-      final colors = CommandColors.of(context);
+      final status = StatusTheme.of(context);
+      final snackFg = bestForegroundColor(status.success);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             tr('Alternado com sucesso para "{name}".', {'name': pc.name}),
-            style: TextStyle(color: colors.onSuccess),
+            style: TextStyle(color: snackFg),
           ),
-          backgroundColor: colors.success,
+          backgroundColor: status.success,
           duration: const Duration(seconds: 2),
         ),
       );
@@ -437,134 +438,160 @@ class _StatusPageState extends State<StatusPage>
   Widget _buildNetworkAndUptimeStrip(
     SystemStats stats,
     ThemeData theme,
-    CommandColors colors,
+    CommandTheme cmd,
+    StatusTheme status,
   ) {
+    final networkSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          tr('Rede'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.arrow_downward,
+                  size: 14,
+                  color: status.success,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    '${stats.netDown.toStringAsFixed(1)} KB/s',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: cmd.telemetryStyle.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.arrow_upward,
+                  size: 14,
+                  color: status.accent,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    '${stats.netUp.toStringAsFixed(1)} KB/s',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: cmd.telemetryStyle.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    Widget buildUptimeSection(CrossAxisAlignment alignment) => Column(
+      crossAxisAlignment: alignment,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          tr('Tempo ligado'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          stats.formattedUptime,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: cmd.telemetryStyle.copyWith(
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+          ),
+        ),
+      ],
+    );
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
+        side: BorderSide(color: cmd.border),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: IntrinsicHeight(
-          child: Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr('Rede'),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.arrow_downward,
-                              size: 14,
-                              color: colors.success,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                '${stats.netDown.toStringAsFixed(1)} KB/s',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12.5,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.arrow_upward,
-                              size: 14,
-                              color: theme.colorScheme.primary,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                '${stats.netUp.toStringAsFixed(1)} KB/s',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12.5,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+            final stackVertically =
+                constraints.maxWidth < 300 || textScale >= 1.3;
+            if (stackVertically) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  networkSection,
+                  Divider(
+                    height: 20,
+                    color: cmd.border,
+                  ),
+                  buildUptimeSection(CrossAxisAlignment.start),
+                ],
+              );
+            }
+            return IntrinsicHeight(
+              child: Row(
+                children: [
+                  Expanded(flex: 3, child: networkSection),
+                  Container(
+                    width: 1,
+                    margin: const EdgeInsets.symmetric(horizontal: 12),
+                    color: cmd.border,
+                  ),
+                  Flexible(
+                    flex: 2,
+                    child: buildUptimeSection(CrossAxisAlignment.end),
+                  ),
+                ],
               ),
-              Container(
-                width: 1,
-                margin: const EdgeInsets.symmetric(horizontal: 12),
-                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-              ),
-              Flexible(
-                flex: 2,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      tr('Tempo ligado'),
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      stats.formattedUptime,
-                      textAlign: TextAlign.end,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _buildPcDetailsEntryCard(BuildContext context, ThemeData theme) {
+  Widget _buildPcDetailsEntryCard(
+    BuildContext context,
+    ThemeData theme,
+    CommandTheme cmd,
+  ) {
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
+        side: BorderSide(color: cmd.border),
       ),
       child: InkWell(
         key: const ValueKey('pc_details_entry_card'),
@@ -634,7 +661,8 @@ class _StatusPageState extends State<StatusPage>
   Widget build(BuildContext context) {
     final signalR = overviewController.signalR ?? Injector.get<SignalRService>();
     final theme = Theme.of(context);
-    final colors = CommandColors.of(context);
+    final cmd = CommandTheme.of(context);
+    final status = StatusTheme.of(context);
 
     return Scaffold(
       floatingActionButton: FullscreenToggleFab(
@@ -646,6 +674,8 @@ class _StatusPageState extends State<StatusPage>
           : AppBar(
               title: Text(
                 tr('Início'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -692,6 +722,21 @@ class _StatusPageState extends State<StatusPage>
                   final isConnected =
                       signalR.connectionStatus.value == 'Connected';
                   if (isConnected) return const SizedBox.shrink();
+                  final errorFg = StatusTheme.onTintedSurface(
+                    status.error,
+                    theme.colorScheme.surface,
+                    tintAlpha: 0.12,
+                  );
+                  final troubleshootFg = StatusTheme.onTintedSurface(
+                    status.warning,
+                    theme.colorScheme.surface,
+                    tintAlpha: 0.12,
+                  );
+                  final reconnectFg = StatusTheme.onTintedSurface(
+                    status.accent,
+                    theme.colorScheme.surface,
+                    tintAlpha: 0.12,
+                  );
                   final disconnectedTitle = tr('Command Bridge Desconectado');
                   final disconnectedDetail = tr(
                     'Tentando reconectar automaticamente. Verifique se o aplicativo está aberto no PC ou abra as configurações.',
@@ -704,10 +749,10 @@ class _StatusPageState extends State<StatusPage>
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: colors.danger.withValues(alpha: 0.12),
+                          color: status.error.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: colors.danger.withValues(alpha: 0.4),
+                            color: status.error.withValues(alpha: 0.4),
                             width: 1.0,
                           ),
                         ),
@@ -718,7 +763,7 @@ class _StatusPageState extends State<StatusPage>
                               children: [
                                 Icon(
                                   Icons.wifi_off,
-                                  color: colors.danger,
+                                  color: errorFg,
                                   size: 24,
                                 ),
                                 const SizedBox(width: 12),
@@ -731,7 +776,7 @@ class _StatusPageState extends State<StatusPage>
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 13,
-                                          color: colors.danger,
+                                          color: errorFg,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
@@ -759,7 +804,7 @@ class _StatusPageState extends State<StatusPage>
                                     'troubleshoot_bridge_button',
                                   ),
                                   style: TextButton.styleFrom(
-                                    foregroundColor: colors.warning,
+                                    foregroundColor: troubleshootFg,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
                                     ),
@@ -805,7 +850,7 @@ class _StatusPageState extends State<StatusPage>
                                 TextButton.icon(
                                   key: const ValueKey('reconnect_bridge_button'),
                                   style: TextButton.styleFrom(
-                                    foregroundColor: theme.colorScheme.primary,
+                                    foregroundColor: reconnectFg,
                                     minimumSize: const Size(48, 48),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -844,7 +889,7 @@ class _StatusPageState extends State<StatusPage>
 
                 const SizedBox(height: 16),
 
-                // 4. Hardware Metrics Cards (CPU, RAM, Disco, GPU)
+                // 4. Adaptive Hardware Metrics Cards (CPU, RAM, Disco, GPU)
                 Watch((context) {
                   final stats = signalR.systemStats.value;
                   final isConnected =
@@ -856,94 +901,106 @@ class _StatusPageState extends State<StatusPage>
                       MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
                   final isCompactLandscape =
                       size.width > size.height && size.height < 600;
-                  final int columns;
-                  if (isCompactLandscape) {
-                    columns = size.width < 600 && textScale >= 1.6 ? 2 : 4;
-                  } else if (size.width < 600 && textScale >= 1.6) {
-                    columns = 1;
-                  } else {
-                    columns = 2;
-                  }
-                  final cards = <Widget>[
-                    StatusMetricCard(
-                      title: 'CPU',
-                      value: '${stats.cpuUsage.toStringAsFixed(1)}%',
-                      subvalue: tr('Uso do processador'),
-                      progress: (stats.cpuUsage / 100.0).clamp(0.0, 1.0),
-                      icon: Icons.memory,
-                      tempC: stats.cpuTempC,
-                      showTempBadge: true,
-                      isConnected: isConnected,
-                      lastUpdatedAt: lastUpdatedAt,
-                    ),
-                    StatusMetricCard(
-                      title: 'RAM',
-                      value: '${stats.ramUsedPercent.toStringAsFixed(1)}%',
-                      subvalue:
-                          '${stats.ramUsedGb.toStringAsFixed(1)} / ${stats.ramTotalGb.toStringAsFixed(1)} GB',
-                      progress: (stats.ramUsedPercent / 100.0).clamp(0.0, 1.0),
-                      icon: Icons.storage,
-                      isConnected: isConnected,
-                      lastUpdatedAt: lastUpdatedAt,
-                    ),
-                    StatusMetricCard(
-                      title: tr('Disco'),
-                      value: '${stats.diskUsage.toStringAsFixed(1)}%',
-                      subvalue:
-                          '${(stats.diskTotalGb - stats.diskAvailableGb).toStringAsFixed(0)} / ${stats.diskTotalGb.toStringAsFixed(0)} GB',
-                      progress: (stats.diskUsage / 100.0).clamp(0.0, 1.0),
-                      icon: Icons.disc_full_outlined,
-                      isConnected: isConnected,
-                      lastUpdatedAt: lastUpdatedAt,
-                    ),
-                    StatusMetricCard(
-                      title: 'GPU',
-                      value: '${stats.gpuUsage.toStringAsFixed(1)}%',
-                      subvalue: tr('Vídeo / 3D Engine'),
-                      progress: (stats.gpuUsage / 100.0).clamp(0.0, 1.0),
-                      icon: Icons.videogame_asset_outlined,
-                      tempC: stats.gpuTempC,
-                      showTempBadge: true,
-                      isConnected: isConnected,
-                      lastUpdatedAt: lastUpdatedAt,
-                    ),
-                  ];
-
-                  final rows = <Widget>[];
-                  for (var i = 0; i < cards.length; i += columns) {
-                    final rowCards = cards.sublist(
-                      i,
-                      (i + columns).clamp(0, cards.length),
-                    );
-                    if (rows.isNotEmpty) {
-                      rows.add(const SizedBox(height: 12));
-                    }
-                    if (columns == 1) {
-                      rows.add(rowCards.first);
-                    } else {
-                      rows.add(
-                        IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (var j = 0; j < rowCards.length; j++) ...[
-                                if (j > 0) const SizedBox(width: 12),
-                                Expanded(child: rowCards[j]),
-                              ],
-                              for (var j = rowCards.length; j < columns; j++) ...[
-                                const SizedBox(width: 12),
-                                const Expanded(child: SizedBox.shrink()),
-                              ],
-                            ],
-                          ),
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final int columns;
+                      if (isCompactLandscape) {
+                        columns = size.width < 600 && textScale >= 1.6 ? 2 : 4;
+                      } else if (constraints.maxWidth < 320 ||
+                          (size.width < 600 && textScale >= 1.3)) {
+                        columns = 1;
+                      } else {
+                        columns = 2;
+                      }
+                      final cards = <Widget>[
+                        StatusMetricCard(
+                          title: 'CPU',
+                          value: '${stats.cpuUsage.toStringAsFixed(1)}%',
+                          subvalue: tr('Uso do processador'),
+                          progress: (stats.cpuUsage / 100.0).clamp(0.0, 1.0),
+                          icon: Icons.memory,
+                          tempC: stats.cpuTempC,
+                          showTempBadge: true,
+                          isConnected: isConnected,
+                          lastUpdatedAt: lastUpdatedAt,
                         ),
-                      );
-                    }
-                  }
+                        StatusMetricCard(
+                          title: 'RAM',
+                          value: '${stats.ramUsedPercent.toStringAsFixed(1)}%',
+                          subvalue:
+                              '${stats.ramUsedGb.toStringAsFixed(1)} / ${stats.ramTotalGb.toStringAsFixed(1)} GB',
+                          progress: (stats.ramUsedPercent / 100.0).clamp(
+                            0.0,
+                            1.0,
+                          ),
+                          icon: Icons.storage,
+                          isConnected: isConnected,
+                          lastUpdatedAt: lastUpdatedAt,
+                        ),
+                        StatusMetricCard(
+                          title: tr('Disco'),
+                          value: '${stats.diskUsage.toStringAsFixed(1)}%',
+                          subvalue:
+                              '${(stats.diskTotalGb - stats.diskAvailableGb).toStringAsFixed(0)} / ${stats.diskTotalGb.toStringAsFixed(0)} GB',
+                          progress: (stats.diskUsage / 100.0).clamp(0.0, 1.0),
+                          icon: Icons.disc_full_outlined,
+                          isConnected: isConnected,
+                          lastUpdatedAt: lastUpdatedAt,
+                        ),
+                        StatusMetricCard(
+                          title: 'GPU',
+                          value: '${stats.gpuUsage.toStringAsFixed(1)}%',
+                          subvalue: tr('Vídeo / 3D Engine'),
+                          progress: (stats.gpuUsage / 100.0).clamp(0.0, 1.0),
+                          icon: Icons.videogame_asset_outlined,
+                          tempC: stats.gpuTempC,
+                          showTempBadge: true,
+                          isConnected: isConnected,
+                          lastUpdatedAt: lastUpdatedAt,
+                        ),
+                      ];
 
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: rows,
+                      final rows = <Widget>[];
+                      for (var i = 0; i < cards.length; i += columns) {
+                        final rowCards = cards.sublist(
+                          i,
+                          (i + columns).clamp(0, cards.length),
+                        );
+                        if (rows.isNotEmpty) {
+                          rows.add(const SizedBox(height: 12));
+                        }
+                        if (columns == 1) {
+                          rows.add(rowCards.first);
+                        } else {
+                          rows.add(
+                            IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (var j = 0; j < rowCards.length; j++) ...[
+                                    if (j > 0) const SizedBox(width: 12),
+                                    Expanded(child: rowCards[j]),
+                                  ],
+                                  for (
+                                    var j = rowCards.length;
+                                    j < columns;
+                                    j++
+                                  ) ...[
+                                    const SizedBox(width: 12),
+                                    const Expanded(child: SizedBox.shrink()),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+                      }
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: rows,
+                      );
+                    },
                   );
                 }),
 
@@ -954,14 +1011,15 @@ class _StatusPageState extends State<StatusPage>
                   (context) => _buildNetworkAndUptimeStrip(
                     signalR.systemStats.value,
                     theme,
-                    colors,
+                    cmd,
+                    status,
                   ),
                 ),
 
                 const SizedBox(height: 16),
 
                 // 6. Detalhes do PC navigation entry
-                _buildPcDetailsEntryCard(context, theme),
+                _buildPcDetailsEntryCard(context, theme, cmd),
               ],
             ),
           );

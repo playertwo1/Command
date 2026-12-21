@@ -259,11 +259,7 @@ class _ActionsPageState extends State<ActionsPage>
       await client.setClipboardText(text);
       if (mounted) {
         final status = StatusTheme.of(context);
-        final snackFg =
-            contrastRatio(Colors.white, status.success) >=
-                contrastRatio(Colors.black, status.success)
-            ? Colors.white
-            : Colors.black;
+        final snackFg = bestForegroundColor(status.success);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -328,11 +324,7 @@ class _ActionsPageState extends State<ActionsPage>
       await Clipboard.setData(ClipboardData(text: payload.text!));
       if (mounted) {
         final status = StatusTheme.of(context);
-        final snackFg =
-            contrastRatio(Colors.white, status.success) >=
-                contrastRatio(Colors.black, status.success)
-            ? Colors.white
-            : Colors.black;
+        final snackFg = bestForegroundColor(status.success);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -374,11 +366,7 @@ class _ActionsPageState extends State<ActionsPage>
   Widget _buildClipboardCard(ThemeData theme) {
     final status = StatusTheme.of(context);
     final ctaBg = status.accent;
-    final ctaFg =
-        contrastRatio(Colors.white, ctaBg) >=
-            contrastRatio(Colors.black, ctaBg)
-        ? Colors.white
-        : Colors.black;
+    final ctaFg = bestForegroundColor(ctaBg);
     return Card(
       key: const Key('clipboard-sync-card'),
       elevation: 0,
@@ -416,7 +404,7 @@ class _ActionsPageState extends State<ActionsPage>
                         tr('Envie ou traga texto sob demanda (até 64 KiB)'),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
-                          fontSize: 11,
+                          fontSize: 12,
                         ),
                       ),
                     ],
