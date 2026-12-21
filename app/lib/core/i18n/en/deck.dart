@@ -342,6 +342,12 @@ const Map<String, String> enDeck = {
   'Escolha um ou mais modelos para criar perfis prontos no seu PC. Perfis de apps ativam automaticamente quando o app está em foco.':
       'Pick one or more templates to create ready-to-use profiles on your PC. App profiles switch automatically when the app is in focus.',
   'Prévia dos botões ({n})': 'Button preview ({n})',
+  'Prévia: {name} ({n} botões)': 'Preview: {name} ({n} buttons)',
+  'Prontos para usar': 'Ready to use',
+  'Requer integração': 'Requires integration',
+  'Requer {integration}.': 'Requires {integration}.',
+  'Configurar {integration}': 'Configure {integration}',
+  'Aplicado': 'Applied',
   'Aplicar modelo': 'Apply template',
   'Aplicar {n} modelos': 'Apply {n} templates',
   'Auto: {apps}': 'Auto: {apps}',
