@@ -273,7 +273,7 @@ class ConnectionTroubleshooterService {
                 'Pareie o PC pelo QR Code na bandeja do Windows ou informe o IP manualmente em Configurações.',
               )
             : tr(
-                'Abra "Parear dispositivo (QR)…" no ícone da bandeja do Windows e escaneie o código no app.',
+                'Abra Configurações e pareie o PC pelo QR Code exibido na bandeja do Windows.',
               ),
         durationMs: 0,
       );
@@ -434,7 +434,7 @@ class ConnectionTroubleshooterService {
                 'Escaneie o QR Code na bandeja do Windows ou digite o IP do PC em Configurações.',
               )
             : tr(
-                'Abra "Parear dispositivo (QR)…" no ícone da bandeja do Windows e escaneie o código no app.',
+                'Abra Configurações e escaneie o QR Code exibido na bandeja do Windows para parear o PC.',
               ),
         durationMs: elapsedMs,
       );
@@ -539,9 +539,13 @@ class ConnectionTroubleshooterService {
         'Verifique se o PC está ligado, na mesma rede Wi-Fi e com o firewall liberado.',
       ),
       genericErrorSummary: tr('Não foi possível conectar ao endpoint /api/ping.'),
-      genericErrorRemediation: tr(
-        'Confirme o IP do PC em Configurações e verifique se o Command Bridge está aberto.',
-      ),
+      genericErrorRemediation: kIsWeb
+          ? tr(
+              'Confirme o IP do PC em Configurações e verifique se o Command Bridge está aberto.',
+            )
+          : tr(
+              'Verifique se o Command Bridge está aberto no PC e refaça o pareamento pelo QR Code em Configurações.',
+            ),
     );
   }
 

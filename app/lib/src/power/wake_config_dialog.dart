@@ -122,24 +122,27 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final cmd = CommandTheme.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final colors = CommandColors.of(context);
     final info = widget.inspectedInfo;
     final diagColor = info == null
-        ? colors.muted
+        ? cmd.muted
         : info.readiness == 'ready'
-            ? colors.success
+            ? cmd.success
             : info.readiness == 'warning'
-                ? colors.warning
-                : colors.danger;
+                ? cmd.warning
+                : cmd.danger;
 
     return AlertDialog(
-      backgroundColor: colors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      backgroundColor: cmd.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: cmd.border),
+      ),
       title: Text(
         'Configurar Wake-on-LAN · ${widget.pcName}',
         style: TextStyle(
-          color: colors.foreground,
+          color: scheme.onSurface,
           fontWeight: FontWeight.bold,
           fontSize: 16,
         ),
@@ -154,7 +157,7 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
                 'Os parâmetros ficam salvos separadamente para este PC. Valide a interface e confirme o MAC antes de salvar.',
               ),
               style: TextStyle(
-                color: colors.muted,
+                color: cmd.muted,
                 fontSize: 12,
                 height: 1.3,
               ),
@@ -187,7 +190,7 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
                       Text(
                         info.diagnosticMessage,
                         style: TextStyle(
-                          color: colors.muted,
+                          color: cmd.muted,
                           fontSize: 12,
                           height: 1.3,
                         ),
@@ -201,7 +204,7 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
               Text(
                 widget.inspectError!,
                 style: TextStyle(
-                  color: colors.warning,
+                  color: cmd.warning,
                   fontSize: 12,
                 ),
               ),
@@ -210,10 +213,10 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
             TextField(
               key: const ValueKey('wol-mac-input'),
               controller: _macController,
-              style: TextStyle(color: colors.foreground),
+              style: TextStyle(color: scheme.onSurface),
               decoration: InputDecoration(
                 labelText: tr('MAC Address (ex.: 02:1A:2B:3C:4D:5E)'),
-                labelStyle: TextStyle(color: colors.muted),
+                labelStyle: TextStyle(color: cmd.muted),
               ),
             ),
             const SizedBox(height: 8),
@@ -224,11 +227,11 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
                   child: TextField(
                     key: const ValueKey('wol-broadcast-input'),
                     controller: _broadcastController,
-                    style: TextStyle(color: colors.foreground, fontSize: 13),
+                    style: TextStyle(color: scheme.onSurface, fontSize: 13),
                     decoration: InputDecoration(
                       labelText: tr('Broadcast LAN'),
                       labelStyle: TextStyle(
-                        color: colors.muted,
+                        color: cmd.muted,
                         fontSize: 12,
                       ),
                     ),
@@ -241,11 +244,11 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
                     key: const ValueKey('wol-port-input'),
                     controller: _portController,
                     keyboardType: TextInputType.number,
-                    style: TextStyle(color: colors.foreground, fontSize: 13),
+                    style: TextStyle(color: scheme.onSurface, fontSize: 13),
                     decoration: InputDecoration(
                       labelText: tr('Porta'),
                       labelStyle: TextStyle(
-                        color: colors.muted,
+                        color: cmd.muted,
                         fontSize: 12,
                       ),
                     ),
@@ -258,7 +261,7 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
               Text(
                 _validationError!,
                 style: TextStyle(
-                  color: colors.danger,
+                  color: cmd.danger,
                   fontSize: 12,
                 ),
               ),
@@ -271,7 +274,7 @@ class _WakeConfigDialogState extends State<WakeConfigDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(
             tr('Cancelar'),
-            style: TextStyle(color: colors.muted),
+            style: TextStyle(color: cmd.muted),
           ),
         ),
         TextButton(

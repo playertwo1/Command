@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Command.Lib.Input;
@@ -95,6 +96,74 @@ namespace Command.Actions.Providers
             else
                 _activator.SendKeys(keys);
             return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Digita texto arbitrario via SendInput/Unicode na janela em foco. Privilegiada.</summary>
+    public class TypeTextProvider : IActionProvider
+    {
+        public const int MaxTextLength = 500;
+
+        private readonly IRemoteInputInjector _injector;
+
+        public TypeTextProvider(IRemoteInputInjector injector) =>
+            _injector = injector ?? throw new ArgumentNullException(nameof(injector));
+
+        public string Type => "type_text";
+
+        public ActionSchema Describe() => new()
+        {
+            Type = Type,
+            Title = "Digitar texto",
+            Icon = "keyboard",
+            Category = "Sistema",
+            Description = "Digita um texto ou comando na janela em foco.",
+            Fields =
+            {
+                ActionField.Multiline(
+                    "text",
+                    "Texto",
+                    "Olá!\nTudo bem?",
+                    "Máximo de 500 caracteres. Quebras de linha viram Enter.",
+                    required: true,
+                    maxLength: MaxTextLength),
+                ActionField.Toggle(
+                    "pressEnter",
+                    "Pressionar Enter ao final",
+                    def: false,
+                    help: "Envia a tecla Enter depois de digitar o texto."),
+            },
+        };
+
+        public static bool TryValidate(string? text, out string? error)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                error = "Texto obrigatório.";
+                return false;
+            }
+            if (text.Length > MaxTextLength)
+            {
+                error = $"O texto excede o limite de {MaxTextLength} caracteres.";
+                return false;
+            }
+            error = null;
+            return true;
+        }
+
+        public Task ExecuteAsync(ActionContext context)
+        {
+            var text = context.Get("text");
+            if (!TryValidate(text, out var error))
+                throw new ArgumentException(error);
+
+            var pressEnter = string.Equals(context.Get("pressEnter"), "true", StringComparison.OrdinalIgnoreCase);
+            return Task.Run(() =>
+            {
+                _injector.SendText(text);
+                if (pressEnter)
+                    _injector.SendKey("{ENTER}");
+            });
         }
     }
 

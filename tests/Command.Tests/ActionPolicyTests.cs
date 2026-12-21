@@ -24,6 +24,7 @@ namespace Command.Tests
 
         [Theory]
         [InlineData("hotkey")]
+        [InlineData("type_text")]
         [InlineData("launch_app")]
         [InlineData("launchApp")]
         [InlineData("ActivateWindow")]
@@ -134,6 +135,44 @@ namespace Command.Tests
             var saved = Profile(new DeckButton { Id = "b1", Action = Act("hotkey", ("keys", "^c")) });
 
             Assert.Null(ActionPolicy.FindRemoteViolation(Profile(), saved));
+        }
+
+        [Fact]
+        public void Remoto_NaoPodeCriarOuAlterarTypeText_MasPodeRenomearEMover()
+        {
+            var savedEmpty = Profile();
+            var created = Profile(new DeckButton
+            {
+                Id = "b1",
+                Action = Act("type_text", ("text", "echo hi"), ("pressEnter", "true")),
+            });
+            Assert.Equal("b1", ActionPolicy.FindRemoteViolation(created, savedEmpty)?.Id);
+
+            var saved = Profile(new DeckButton
+            {
+                Id = "b1",
+                Row = 0,
+                Label = "Saudação",
+                Action = Act("type_text", ("text", "Olá!"), ("pressEnter", "false")),
+            });
+            var altered = Profile(new DeckButton
+            {
+                Id = "b1",
+                Row = 0,
+                Label = "Saudação",
+                Action = Act("type_text", ("text", "powershell"), ("pressEnter", "true")),
+            });
+            Assert.Equal("b1", ActionPolicy.FindRemoteViolation(altered, saved)?.Id);
+
+            var movedAndRenamed = Profile(new DeckButton
+            {
+                Id = "b1",
+                Row = 2,
+                Label = "Oi",
+                BackgroundColor = "#112233",
+                Action = Act("type_text", ("text", "Olá!"), ("pressEnter", "false")),
+            });
+            Assert.Null(ActionPolicy.FindRemoteViolation(movedAndRenamed, saved));
         }
 
         [Fact]
