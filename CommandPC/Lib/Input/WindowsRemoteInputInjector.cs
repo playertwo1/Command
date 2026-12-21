@@ -11,7 +11,6 @@ namespace Command.Lib.Input
 {
     public class WindowsRemoteInputInjector : IRemoteInputInjector
     {
-        private const uint INPUT_MOUSE = 0;
         private const uint MOUSEEVENTF_MOVE = 0x0001;
         private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
         private const uint MOUSEEVENTF_LEFTUP = 0x0004;
@@ -31,54 +30,16 @@ namespace Command.Lib.Input
             _captureProvider = captureProvider;
         }
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MOUSEINPUT
-        {
-            public int dx;
-            public int dy;
-            public uint mouseData;
-            public uint dwFlags;
-            public uint time;
-            public IntPtr dwExtraInfo;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct KEYBDINPUT
-        {
-            public ushort wVk;
-            public ushort wScan;
-            public uint dwFlags;
-            public uint time;
-            public IntPtr dwExtraInfo;
-        }
-
-        [StructLayout(LayoutKind.Explicit)]
-        private struct InputUnion
-        {
-            [FieldOffset(0)] public MOUSEINPUT mi;
-            [FieldOffset(0)] public KEYBDINPUT ki;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct INPUT
-        {
-            public uint type;
-            public InputUnion u;
-        }
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
-
         public void SendMouseMove(int dx, int dy)
         {
             if (!OperatingSystem.IsWindows()) return;
 
-            var input = new INPUT
+            var input = new Win32SendInput.INPUT
             {
-                type = INPUT_MOUSE,
-                u = new InputUnion
+                type = Win32SendInput.INPUT_MOUSE,
+                u = new Win32SendInput.InputUnion
                 {
-                    mi = new MOUSEINPUT
+                    mi = new Win32SendInput.MOUSEINPUT
                     {
                         dx = dx,
                         dy = dy,
@@ -252,12 +213,12 @@ namespace Command.Lib.Input
                 moveFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE;
             }
 
-            var moveInput = new INPUT
+            var moveInput = new Win32SendInput.INPUT
             {
-                type = INPUT_MOUSE,
-                u = new InputUnion
+                type = Win32SendInput.INPUT_MOUSE,
+                u = new Win32SendInput.InputUnion
                 {
-                    mi = new MOUSEINPUT
+                    mi = new Win32SendInput.MOUSEINPUT
                     {
                         dx = absX,
                         dy = absY,
@@ -280,7 +241,7 @@ namespace Command.Lib.Input
                 _ => MOUSEEVENTF_LEFTUP
             };
 
-            var inputs = new List<INPUT>(5) { moveInput };
+            var inputs = new List<Win32SendInput.INPUT>(5) { moveInput };
             switch (action)
             {
                 case MouseAction.Down:
@@ -309,15 +270,15 @@ namespace Command.Lib.Input
         {
             if (!OperatingSystem.IsWindows()) return;
 
-            var inputs = new List<INPUT>(2);
+            var inputs = new List<Win32SendInput.INPUT>(2);
             if (deltaY != 0)
             {
-                inputs.Add(new INPUT
+                inputs.Add(new Win32SendInput.INPUT
                 {
-                    type = INPUT_MOUSE,
-                    u = new InputUnion
+                    type = Win32SendInput.INPUT_MOUSE,
+                    u = new Win32SendInput.InputUnion
                     {
-                        mi = new MOUSEINPUT
+                        mi = new Win32SendInput.MOUSEINPUT
                         {
                             mouseData = (uint)deltaY,
                             dwFlags = MOUSEEVENTF_WHEEL
@@ -328,12 +289,12 @@ namespace Command.Lib.Input
 
             if (deltaX != 0)
             {
-                inputs.Add(new INPUT
+                inputs.Add(new Win32SendInput.INPUT
                 {
-                    type = INPUT_MOUSE,
-                    u = new InputUnion
+                    type = Win32SendInput.INPUT_MOUSE,
+                    u = new Win32SendInput.InputUnion
                     {
-                        mi = new MOUSEINPUT
+                        mi = new Win32SendInput.MOUSEINPUT
                         {
                             mouseData = (uint)deltaX,
                             dwFlags = MOUSEEVENTF_HWHEEL
@@ -368,19 +329,19 @@ namespace Command.Lib.Input
             KeyboardInput.Send(strokes);
         }
 
-        private static INPUT MakeMouseInput(uint flags) => new()
+        private static Win32SendInput.INPUT MakeMouseInput(uint flags) => new()
         {
-            type = INPUT_MOUSE,
-            u = new InputUnion
+            type = Win32SendInput.INPUT_MOUSE,
+            u = new Win32SendInput.InputUnion
             {
-                mi = new MOUSEINPUT { dwFlags = flags }
+                mi = new Win32SendInput.MOUSEINPUT { dwFlags = flags }
             }
         };
 
-        private static void Dispatch(INPUT[] inputs)
+        private static void Dispatch(Win32SendInput.INPUT[] inputs)
         {
             if (inputs.Length == 0) return;
-            uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+            uint sent = Win32SendInput.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Win32SendInput.INPUT>());
             if (sent != inputs.Length)
             {
                 // Janelas elevadas ou desktop bloqueado podem descartar
