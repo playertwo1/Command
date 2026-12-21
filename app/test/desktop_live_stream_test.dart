@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +35,17 @@ class MockStreamHttpClient extends http.BaseClient {
   void close() {
     closed = true;
     super.close();
+  }
+}
+
+class _ThrowingStreamHttpClient extends http.BaseClient {
+  final Exception error;
+
+  _ThrowingStreamHttpClient(this.error);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    throw error;
   }
 }
 
@@ -457,6 +469,40 @@ void main() {
 
       expect(controller.isPlaying, isFalse);
       expect(controller.errorMessage, contains('Ocupado'));
+      controller.dispose();
+    });
+
+    test('Formats stream onError and send exceptions via friendlyPcError', () async {
+      final controller = DesktopStreamController();
+      final streamController = StreamController<List<int>>();
+      final mockClient = MockStreamHttpClient(
+        responseStream: streamController.stream,
+      );
+
+      await controller.start(
+        baseUrl: 'http://127.0.0.1:5000',
+        clientOverride: mockClient,
+      );
+      streamController.addError(const SocketException('Connection reset by peer'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.isPlaying, isFalse);
+      expect(controller.errorMessage, contains('O PC não respondeu'));
+      expect(controller.errorMessage, isNot(contains('SocketException')));
+
+      final failingClient = _ThrowingStreamHttpClient(
+        http.ClientException('Failed host lookup'),
+      );
+      await controller.start(
+        baseUrl: 'http://127.0.0.1:5000',
+        clientOverride: failingClient,
+      );
+
+      expect(controller.isPlaying, isFalse);
+      expect(controller.errorMessage, contains('O PC não respondeu'));
+      expect(controller.errorMessage, isNot(contains('ClientException')));
+
+      await streamController.close();
       controller.dispose();
     });
 
