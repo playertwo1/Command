@@ -53,6 +53,8 @@ object BackgroundFlutterBridge {
         context: Context,
         action: String,
         routineId: String? = null,
+        profileId: String? = null,
+        buttonId: String? = null,
         showToast: Boolean = false,
         suppressForegroundNotification: Boolean = false,
         onComplete: (ActionResult) -> Unit = {},
@@ -64,6 +66,12 @@ object BackgroundFlutterBridge {
         )
         if (!routineId.isNullOrBlank()) {
             args["routineId"] = routineId
+        }
+        if (!profileId.isNullOrBlank()) {
+            args["profileId"] = profileId
+        }
+        if (!buttonId.isNullOrBlank()) {
+            args["buttonId"] = buttonId
         }
         mainHandler.post {
             queue.addLast(

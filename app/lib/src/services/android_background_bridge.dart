@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
@@ -81,10 +83,12 @@ class BackgroundActionExecutor {
     }
   }
 
-  /// Executa a ação solicitada (`wake_on_lan`, `capture_screen`, `work_mode` / `routine`).
+  /// Executa a ação solicitada (`wake_on_lan`, `capture_screen`, `work_mode` / `routine`, `deck_button`).
   Future<BackgroundActionResult> execute(
     String action, {
     String? routineId,
+    String? profileId,
+    String? buttonId,
     bool suppressForegroundNotification = false,
   }) async {
     final normalized = action.trim().toLowerCase();
@@ -117,6 +121,13 @@ class BackgroundActionExecutor {
           return await _executeWorkModeRoutine(
             pc,
             routineId: routineId,
+            suppressForegroundNotification: suppressForegroundNotification,
+          );
+        case 'deck_button':
+          return await _executeDeckButton(
+            pc,
+            profileId: profileId,
+            buttonId: buttonId,
             suppressForegroundNotification: suppressForegroundNotification,
           );
         default:
@@ -320,6 +331,140 @@ class BackgroundActionExecutor {
     return BackgroundActionResult(ok: true, message: msg, routineId: target.id);
   }
 
+  Future<BackgroundActionResult> _executeDeckButton(
+    SavedPc pc, {
+    String? profileId,
+    String? buttonId,
+    bool suppressForegroundNotification = false,
+  }) async {
+    final effectiveProfileId = profileId?.trim();
+    final effectiveButtonId = buttonId?.trim();
+    if (effectiveProfileId == null ||
+        effectiveProfileId.isEmpty ||
+        effectiveButtonId == null ||
+        effectiveButtonId.isEmpty) {
+      final msg = MobileNotificationService.sanitizeNotificationText(
+        tr('Botão do Deck inválido. Reconfigure o atalho no Command.'),
+      );
+      return BackgroundActionResult(
+        ok: false,
+        message: msg,
+        errorCode: 'invalid_deck_button',
+      );
+    }
+
+    final launchUri = MobileNotificationService.deckButtonPayload(
+      profileId: effectiveProfileId,
+      buttonId: effectiveButtonId,
+    );
+
+    if (await _isPinGuardEnabled()) {
+      final msg = MobileNotificationService.sanitizeNotificationText(
+        tr('Confirme com o PIN no Command para executar o botão em {name}.', {
+          'name': pc.name,
+        }),
+      );
+      if (!suppressForegroundNotification) {
+        _notificationService.notifyJobCompleted(
+          title: tr('Confirmação necessária'),
+          message: msg,
+          payload: launchUri,
+        );
+      }
+      return BackgroundActionResult(
+        ok: false,
+        message: msg,
+        requiresForeground: true,
+        errorCode: 'pin_guard_enabled',
+        launchUri: launchUri,
+      );
+    }
+
+    final client = _clientFactory(pc);
+    try {
+      // Nunca envia confirmed: true em segundo plano; ações sensíveis exigem confirmação na UI.
+      await client.pressButton(
+        effectiveProfileId,
+        effectiveButtonId,
+        confirmed: false,
+      );
+      final msg = MobileNotificationService.sanitizeNotificationText(
+        tr('Botão do Deck executado em {name}.', {'name': pc.name}),
+      );
+      return BackgroundActionResult(ok: true, message: msg);
+    } on DioException catch (e) {
+      final statusCode = e.response?.statusCode;
+      final errorCode = _extractErrorCode(e.response?.data);
+      if (statusCode == 409 && errorCode == 'CONFIRMATION_REQUIRED') {
+        final msg = MobileNotificationService.sanitizeNotificationText(
+          tr('Abra o Command para confirmar a execução deste botão em {name}.', {
+            'name': pc.name,
+          }),
+        );
+        if (!suppressForegroundNotification) {
+          _notificationService.notifyJobCompleted(
+            title: tr('Confirmação necessária'),
+            message: msg,
+            payload: launchUri,
+          );
+        }
+        return BackgroundActionResult(
+          ok: false,
+          message: msg,
+          requiresForeground: true,
+          errorCode: 'confirmation_required',
+          launchUri: launchUri,
+        );
+      }
+      if (errorCode == 'APP_NOT_FOUND') {
+        final msg = MobileNotificationService.sanitizeNotificationText(
+          tr('App não encontrado. Abra o Command para editar o botão.'),
+        );
+        if (!suppressForegroundNotification) {
+          _notificationService.notifyJobCompleted(
+            title: tr('Atalho Android'),
+            message: msg,
+            payload: launchUri,
+          );
+        }
+        return BackgroundActionResult(
+          ok: false,
+          message: msg,
+          requiresForeground: true,
+          errorCode: 'app_not_found',
+          launchUri: launchUri,
+        );
+      }
+      if (statusCode == 404) {
+        final msg = MobileNotificationService.sanitizeNotificationText(
+          tr('Botão do Deck não encontrado em {name}. Abra o Command para sincronizar.', {
+            'name': pc.name,
+          }),
+        );
+        return BackgroundActionResult(
+          ok: false,
+          message: msg,
+          errorCode: 'deck_button_not_found',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  static String? _extractErrorCode(Object? raw) {
+    Map<dynamic, dynamic>? payload;
+    if (raw is Map) {
+      payload = raw;
+    } else if (raw is String && raw.trim().startsWith('{')) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) payload = decoded;
+      } catch (_) {}
+    }
+    final code = payload?['errorCode'];
+    return code is String && code.trim().isNotEmpty ? code.trim() : null;
+  }
+
   /// Seleciona exclusivamente a rotina cujo ID foi explicitamente vinculado.
   /// Nunca escolhe presets por tentativa ou fallback.
   static RoutineDefinitionData? selectWorkModeRoutine(
@@ -422,11 +567,15 @@ Future<void> commandBackgroundEntryPoint() async {
           : const <String, dynamic>{};
       final action = args['action']?.toString() ?? '';
       final routineId = args['routineId']?.toString();
+      final profileId = args['profileId']?.toString();
+      final buttonId = args['buttonId']?.toString();
       final suppressForegroundNotification =
           args['suppressForegroundNotification'] == true;
       final result = await executor.execute(
         action,
         routineId: routineId,
+        profileId: profileId,
+        buttonId: buttonId,
         suppressForegroundNotification: suppressForegroundNotification,
       );
       return result.toMap();

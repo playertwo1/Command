@@ -72,6 +72,47 @@
                 android:resource="@xml/command_widget_info"/>
         </receiver>
 
+        <!-- Widget configurável e redimensionável do Command Deck -->
+        <receiver
+            android:name=".DeckWidgetProvider"
+            android:exported="true"
+            android:label="@string/deck_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="br.com.guimaraesdona.companion.ACTION_DECK_BUTTON_CLICK"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/deck_widget_info"/>
+        </receiver>
+
+        <service
+            android:name=".DeckWidgetRemoteViewsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS"/>
+
+        <activity
+            android:name=".DeckWidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/deck_widget_config_title"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+            </intent-filter>
+        </activity>
+
+        <!-- Android Device Controls (Android 11+ / API 30+) para botões do Stream Deck -->
+        <service
+            android:name=".CommandControlsProviderService"
+            android:exported="true"
+            android:label="@string/device_controls_label"
+            android:permission="android.permission.BIND_CONTROLS">
+            <intent-filter>
+                <action android:name="android.service.controls.ControlsProviderService"/>
+            </intent-filter>
+        </service>
+
         <!-- Quick Settings Tile para executar ação rápida sem abrir a UI completa -->
         <service
             android:name=".CommandQuickTileService"

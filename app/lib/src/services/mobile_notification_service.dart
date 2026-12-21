@@ -227,6 +227,7 @@ class MobileNotificationService {
   static const String audioTapPayload = 'command://notification/audio';
   static const String wolSetupPayload = 'command://shortcut/wol_setup';
   static const String workModeTapPayload = 'command://shortcut/work_mode';
+  static const String deckButtonTapPayload = 'command://shortcut/deck_button';
 
   /// Constrói a URI de deep-link `command://shortcut/work_mode` com `routineId` opcional codificado.
   static String workModePayload({String? routineId}) {
@@ -239,6 +240,27 @@ class MobileNotificationService {
       host: 'shortcut',
       path: '/work_mode',
       queryParameters: {'routineId': trimmed},
+    ).toString();
+  }
+
+  /// Constrói a URI de deep-link `command://shortcut/deck_button` com `profileId` e `buttonId`.
+  static String deckButtonPayload({
+    required String profileId,
+    required String buttonId,
+  }) {
+    final trimmedProfile = profileId.trim();
+    final trimmedButton = buttonId.trim();
+    if (trimmedProfile.isEmpty || trimmedButton.isEmpty) {
+      return deckButtonTapPayload;
+    }
+    return Uri(
+      scheme: 'command',
+      host: 'shortcut',
+      path: '/deck_button',
+      queryParameters: {
+        'profileId': trimmedProfile,
+        'buttonId': trimmedButton,
+      },
     ).toString();
   }
 

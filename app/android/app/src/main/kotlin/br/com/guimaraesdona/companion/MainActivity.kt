@@ -1,10 +1,13 @@
 package br.com.guimaraesdona.companion
 
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import android.system.Os
 import android.system.OsConstants
 import androidx.activity.result.contract.ActivityResultContracts
@@ -124,6 +127,18 @@ class MainActivity : FlutterFragmentActivity() {
                         pinGuardEnabled = pinGuardEnabled,
                     )
                     CommandWidgetProvider.updateWidgets(this)
+                    result.success(null)
+                }
+                "syncDeckCatalog" -> {
+                    val payload = call.arguments as? Map<*, *>
+                    DeckCatalogStore.saveCatalogFromMethodCall(this, payload)
+                    DeckWidgetProvider.updateAllWidgets(this)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        TileService.requestListeningState(
+                            applicationContext,
+                            ComponentName(applicationContext, CommandQuickTileService::class.java),
+                        )
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()

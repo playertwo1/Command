@@ -207,6 +207,7 @@ class _StatusPageState extends State<StatusPage>
       case AndroidShortcutAction.openActions:
       case AndroidShortcutAction.openAudio:
       case AndroidShortcutAction.wolSetup:
+      case AndroidShortcutAction.deckButton:
         return;
     }
   }
