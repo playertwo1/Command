@@ -489,6 +489,178 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       handle.dispose();
     });
+
+    testWidgets(
+        'duration toggle supports Tab focus, visible focus ring, Enter/Space activation, 24x24 target size, and toggled semantics',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+      final theme = buildAppTheme(const ThemeSettings(), Brightness.dark);
+
+      final session = MediaSession(
+        id: 'spotify',
+        title: 'Test Track',
+        artist: 'Test Artist',
+        playbackStatus: 'Paused',
+        canPlayPause: true,
+        canGoNext: true,
+        canGoPrevious: true,
+        canSeek: true,
+        position: 60,
+        duration: 300,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: MediaControlWidget(
+              session: session,
+              onCommand: (_) {},
+              onSeek: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      final durationText = find.byKey(const Key('media-duration-time'));
+      final durationSurface = find.ancestor(
+        of: durationText,
+        matching: find.byType(AccessibleSurface),
+      );
+      expect(durationSurface, findsOneWidget);
+      expect(find.text('05:00'), findsOneWidget);
+
+      // WCAG 2.2 SC 2.5.8: minimum 24x24dp hit target.
+      final size = tester.getSize(durationSurface);
+      expect(size.width, greaterThanOrEqualTo(24.0));
+      expect(size.height, greaterThanOrEqualTo(24.0));
+
+      // WCAG 2.2 SC 4.1.2: button role, localized label merged with child duration text, and live toggled state.
+      final initialData =
+          tester.getSemantics(durationSurface).getSemanticsData();
+      expect(initialData.label, 'Toggle remaining time\n05:00');
+      expect(initialData.flagsCollection.isButton, isTrue);
+      expect(initialData.flagsCollection.isEnabled, Tristate.isTrue);
+      expect(initialData.flagsCollection.isToggled, Tristate.isFalse);
+
+      // WCAG 2.2 SC 2.1.1 & SC 2.4.7: reach duration toggle via Tab and verify visible focus ring.
+      final surfaceWidget = tester.widget<AccessibleSurface>(durationSurface);
+      expect(
+        surfaceWidget.alignment,
+        AlignmentDirectional.centerEnd,
+      );
+      final expectedCardBg =
+          theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow;
+      expect(surfaceWidget.focusBackgroundColor, expectedCardBg);
+
+      bool isDurationFocused() {
+        final primaryFocus = FocusManager.instance.primaryFocus;
+        if (primaryFocus == null || primaryFocus.context == null) return false;
+        return find
+            .descendant(
+              of: durationSurface,
+              matching: find.byWidget(primaryFocus.context!.widget),
+            )
+            .evaluate()
+            .isNotEmpty;
+      }
+
+      for (var i = 0; i < 6 && !isDurationFocused(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(isDurationFocused(), isTrue);
+
+      final focusBox = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: durationSurface,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.position == DecorationPosition.foreground,
+          ),
+        ),
+      );
+      final focusDecoration = focusBox.decoration as BoxDecoration;
+      expect(focusDecoration.border, isNotNull);
+      final focusColor = (focusDecoration.border! as Border).top.color;
+      expect(
+        AccessibleSurface.contrastRatio(focusColor, expectedCardBg),
+        greaterThanOrEqualTo(3.0),
+      );
+
+      // Enter activates toggle -> remaining time (-04:00) and toggled=true.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(find.text('-04:00'), findsOneWidget);
+      final toggledData =
+          tester.getSemantics(durationSurface).getSemanticsData();
+      expect(toggledData.label, 'Toggle remaining time\n-04:00');
+      expect(toggledData.flagsCollection.isToggled, Tristate.isTrue);
+
+      // Space toggles back -> total duration (05:00) and toggled=false.
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(find.text('05:00'), findsOneWidget);
+      final untoggledData =
+          tester.getSemantics(durationSurface).getSemanticsData();
+      expect(untoggledData.label, 'Toggle remaining time\n05:00');
+      expect(untoggledData.flagsCollection.isToggled, Tristate.isFalse);
+
+      handle.dispose();
+    });
+
+    testWidgets(
+        'duration toggle falls back to plain non-interactive text when duration is 0',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+
+      final liveSession = MediaSession(
+        id: 'live-stream',
+        title: 'Live Radio',
+        artist: 'Station',
+        playbackStatus: 'Paused',
+        canPlayPause: true,
+        canSeek: false,
+        position: 0,
+        duration: 0,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MediaControlWidget(
+              session: liveSession,
+              onCommand: (_) {},
+              onSeek: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      final durationText = find.byKey(const Key('media-duration-time'));
+      final durationSurface = find.ancestor(
+        of: durationText,
+        matching: find.byType(AccessibleSurface),
+      );
+      expect(durationSurface, findsOneWidget);
+      expect(
+        find.descendant(
+          of: durationSurface,
+          matching: find.byType(FocusableActionDetector),
+        ),
+        findsNothing,
+      );
+
+      final data = tester.getSemantics(durationText).getSemanticsData();
+      expect(data.flagsCollection.isButton, isFalse);
+      expect(data.flagsCollection.isFocused, Tristate.none);
+      expect(data.flagsCollection.isToggled, Tristate.none);
+
+      handle.dispose();
+    });
   });
 
   group('VolumeControl semantics', () {
@@ -1209,6 +1381,43 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('forwards autocorrect, enableSuggestions, and enableIMEPersonalizedLearning',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                LabeledTextField(
+                  fieldKey: Key('default_ime_field'),
+                  labelText: 'Default IME',
+                ),
+                LabeledTextField(
+                  fieldKey: Key('disabled_ime_field'),
+                  labelText: 'Live Input',
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final defaultField =
+          tester.widget<TextField>(find.byKey(const Key('default_ime_field')));
+      expect(defaultField.autocorrect, isTrue);
+      expect(defaultField.enableSuggestions, isTrue);
+      expect(defaultField.enableIMEPersonalizedLearning, isTrue);
+
+      final disabledField =
+          tester.widget<TextField>(find.byKey(const Key('disabled_ime_field')));
+      expect(disabledField.autocorrect, isFalse);
+      expect(disabledField.enableSuggestions, isFalse);
+      expect(disabledField.enableIMEPersonalizedLearning, isFalse);
+    });
+
     test('asserts non-empty labelText or semanticLabel', () {
       expect(
         () => LabeledTextField(),
@@ -1218,6 +1427,96 @@ void main() {
         () => LabeledTextField(labelText: ''),
         throwsAssertionError,
       );
+    });
+  });
+
+  group('LabeledDropdownFormField', () {
+    testWidgets('exposes labelText, semanticLabel, and updates selected value',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      String selected = 'FullControl';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => LabeledDropdownFormField<String>(
+                fieldKey: const Key('test_labeled_dropdown'),
+                initialValue: selected,
+                labelText: 'Device permission',
+                semanticLabel: 'Device permission for Pixel 9',
+                items: const [
+                  DropdownMenuItem(
+                    value: 'FullControl',
+                    child: Text('FullControl'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'ViewerOnly',
+                    child: Text('ViewerOnly'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => selected = value);
+                  }
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final dropdown = tester.widget<DropdownButtonFormField<String>>(
+        find.byKey(const Key('test_labeled_dropdown')),
+      );
+      expect(dropdown.decoration.labelText, 'Device permission');
+
+      final semantics =
+          tester.getSemantics(find.byType(LabeledDropdownFormField<String>));
+      expect(semantics.label, contains('Device permission for Pixel 9'));
+
+      await tester.tap(find.byKey(const Key('test_labeled_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ViewerOnly').last);
+      await tester.pumpAndSettle();
+
+      expect(selected, 'ViewerOnly');
+      handle.dispose();
+    });
+
+    test('asserts non-empty labelText or semanticLabel', () {
+      expect(
+        () => LabeledDropdownFormField<String>(
+          items: const [],
+          onChanged: (_) {},
+        ),
+        throwsAssertionError,
+      );
+      expect(
+        () => LabeledDropdownFormField<String>(
+          labelText: '',
+          semanticLabel: '',
+          items: const [],
+          onChanged: (_) {},
+        ),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets('asserts on whitespace-only labels when built', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LabeledDropdownFormField<String>(
+              labelText: '   ',
+              items: const [],
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isA<AssertionError>());
     });
   });
 

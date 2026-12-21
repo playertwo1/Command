@@ -224,5 +224,43 @@ namespace Command.Tests
             Assert.Equal("multipart/x-mixed-replace; boundary=frame", httpContext.Response.ContentType);
             Assert.Equal("no-cache, no-store, must-revalidate", httpContext.Response.Headers["Cache-Control"]);
         }
+
+        [Fact]
+        public void ScreenStreamController_GetDisplays_ReturnsEnumeratedDisplays()
+        {
+            var mockService = new Mock<IScreenStreamService>();
+            var mockCapture = new Mock<IDesktopCaptureProvider>();
+            var expected = new[]
+            {
+                new Command.Models.DisplayInfo { Id = "DISPLAY1", Index = 1, Name = "Monitor 1", IsPrimary = true, X = 0, Y = 0, Width = 1920, Height = 1080 },
+                new Command.Models.DisplayInfo { Id = "DISPLAY2", Index = 2, Name = "Monitor 2", IsPrimary = false, X = 1920, Y = 0, Width = 2560, Height = 1440 }
+            };
+            mockCapture.Setup(c => c.GetDisplays()).Returns(expected);
+
+            var controller = new ScreenStreamController(mockService.Object, mockCapture.Object);
+            var actionResult = controller.GetDisplays();
+
+            var ok = Assert.IsType<OkObjectResult>(actionResult.Result);
+            var displays = Assert.IsAssignableFrom<System.Collections.Generic.IReadOnlyList<Command.Models.DisplayInfo>>(ok.Value);
+            Assert.Equal(2, displays.Count);
+            Assert.Equal("DISPLAY2", displays[1].Id);
+        }
+
+        [Fact]
+        public async Task ScreenStreamController_StreamDesktop_ForwardsDisplayId()
+        {
+            var mockService = new Mock<IScreenStreamService>();
+            mockService.Setup(s => s.WriteStreamAsync(
+                It.IsAny<Stream>(), 10, 70, 0.67, It.IsAny<CancellationToken>(), 0, "DISPLAY2"))
+                .Returns(Task.CompletedTask);
+
+            var controller = new ScreenStreamController(mockService.Object);
+            controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+            var result = await controller.StreamDesktop(10, 70, 0.67, 0, "DISPLAY2");
+            Assert.IsType<EmptyResult>(result);
+            mockService.Verify(s => s.WriteStreamAsync(
+                It.IsAny<Stream>(), 10, 70, 0.67, It.IsAny<CancellationToken>(), 0, "DISPLAY2"), Times.Once);
+        }
     }
 }

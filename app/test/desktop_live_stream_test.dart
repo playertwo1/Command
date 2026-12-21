@@ -87,6 +87,7 @@ class MockRemoteInputClient extends CommandClient {
     double? normalizedX,
     double? normalizedY,
     String? deviceId,
+    String? displayId,
   }) async {
     calls.add('sendMouseClick');
     if (throwOnClick && clickException != null) {
@@ -97,6 +98,7 @@ class MockRemoteInputClient extends CommandClient {
       'action': action,
       'normalizedX': normalizedX,
       'normalizedY': normalizedY,
+      if (displayId != null) 'displayId': displayId,
     });
   }
 }

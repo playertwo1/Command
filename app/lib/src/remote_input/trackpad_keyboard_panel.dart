@@ -537,10 +537,12 @@ class TrackpadKeyboardPanel extends StatelessWidget {
             Stack(
               alignment: Alignment.centerLeft,
               children: [
-                TextField(
-                  key: const Key('live-text-input'),
+                LabeledTextField(
+                  fieldKey: const Key('live-text-input'),
                   controller: controller.liveTextController,
                   focusNode: controller.textFocusNode,
+                  labelText: tr('Digitação ao vivo'),
+                  semanticLabel: tr('Digitação ao vivo para o PC'),
                   autocorrect: false,
                   enableSuggestions: false,
                   enableIMEPersonalizedLearning: false,
@@ -551,6 +553,11 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                   onSubmitted: (_) => controller.handleLiveEnter(),
                   style: TextStyle(color: colors.foreground, fontSize: 14),
                   decoration: InputDecoration(
+                    labelStyle: TextStyle(color: colors.muted, fontSize: 13),
+                    floatingLabelStyle: TextStyle(
+                      color: scheme.primary,
+                      fontSize: 12,
+                    ),
                     prefixIcon: Icon(
                       Icons.bolt,
                       size: 18,
@@ -575,29 +582,31 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                   ),
                 ),
                 Positioned.fill(
-                  child: IgnorePointer(
-                    child: ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: controller.liveTextController,
-                      builder: (context, value, _) {
-                        if (value.text != TrackpadKeyboardController.liveSentinel) {
-                          return const SizedBox.shrink();
-                        }
-                        return Padding(
-                          padding: const EdgeInsets.only(left: 38, right: 12),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              tr('Digite aqui — enviado em tempo real ao PC...'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: colors.muted,
-                                fontSize: 13,
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: controller.liveTextController,
+                        builder: (context, value, _) {
+                          if (value.text != TrackpadKeyboardController.liveSentinel) {
+                            return const SizedBox.shrink();
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(left: 38, right: 12),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                tr('Digite aqui — enviado em tempo real ao PC...'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: colors.muted,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -608,16 +617,22 @@ class TrackpadKeyboardPanel extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: TextField(
-                    key: const Key('remote-text-input'),
+                  child: LabeledTextField(
+                    fieldKey: const Key('remote-text-input'),
                     controller: controller.composeTextController,
                     focusNode: controller.textFocusNode,
+                    labelText: tr('Texto para enviar ao PC'),
+                    hintText: tr('Digite o texto para enviar ao PC...'),
                     maxLength: 500,
                     maxLines: 2,
                     minLines: 1,
                     style: TextStyle(color: colors.foreground, fontSize: 14),
                     decoration: InputDecoration(
-                      hintText: tr('Digite o texto para enviar ao PC...'),
+                      labelStyle: TextStyle(color: colors.muted, fontSize: 13),
+                      floatingLabelStyle: TextStyle(
+                        color: scheme.primary,
+                        fontSize: 12,
+                      ),
                       hintStyle: TextStyle(color: colors.muted, fontSize: 13),
                       filled: true,
                       fillColor: colors.surface,

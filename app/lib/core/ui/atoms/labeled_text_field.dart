@@ -13,6 +13,9 @@ class LabeledTextField extends StatelessWidget {
   final InputDecoration? decoration;
   final bool autofocus;
   final bool obscureText;
+  final bool autocorrect;
+  final bool enableSuggestions;
+  final bool enableIMEPersonalizedLearning;
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
   final int? maxLength;
@@ -38,6 +41,9 @@ class LabeledTextField extends StatelessWidget {
     this.decoration,
     this.autofocus = false,
     this.obscureText = false,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.enableIMEPersonalizedLearning = true,
     this.keyboardType,
     this.inputFormatters,
     this.maxLength,
@@ -77,6 +83,9 @@ class LabeledTextField extends StatelessWidget {
       controller: controller,
       autofocus: autofocus,
       obscureText: obscureText,
+      autocorrect: autocorrect,
+      enableSuggestions: enableSuggestions,
+      enableIMEPersonalizedLearning: enableIMEPersonalizedLearning,
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
       maxLength: maxLength,

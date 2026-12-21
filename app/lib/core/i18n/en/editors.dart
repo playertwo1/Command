@@ -98,6 +98,7 @@ const Map<String, String> enEditors = {
   'Adicionar aos favoritos': 'Add to favorites',
   'Remover dos favoritos': 'Remove from favorites',
   'Limpar recentes': 'Clear recent apps',
+  'Limpar pesquisa': 'Clear search',
   'Fechar': 'Close',
   'App não encontrado. Edite o botão para escolher outro aplicativo.':
       'App not found. Edit the button to choose another app.',

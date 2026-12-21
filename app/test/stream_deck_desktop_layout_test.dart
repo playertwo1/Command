@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/widgets/button_property_panel.dart';
+import 'package:command/src/stream_deck/widgets/pairing_qr_dialog.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -159,15 +163,198 @@ void main() {
       expect(client.statusCalls, pollsBeforeWait);
     },
   );
+
+  testWidgets(
+    'PairingQrDialog announces loading, single pending ready, paired, expired, and error without countdown chatter or focus loss',
+    (tester) async {
+      tester.view.physicalSize = const Size(1600, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final handle = tester.ensureSemantics();
+
+      final announcements = <Map<String, dynamic>>[];
+      tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<dynamic>(
+        SystemChannels.accessibility,
+        (dynamic message) async {
+          if (message is Map && message['type'] == 'announce') {
+            announcements.add(
+              Map<String, dynamic>.from(message['data'] as Map),
+            );
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          null,
+        );
+      });
+
+      final createCompleter = Completer<PairingSession>();
+      final client = _FakePairingCommandClient(
+        statusScript: ['pending', 'pending', 'paired'],
+        firstCreateCompleter: createCompleter,
+      );
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                TextButton(
+                  focusNode: focusNode,
+                  onPressed: () {},
+                  child: const Text('Keep Focus'),
+                ),
+                Expanded(
+                  child: PairingQrDialog(client: client),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      focusNode.requestFocus();
+      await tester.pump();
+      expect(focusNode.hasFocus, isTrue);
+
+      // Loading state announces politely and exposes isLiveRegion.
+      expect(
+        tester.getSemantics(find.byType(AccessibleStatusRegion)),
+        matchesSemantics(isLiveRegion: true),
+      );
+      expect(announcements, hasLength(1));
+      expect(
+        announcements.last['message'],
+        'Gerando código QR de pareamento…',
+      );
+      expect(announcements.last['assertiveness'], isNull);
+
+      // Resolve into pending state.
+      createCompleter.complete(
+        PairingSession(
+          sessionId: 'session-1',
+          qrPngBase64: _tinyPngBase64,
+          expiresAtUtc: DateTime.now().toUtc().add(const Duration(minutes: 2)),
+          lanIp: '192.168.1.42',
+          httpPort: 4787,
+          httpsPort: 4788,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(focusNode.hasFocus, isTrue);
+      expect(
+        tester.getSemantics(find.byType(AccessibleStatusRegion)),
+        matchesSemantics(isLiveRegion: true),
+      );
+      expect(announcements, hasLength(2));
+      expect(
+        announcements.last['message'],
+        'Código QR de pareamento pronto para leitura.',
+      );
+      expect(announcements.last['assertiveness'], isNull);
+
+      // Advance 5 seconds of 1s countdown ticks: must NOT emit extra announcements.
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(announcements, hasLength(2));
+      expect(focusNode.hasFocus, isTrue);
+
+      // Next poll transitions to paired (polite).
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(announcements, hasLength(3));
+      expect(
+        announcements.last['message'],
+        'Dispositivo pareado com sucesso!',
+      );
+      expect(announcements.last['assertiveness'], isNull);
+      expect(focusNode.hasFocus, isTrue);
+
+      // Test expired (assertive) and error (assertive) states.
+      announcements.clear();
+      final errorClient = _FakePairingCommandClient(
+        statusScript: ['expired'],
+        failCreate: true,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PairingQrDialog(
+              key: const ValueKey('error_qr_dialog'),
+              client: errorClient,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.getSemantics(find.byType(AccessibleStatusRegion)),
+        matchesSemantics(isLiveRegion: true),
+      );
+      expect(
+        announcements.last['message'],
+        'Não foi possível gerar o QR de pareamento.',
+      );
+      expect(
+        announcements.last['assertiveness'],
+        Assertiveness.assertive.index,
+      );
+
+      announcements.clear();
+      final expiredClient = _FakePairingCommandClient(
+        statusScript: ['expired'],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PairingQrDialog(
+              key: const ValueKey('expired_qr_dialog'),
+              client: expiredClient,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(
+        announcements.last['message'],
+        'QR expirado. Clique em Atualizar QR para gerar um novo código.',
+      );
+      expect(
+        announcements.last['assertiveness'],
+        Assertiveness.assertive.index,
+      );
+      handle.dispose();
+    },
+  );
 }
 
 class _FakePairingCommandClient extends CommandClient {
   final List<String> statusScript;
+  final Completer<PairingSession>? firstCreateCompleter;
+  final bool failCreate;
   int createCalls = 0;
   int statusCalls = 0;
 
-  _FakePairingCommandClient({required this.statusScript})
-      : super(baseUrl: 'http://localhost:4787');
+  _FakePairingCommandClient({
+    required this.statusScript,
+    this.firstCreateCompleter,
+    this.failCreate = false,
+  }) : super(baseUrl: 'http://localhost:4787');
 
   @override
   Future<List<DeckProfile>> getProfiles() async => [
@@ -181,6 +368,12 @@ class _FakePairingCommandClient extends CommandClient {
   @override
   Future<PairingSession> createPairingSession() async {
     createCalls++;
+    if (failCreate) {
+      throw Exception('network error');
+    }
+    if (createCalls == 1 && firstCreateCompleter != null) {
+      return firstCreateCompleter!.future;
+    }
     return PairingSession(
       sessionId: 'session-$createCalls',
       qrPngBase64: _tinyPngBase64,

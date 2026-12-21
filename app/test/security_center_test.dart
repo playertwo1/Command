@@ -798,6 +798,44 @@ void main() {
     );
 
     testWidgets(
+      'role_selector expõe semanticLabel com contexto do dispositivo',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final previousLang = AppLanguage.choice.value;
+        addTearDown(() => AppLanguage.choice.value = previousLang);
+        AppLanguage.choice.value = 'en';
+
+        try {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: SecurityCenterCard(
+                    client: fakeClient,
+                    guardService: guardService,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byKey(const Key('btn_open_paired_devices')));
+          await tester.pumpAndSettle();
+
+          const selectorKey =
+              Key('role_selector_11111111-2222-3333-4444-555555555555');
+          expect(find.byKey(selectorKey), findsOneWidget);
+
+          final semantics = tester.getSemantics(find.byKey(selectorKey));
+          expect(semantics.label, contains('Device permission for Pixel 9 Pro'));
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
       'Renderiza botão de Dispositivos Pareados, erro offline e confirmação de PIN em inglês',
       (tester) async {
         AppLanguage.choice.value = 'en';

@@ -1,27 +1,35 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Command.Models;
 
 namespace Command.Services
 {
     internal readonly record struct CapturedFrame(byte[] Bytes, int Width, int Height);
 
+    internal readonly record struct DisplayDescriptor(
+        DisplayInfo Info,
+        Rectangle LogicalBounds,
+        Rectangle PhysicalBounds);
+
     internal interface IDesktopCaptureBackend
     {
         DesktopSessionState CheckSessionState();
-        Size GetPrimaryScreenBounds();
+        IReadOnlyList<DisplayDescriptor> GetDisplays();
         IntPtr GetCurrentThreadDesktop();
         IntPtr OpenInputDesktop(uint desiredAccess, out int win32Error);
         bool SetThreadDesktop(IntPtr hDesktop, out int win32Error);
         bool CloseDesktop(IntPtr hDesktop);
-        CapturedFrame CaptureFromBoundDesktop(Size logicalBounds, double scale, int? quality, int maxShortSide);
+        CapturedFrame CaptureFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide);
     }
 
     public class WindowsDesktopCaptureProvider : IDesktopCaptureProvider, IDisposable
@@ -58,6 +66,76 @@ namespace Command.Services
         private static extern int GetDeviceCaps(IntPtr hdc, int nIndex);
         private const int DESKTOPHORZRES = 118;
         private const int DESKTOPVERTRES = 117;
+        private const uint MONITORINFOF_PRIMARY = 0x00000001;
+        private const int ENUM_CURRENT_SETTINGS = -1;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct MONITORINFOEX
+        {
+            public int cbSize;
+            public RECT rcMonitor;
+            public RECT rcWork;
+            public uint dwFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string szDevice;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct DEVMODE
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmDeviceName;
+            public short dmSpecVersion;
+            public short dmDriverVersion;
+            public short dmSize;
+            public short dmDriverExtra;
+            public int dmFields;
+            public int dmPositionX;
+            public int dmPositionY;
+            public int dmDisplayOrientation;
+            public int dmDisplayFixedOutput;
+            public short dmColor;
+            public short dmDuplex;
+            public short dmYResolution;
+            public short dmTTOption;
+            public short dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmFormName;
+            public short dmLogPixels;
+            public int dmBitsPerPel;
+            public int dmPelsWidth;
+            public int dmPelsHeight;
+            public int dmDisplayFlags;
+            public int dmDisplayFrequency;
+            public int dmICMMethod;
+            public int dmICMIntent;
+            public int dmMediaType;
+            public int dmDitherType;
+            public int dmReserved1;
+            public int dmReserved2;
+            public int dmPanningWidth;
+            public int dmPanningHeight;
+        }
+
+        private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMonitorInfoW")]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFOEX lpmi);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "EnumDisplaySettingsW")]
+        private static extern bool EnumDisplaySettings(string lpszDeviceName, int iModeNum, ref DEVMODE lpDevMode);
 
         [DllImport("gdi32.dll", SetLastError = true)]
         private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
@@ -150,16 +228,47 @@ namespace Command.Services
             g.DrawEllipse(inner, cx - radius, cy - radius, radius * 2, radius * 2);
         }
 
-        private static void DrawCursor(IntPtr hdc, double scaleX, double scaleY, int radius)
+        internal static bool TryMapCursorToDisplay(
+            Point cursorLogicalPos,
+            Rectangle logicalBounds,
+            Size physicalSize,
+            out Point mappedPos)
+        {
+            mappedPos = Point.Empty;
+            if (logicalBounds.Width <= 0 || logicalBounds.Height <= 0 ||
+                physicalSize.Width <= 0 || physicalSize.Height <= 0)
+            {
+                return false;
+            }
+
+            if (cursorLogicalPos.X < logicalBounds.Left || cursorLogicalPos.X >= logicalBounds.Right ||
+                cursorLogicalPos.Y < logicalBounds.Top || cursorLogicalPos.Y >= logicalBounds.Bottom)
+            {
+                return false;
+            }
+
+            double scaleX = (double)physicalSize.Width / logicalBounds.Width;
+            double scaleY = (double)physicalSize.Height / logicalBounds.Height;
+            int relX = (int)Math.Round((cursorLogicalPos.X - logicalBounds.Left) * scaleX);
+            int relY = (int)Math.Round((cursorLogicalPos.Y - logicalBounds.Top) * scaleY);
+            mappedPos = new Point(relX, relY);
+            return true;
+        }
+
+        private static void DrawCursor(IntPtr hdc, Rectangle logicalBounds, Size physicalSize, int radius)
         {
             var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
             if (!GetCursorInfo(ref ci) || (ci.flags & CURSOR_SHOWING) == 0 || ci.hCursor == IntPtr.Zero) return;
+
+            var cursorPos = new Point(ci.ptScreenPos.X, ci.ptScreenPos.Y);
+            if (!TryMapCursorToDisplay(cursorPos, logicalBounds, physicalSize, out var mappedPos)) return;
+
             if (!GetIconInfo(ci.hCursor, out var info)) return;
             try
             {
-                int x = (int)Math.Round(ci.ptScreenPos.X * scaleX) - info.xHotspot;
-                int y = (int)Math.Round(ci.ptScreenPos.Y * scaleY) - info.yHotspot;
-                DrawMarker(hdc, x + info.xHotspot, y + info.yHotspot, radius);
+                int x = mappedPos.X - info.xHotspot;
+                int y = mappedPos.Y - info.yHotspot;
+                DrawMarker(hdc, mappedPos.X, mappedPos.Y, radius);
                 DrawIconEx(hdc, x, y, ci.hCursor, 0, 0, 0, IntPtr.Zero, DI_NORMAL);
             }
             finally
@@ -167,6 +276,74 @@ namespace Command.Services
                 if (info.hbmMask != IntPtr.Zero) DeleteObject(info.hbmMask);
                 if (info.hbmColor != IntPtr.Zero) DeleteObject(info.hbmColor);
             }
+        }
+
+        internal static string NormalizeDisplayId(string? deviceName, int fallbackIndex)
+        {
+            if (string.IsNullOrWhiteSpace(deviceName))
+            {
+                return $"DISPLAY{fallbackIndex}";
+            }
+
+            string trimmed = deviceName.Trim();
+            if (trimmed.StartsWith(@"\\.\", StringComparison.Ordinal))
+            {
+                trimmed = trimmed.Substring(4);
+            }
+
+            return string.IsNullOrWhiteSpace(trimmed) ? $"DISPLAY{fallbackIndex}" : trimmed;
+        }
+
+        internal static DisplayDescriptor ResolveDisplay(IReadOnlyList<DisplayDescriptor> displays, string? displayId)
+        {
+            if (displays == null || displays.Count == 0)
+            {
+                throw new InvalidOperationException("Monitor não encontrado ou sessão não interativa.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(displayId))
+            {
+                string requested = displayId.Trim();
+                string normalizedRequested = NormalizeDisplayId(requested, 0);
+
+                for (int i = 0; i < displays.Count; i++)
+                {
+                    var d = displays[i];
+                    if (string.Equals(d.Info.Id, requested, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(d.Info.Id, normalizedRequested, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(d.Info.Index.ToString(System.Globalization.CultureInfo.InvariantCulture), requested, StringComparison.Ordinal))
+                    {
+                        return d;
+                    }
+                }
+            }
+
+            for (int i = 0; i < displays.Count; i++)
+            {
+                if (displays[i].Info.IsPrimary)
+                {
+                    return displays[i];
+                }
+            }
+
+            return displays[0];
+        }
+
+        public IReadOnlyList<DisplayInfo> GetDisplays()
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
+            var descriptors = _backend.GetDisplays();
+            if (descriptors.Count == 0)
+            {
+                return Array.Empty<DisplayInfo>();
+            }
+
+            var result = new DisplayInfo[descriptors.Count];
+            for (int i = 0; i < descriptors.Count; i++)
+            {
+                result[i] = descriptors[i].Info;
+            }
+            return result;
         }
 
         public DesktopSessionState CheckSessionState()
@@ -199,21 +376,30 @@ namespace Command.Services
         }
 
         public byte[] CapturePrimaryScreen(out int width, out int height)
-            => CaptureScreenSync(out width, out height, 1, null, 0);
+            => CaptureDisplay(null, out width, out height);
+
+        public byte[] CaptureDisplay(string? displayId, out int width, out int height)
+            => CaptureScreenSync(out width, out height, 1, null, 0, displayId);
 
         public byte[] CapturePreview(double scale, int quality, int maxShortSide)
-            => CaptureScreenSync(out _, out _, scale, quality, maxShortSide);
+            => CapturePreview(scale, quality, maxShortSide, null);
 
-        public async Task<byte[]> CapturePreviewAsync(double scale, int quality, int maxShortSide, CancellationToken cancellationToken = default)
+        public byte[] CapturePreview(double scale, int quality, int maxShortSide, string? displayId)
+            => CaptureScreenSync(out _, out _, scale, quality, maxShortSide, displayId);
+
+        public Task<byte[]> CapturePreviewAsync(double scale, int quality, int maxShortSide, CancellationToken cancellationToken = default)
+            => CapturePreviewAsync(scale, quality, maxShortSide, null, cancellationToken);
+
+        public async Task<byte[]> CapturePreviewAsync(double scale, int quality, int maxShortSide, string? displayId, CancellationToken cancellationToken = default)
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
             cancellationToken.ThrowIfCancellationRequested();
 
             // Consulta bounds fora da thread worker para nunca criar janelas ou hooks WinForms nela.
-            var bounds = _backend.GetPrimaryScreenBounds();
+            var display = ResolveDisplay(_backend.GetDisplays(), displayId);
             EnsureWorkerStarted();
 
-            var workItem = new CaptureWorkItem(bounds, scale, quality, maxShortSide);
+            var workItem = new CaptureWorkItem(display.LogicalBounds, display.PhysicalBounds, scale, quality, maxShortSide);
             using var registration = cancellationToken.Register(
                 static state => ((CaptureWorkItem)state!).TrySetCanceled(),
                 workItem);
@@ -239,14 +425,14 @@ namespace Command.Services
             return new Size(Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale)));
         }
 
-        private byte[] CaptureScreenSync(out int width, out int height, double scale, int? quality, int maxShortSide)
+        private byte[] CaptureScreenSync(out int width, out int height, double scale, int? quality, int maxShortSide, string? displayId)
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
 
-            var bounds = _backend.GetPrimaryScreenBounds();
+            var display = ResolveDisplay(_backend.GetDisplays(), displayId);
             EnsureWorkerStarted();
 
-            var workItem = new CaptureWorkItem(bounds, scale, quality, maxShortSide);
+            var workItem = new CaptureWorkItem(display.LogicalBounds, display.PhysicalBounds, scale, quality, maxShortSide);
             try
             {
                 _queue.Writer.WriteAsync(workItem).AsTask().GetAwaiter().GetResult();
@@ -391,7 +577,7 @@ namespace Command.Services
                 }
                 _currentDesktop = hDesktop;
 
-                frame = _backend.CaptureFromBoundDesktop(request.LogicalBounds, request.Scale, request.Quality, request.MaxShortSide);
+                frame = _backend.CaptureFromBoundDesktop(request.LogicalBounds, request.PhysicalBounds, request.Scale, request.Quality, request.MaxShortSide);
             }
 #pragma warning disable CA1031 // Encapsula falhas Win32/GDI da API do Windows em InvalidOperationException
             catch (Exception ex)
@@ -478,15 +664,17 @@ namespace Command.Services
         {
             private readonly TaskCompletionSource<CapturedFrame> _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            public CaptureWorkItem(Size logicalBounds, double scale, int? quality, int maxShortSide)
+            public CaptureWorkItem(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide)
             {
                 LogicalBounds = logicalBounds;
+                PhysicalBounds = physicalBounds;
                 Scale = scale;
                 Quality = quality;
                 MaxShortSide = maxShortSide;
             }
 
-            public Size LogicalBounds { get; }
+            public Rectangle LogicalBounds { get; }
+            public Rectangle PhysicalBounds { get; }
             public double Scale { get; }
             public int? Quality { get; }
             public int MaxShortSide { get; }
@@ -539,15 +727,87 @@ namespace Command.Services
                 return DesktopSessionState.Ready;
             }
 
-            public Size GetPrimaryScreenBounds()
+            public IReadOnlyList<DisplayDescriptor> GetDisplays()
             {
-                var primary = Screen.PrimaryScreen;
-                if (primary == null || primary.Bounds.Width <= 0 || primary.Bounds.Height <= 0)
+                if (!OperatingSystem.IsWindows())
                 {
-                    throw new InvalidOperationException("Monitor principal não encontrado ou sessão não interativa.");
+                    return Array.Empty<DisplayDescriptor>();
                 }
 
-                return primary.Bounds.Size;
+                var raw = new List<(string DeviceName, bool IsPrimary, Rectangle LogicalBounds, Rectangle PhysicalBounds)>();
+
+                EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMonitor, IntPtr _, ref RECT _, IntPtr _) =>
+                {
+                    var mi = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>() };
+                    if (!GetMonitorInfo(hMonitor, ref mi))
+                    {
+                        return true;
+                    }
+
+                    int logicalW = mi.rcMonitor.Right - mi.rcMonitor.Left;
+                    int logicalH = mi.rcMonitor.Bottom - mi.rcMonitor.Top;
+                    if (logicalW <= 0 || logicalH <= 0)
+                    {
+                        return true;
+                    }
+
+                    var logical = new Rectangle(mi.rcMonitor.Left, mi.rcMonitor.Top, logicalW, logicalH);
+                    var physical = logical;
+
+                    if (!string.IsNullOrWhiteSpace(mi.szDevice))
+                    {
+                        var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf<DEVMODE>() };
+                        if (EnumDisplaySettings(mi.szDevice, ENUM_CURRENT_SETTINGS, ref dm) &&
+                            dm.dmPelsWidth > 0 && dm.dmPelsHeight > 0)
+                        {
+                            physical = new Rectangle(dm.dmPositionX, dm.dmPositionY, dm.dmPelsWidth, dm.dmPelsHeight);
+                        }
+                    }
+
+                    bool isPrimary = (mi.dwFlags & MONITORINFOF_PRIMARY) != 0;
+                    raw.Add((mi.szDevice ?? string.Empty, isPrimary, logical, physical));
+                    return true;
+                }, IntPtr.Zero);
+
+                if (raw.Count == 0)
+                {
+                    var primary = Screen.PrimaryScreen;
+                    if (primary == null || primary.Bounds.Width <= 0 || primary.Bounds.Height <= 0)
+                    {
+                        return Array.Empty<DisplayDescriptor>();
+                    }
+
+                    raw.Add((primary.DeviceName ?? "DISPLAY1", true, primary.Bounds, primary.Bounds));
+                }
+
+                var ordered = raw
+                    .OrderByDescending(d => d.IsPrimary)
+                    .ThenBy(d => d.PhysicalBounds.X)
+                    .ThenBy(d => d.PhysicalBounds.Y)
+                    .ThenBy(d => d.DeviceName, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                var result = new List<DisplayDescriptor>(ordered.Count);
+                for (int i = 0; i < ordered.Count; i++)
+                {
+                    int index = i + 1;
+                    var item = ordered[i];
+                    string id = NormalizeDisplayId(item.DeviceName, index);
+                    var info = new DisplayInfo
+                    {
+                        Id = id,
+                        Index = index,
+                        Name = $"Monitor {index}",
+                        IsPrimary = item.IsPrimary,
+                        X = item.PhysicalBounds.X,
+                        Y = item.PhysicalBounds.Y,
+                        Width = item.PhysicalBounds.Width,
+                        Height = item.PhysicalBounds.Height
+                    };
+                    result.Add(new DisplayDescriptor(info, item.LogicalBounds, item.PhysicalBounds));
+                }
+
+                return result;
             }
 
             public IntPtr GetCurrentThreadDesktop()
@@ -579,10 +839,12 @@ namespace Command.Services
                 return WindowsDesktopCaptureProvider.CloseDesktop(hDesktop);
             }
 
-            public CapturedFrame CaptureFromBoundDesktop(Size logicalBounds, double scale, int? quality, int maxShortSide)
+            public CapturedFrame CaptureFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide)
             {
-                int capturedWidth = logicalBounds.Width;
-                int capturedHeight = logicalBounds.Height;
+                int srcX = physicalBounds.X;
+                int srcY = physicalBounds.Y;
+                int capturedWidth = physicalBounds.Width > 0 ? physicalBounds.Width : logicalBounds.Width;
+                int capturedHeight = physicalBounds.Height > 0 ? physicalBounds.Height : logicalBounds.Height;
 
                 IntPtr sDC = GetDC(IntPtr.Zero);
                 if (sDC == IntPtr.Zero)
@@ -592,13 +854,16 @@ namespace Command.Services
 
                 try
                 {
-                    // DPI-aware: Obter resolução física nativa do monitor para evitar corte de tela em escalas > 100%
-                    int physWidth = GetDeviceCaps(sDC, DESKTOPHORZRES);
-                    int physHeight = GetDeviceCaps(sDC, DESKTOPVERTRES);
-                    if (physWidth > 0 && physHeight > 0)
+                    // Fallback DPI-aware para monitor principal caso EnumDisplaySettings não tenha retornado dimensões físicas.
+                    if (physicalBounds == logicalBounds && physicalBounds.X == 0 && physicalBounds.Y == 0)
                     {
-                        capturedWidth = physWidth;
-                        capturedHeight = physHeight;
+                        int physWidth = GetDeviceCaps(sDC, DESKTOPHORZRES);
+                        int physHeight = GetDeviceCaps(sDC, DESKTOPVERTRES);
+                        if (physWidth > 0 && physHeight > 0)
+                        {
+                            capturedWidth = physWidth;
+                            capturedHeight = physHeight;
+                        }
                     }
 
                     IntPtr mDC = CreateCompatibleDC(sDC);
@@ -618,10 +883,10 @@ namespace Command.Services
                         try
                         {
                             IntPtr old = SelectObject(mDC, hBmp);
-                            bool ok = BitBlt(mDC, 0, 0, capturedWidth, capturedHeight, sDC, 0, 0, SRCCOPY);
+                            bool ok = BitBlt(mDC, 0, 0, capturedWidth, capturedHeight, sDC, srcX, srcY, SRCCOPY);
                             int bitBltErr = Marshal.GetLastWin32Error();
-                            // Processo sem DPI-awareness lê o cursor em coordenadas lógicas.
-                            if (ok) DrawCursor(mDC, (double)capturedWidth / logicalBounds.Width, (double)capturedHeight / logicalBounds.Height, Math.Max(24, capturedHeight / 45));
+                            // Processo sem DPI-awareness lê o cursor em coordenadas lógicas; aplica offset e escala do monitor alvo.
+                            if (ok) DrawCursor(mDC, logicalBounds, new Size(capturedWidth, capturedHeight), Math.Max(24, capturedHeight / 45));
                             SelectObject(mDC, old);
 
                             if (!ok)

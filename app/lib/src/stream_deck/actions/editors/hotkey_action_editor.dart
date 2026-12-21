@@ -570,6 +570,9 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
             for (final mod in hotkeyModifiers)
               if (_heldRecordingModifiers.contains(mod)) mod,
           ].join('+')} + …';
+    final statusAnnouncement = _recording
+        ? tr('Pressione a combinação de teclas…')
+        : (_rawValue.isEmpty ? tr('Nenhum atalho definido') : _rawValue);
 
     return Focus(
       focusNode: _recordFocusNode,
@@ -604,23 +607,27 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        _recording
-                            ? recordingPreview
-                            : (_rawValue.isEmpty
-                                ? tr('Nenhum atalho definido')
-                                : _rawValue),
-                        style: TextStyle(
-                          fontFamily: _recording || _rawValue.isEmpty
-                              ? null
-                              : 'monospace',
-                          fontSize: 15,
-                          fontWeight: _rawValue.isEmpty && !_recording
-                              ? FontWeight.normal
-                              : FontWeight.w600,
-                          color: _rawValue.isEmpty && !_recording
-                              ? cs.onSurfaceVariant
-                              : cs.onSurface,
+                      child: AccessibleStatusRegion(
+                        announcement: statusAnnouncement,
+                        assertiveness: Assertiveness.polite,
+                        child: Text(
+                          _recording
+                              ? recordingPreview
+                              : (_rawValue.isEmpty
+                                  ? tr('Nenhum atalho definido')
+                                  : _rawValue),
+                          style: TextStyle(
+                            fontFamily: _recording || _rawValue.isEmpty
+                                ? null
+                                : 'monospace',
+                            fontSize: 15,
+                            fontWeight: _rawValue.isEmpty && !_recording
+                                ? FontWeight.normal
+                                : FontWeight.w600,
+                            color: _rawValue.isEmpty && !_recording
+                                ? cs.onSurfaceVariant
+                                : cs.onSurface,
+                          ),
                         ),
                       ),
                     ),
@@ -667,9 +674,13 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
                 ),
                 if (_captureError != null) ...[
                   const SizedBox(height: 6),
-                  Text(
-                    _captureError!,
-                    style: TextStyle(fontSize: 12, color: cs.error),
+                  AccessibleStatusRegion(
+                    announcement: _captureError,
+                    assertiveness: Assertiveness.assertive,
+                    child: Text(
+                      _captureError!,
+                      style: TextStyle(fontSize: 12, color: cs.error),
+                    ),
                   ),
                 ],
               ],

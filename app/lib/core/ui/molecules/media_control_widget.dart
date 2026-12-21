@@ -235,10 +235,13 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
         hasDuration &&
         widget.onSeek != null;
     final remaining = hasDuration ? (duration - currentPos).clamp(0.0, duration) : 0.0;
-    final timeStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+    final theme = Theme.of(context);
+    final timeStyle = theme.textTheme.bodySmall?.copyWith(
           fontFeatures: const [FontFeature.tabularFigures()],
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          color: theme.colorScheme.onSurfaceVariant,
         );
+    final cardSurfaceColor =
+        theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -336,20 +339,20 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
                     key: const Key('media-elapsed-time'),
                     style: timeStyle,
                   ),
-                  GestureDetector(
+                  AccessibleSurface(
                     onTap: hasDuration
                         ? () => setState(() => _showRemaining = !_showRemaining)
                         : null,
-                    child: Semantics(
-                      button: hasDuration,
-                      label: tr('Alternar tempo restante'),
-                      child: Text(
-                        _showRemaining && hasDuration
-                            ? '-${formatMediaDuration(remaining)}'
-                            : formatMediaDuration(duration),
-                        key: const Key('media-duration-time'),
-                        style: timeStyle,
-                      ),
+                    semanticLabel: tr('Alternar tempo restante'),
+                    toggled: _showRemaining,
+                    alignment: AlignmentDirectional.centerEnd,
+                    focusBackgroundColor: cardSurfaceColor,
+                    child: Text(
+                      _showRemaining && hasDuration
+                          ? '-${formatMediaDuration(remaining)}'
+                          : formatMediaDuration(duration),
+                      key: const Key('media-duration-time'),
+                      style: timeStyle,
                     ),
                   ),
                 ],
