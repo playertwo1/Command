@@ -113,18 +113,11 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
       surface,
       tintAlpha: 0.15,
     );
-    final openCtaBg = status.success;
-    final openCtaFg =
-        contrastRatio(Colors.white, openCtaBg) >=
-            contrastRatio(Colors.black, openCtaBg)
-        ? Colors.white
-        : Colors.black;
-    final ctaBg = _isSuccess ? status.success : status.accent;
-    final ctaFg =
-        contrastRatio(Colors.white, ctaBg) >=
-            contrastRatio(Colors.black, ctaBg)
-        ? Colors.white
-        : Colors.black;
+    final colors = CommandColors.of(context);
+    final openCtaBg = colors.success;
+    final openCtaFg = colors.onSuccess;
+    final ctaBg = _isSuccess ? colors.success : theme.colorScheme.primary;
+    final ctaFg = _isSuccess ? colors.onSuccess : theme.colorScheme.onPrimary;
     final pcName = widget.targetPc?.name ?? tr('PC Pareado (Command)');
     final subject = widget.subject?.trim();
 
@@ -232,14 +225,14 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                       Text(
                         tr('{chars} caracteres', {'chars': '${widget.text.length}'}),
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                       Text(
                         '${_formatSize(_utf8Bytes)} / 64 KiB',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: _isTooLarge
                               ? status.error
