@@ -63,13 +63,13 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
   }
 
   Widget _buildScrollActionButton({
-    required BuildContext context,
     required Key buttonKey,
     required IconData icon,
     required String tooltip,
     required int deltaY,
+    required CommandTheme cmd,
+    required ColorScheme scheme,
   }) {
-    final colors = CommandColors.of(context);
     return GestureDetector(
       onLongPressStart: (_) => _startContinuousScroll(deltaY),
       onLongPressEnd: (_) => _stopContinuousScroll(),
@@ -77,13 +77,13 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
       child: IconButton.filled(
         key: buttonKey,
         style: IconButton.styleFrom(
-          backgroundColor: colors.elevated,
-          foregroundColor: colors.foreground,
+          backgroundColor: cmd.elevated,
+          foregroundColor: scheme.onSurface,
           minimumSize: const Size(44, 44),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
-            side: BorderSide(color: colors.border),
+            side: BorderSide(color: cmd.border),
           ),
           padding: const EdgeInsets.all(10),
         ),
@@ -97,7 +97,7 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
   Widget _buildLeftClickButton(
     BuildContext context, {
     required ColorScheme scheme,
-    required CommandColors colors,
+    required CommandTheme cmd,
     required Color leftFg,
   }) {
     return Semantics(
@@ -105,14 +105,12 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
       child: ElevatedButton(
         key: const Key('left-click-button'),
         style: ElevatedButton.styleFrom(
-          backgroundColor: widget.isDragLocked
-              ? scheme.primary
-              : colors.elevated,
+          backgroundColor: widget.isDragLocked ? scheme.primary : cmd.elevated,
           foregroundColor: leftFg,
           minimumSize: const Size(0, 44),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           side: BorderSide(
-            color: widget.isDragLocked ? scheme.primary : colors.border,
+            color: widget.isDragLocked ? scheme.primary : cmd.border,
           ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
@@ -157,15 +155,18 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
     );
   }
 
-  Widget _buildRightClickButton(CommandColors colors) {
+  Widget _buildRightClickButton({
+    required ColorScheme scheme,
+    required CommandTheme cmd,
+  }) {
     return ElevatedButton(
       key: const Key('right-click-button'),
       style: ElevatedButton.styleFrom(
-        backgroundColor: colors.elevated,
-        foregroundColor: colors.foreground,
+        backgroundColor: cmd.elevated,
+        foregroundColor: scheme.onSurface,
         minimumSize: const Size(0, 44),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        side: BorderSide(color: colors.border),
+        side: BorderSide(color: cmd.border),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
         ),
@@ -181,17 +182,20 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
     );
   }
 
-  Widget _buildMiddleClickButton(CommandColors colors) {
+  Widget _buildMiddleClickButton({
+    required ColorScheme scheme,
+    required CommandTheme cmd,
+  }) {
     return IconButton.filled(
       key: const Key('middle-click-button'),
       style: IconButton.styleFrom(
-        backgroundColor: colors.elevated,
-        foregroundColor: colors.foreground,
+        backgroundColor: cmd.elevated,
+        foregroundColor: scheme.onSurface,
         minimumSize: const Size(44, 44),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: colors.border),
+          side: BorderSide(color: cmd.border),
         ),
         padding: const EdgeInsets.all(10),
       ),
@@ -203,22 +207,24 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
 
   Widget _buildKeyboardToggleButton({
     required ColorScheme scheme,
-    required CommandColors colors,
+    required CommandTheme cmd,
   }) {
     return IconButton.filled(
       key: const Key('toggle-keyboard-button'),
       style: IconButton.styleFrom(
         backgroundColor: widget.showKeyboardPanel
             ? scheme.primary
-            : colors.elevated,
+            : cmd.elevated,
         foregroundColor: widget.showKeyboardPanel
             ? scheme.onPrimary
-            : colors.foreground,
+            : scheme.onSurface,
         minimumSize: const Size(44, 44),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: colors.border),
+          side: BorderSide(
+            color: widget.showKeyboardPanel ? scheme.primary : cmd.border,
+          ),
         ),
         padding: const EdgeInsets.all(10),
       ),
@@ -230,48 +236,49 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final colors = CommandColors.of(context);
-    final leftFg = widget.isDragLocked
-        ? scheme.onPrimary
-        : colors.foreground;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cmd = CommandTheme.of(context);
+    final leftFg = widget.isDragLocked ? scheme.onPrimary : scheme.onSurface;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final isCompact =
             constraints.maxWidth < TrackpadBottomActions.compactWidthBreakpoint;
 
-        final middleButton = _buildMiddleClickButton(colors);
+        final middleButton = _buildMiddleClickButton(scheme: scheme, cmd: cmd);
         final scrollUpButton = _buildScrollActionButton(
-          context: context,
           buttonKey: const Key('scroll-up-button'),
           icon: Icons.keyboard_arrow_up,
           tooltip: tr('Rolar para cima'),
           deltaY: TrackpadBottomActions.scrollStepDelta,
+          cmd: cmd,
+          scheme: scheme,
         );
         final keyboardButton = _buildKeyboardToggleButton(
           scheme: scheme,
-          colors: colors,
+          cmd: cmd,
         );
         final scrollDownButton = _buildScrollActionButton(
-          context: context,
           buttonKey: const Key('scroll-down-button'),
           icon: Icons.keyboard_arrow_down,
           tooltip: tr('Rolar para baixo'),
           deltaY: -TrackpadBottomActions.scrollStepDelta,
+          cmd: cmd,
+          scheme: scheme,
         );
         final leftButton = _buildLeftClickButton(
           context,
           scheme: scheme,
-          colors: colors,
+          cmd: cmd,
           leftFg: leftFg,
         );
-        final rightButton = _buildRightClickButton(colors);
+        final rightButton = _buildRightClickButton(scheme: scheme, cmd: cmd);
 
         if (isCompact) {
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            color: colors.canvas,
+            color: theme.scaffoldBackgroundColor,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -325,7 +332,7 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
 
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          color: colors.canvas,
+          color: theme.scaffoldBackgroundColor,
           child: Row(
             children: [
               Expanded(child: leftButton),

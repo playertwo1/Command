@@ -56,7 +56,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   List<PopupMenuEntry<VoidCallback>> _buildOverflowMenuItems(
     ColorScheme scheme,
-    CommandColors colors,
+    CommandTheme cmd,
   ) {
     final items = <PopupMenuEntry<VoidCallback>>[
       PopupMenuItem<VoidCallback>(
@@ -66,13 +66,13 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
             Icon(
               streamEnabled ? Icons.videocam : Icons.videocam_off,
               size: 18,
-              color: streamEnabled ? colors.success : colors.muted,
+              color: streamEnabled ? cmd.success : cmd.muted,
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 streamEnabled ? tr('Pausar vídeo') : tr('Transmitir vídeo'),
-                style: TextStyle(color: colors.foreground, fontSize: 13),
+                style: TextStyle(color: scheme.onSurface, fontSize: 13),
               ),
             ),
           ],
@@ -85,7 +85,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
             Icon(
               directTouchMode ? Icons.touch_app : Icons.mouse,
               size: 18,
-              color: directTouchMode ? colors.success : scheme.primary,
+              color: directTouchMode ? cmd.success : scheme.primary,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -93,7 +93,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                 directTouchMode
                     ? tr('Mudar para Trackpad')
                     : tr('Mudar para Toque Direto'),
-                style: TextStyle(color: colors.foreground, fontSize: 13),
+                style: TextStyle(color: scheme.onSurface, fontSize: 13),
               ),
             ),
           ],
@@ -110,7 +110,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           child: Text(
             tr('Qualidade do vídeo'),
             style: TextStyle(
-              color: colors.muted,
+              color: cmd.muted,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -127,14 +127,14 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                 Icon(
                   Icons.tune,
                   size: 16,
-                  color: isSelected ? scheme.primary : colors.muted,
+                  color: isSelected ? scheme.primary : cmd.muted,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     tr(preset.label),
                     style: TextStyle(
-                      color: isSelected ? scheme.primary : colors.foreground,
+                      color: isSelected ? scheme.primary : scheme.onSurface,
                       fontWeight:
                           isSelected ? FontWeight.bold : FontWeight.normal,
                       fontSize: 13,
@@ -160,7 +160,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           child: Text(
             tr('Selecionar monitor'),
             style: TextStyle(
-              color: colors.muted,
+              color: cmd.muted,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -177,7 +177,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                 Icon(
                   Icons.monitor,
                   size: 16,
-                  color: isSelected ? scheme.primary : colors.muted,
+                  color: isSelected ? scheme.primary : cmd.muted,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -186,7 +186,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                         ? '${display.name} (${tr("Principal")}) · ${display.resolutionLabel}'
                         : '${display.name} · ${display.resolutionLabel}',
                     style: TextStyle(
-                      color: isSelected ? scheme.primary : colors.foreground,
+                      color: isSelected ? scheme.primary : scheme.onSurface,
                       fontWeight:
                           isSelected ? FontWeight.bold : FontWeight.normal,
                       fontSize: 13,
@@ -211,7 +211,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           child: Text(
             tr('Selecionar PC'),
             style: TextStyle(
-              color: colors.muted,
+              color: cmd.muted,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -229,7 +229,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                 Icon(
                   Icons.computer,
                   size: 16,
-                  color: isSelected ? scheme.primary : colors.muted,
+                  color: isSelected ? scheme.primary : cmd.muted,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -238,7 +238,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: isSelected ? scheme.primary : colors.foreground,
+                      color: isSelected ? scheme.primary : scheme.onSurface,
                       fontWeight:
                           isSelected ? FontWeight.bold : FontWeight.normal,
                       fontSize: 13,
@@ -260,7 +260,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final colors = CommandColors.of(context);
+    final cmd = CommandTheme.of(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -271,7 +271,8 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
             availableWidth < TrackpadAppBar.compactWidthBreakpoint;
 
         return AppBar(
-          backgroundColor: colors.shell,
+          backgroundColor: cmd.surface,
+          foregroundColor: scheme.onSurface,
           elevation: 0,
           titleSpacing: 8,
           title: Text(
@@ -281,7 +282,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.bold,
-              color: colors.foreground,
+              color: scheme.onSurface,
             ),
           ),
           actions: isCompact
@@ -295,18 +296,18 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                   PopupMenuButton<VoidCallback>(
                     key: const Key('trackpad-overflow-menu-button'),
                     tooltip: tr('Mais opções'),
-                    color: colors.surface,
+                    color: cmd.surface,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: colors.border),
+                      side: BorderSide(color: cmd.border),
                     ),
                     icon: Icon(
                       Icons.more_vert,
                       size: 22,
-                      color: colors.foreground,
+                      color: scheme.onSurface,
                     ),
                     onSelected: (action) => action(),
-                    itemBuilder: (_) => _buildOverflowMenuItems(scheme, colors),
+                    itemBuilder: (_) => _buildOverflowMenuItems(scheme, cmd),
                   ),
                 ]
               : [
@@ -345,7 +346,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                         : tr('Transmitir vídeo'),
                     icon: Icon(
                       streamEnabled ? Icons.videocam : Icons.videocam_off,
-                      color: streamEnabled ? colors.success : colors.muted,
+                      color: streamEnabled ? cmd.success : cmd.muted,
                       size: 20,
                     ),
                     onPressed: onToggleStream,
@@ -361,8 +362,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                         : tr('Mudar para Toque Direto'),
                     icon: Icon(
                       directTouchMode ? Icons.touch_app : Icons.mouse,
-                      color:
-                          directTouchMode ? colors.success : scheme.primary,
+                      color: directTouchMode ? cmd.success : scheme.primary,
                       size: 20,
                     ),
                     onPressed: onToggleInputMode,
@@ -401,48 +401,55 @@ class TrackpadStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = CommandColors.of(context);
+    final cmd = CommandTheme.of(context);
+    final statusTheme = StatusTheme.of(context);
     Color color;
     String text;
     IconData icon;
 
     switch (status) {
       case RemoteInputStatus.connecting:
-        color = colors.warning;
+        color = statusTheme.warning;
         text = tr('Conectando');
         icon = Icons.sync;
         break;
       case RemoteInputStatus.connected:
-        color = colors.success;
+        color = statusTheme.success;
         text = tr('Conectado');
         icon = Icons.check_circle_outline;
         break;
       case RemoteInputStatus.locked:
-        color = colors.danger;
+        color = statusTheme.error;
         text = tr('Bloqueado');
         icon = Icons.lock_outline;
         break;
       case RemoteInputStatus.forbidden:
-        color = colors.warning;
+        color = statusTheme.warning;
         text = tr('Somente leitura');
         icon = Icons.visibility_outlined;
         break;
       case RemoteInputStatus.conflict:
-        color = colors.danger;
+        color = statusTheme.error;
         text = tr('Em uso');
         icon = Icons.warning_amber_rounded;
         break;
       case RemoteInputStatus.expired:
-        color = colors.warning;
+        color = statusTheme.warning;
         text = tr('Expirada');
         icon = Icons.timer_off_outlined;
         break;
       case RemoteInputStatus.error:
-        color = colors.danger;
+        color = statusTheme.error;
         text = tr('Erro');
         icon = Icons.error_outline;
         break;
     }
+
+    final fg = StatusTheme.onTintedSurface(
+      color,
+      cmd.surface,
+      tintAlpha: 0.15,
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -454,12 +461,12 @@ class TrackpadStatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: color),
+          Icon(icon, size: 14, color: fg),
           const SizedBox(width: 4),
           Text(
             text,
             style: TextStyle(
-              color: color,
+              color: fg,
               fontSize: 12,
               fontWeight: FontWeight.bold,
             ),
@@ -581,15 +588,14 @@ class TrackpadPcSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final colors = CommandColors.of(context);
-
+    final cmd = CommandTheme.of(context);
     if (availablePcs.length <= 1) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: colors.surface,
+          color: cmd.surface,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: colors.border),
+          border: Border.all(color: cmd.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -601,7 +607,7 @@ class TrackpadPcSelector extends StatelessWidget {
                 activePc?.name ?? 'PC',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: colors.muted, fontSize: 12),
+                style: TextStyle(color: cmd.muted, fontSize: 12),
               ),
             ),
           ],
@@ -612,10 +618,10 @@ class TrackpadPcSelector extends StatelessWidget {
     return PopupMenuButton<SavedPc>(
       key: const Key('pc-selector-button'),
       tooltip: tr('Selecionar PC'),
-      color: colors.surface,
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: colors.border),
+        side: BorderSide(color: cmd.border),
       ),
       itemBuilder: (context) => availablePcs.map((pc) {
         final isSelected = pc.id == activePc?.id;
@@ -626,13 +632,13 @@ class TrackpadPcSelector extends StatelessWidget {
               Icon(
                 Icons.computer,
                 size: 16,
-                color: isSelected ? scheme.primary : colors.muted,
+                color: isSelected ? scheme.primary : cmd.muted,
               ),
               const SizedBox(width: 8),
               Text(
                 pc.name,
                 style: TextStyle(
-                  color: isSelected ? scheme.primary : colors.foreground,
+                  color: isSelected ? scheme.primary : scheme.onSurface,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
@@ -644,9 +650,9 @@ class TrackpadPcSelector extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: colors.surface,
+          color: cmd.surface,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: colors.border),
+          border: Border.all(color: cmd.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -659,14 +665,14 @@ class TrackpadPcSelector extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: colors.foreground,
+                  color: scheme.onSurface,
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ),
             const SizedBox(width: 2),
-            Icon(Icons.arrow_drop_down, size: 16, color: colors.muted),
+            Icon(Icons.arrow_drop_down, size: 16, color: cmd.muted),
           ],
         ),
       ),
@@ -694,32 +700,38 @@ class TrackpadErrorBanner extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final colors = CommandColors.of(context);
+    final statusTheme = StatusTheme.of(context);
     final String message;
     final Color bannerColor;
     final IconData icon;
 
     if (status == RemoteInputStatus.locked) {
-      bannerColor = colors.danger;
+      bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.');
       icon = Icons.lock_outline;
     } else if (status == RemoteInputStatus.forbidden) {
-      bannerColor = colors.warning;
+      bannerColor = statusTheme.warning;
       message = statusMessage ?? tr('Dispositivo com permissão somente leitura. Controle remoto não permitido.');
       icon = Icons.visibility_outlined;
     } else if (status == RemoteInputStatus.conflict) {
-      bannerColor = colors.danger;
+      bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Outro dispositivo já está controlando esta sessão.');
       icon = Icons.warning_amber_rounded;
     } else if (status == RemoteInputStatus.expired) {
-      bannerColor = colors.warning;
+      bannerColor = statusTheme.warning;
       message = statusMessage ?? tr('Sessão expirada por inatividade (60s). Toque para reconectar.');
       icon = Icons.timer_off_outlined;
     } else {
-      bannerColor = colors.danger;
+      bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Ocorreu um erro na sessão remota.');
       icon = Icons.error_outline;
     }
+
+    final bannerFg = StatusTheme.onTintedSurface(
+      bannerColor,
+      Theme.of(context).scaffoldBackgroundColor,
+      tintAlpha: 0.12,
+    );
 
     return Container(
       width: double.infinity,
@@ -732,13 +744,13 @@ class TrackpadErrorBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, color: bannerColor, size: 20),
+          Icon(icon, color: bannerFg, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
               style: TextStyle(
-                color: bannerColor,
+                color: bannerFg,
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),
@@ -746,7 +758,7 @@ class TrackpadErrorBanner extends StatelessWidget {
           ),
           IconButton(
             icon: const Icon(Icons.refresh, size: 18),
-            color: bannerColor,
+            color: bannerFg,
             tooltip: tr('Tentar reconectar'),
             onPressed: onReconnect,
           ),

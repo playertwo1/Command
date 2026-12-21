@@ -207,6 +207,7 @@ namespace Command.Controllers
         private ActionResult ActionExecutionError(ActionExecutionResult result)
         {
             var status = string.Equals(result.ErrorCode, ActionExecutionResult.UnknownActionCode, System.StringComparison.Ordinal)
+                || string.Equals(result.ErrorCode, ActionExecutionResult.InvalidParametersCode, System.StringComparison.Ordinal)
                 ? 400
                 : 500;
             return StatusCode(status, new

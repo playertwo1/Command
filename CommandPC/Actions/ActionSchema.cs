@@ -88,8 +88,8 @@ namespace Command.Actions
         public static ActionField Text(string key, string label, string? hint = null, string? help = null, bool required = false) =>
             new() { Key = key, Label = label, Kind = FieldKind.Text, Hint = hint, Help = help, Required = required };
 
-        public static ActionField Multiline(string key, string label, string? hint = null, string? help = null) =>
-            new() { Key = key, Label = label, Kind = FieldKind.Multiline, Hint = hint, Help = help };
+        public static ActionField Multiline(string key, string label, string? hint = null, string? help = null, bool required = false, int? maxLength = null) =>
+            new() { Key = key, Label = label, Kind = FieldKind.Multiline, Hint = hint, Help = help, Required = required, Max = maxLength };
 
         public static ActionField Number(string key, string label, double def, double? min = null, double? max = null, string? unit = null, string? help = null) =>
             new() { Key = key, Label = label, Kind = FieldKind.Number, Default = def.ToString(System.Globalization.CultureInfo.InvariantCulture), Min = min, Max = max, Unit = unit, Help = help };
