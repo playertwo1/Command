@@ -276,5 +276,107 @@ void main() {
         expect(find.byType(HotkeyActionEditor), findsOneWidget);
       }
     });
+
+    testWidgets(
+      'announces recording prompt, suppresses modifier-only chatter, announces capture error assertively while keeping focus, and announces captured shortcut',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+
+        final announcements = <Map<String, dynamic>>[];
+        tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          (dynamic message) async {
+            if (message is Map && message['type'] == 'announce') {
+              announcements.add(
+                Map<String, dynamic>.from(message['data'] as Map),
+              );
+            }
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger
+              .setMockDecodedMessageHandler<dynamic>(
+            SystemChannels.accessibility,
+            null,
+          );
+        });
+
+        await tester.pumpWidget(_wrap(
+          HotkeyActionEditor(
+            args: ActionEditorArgs(
+              initial: const {},
+              onChanged: (_) {},
+              suggestLabel: (_) {},
+              suggestIcon: (_) {},
+              remote: false,
+            ),
+          ),
+        ));
+        await tester.pump();
+
+        expect(
+          tester.getSemantics(find.byType(AccessibleStatusRegion).first),
+          matchesSemantics(isLiveRegion: true),
+        );
+        expect(announcements.last['message'], 'Nenhum atalho definido');
+        expect(announcements.last['assertiveness'], isNull);
+
+        // Start recording -> announces prompt politely and focuses recording node.
+        await tester.tap(find.byKey(const Key('hotkey_record_button')));
+        await tester.pump();
+        final recordFocus = FocusManager.instance.primaryFocus;
+        expect(recordFocus?.debugLabel, 'hotkey_record');
+        expect(
+          announcements.last['message'],
+          'Pressione a combinação de teclas…',
+        );
+        expect(announcements.last['assertiveness'], isNull);
+
+        final countAfterRecordStart = announcements.length;
+
+        // Holding modifier keys must NOT emit repeated announcements.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        expect(announcements, hasLength(countAfterRecordStart));
+        expect(recordFocus!.hasFocus, isTrue);
+
+        // Pressing an unsupported key announces _captureError assertively without losing focus.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.capsLock);
+        await tester.pump();
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.capsLock);
+        await tester.pump();
+
+        expect(recordFocus.hasFocus, isTrue);
+        expect(find.byType(AccessibleStatusRegion), findsNWidgets(2));
+        expect(
+          tester.getSemantics(find.byType(AccessibleStatusRegion).last),
+          matchesSemantics(isLiveRegion: true),
+        );
+        expect(
+          announcements.last['message'],
+          'Tecla não suportada para atalho.',
+        );
+        expect(
+          announcements.last['assertiveness'],
+          Assertiveness.assertive.index,
+        );
+
+        // Pressing F5 commits Ctrl+Shift+F5 and announces politely.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.f5);
+        await tester.pump();
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.f5);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+
+        expect(announcements.last['message'], 'Ctrl+Shift+F5');
+        expect(announcements.last['assertiveness'], isNull);
+        handle.dispose();
+      },
+    );
   });
 }

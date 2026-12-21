@@ -1,4 +1,4 @@
-import 'package:command/core/i18n/i18n.dart';
+import 'package:command/core/core.dart';
 import 'package:command/src/home/local_quick_command_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -273,6 +273,45 @@ void main() {
       expect(executedAction!.actionType, 'screenshot.capture');
       expect(executedAction!.targetId, 'primary_monitor');
       expect(find.text('Action "Take Screenshot" completed!'), findsOneWidget);
+    });
+
+    testWidgets('expõe labelText persistente na árvore de semântica mesmo após digitar', (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+
+      try {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: LocalQuickCommandBar(targetPcName: 'WORKSTATION'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(LabeledTextField), findsOneWidget);
+        final field = tester.widget<TextField>(find.byType(TextField));
+        expect(field.decoration?.labelText, 'Quick command');
+        expect(
+          field.decoration?.hintText,
+          'Quick command (e.g. open obsidian, take screenshot)...',
+        );
+
+        await tester.enterText(find.byType(TextField), 'open obsidian');
+        await tester.pump();
+
+        final editable = find.descendant(
+          of: find.byType(LabeledTextField),
+          matching: find.byType(EditableText),
+        );
+        final semantics = tester.getSemantics(editable);
+        expect(semantics.label, contains('Quick command'));
+        expect(semantics.flagsCollection.isTextField, isTrue);
+      } finally {
+        handle.dispose();
+      }
     });
   });
 }

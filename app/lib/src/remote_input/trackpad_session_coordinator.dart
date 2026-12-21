@@ -51,6 +51,8 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   CommandClient? _client;
   SavedPc? _activePc;
   List<SavedPc> _availablePcs;
+  List<DisplayInfo> _displays = const [];
+  String? _selectedDisplayId;
 
   late final PointerInputQueue _pointerQueue;
   late final KeyboardInputQueue _keyboardQueue;
@@ -105,6 +107,20 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   CommandClient? get client => _client;
   SavedPc? get activePc => _activePc;
   List<SavedPc> get availablePcs => List<SavedPc>.unmodifiable(_availablePcs);
+  List<DisplayInfo> get displays => List<DisplayInfo>.unmodifiable(_displays);
+  String? get selectedDisplayId => _selectedDisplayId;
+  DisplayInfo? get activeDisplay {
+    if (_displays.isEmpty) return null;
+    if (_selectedDisplayId != null) {
+      for (final d in _displays) {
+        if (d.id == _selectedDisplayId) return d;
+      }
+    }
+    for (final d in _displays) {
+      if (d.isPrimary) return d;
+    }
+    return _displays.first;
+  }
   RemoteInputStatus get status => _status;
   String? get statusMessage => _statusMessage;
   bool get streamEnabled => _streamEnabled;
@@ -153,6 +169,43 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     await startSession();
   }
 
+  Future<void> loadDisplays() async {
+    final targetClient = _client;
+    if (targetClient == null || _disposed) return;
+    try {
+      final fetched = await targetClient.getDisplays(deviceId: _activePc?.id);
+      if (_disposed || _client != targetClient) return;
+      _displays = fetched;
+      if (_selectedDisplayId != null &&
+          !_displays.any((d) => d.id == _selectedDisplayId)) {
+        _selectedDisplayId = null;
+      }
+      if (_selectedDisplayId == null && _displays.isNotEmpty) {
+        final primary = _displays.firstWhere(
+          (d) => d.isPrimary,
+          orElse: () => _displays.first,
+        );
+        _selectedDisplayId = primary.id;
+      }
+      _streamController.setDisplays(_displays);
+      _streamController.setDisplayId(_selectedDisplayId);
+      _notify();
+    } catch (_) {
+      // Older PC servers without /api/v1/stream/displays stay on single-monitor mode.
+    }
+  }
+
+  void selectDisplay(String displayId) {
+    final normalized = displayId.trim();
+    if (normalized.isEmpty || _selectedDisplayId == normalized) return;
+    _selectedDisplayId = normalized;
+    _streamController.setDisplayId(normalized);
+    if (_streamEnabled && _status == RemoteInputStatus.connected) {
+      startStream();
+    }
+    _notify();
+  }
+
   void startStream() {
     if (!_streamEnabled || _activePc == null) return;
     final pc = _activePc!;
@@ -163,6 +216,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       apiKey: pc.hasPinnedControl ? null : pc.apiKey,
       bearerToken: pc.hasPinnedControl ? pc.controlCredential : null,
       certificatePin: pc.hasPinnedControl ? pc.controlCertificatePin : null,
+      displayId: _selectedDisplayId,
     );
   }
 
@@ -213,7 +267,10 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
         _status = RemoteInputStatus.connected;
         _statusMessage = null;
         _notify();
-        if (!_switchingPc) startStream();
+        if (!_switchingPc) {
+          startStream();
+          unawaited(loadDisplays());
+        }
       }
     } on RemoteInputLockedException catch (e) {
       _clearInputStateOnBlocked();
@@ -300,6 +357,10 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       if (_disposed) return;
 
       _activePc = pc;
+      _displays = const [];
+      _selectedDisplayId = null;
+      _streamController.setDisplays(const []);
+      _streamController.setDisplayId(null);
       _client = _clientForPc?.call(pc) ?? createCommandClientForPc(pc);
       _notify();
     } finally {
@@ -419,6 +480,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
         normalizedX: normalizedX,
         normalizedY: normalizedY,
         deviceId: _activePc?.id,
+        displayId: _selectedDisplayId,
       );
     } catch (e) {
       handleException(e);

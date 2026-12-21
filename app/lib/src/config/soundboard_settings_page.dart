@@ -1,6 +1,8 @@
 import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'integration_settings_widgets.dart';
+
 /// Configuração da soundboard (MyInstants): escolhe o dispositivo de saída "cabo"
 /// (que vai pro Discord/OBS via VB-Cable/Voicemeeter) e um "monitor" opcional (pra você
 /// ouvir), além do volume. O backend toca os sons nesses dispositivos.
@@ -133,29 +135,14 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
                       onChanged: (v) => setState(() => _volume = v),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _busy ? null : _stopTest,
-                            icon: const Icon(Icons.stop),
-                            label: Text(tr('Parar tudo')),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: _busy ? null : _save,
-                            icon: _busy
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2))
-                                : const Icon(Icons.save),
-                            label: Text(tr('Salvar')),
-                          ),
-                        ),
-                      ],
+                    IntegrationActionRow(
+                      busy: _busy,
+                      secondaryLabel: tr('Parar tudo'),
+                      secondaryIcon: Icons.stop,
+                      onSecondaryPressed: _stopTest,
+                      primaryLabel: tr('Salvar'),
+                      primaryIcon: Icons.save,
+                      onPrimaryPressed: _save,
                     ),
                   ],
                 ),
@@ -197,34 +184,24 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
   }
 
   Widget _guideCard() {
-    Widget step(String n, String t) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('$n. ', style: const TextStyle(fontWeight: FontWeight.bold)),
-              Expanded(child: Text(t)),
-            ],
-          ),
-        );
-    return Card(
-      child: ExpansionTile(
-        leading: const Icon(Icons.help_outline),
-        title: Text(tr('Como levar o som pro Discord / live')),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        children: [
-          step('1', tr('Instale o VB-Cable (grátis) e reinicie o PC.')),
-          step('2', tr('Aqui, escolha a saída "cabo" = "CABLE Input (VB-Audio Virtual Cable)".')),
-          step('3', tr('No Discord: Configurações de Voz → Dispositivo de entrada = "CABLE Output".')),
-          step('4', tr('No OBS: adicione uma "Captura de Entrada de Áudio" do "CABLE Output".')),
-          const SizedBox(height: 8),
-          Text(
-            tr('Quer sua voz + os sons juntos no Discord? Use o Voicemeeter pra mixar mic + soundboard '
-                'numa saída virtual só. Na live/OBS mic e cabo entram como fontes separadas.'),
-            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
-          ),
-        ],
-      ),
+    return IntegrationGuideCard(
+      title: tr('Como levar o som pro Discord / live'),
+      steps: [
+        tr('Instale o VB-Cable (grátis) e reinicie o PC.'),
+        tr('Aqui, escolha a saída "cabo" = "CABLE Input (VB-Audio Virtual Cable)".'),
+        tr('No Discord: Configurações de Voz → Dispositivo de entrada = "CABLE Output".'),
+        tr('No OBS: adicione uma "Captura de Entrada de Áudio" do "CABLE Output".'),
+      ],
+      trailing: [
+        const SizedBox(height: 8),
+        Text(
+          tr('Quer sua voz + os sons juntos no Discord? Use o Voicemeeter pra mixar mic + soundboard '
+              'numa saída virtual só. Na live/OBS mic e cabo entram como fontes separadas.'),
+          style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      ],
     );
   }
 }

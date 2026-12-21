@@ -388,6 +388,9 @@ class _ActionsPageState extends State<ActionsPage>
       baseUrl: baseUrl,
       apiKey: apiKey,
       client: client,
+      displays: overviewController.displays,
+      selectedDisplayId: overviewController.selectedDisplayId,
+      onSelectDisplay: (display) => overviewController.selectDisplay(display.id),
     );
   }
 
@@ -549,6 +552,10 @@ class _ActionsPageState extends State<ActionsPage>
                       ? _triggerManualScreenshot
                       : null,
                   capturedViaShortcut: _capturedViaShortcut,
+                  displays: overviewController.displays,
+                  selectedDisplayId: overviewController.selectedDisplayId,
+                  onSelectDisplay: (display) =>
+                      overviewController.selectDisplay(display.id),
                 ),
                 const SizedBox(height: 12),
                 StatusTransferCard(
