@@ -32,7 +32,9 @@ class CommandClient {
   late final PowerClient power = PowerClient(transport);
   late final SecurityUpdatesClient security = SecurityUpdatesClient(transport);
   late final RemoteInputClient remoteInput = RemoteInputClient(transport);
+  late final ClipboardClient clipboard = ClipboardClient(transport);
   late final PairingClient pairing = PairingClient(transport);
+  late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
@@ -151,9 +153,11 @@ class CommandClient {
   Future<List<CommandJob>> getJobs({String? deviceId, int limit = 50}) => appsJobs.getJobs(deviceId: deviceId, limit: limit);
   Future<void> clearJobs({String? deviceId}) => appsJobs.clearJobs(deviceId: deviceId);
 
-  // ---- Screenshots ----
-  Future<ScreenshotInfo> captureScreenshot({required String requestId, String? deviceId}) =>
-      screenshots.captureScreenshot(requestId: requestId, deviceId: deviceId);
+  // ---- Screenshots & Displays ----
+  Future<List<DisplayInfo>> getDisplays({String? deviceId}) =>
+      stream.getDisplays(deviceId: deviceId);
+  Future<ScreenshotInfo> captureScreenshot({required String requestId, String? deviceId, String? displayId}) =>
+      screenshots.captureScreenshot(requestId: requestId, deviceId: deviceId, displayId: displayId);
   Future<Uint8List> getScreenshotBytes(String screenshotId, {String? deviceId}) =>
       screenshots.getScreenshotBytes(screenshotId, deviceId: deviceId);
   String getScreenshotUrl(String screenshotId, {String? deviceId}) =>
@@ -225,11 +229,16 @@ class CommandClient {
   Future<void> endRemoteInputSession({String? deviceId}) => remoteInput.endRemoteInputSession(deviceId: deviceId);
   Future<RemoteControlSessionInfo> getRemoteInputSession({String? deviceId}) => remoteInput.getRemoteInputSession(deviceId: deviceId);
   Future<void> sendMouseMove(double dx, double dy, {String? deviceId}) => remoteInput.sendMouseMove(dx, dy, deviceId: deviceId);
-  Future<void> sendMouseClick(String button, {String action = 'click', double? normalizedX, double? normalizedY, String? deviceId}) =>
-      remoteInput.sendMouseClick(button, action: action, normalizedX: normalizedX, normalizedY: normalizedY, deviceId: deviceId);
+  Future<void> sendMouseClick(String button, {String action = 'click', double? normalizedX, double? normalizedY, String? deviceId, String? displayId}) =>
+      remoteInput.sendMouseClick(button, action: action, normalizedX: normalizedX, normalizedY: normalizedY, deviceId: deviceId, displayId: displayId);
   Future<void> sendMouseScroll(int deltaX, int deltaY, {String? deviceId}) => remoteInput.sendMouseScroll(deltaX, deltaY, deviceId: deviceId);
   Future<void> sendKeyInput(String key, {String? deviceId}) => remoteInput.sendKeyInput(key, deviceId: deviceId);
   Future<void> sendTextInput(String text, {String? deviceId}) => remoteInput.sendTextInput(text, deviceId: deviceId);
+
+  // ---- Clipboard ----
+  Future<ClipboardPayload> getClipboardText() => clipboard.getClipboardText();
+  Future<ClipboardWriteResult> setClipboardText(String text, {bool openUrl = false}) =>
+      clipboard.setClipboardText(text, openUrl: openUrl);
 
   // ---- Pairing ----
   Future<PairingSession> createPairingSession() => pairing.createPairingSession();

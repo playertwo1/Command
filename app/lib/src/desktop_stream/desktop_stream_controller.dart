@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:ui' as ui;
+import 'package:command/core/command_client/models/display_models.dart';
 import 'package:command/core/command_client/pinned_tls_client.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../home/friendly_pc_error.dart';
 import 'screen_coordinate_mapper.dart';
 
 enum StreamQualityPreset {
@@ -69,6 +71,8 @@ class DesktopStreamController extends ChangeNotifier {
   int _fps = 0;
   StreamQualityPreset _preset;
   double _aspectRatio = 16.0 / 9.0;
+  String? _displayId;
+  List<DisplayInfo> _displays = const [];
 
   bool get isPlaying => _isPlaying;
   Uint8List? get latestFrame => _latestFrame;
@@ -76,10 +80,44 @@ class DesktopStreamController extends ChangeNotifier {
   int get fps => _fps;
   StreamQualityPreset get preset => _preset;
   double get aspectRatio => _aspectRatio;
+  String? get displayId => _displayId;
+  List<DisplayInfo> get displays => List<DisplayInfo>.unmodifiable(_displays);
+
+  DisplayInfo? get activeDisplay {
+    if (_displays.isEmpty) return null;
+    if (_displayId != null && _displayId!.isNotEmpty) {
+      for (final d in _displays) {
+        if (d.id == _displayId) return d;
+      }
+    }
+    for (final d in _displays) {
+      if (d.isPrimary) return d;
+    }
+    return _displays.first;
+  }
 
   void setPreset(StreamQualityPreset newPreset) {
     if (_preset == newPreset) return;
     _preset = newPreset;
+    notifyListeners();
+  }
+
+  void setDisplayId(String? displayId) {
+    final normalized = (displayId != null && displayId.trim().isNotEmpty)
+        ? displayId.trim()
+        : null;
+    if (_displayId == normalized) return;
+    _displayId = normalized;
+    notifyListeners();
+  }
+
+  void setDisplays(List<DisplayInfo> displays) {
+    _displays = List<DisplayInfo>.from(displays);
+    if (_displayId != null && !_displays.any((d) => d.id == _displayId)) {
+      _displayId = _displays.isNotEmpty
+          ? _displays.firstWhere((d) => d.isPrimary, orElse: () => _displays.first).id
+          : null;
+    }
     notifyListeners();
   }
 
@@ -110,8 +148,12 @@ class DesktopStreamController extends ChangeNotifier {
     String? apiKey,
     String? bearerToken,
     String? certificatePin,
+    String? displayId,
     http.Client? clientOverride,
   }) async {
+    if (displayId != null) {
+      _displayId = displayId.trim().isEmpty ? null : displayId.trim();
+    }
     final stopping = stop();
     final generation = _generation;
     await stopping;
@@ -132,8 +174,12 @@ class DesktopStreamController extends ChangeNotifier {
 
     final cleanBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
     final sizeLimit = _preset == StreamQualityPreset.fluid ? '&maxShortSide=720' : '';
+    final activeDisplayId = _displayId;
+    final displayQuery = (activeDisplayId != null && activeDisplayId.isNotEmpty)
+        ? '&displayId=${Uri.encodeQueryComponent(activeDisplayId)}'
+        : '';
     final uri = Uri.parse(
-      '$cleanBase/api/stream/desktop?fps=${_preset.fps}&quality=${_preset.quality}&scale=${_preset.scale}$sizeLimit',
+      '$cleanBase/api/stream/desktop?fps=${_preset.fps}&quality=${_preset.quality}&scale=${_preset.scale}$sizeLimit$displayQuery',
     );
 
     try {
@@ -186,7 +232,7 @@ class DesktopStreamController extends ChangeNotifier {
         },
         onError: (e) {
           if (generation == _generation && _isPlaying) {
-            _errorMessage = 'Conexão interrompida: $e';
+            _errorMessage = friendlyPcError(e);
             _isPlaying = false;
             notifyListeners();
           }
@@ -201,7 +247,7 @@ class DesktopStreamController extends ChangeNotifier {
       );
     } catch (e) {
       if (generation != _generation) return;
-      _errorMessage = 'Erro de conexão: $e';
+      _errorMessage = friendlyPcError(e);
       _isPlaying = false;
       notifyListeners();
     }

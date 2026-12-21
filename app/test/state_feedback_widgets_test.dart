@@ -9,6 +9,7 @@ import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:command/src/stream_deck/backup/backup_import_flow.dart';
 import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:material_ui/material_ui.dart';
@@ -121,6 +122,30 @@ class _ControllableClient extends CommandClient {
 }
 
 void main() {
+  List<Map<String, dynamic>> captureAnnouncements(WidgetTester tester) {
+    final announcements = <Map<String, dynamic>>[];
+    tester.binding.defaultBinaryMessenger
+        .setMockDecodedMessageHandler<dynamic>(
+      SystemChannels.accessibility,
+      (dynamic message) async {
+        if (message is Map && message['type'] == 'announce') {
+          announcements.add(
+            Map<String, dynamic>.from(message['data'] as Map),
+          );
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<dynamic>(
+        SystemChannels.accessibility,
+        null,
+      );
+    });
+    return announcements;
+  }
+
   setUp(() {
     AppLanguage.choice.value = 'pt';
     SharedPreferences.setMockInitialValues({
@@ -194,6 +219,140 @@ void main() {
       await tester.pump();
       expect(retried, isTrue);
     });
+
+    testWidgets(
+      'exposes isLiveRegion semantics, maps assertiveness by kind, supports overrides, and preserves focus',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final announcements = captureAnnouncements(tester);
+        final focusNode = FocusNode();
+        addTearDown(focusNode.dispose);
+
+        var kind = SectionStateKind.loading;
+        var title = 'Carregando dados';
+        String? message = 'Aguarde um instante.';
+        var announce = true;
+        Assertiveness? assertivenessOverride;
+        late StateSetter updateState;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: StatefulBuilder(
+              builder: (context, setState) {
+                updateState = setState;
+                return Scaffold(
+                  body: Column(
+                    children: [
+                      ElevatedButton(
+                        focusNode: focusNode,
+                        onPressed: () {},
+                        child: const Text('Keep Focus'),
+                      ),
+                      SectionStateView(
+                        kind: kind,
+                        title: title,
+                        message: message,
+                        announce: announce,
+                        assertiveness: assertivenessOverride,
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        focusNode.requestFocus();
+        await tester.pump();
+        expect(focusNode.hasFocus, isTrue);
+
+        // Loading -> polite live region with combined title + message.
+        expect(
+          tester.getSemantics(find.byType(SectionStateView)),
+          matchesSemantics(isLiveRegion: true),
+        );
+        expect(announcements, hasLength(1));
+        expect(
+          announcements.last['message'],
+          'Carregando dados. Aguarde um instante.',
+        );
+        expect(announcements.last['assertiveness'], isNull);
+
+        // Error -> assertive, focus retained.
+        updateState(() {
+          kind = SectionStateKind.error;
+          title = 'Falha ao carregar';
+          message = 'Sem resposta do PC.';
+        });
+        await tester.pump();
+        expect(focusNode.hasFocus, isTrue);
+        expect(announcements, hasLength(2));
+        expect(
+          announcements.last['message'],
+          'Falha ao carregar. Sem resposta do PC.',
+        );
+        expect(
+          announcements.last['assertiveness'],
+          Assertiveness.assertive.index,
+        );
+
+        // Offline without message -> assertive, title only.
+        updateState(() {
+          kind = SectionStateKind.offline;
+          title = 'PC offline';
+          message = null;
+        });
+        await tester.pump();
+        expect(focusNode.hasFocus, isTrue);
+        expect(announcements, hasLength(3));
+        expect(announcements.last['message'], 'PC offline');
+        expect(
+          announcements.last['assertiveness'],
+          Assertiveness.assertive.index,
+        );
+
+        // Empty -> polite.
+        updateState(() {
+          kind = SectionStateKind.empty;
+          title = 'Nada por aqui';
+          message = '';
+        });
+        await tester.pump();
+        expect(focusNode.hasFocus, isTrue);
+        expect(announcements, hasLength(4));
+        expect(announcements.last['message'], 'Nada por aqui');
+        expect(announcements.last['assertiveness'], isNull);
+
+        // Explicit assertiveness override works.
+        updateState(() {
+          kind = SectionStateKind.loading;
+          title = 'Sincronizando';
+          assertivenessOverride = Assertiveness.assertive;
+        });
+        await tester.pump();
+        expect(announcements, hasLength(5));
+        expect(announcements.last['message'], 'Sincronizando');
+        expect(
+          announcements.last['assertiveness'],
+          Assertiveness.assertive.index,
+        );
+
+        // announce: false suppresses speech while keeping liveRegion semantics.
+        updateState(() {
+          title = 'Estado silencioso';
+          announce = false;
+        });
+        await tester.pump();
+        expect(announcements, hasLength(5));
+        expect(
+          tester.getSemantics(find.byType(SectionStateView)),
+          matchesSemantics(isLiveRegion: true),
+        );
+        handle.dispose();
+      },
+    );
   });
 
   group('runWithBlockingProgress', () {
@@ -588,6 +747,92 @@ void main() {
       expect(find.text('Mídia e Áudio'), findsOneWidget);
       expect(find.text('Nenhum modelo disponível'), findsNothing);
     });
+
+    testWidgets(
+      'SectionStateView consumers expose isLiveRegion semantics and PcDetailPage suppresses duplicate placeholder announcements',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final announcements = captureAnnouncements(tester);
+
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final signalR = _FakeSignalRService();
+        signalR.connectionStatus.value = 'Disconnected';
+        final client = _ControllableClient();
+        final controller = PcOverviewController(
+          signalRServiceOverride: signalR,
+          clientOverride: client,
+          clientForPc: (_) => client,
+        );
+        addTearDown(controller.dispose);
+        await controller.initialize();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: PcDetailPage(
+              controller: controller,
+              signalRService: signalR,
+              client: client,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Both placeholder cards expose isLiveRegion semantics.
+        final stateViews = find.byType(SectionStateView);
+        expect(stateViews, findsNWidgets(2));
+        expect(
+          tester.getSemantics(stateViews.first),
+          matchesSemantics(isLiveRegion: true),
+        );
+        expect(
+          tester.getSemantics(stateViews.last),
+          matchesSemantics(isLiveRegion: true),
+        );
+        // Only the primary card announces so simultaneous cards do not double-speak.
+        final offlineAnnouncements = announcements
+            .where((a) => (a['message'] as String).startsWith('PC offline'))
+            .toList();
+        expect(offlineAnnouncements, hasLength(1));
+        expect(
+          offlineAnnouncements.single['assertiveness'],
+          Assertiveness.assertive.index,
+        );
+
+        // ActivityPage empty state exposes isLiveRegion semantics.
+        announcements.clear();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: ActivityPage(
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+              controller: controller,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SectionStateView), findsOneWidget);
+        expect(
+          tester.getSemantics(find.byType(SectionStateView)),
+          matchesSemantics(isLiveRegion: true),
+        );
+        expect(
+          announcements.any(
+            (a) => a['message'] == 'Nenhuma atividade registrada.',
+          ),
+          isTrue,
+        );
+        handle.dispose();
+      },
+    );
   });
 
   group('ActivityPage pagination and count', () {

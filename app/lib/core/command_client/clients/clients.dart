@@ -1,4 +1,5 @@
 export 'apps_jobs_client.dart';
+export 'clipboard_client.dart';
 export 'diagnostics_client.dart';
 export 'integrations_client.dart';
 export 'media_client.dart';
@@ -11,5 +12,6 @@ export 'routines_client.dart';
 export 'screenshots_client.dart';
 export 'security_updates_client.dart';
 export 'soundboard_client.dart';
+export 'stream_client.dart';
 export 'stream_deck_client.dart';
 export 'transfers_client.dart';

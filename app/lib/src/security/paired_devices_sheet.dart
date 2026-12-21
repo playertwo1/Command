@@ -588,42 +588,49 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
     required Color amethystAccent,
   }) {
     final colors = CommandColors.of(context);
-    return Container(
-      key: Key('role_selector_${device.deviceId}'),
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: colors.shell,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.border),
+    return Semantics(
+      container: true,
+      label: tr(
+        'Permissão do dispositivo {device}',
+        {'device': _deviceDisplayName(device)},
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _buildRoleOption(
-              device: device,
-              wireValue: 'FullControl',
-              label: tr('Controle total'),
-              selected: normalizedRole == 'FullControl',
-              isBusy: isBusy,
-              activeBg: amethystAccent.withValues(alpha: 0.22),
-              activeBorder: amethystAccent.withValues(alpha: 0.55),
-              activeFg: amethystAccent,
+      child: Container(
+        key: Key('role_selector_${device.deviceId}'),
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: colors.shell,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: colors.border),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _buildRoleOption(
+                device: device,
+                wireValue: 'FullControl',
+                label: tr('Controle total'),
+                selected: normalizedRole == 'FullControl',
+                isBusy: isBusy,
+                activeBg: amethystAccent.withValues(alpha: 0.22),
+                activeBorder: amethystAccent.withValues(alpha: 0.55),
+                activeFg: amethystAccent,
+              ),
             ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: _buildRoleOption(
-              device: device,
-              wireValue: 'ViewerOnly',
-              label: tr('Somente leitura'),
-              selected: normalizedRole == 'ViewerOnly',
-              isBusy: isBusy,
-              activeBg: colors.elevated,
-              activeBorder: colors.border,
-              activeFg: colors.foreground,
+            const SizedBox(width: 4),
+            Expanded(
+              child: _buildRoleOption(
+                device: device,
+                wireValue: 'ViewerOnly',
+                label: tr('Somente leitura'),
+                selected: normalizedRole == 'ViewerOnly',
+                isBusy: isBusy,
+                activeBg: colors.elevated,
+                activeBorder: colors.border,
+                activeFg: colors.foreground,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
