@@ -536,11 +536,10 @@ void main() {
       expect(size.width, greaterThanOrEqualTo(24.0));
       expect(size.height, greaterThanOrEqualTo(24.0));
 
-      // WCAG 2.2 SC 4.1.2: button role, localized label, preserved child duration text, and live toggled state.
+      // WCAG 2.2 SC 4.1.2: button role, localized label merged with child duration text, and live toggled state.
       final initialData =
           tester.getSemantics(durationSurface).getSemanticsData();
-      expect(initialData.label, 'Toggle remaining time');
-      expect(tester.getSemantics(durationText).label, '05:00');
+      expect(initialData.label, 'Toggle remaining time\n05:00');
       expect(initialData.flagsCollection.isButton, isTrue);
       expect(initialData.flagsCollection.isEnabled, Tristate.isTrue);
       expect(initialData.flagsCollection.isToggled, Tristate.isFalse);
@@ -597,8 +596,7 @@ void main() {
       expect(find.text('-04:00'), findsOneWidget);
       final toggledData =
           tester.getSemantics(durationSurface).getSemanticsData();
-      expect(toggledData.label, 'Toggle remaining time');
-      expect(tester.getSemantics(durationText).label, '-04:00');
+      expect(toggledData.label, 'Toggle remaining time\n-04:00');
       expect(toggledData.flagsCollection.isToggled, Tristate.isTrue);
 
       // Space toggles back -> total duration (05:00) and toggled=false.
@@ -607,8 +605,7 @@ void main() {
       expect(find.text('05:00'), findsOneWidget);
       final untoggledData =
           tester.getSemantics(durationSurface).getSemanticsData();
-      expect(untoggledData.label, 'Toggle remaining time');
-      expect(tester.getSemantics(durationText).label, '05:00');
+      expect(untoggledData.label, 'Toggle remaining time\n05:00');
       expect(untoggledData.flagsCollection.isToggled, Tristate.isFalse);
 
       handle.dispose();
