@@ -37,6 +37,7 @@ namespace Command
             services.AddSingleton<IScreenStreamService, ScreenStreamService>();
             services.AddSingleton<IDestinationFolderStore>(DestinationFolderStore.Shared);
             services.AddSingleton<ITransferService, TransferService>();
+            services.AddSingleton<ISharePushService, SharePushService>();
             services.AddSingleton<IWindowsServiceMonitor, WindowsServiceMonitor>();
             services.AddSingleton<ITopProcessesService, TopProcessesService>();
             services.AddSingleton<IWebhookNotificationService, WebhookNotificationService>();
