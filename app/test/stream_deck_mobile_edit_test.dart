@@ -359,13 +359,15 @@ void main() {
       expect(find.byType(Scaffold), findsOneWidget);
       expect(find.byType(AppBar), findsOneWidget);
       expect(find.byType(FullscreenFab), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byKey(const ValueKey('deck_skeleton_grid')), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('Nenhum perfil encontrado'), findsNothing);
 
       // Após resolver o cache vazio, enquanto getProfiles() segue pendente.
       await tester.pump();
       await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byKey(const ValueKey('deck_skeleton_grid')), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('Nenhum perfil encontrado'), findsNothing);
       final editButtonWhileLoading = tester.widget<IconButton>(
         find.ancestor(
@@ -379,6 +381,7 @@ void main() {
       completer.complete([client.profile]);
       await tester.pumpAndSettle();
 
+      expect(find.byKey(const ValueKey('deck_skeleton_grid')), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('Teste'), findsOneWidget);
       final editButtonLoaded = tester.widget<IconButton>(
@@ -481,7 +484,8 @@ void main() {
       await tester.pump();
 
       // Durante loading em tela cheia: sem AppBar, mas FullscreenFab acessível.
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byKey(const ValueKey('deck_skeleton_grid')), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.byType(AppBar), findsNothing);
       expect(find.byTooltip('Sair de tela cheia'), findsOneWidget);
 
@@ -557,7 +561,13 @@ void main() {
 
       expect(find.byType(Scaffold), findsOneWidget);
       expect(find.byType(FullscreenFab), findsOneWidget);
-      expect(find.byIcon(Icons.wifi_off), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('deck_error_banner')),
+          matching: find.byIcon(Icons.wifi_off),
+        ),
+        findsOneWidget,
+      );
       expect(find.byIcon(Icons.refresh), findsOneWidget);
       expect(find.text('Nenhum perfil encontrado'), findsNothing);
     },

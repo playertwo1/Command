@@ -12,7 +12,8 @@ namespace Command.Models
         [Required] string Button,
         string? Action = "click",
         double? NormalizedX = null,
-        double? NormalizedY = null);
+        double? NormalizedY = null,
+        string? DisplayId = null);
 
     public sealed record MouseScrollRequest(
         int DeltaX = 0,
@@ -36,6 +37,7 @@ namespace Command.Models
         public string? Action { get; set; }
         public double? NormalizedX { get; set; }
         public double? NormalizedY { get; set; }
+        public string? DisplayId { get; set; }
 
         public int? DeltaX { get; set; }
         public int? DeltaY { get; set; }

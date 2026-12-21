@@ -1,3 +1,4 @@
+import 'package:command/core/theme/command_colors.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -112,7 +113,8 @@ class AccessibleSurface extends StatefulWidget {
     if (contrastRatio(scheme.onSurface, bg) >= 3.0) {
       return scheme.onSurface;
     }
-    return bg.computeLuminance() > 0.5 ? Colors.black : Colors.white;
+    final colors = CommandColors.of(context);
+    return bg.computeLuminance() > 0.5 ? colors.mediaCanvas : colors.onScrim;
   }
 
   @override
@@ -249,6 +251,7 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
     } else {
       interactiveChild = GestureDetector(
         behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
         onTapDown: widget.onTapDown,
         onTapUp: widget.onTapUp,
         onTapCancel: widget.onTapCancel,

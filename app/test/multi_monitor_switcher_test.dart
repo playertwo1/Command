@@ -1,0 +1,555 @@
+import 'dart:typed_data';
+import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/desktop_stream/desktop_live_stream_viewer.dart';
+import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/home/pc_overview_controller.dart';
+import 'package:command/src/home/status_screenshot_card.dart';
+import 'package:command/src/remote_input/trackpad_header_widgets.dart';
+import 'package:command/src/remote_input/trackpad_session_coordinator.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
+
+const _display1 = DisplayInfo(
+  id: 'DISPLAY1',
+  index: 1,
+  name: 'Monitor 1',
+  isPrimary: true,
+  x: 0,
+  y: 0,
+  width: 1920,
+  height: 1080,
+);
+
+const _display2 = DisplayInfo(
+  id: 'DISPLAY2',
+  index: 2,
+  name: 'Monitor 2',
+  isPrimary: false,
+  x: 1920,
+  y: 0,
+  width: 2560,
+  height: 1440,
+);
+
+class _FakeMultiMonitorClient extends CommandClient {
+  _FakeMultiMonitorClient() : super(baseUrl: 'https://test.deck');
+
+  List<DisplayInfo> displaysToReturn = const [_display1, _display2];
+  int getDisplaysCalls = 0;
+  final List<Map<String, dynamic>> clickCalls = [];
+  final List<String?> screenshotDisplayIds = [];
+
+  @override
+  Future<List<DisplayInfo>> getDisplays({String? deviceId}) async {
+    getDisplaysCalls++;
+    return displaysToReturn;
+  }
+
+  @override
+  Future<RemoteControlSessionInfo> startRemoteInputSession({
+    String? deviceId,
+  }) async {
+    return RemoteControlSessionInfo(
+      sessionId: 'sess-mm',
+      deviceId: deviceId ?? 'dev-mm',
+      timeoutSeconds: 60,
+      isActive: true,
+    );
+  }
+
+  @override
+  Future<void> endRemoteInputSession({String? deviceId}) async {}
+
+  @override
+  Future<void> sendMouseClick(
+    String button, {
+    String action = 'click',
+    double? normalizedX,
+    double? normalizedY,
+    String? deviceId,
+    String? displayId,
+  }) async {
+    clickCalls.add({
+      'button': button,
+      'action': action,
+      'normalizedX': normalizedX,
+      'normalizedY': normalizedY,
+      'deviceId': deviceId,
+      'displayId': displayId,
+    });
+  }
+
+  @override
+  Future<ScreenshotInfo> captureScreenshot({
+    required String requestId,
+    String? deviceId,
+    String? displayId,
+  }) async {
+    screenshotDisplayIds.add(displayId);
+    return ScreenshotInfo(
+      id: 'sc_mm_1',
+      requestId: requestId,
+      width: displayId == 'DISPLAY2' ? 2560 : 1920,
+      height: displayId == 'DISPLAY2' ? 1440 : 1080,
+      sizeBytes: 1024,
+      createdAtUtc: DateTime.utc(2026, 12, 19),
+      expiresAtUtc: DateTime.utc(2026, 12, 19, 0, 10),
+    );
+  }
+
+  @override
+  Future<Uint8List> getScreenshotBytes(
+    String screenshotId, {
+    String? deviceId,
+  }) async =>
+      Uint8List.fromList([0x89, 0x50, 0x4E, 0x47]);
+
+  @override
+  Future<List<AllowedApp>> getApps() async => [];
+
+  @override
+  Future<List<CommandJob>> getJobs({String? deviceId, int limit = 50}) async =>
+      [];
+}
+
+class _TrackingStreamController extends DesktopStreamController {
+  final List<Map<String, dynamic>> startCalls = [];
+  bool fakePlaying = false;
+
+  @override
+  bool get isPlaying => fakePlaying;
+
+  @override
+  Future<void> start({
+    required String baseUrl,
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+    String? displayId,
+    http.Client? clientOverride,
+  }) async {
+    if (displayId != null) {
+      setDisplayId(displayId);
+    }
+    fakePlaying = true;
+    startCalls.add({
+      'baseUrl': baseUrl,
+      'displayId': displayId ?? this.displayId,
+    });
+    notifyListeners();
+  }
+
+  @override
+  Future<void> stop() async {
+    fakePlaying = false;
+    await super.stop();
+  }
+}
+
+void main() {
+  group('DisplayInfo model & API clients', () {
+    test('DisplayInfo parses JSON and formats labels', () {
+      final d = DisplayInfo.fromJson({
+        'id': 'DISPLAY2',
+        'index': 2,
+        'name': 'Monitor 2',
+        'isPrimary': false,
+        'x': -1920,
+        'y': 0,
+        'width': 2560,
+        'height': 1440,
+      });
+
+      expect(d.id, 'DISPLAY2');
+      expect(d.index, 2);
+      expect(d.name, 'Monitor 2');
+      expect(d.isPrimary, isFalse);
+      expect(d.x, -1920);
+      expect(d.y, 0);
+      expect(d.width, 2560);
+      expect(d.height, 1440);
+      expect(d.shortLabel, '2');
+      expect(d.resolutionLabel, '2560x1440');
+      expect(d.toJson()['id'], 'DISPLAY2');
+    });
+
+    test('StreamClient.getDisplays calls GET /api/v1/stream/displays', () async {
+      final dio = Dio();
+      RequestOptions? lastRequest;
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            lastRequest = options;
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: [
+                  {
+                    'id': 'DISPLAY1',
+                    'index': 1,
+                    'name': 'Monitor 1',
+                    'isPrimary': true,
+                    'x': 0,
+                    'y': 0,
+                    'width': 1920,
+                    'height': 1080,
+                  },
+                  {
+                    'id': 'DISPLAY2',
+                    'index': 2,
+                    'name': 'Monitor 2',
+                    'isPrimary': false,
+                    'x': 1920,
+                    'y': 0,
+                    'width': 2560,
+                    'height': 1440,
+                  },
+                ],
+              ),
+            );
+          },
+        ),
+      );
+
+      final client = CommandClient(baseUrl: 'https://test.deck', dio: dio);
+      final displays = await client.getDisplays();
+
+      expect(lastRequest?.method, 'GET');
+      expect(lastRequest?.path, '/api/v1/stream/displays');
+      expect(displays, hasLength(2));
+      expect(displays[0].id, 'DISPLAY1');
+      expect(displays[0].isPrimary, isTrue);
+      expect(displays[1].id, 'DISPLAY2');
+      expect(displays[1].width, 2560);
+    });
+
+    test('RemoteInputClient.sendMouseClick includes displayId only when set',
+        () async {
+      final dio = Dio();
+      final bodies = <Map<String, dynamic>>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            bodies.add(Map<String, dynamic>.from(options.data as Map));
+            handler.resolve(
+              Response(requestOptions: options, statusCode: 200, data: {}),
+            );
+          },
+        ),
+      );
+
+      final client = CommandClient(baseUrl: 'https://test.deck', dio: dio);
+      await client.sendMouseClick(
+        'left',
+        normalizedX: 0.5,
+        normalizedY: 0.25,
+        displayId: 'DISPLAY2',
+      );
+      await client.sendMouseClick(
+        'left',
+        normalizedX: 0.5,
+        normalizedY: 0.25,
+      );
+
+      expect(bodies[0]['displayId'], 'DISPLAY2');
+      expect(bodies[1].containsKey('displayId'), isFalse);
+    });
+
+    test('ScreenshotsClient.captureScreenshot includes displayId only when set',
+        () async {
+      final dio = Dio();
+      final bodies = <Map<String, dynamic>>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            bodies.add(Map<String, dynamic>.from(options.data as Map));
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {
+                  'id': 'sc-1',
+                  'requestId': 'req-1',
+                  'width': 2560,
+                  'height': 1440,
+                  'sizeBytes': 512,
+                  'createdAtUtc': '2026-12-19T00:00:00Z',
+                  'expiresAtUtc': '2026-12-19T00:10:00Z',
+                },
+              ),
+            );
+          },
+        ),
+      );
+
+      final client = CommandClient(baseUrl: 'https://test.deck', dio: dio);
+      await client.captureScreenshot(
+        requestId: 'req-1',
+        displayId: 'DISPLAY2',
+      );
+      await client.captureScreenshot(requestId: 'req-2');
+
+      expect(bodies[0]['displayId'], 'DISPLAY2');
+      expect(bodies[1].containsKey('displayId'), isFalse);
+    });
+  });
+
+  group('DesktopStreamController display state', () {
+    test('tracks displays, defaults to primary, and falls back on removal', () {
+      final controller = DesktopStreamController();
+      addTearDown(controller.dispose);
+
+      expect(controller.displays, isEmpty);
+      expect(controller.displayId, isNull);
+      expect(controller.activeDisplay, isNull);
+
+      controller.setDisplays(const [_display1, _display2]);
+      expect(controller.displays, hasLength(2));
+      expect(controller.activeDisplay?.id, 'DISPLAY1');
+
+      controller.setDisplayId('DISPLAY2');
+      expect(controller.displayId, 'DISPLAY2');
+      expect(controller.activeDisplay?.id, 'DISPLAY2');
+
+      // Disconnected display falls back to primary
+      controller.setDisplays(const [_display1]);
+      expect(controller.displayId, 'DISPLAY1');
+      expect(controller.activeDisplay?.id, 'DISPLAY1');
+    });
+  });
+
+  group('TrackpadSessionCoordinator multi-monitor flow', () {
+    test('loads displays, switches active display, restarts stream and tags clicks',
+        () async {
+      final client = _FakeMultiMonitorClient();
+      final streamController = _TrackingStreamController();
+      addTearDown(streamController.dispose);
+
+      const pc = SavedPc(
+        id: 'pc-1',
+        name: 'Studio PC',
+        ip: '192.168.1.10',
+        port: '4787',
+        apiKey: 'secret',
+      );
+
+      final coordinator = TrackpadSessionCoordinator(
+        client: client,
+        initialPc: pc,
+        streamController: streamController,
+        clientForPc: (_) => client,
+      );
+      addTearDown(coordinator.dispose);
+
+      await coordinator.startSession();
+      await coordinator.loadDisplays();
+      expect(coordinator.displays, hasLength(2));
+      expect(coordinator.selectedDisplayId, 'DISPLAY1');
+      expect(streamController.startCalls, isNotEmpty);
+
+      coordinator.selectDisplay(_display2.id);
+      expect(coordinator.selectedDisplayId, 'DISPLAY2');
+      expect(streamController.startCalls.last['displayId'], 'DISPLAY2');
+
+      await coordinator.sendDirectMouseClick(
+        'left',
+        normalizedX: 0.4,
+        normalizedY: 0.6,
+      );
+      expect(client.clickCalls.last['displayId'], 'DISPLAY2');
+      expect(client.clickCalls.last['normalizedX'], 0.4);
+      expect(client.clickCalls.last['normalizedY'], 0.6);
+    });
+  });
+
+  group('PcOverviewController multi-monitor flow', () {
+    test('fetches displays and passes selected displayId to captureScreenshot',
+        () async {
+      final client = _FakeMultiMonitorClient();
+      final controller = PcOverviewController(
+        clientOverride: client,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.fetchDisplays();
+      expect(controller.displays, hasLength(2));
+      expect(controller.selectedDisplayId, 'DISPLAY1');
+
+      controller.selectDisplay(_display2.id);
+      expect(controller.selectedDisplayId, 'DISPLAY2');
+      expect(controller.streamController.displayId, 'DISPLAY2');
+
+      await controller.captureScreenshot();
+      expect(client.screenshotDisplayIds, contains('DISPLAY2'));
+    });
+  });
+
+  group('Monitor switcher UI widgets', () {
+    Widget wrap(Widget child) => MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(body: child),
+        );
+
+    testWidgets(
+        'TrackpadAppBar hides selector on single monitor and shows on multi-monitor',
+        (tester) async {
+      DisplayInfo? selected;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            appBar: TrackpadAppBar(
+              streamEnabled: false,
+              directTouchMode: false,
+              streamPreset: StreamQualityPreset.medium,
+              activePc: null,
+              availablePcs: const [],
+              displays: const [_display1],
+              selectedDisplayId: 'DISPLAY1',
+              status: RemoteInputStatus.connected,
+              onSelectPreset: (_) {},
+              onToggleStream: () {},
+              onToggleInputMode: () {},
+              onSelectPc: (_) {},
+              onSelectDisplay: (d) => selected = d,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byKey(const Key('display-selector-button')), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            appBar: TrackpadAppBar(
+              streamEnabled: false,
+              directTouchMode: false,
+              streamPreset: StreamQualityPreset.medium,
+              activePc: null,
+              availablePcs: const [],
+              displays: const [_display1, _display2],
+              selectedDisplayId: 'DISPLAY1',
+              status: RemoteInputStatus.connected,
+              onSelectPreset: (_) {},
+              onToggleStream: () {},
+              onToggleInputMode: () {},
+              onSelectPc: (_) {},
+              onSelectDisplay: (d) => selected = d,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byKey(const Key('display-selector-button')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('display-selector-button')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('Monitor 2').last);
+      await tester.pumpAndSettle();
+
+      expect(selected?.id, 'DISPLAY2');
+    });
+
+    testWidgets(
+        'DesktopLiveStreamViewer hides selector on single monitor and shows on multi-monitor',
+        (tester) async {
+      final streamController = _TrackingStreamController();
+      addTearDown(streamController.dispose);
+      DisplayInfo? selected;
+
+      await tester.pumpWidget(
+        wrap(
+          DesktopLiveStreamViewer(
+            controller: streamController,
+            baseUrl: 'https://test.deck',
+            displays: const [_display1],
+            selectedDisplayId: 'DISPLAY1',
+            onSelectDisplay: (d) => selected = d,
+          ),
+        ),
+      );
+
+      expect(find.byKey(const Key('live-stream-display-selector')), findsNothing);
+
+      await tester.pumpWidget(
+        wrap(
+          DesktopLiveStreamViewer(
+            controller: streamController,
+            baseUrl: 'https://test.deck',
+            displays: const [_display1, _display2],
+            selectedDisplayId: 'DISPLAY1',
+            onSelectDisplay: (d) => selected = d,
+          ),
+        ),
+      );
+
+      expect(
+        find.byKey(const Key('live-stream-display-selector')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('live-stream-display-selector')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('Monitor 2').last);
+      await tester.pumpAndSettle();
+
+      expect(selected?.id, 'DISPLAY2');
+    });
+
+    testWidgets(
+        'StatusScreenshotCard hides selector on single monitor and shows on multi-monitor',
+        (tester) async {
+      DisplayInfo? selected;
+
+      await tester.pumpWidget(
+        wrap(
+          StatusScreenshotCard(
+            lastScreenshot: null,
+            lastScreenshotBytes: null,
+            capturing: false,
+            error: null,
+            onCapture: () {},
+            displays: const [_display1],
+            selectedDisplayId: 'DISPLAY1',
+            onSelectDisplay: (d) => selected = d,
+          ),
+        ),
+      );
+
+      expect(find.byKey(const Key('screenshot-display-selector')), findsNothing);
+
+      await tester.pumpWidget(
+        wrap(
+          StatusScreenshotCard(
+            lastScreenshot: null,
+            lastScreenshotBytes: null,
+            capturing: false,
+            error: null,
+            onCapture: () {},
+            displays: const [_display1, _display2],
+            selectedDisplayId: 'DISPLAY1',
+            onSelectDisplay: (d) => selected = d,
+          ),
+        ),
+      );
+
+      expect(
+        find.byKey(const Key('screenshot-display-selector')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('screenshot-display-selector')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('Monitor 2').last);
+      await tester.pumpAndSettle();
+
+      expect(selected?.id, 'DISPLAY2');
+    });
+  });
+}

@@ -231,6 +231,21 @@ class MobileNotificationService {
   static const String actionsTapPayload = 'command://notification/actions';
   static const String audioTapPayload = 'command://notification/audio';
   static const String wolSetupPayload = 'command://shortcut/wol_setup';
+  static const String workModeTapPayload = 'command://shortcut/work_mode';
+
+  /// Constrói a URI de deep-link `command://shortcut/work_mode` com `routineId` opcional codificado.
+  static String workModePayload({String? routineId}) {
+    final trimmed = routineId?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return workModeTapPayload;
+    }
+    return Uri(
+      scheme: 'command',
+      host: 'shortcut',
+      path: '/work_mode',
+      queryParameters: {'routineId': trimmed},
+    ).toString();
+  }
 
   final Map<String, SharePushPayload> _sharePushes = {};
 

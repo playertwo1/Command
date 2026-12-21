@@ -2,6 +2,7 @@ import 'package:command/core/i18n/i18n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'color_contrast.dart';
+import 'command_colors.dart';
 import 'deck_theme.dart';
 import 'status_theme.dart';
 
@@ -95,19 +96,34 @@ const kThemePresets = <ThemePreset>[
   ),
 ];
 
+/// Opção de cor de destaque com nome localizável para leitores de tela e tooltips.
+@immutable
+class AccentChoice {
+  const AccentChoice({
+    required this.color,
+    required String name,
+  }) : ptName = name;
+
+  final Color color;
+
+  /// Nome em português (chave de tradução); a interface usa [name].
+  final String ptName;
+  String get name => tr(ptName);
+}
+
 /// Cores oferecidas para trocar o destaque do tema.
-const kAccentChoices = <Color>[
-  Color(0xFFA78BFA), // ametista (Command)
-  Color(0xFF42A5F5), // azul
-  Color(0xFF4FC3F7), // ciano
-  Color(0xFF26A69A), // verde-água
-  Color(0xFF66BB6A), // verde
-  Color(0xFFFFB300), // âmbar
-  Color(0xFFFF7043), // laranja
-  Color(0xFFEF5350), // vermelho
-  Color(0xFFEC407A), // rosa
-  Color(0xFFAB47BC), // roxo
-  Color(0xFF7E57C2), // violeta
+const kAccentChoices = <AccentChoice>[
+  AccentChoice(color: Color(0xFFA78BFA), name: 'Ametista'),
+  AccentChoice(color: Color(0xFF42A5F5), name: 'Azul'),
+  AccentChoice(color: Color(0xFF4FC3F7), name: 'Ciano'),
+  AccentChoice(color: Color(0xFF26A69A), name: 'Verde-água'),
+  AccentChoice(color: Color(0xFF66BB6A), name: 'Verde'),
+  AccentChoice(color: Color(0xFFFFB300), name: 'Âmbar'),
+  AccentChoice(color: Color(0xFFFF7043), name: 'Laranja'),
+  AccentChoice(color: Color(0xFFEF5350), name: 'Vermelho'),
+  AccentChoice(color: Color(0xFFEC407A), name: 'Rosa'),
+  AccentChoice(color: Color(0xFFAB47BC), name: 'Roxo'),
+  AccentChoice(color: Color(0xFF7E57C2), name: 'Violeta'),
 ];
 
 /// Nome localizado de cada cor de destaque de [kAccentChoices].
@@ -187,6 +203,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
   }
 
   DeckTheme deck;
+  CommandColors commandColors;
   StatusTheme status;
   Color scaffold;
   Color cardBorderColor;
@@ -215,6 +232,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     );
     cardBorderColor = outlineStroke;
     scaffold = preset.background;
+    commandColors = CommandColors.fromPreset(preset, scheme);
     deck = DeckTheme(
       tileStyle: style,
       background: preset.background,
@@ -243,6 +261,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     scheme = scheme.copyWith(outlineVariant: lightOutlineStroke);
     cardBorderColor = lightOutlineStroke;
     scaffold = scheme.surface;
+    commandColors = CommandColors.fromScheme(scheme);
     deck = DeckTheme.fromScheme(scheme, style: style);
     status = StatusTheme.fromScheme(
       scheme,
@@ -250,9 +269,43 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     );
   }
 
+  final baseTextTheme =
+      dark ? Typography.material2021().white : Typography.material2021().black;
+  final textTheme = baseTextTheme.copyWith(
+    headlineSmall: baseTextTheme.headlineSmall?.copyWith(
+      fontSize: 26,
+      fontWeight: FontWeight.w600,
+      height: 32 / 26,
+    ),
+    titleMedium: baseTextTheme.titleMedium?.copyWith(
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+    ),
+    bodyMedium: baseTextTheme.bodyMedium?.copyWith(
+      fontSize: 14,
+      height: 20 / 14,
+    ),
+    bodySmall: baseTextTheme.bodySmall?.copyWith(
+      fontSize: 12,
+      height: 16 / 12,
+    ),
+    labelMedium: baseTextTheme.labelMedium?.copyWith(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      height: 16 / 12,
+    ),
+    labelSmall: baseTextTheme.labelSmall?.copyWith(
+      fontSize: 12,
+      fontWeight: FontWeight.w500,
+      height: 16 / 12,
+      letterSpacing: 0.2,
+    ),
+  );
+
   return ThemeData(
     colorScheme: scheme,
     scaffoldBackgroundColor: scaffold,
+    textTheme: textTheme,
     cardTheme: CardThemeData(
       color: dark ? preset.tile : null,
       shape: RoundedRectangleBorder(
@@ -267,6 +320,6 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       backgroundColor: scaffold,
       surfaceTintColor: Colors.transparent,
     ),
-    extensions: [deck, status],
+    extensions: [deck, commandColors, status],
   );
 }

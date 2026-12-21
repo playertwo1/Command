@@ -286,6 +286,12 @@ const Map<String, String> enScreens = {
   'Clique Direito': 'Right Click',
   'Digite o texto para enviar ao PC...': 'Type text to send to the PC...',
   'Digite aqui — enviado em tempo real ao PC...': 'Type here — sent live to the PC...',
+  'Digitação ao vivo': 'Live typing',
+  'Digitação ao vivo para o PC': 'Live typing to PC',
+  'Texto para enviar ao PC': 'Text to send to PC',
+  'Comando rápido': 'Quick command',
+  'Permissão do dispositivo': 'Device permission',
+  'Permissão do dispositivo {device}': 'Device permission for {device}',
   'Compor': 'Compose',
   'Enviar texto': 'Send text',
   'Trackpad & Teclado': 'Trackpad & Keyboard',
@@ -1041,6 +1047,10 @@ const Map<String, String> enScreens = {
   'Link enviado para o celular.': 'Link sent to phone.',
   'Não foi possível enviar para o celular.': 'Could not send to phone.',
   'O envio para o celular só pode ser iniciado localmente neste PC.': 'Send to phone can only be started locally on this PC.',
+
+  // Multi-monitor display switcher
+  'Selecionar monitor': 'Select display',
+  'Principal': 'Primary',
 
   // Dispositivos Pareados (Centro de Segurança)
   'Gerenciar Dispositivos Pareados': 'Manage Paired Devices',
