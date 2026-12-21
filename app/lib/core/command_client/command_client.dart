@@ -130,7 +130,7 @@ class CommandClient {
   @Deprecated('Use typed domain client methods instead.')
   Future<dynamic> deleteJson(String path) => transport.deleteJson(path);
   Future<void> executeAction(DeckAction action) => streamDeck.executeAction(action);
-  Future<Map<String, int>?> getLayout() => streamDeck.getLayout();
+  Future<Map<String, int>> getLayout() => streamDeck.getLayout();
   Future<void> saveLayout(int rows, int columns) => streamDeck.saveLayout(rows, columns);
 
   // ---- Soundboard ----
