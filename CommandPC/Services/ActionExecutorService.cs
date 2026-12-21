@@ -80,6 +80,13 @@ namespace Command.Services
                 };
                 await provider.ExecuteAsync(context);
             }
+            catch (ArgumentException ex)
+            {
+                _logger.LogWarning(ex, "Invalid parameters for action {Type}", action.Type);
+                return ActionExecutionResult.Fail(
+                    ActionExecutionResult.InvalidParametersCode,
+                    ex.Message);
+            }
 #pragma warning disable CA1031 // Fronteira de execucao de provedores de acao traduz falhas em ActionExecutionResult.Fail
             catch (Exception ex)
             {
