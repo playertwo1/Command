@@ -20,6 +20,7 @@ import '../services/health_alert_service.dart';
 import '../services/signalr_service.dart';
 import '../services/wake_on_lan_service.dart';
 import '../transfers/android_share_upload_helper.dart';
+import '../transfers/share_text_sheet.dart';
 import 'friendly_pc_error.dart';
 import 'pc_dashboard_card.dart';
 import 'pc_detail_page.dart';
@@ -335,16 +336,31 @@ class _StatusPageState extends State<StatusPage>
         final source = await androidShareUploadChannel
             .invokeMapMethod<String, dynamic>('next');
         if (source == null) break;
+        final isText = source['type'] == 'text';
         final client = overviewController.targetClient;
         if (client == null || !mounted) {
-          await releaseAndroidSharedFile(source['id'] as String);
+          if (!isText && source['id'] != null) {
+            await releaseAndroidSharedFile(source['id'] as String);
+          }
           if (client == null && mounted) {
             showShareErrorSnackBar(
               context,
-              tr('Pareie um PC e compartilhe o arquivo novamente.'),
+              isText
+                  ? tr('Pareie um PC e compartilhe o texto novamente.')
+                  : tr('Pareie um PC e compartilhe o arquivo novamente.'),
             );
           }
           if (!mounted) return;
+        } else if (isText) {
+          final text = source['text'] as String? ?? '';
+          if (text.isNotEmpty && mounted) {
+            await _showTextShareSheet(
+              client: client,
+              target: overviewController.targetPc,
+              text: text,
+              subject: source['subject'] as String?,
+            );
+          }
         } else {
           await showAndroidShareUpload(
             context: context,
@@ -369,6 +385,25 @@ class _StatusPageState extends State<StatusPage>
     } finally {
       if (mounted) overviewController.setUploadingInbound(false);
     }
+  }
+
+  Future<void> _showTextShareSheet({
+    required CommandClient client,
+    required SavedPc? target,
+    required String text,
+    String? subject,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => ShareTextSheet(
+        text: text,
+        subject: subject,
+        client: client,
+        targetPc: target,
+      ),
+    );
   }
 
   Future<void> _handleSwitchPc(SavedPc pc) async {
