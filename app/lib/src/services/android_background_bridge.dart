@@ -3,6 +3,7 @@ import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
+import 'package:command/src/services/call_audio_service.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/notification_mirroring_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
@@ -401,6 +402,62 @@ class BackgroundActionExecutor {
       );
     }
   }
+
+  /// Encaminha um evento sanitizado de estado de ligação (`ringing`, `offhook`, `idle`)
+  /// do Android para o PC pareado via HTTPS autenticado.
+  Future<BackgroundActionResult> forwardCallState(
+    Map<String, dynamic> args,
+  ) async {
+    final pc = await _loadCurrentPc();
+    if (pc == null) {
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'no_pc_paired',
+      );
+    }
+
+    final payload = CallAudioService.prepareCallStatePayload(args);
+    if (payload == null) {
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'invalid_call_state',
+      );
+    }
+
+    final client = _clientFactory(pc);
+    try {
+      final response = await client.sendCallState(payload);
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(CallAudioService.pcUpdateRequiredPrefKey, false);
+      } catch (_) {}
+      return BackgroundActionResult(
+        ok: response.accepted,
+        message: '',
+        errorCode: response.accepted ? null : response.action,
+      );
+    } on CallAudioUnsupportedException {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(CallAudioService.pcUpdateRequiredPrefKey, true);
+      } catch (_) {}
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'pc_update_required',
+      );
+    } catch (_) {
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'forward_failed',
+      );
+    } finally {
+      client.close();
+    }
+  }
 }
 
 /// Entry-point headless chamado pelo `BackgroundFlutterBridge.kt` em widgets e Quick Settings tiles.
@@ -436,6 +493,13 @@ Future<void> commandBackgroundEntryPoint() async {
           ? Map<String, dynamic>.from(call.arguments as Map)
           : const <String, dynamic>{};
       final result = await executor.forwardMirroredNotification(args);
+      return result.toMap();
+    }
+    if (call.method == 'callStateChanged') {
+      final args = call.arguments is Map
+          ? Map<String, dynamic>.from(call.arguments as Map)
+          : const <String, dynamic>{};
+      final result = await executor.forwardCallState(args);
       return result.toMap();
     }
     throw MissingPluginException('Method ${call.method} not implemented');

@@ -1,4 +1,5 @@
 export 'apps_jobs_client.dart';
+export 'call_audio_client.dart';
 export 'diagnostics_client.dart';
 export 'integrations_client.dart';
 export 'media_client.dart';

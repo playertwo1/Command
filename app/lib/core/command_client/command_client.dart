@@ -35,6 +35,7 @@ class CommandClient {
   late final PairingClient pairing = PairingClient(transport);
   late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
+  late final CallAudioClient callAudio = CallAudioClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
       : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -244,4 +245,14 @@ class CommandClient {
     MirroredNotificationPayload payload,
   ) =>
       notifications.mirrorNotification(payload);
+
+  // ---- Call Audio Policy ----
+  Future<CallStateEventResult> sendCallState(CallStateEventPayload payload) =>
+      callAudio.sendCallState(payload);
+  Future<CallAudioPolicyState> getCallAudioState() =>
+      callAudio.getCallAudioState();
+  Future<CallStateEventResult> resumeCallAudio() =>
+      callAudio.resumeCallAudio();
+  Future<CallStateEventResult> dismissCallAudio() =>
+      callAudio.dismissCallAudio();
 }

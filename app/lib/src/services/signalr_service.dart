@@ -247,6 +247,7 @@ class SignalRService {
   final connectionStatus = signal<String>("Disconnected");
   final isRevoked = signal<bool>(false);
   final lastSeen = signal<DateTime?>(null);
+  final callAudioState = signal<CallAudioPolicyState?>(null);
   /// Updates [systemStats] and records the client-side collection timestamp.
   void recordSystemStats(SystemStats stats, {DateTime? collectedAt}) {
     final timestamp = collectedAt ?? DateTime.now();
@@ -738,6 +739,18 @@ class SignalRService {
           _logger.info('Media update: ${update['sessionId']}');
         } catch (e) {
           _logger.warning('Error parsing ReceiveMediaState: $e');
+        }
+      }
+    });
+
+    // Política de áudio durante ligação (banner ativo / retomado no PC).
+    _hubConnection?.on('ReceiveCallAudioState', (arguments) {
+      if (arguments != null && arguments.isNotEmpty && arguments[0] is Map) {
+        try {
+          final map = Map<String, dynamic>.from(arguments[0] as Map);
+          callAudioState.value = CallAudioPolicyState.fromJson(map);
+        } catch (e) {
+          _logger.warning('Error parsing ReceiveCallAudioState: $e');
         }
       }
     });
