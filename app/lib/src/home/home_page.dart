@@ -95,7 +95,7 @@ class HomePageState extends State<HomePage> {
     });
     // No web o foco é configurar o deck; não precisa do polling de mixer.
     if (!kIsWeb) {
-      controller.startPolling();
+      if (_ownsController) controller.startPolling();
       overviewController.initialize();
       _initAndroidBridges();
     }
@@ -179,8 +179,9 @@ class HomePageState extends State<HomePage> {
     }
     final pageBody = Watch((context) {
       final deckOnly = ThemeController.instance.deckOnly.value;
-      final isAudioLoading =
-          controller.isLoading.value && controller.outputs.value.isEmpty;
+      final isAudioLoading = controller.isLoading.value &&
+          controller.outputs.value.isEmpty &&
+          controller.inputs.value.isEmpty;
       final err = controller.error.value ?? '';
       // 401/403 = pareamento invalido: retry so falha de novo. Oferece voltar
       // ao pareamento pra nao prender o usuario nesta tela. Outros erros (PC
@@ -194,19 +195,12 @@ class HomePageState extends State<HomePage> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  isAuthError
-                      ? tr(
-                          'O PC não reconheceu este aparelho (a chave mudou ou é de outro PC).\nPareie de novo pelo QR.',
-                        )
-                      : tr('Erro: {error}', {'error': err}),
+                  tr(
+                    'O PC não reconheceu este aparelho (a chave mudou ou é de outro PC).\nPareie de novo pelo QR.',
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
-                if (!isAuthError)
-                  ElevatedButton(
-                    onPressed: controller.fetchOutputs,
-                    child: Text(tr('Tentar novamente')),
-                  ),
                 TextButton.icon(
                   onPressed: () =>
                       Navigator.of(context).pushReplacementNamed('/config'),
@@ -278,7 +272,7 @@ class HomePageState extends State<HomePage> {
                   ),
                   actions: [
                     TextButton(
-                      onPressed: controller.fetchOutputs,
+                      onPressed: controller.refreshAudio,
                       child: Text(tr('Tentar novamente')),
                     ),
                   ],

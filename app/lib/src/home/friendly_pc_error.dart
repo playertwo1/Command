@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:command/core/core.dart';
+import 'package:http/http.dart' as http;
 
 /// Erro de rede em texto que diz o que fazer, sem despejar a exceção do Dio (ref. Command b4647a6).
 String friendlyPcError(Object e) {
@@ -20,6 +24,11 @@ String friendlyPcError(Object e) {
     final data = e.response?.data;
     if (data is Map && data['error'] != null) return data['error'].toString();
     return tr('O PC recusou o pedido (HTTP {status}).', {'status': '$status'});
+  }
+  if (e is SocketException || e is TimeoutException || e is http.ClientException) {
+    return tr(
+      'O PC não respondeu. Confira se o Command está aberto nele e se os dois estão na mesma rede.',
+    );
   }
   // StateError é lançado pelo próprio app com texto já traduzido; o resto é interno.
   if (e is StateError) return e.message;

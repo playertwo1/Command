@@ -336,11 +336,17 @@ class TrackpadKeyboardPanel extends StatelessWidget {
 
   final TrackpadKeyboardController controller;
   final bool wrapShortcuts;
+  final VoidCallback? onSendClipboard;
+  final VoidCallback? onPullClipboard;
+  final bool clipboardEnabled;
 
   const TrackpadKeyboardPanel({
     super.key,
     required this.controller,
     this.wrapShortcuts = false,
+    this.onSendClipboard,
+    this.onPullClipboard,
+    this.clipboardEnabled = true,
   });
 
   Widget _buildShortcutGroup({
@@ -457,6 +463,64 @@ class TrackpadKeyboardPanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (onSendClipboard != null || onPullClipboard != null) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('trackpad-send-clipboard-button'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colors.foreground,
+                      side: BorderSide(color: colors.border),
+                      backgroundColor: colors.elevated,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    icon: Icon(
+                      Icons.upload_rounded,
+                      size: 16,
+                      color: scheme.primary,
+                    ),
+                    label: Text(
+                      tr('Enviar área de transferência'),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: clipboardEnabled ? onSendClipboard : null,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('trackpad-pull-clipboard-button'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colors.foreground,
+                      side: BorderSide(color: colors.border),
+                      backgroundColor: colors.elevated,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    icon: Icon(
+                      Icons.download_rounded,
+                      size: 16,
+                      color: colors.success,
+                    ),
+                    label: Text(
+                      tr('Trazer do PC'),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: clipboardEnabled ? onPullClipboard : null,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
           Row(
             children: [
               ChoiceChip(

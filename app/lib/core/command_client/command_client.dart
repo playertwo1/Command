@@ -32,6 +32,7 @@ class CommandClient {
   late final PowerClient power = PowerClient(transport);
   late final SecurityUpdatesClient security = SecurityUpdatesClient(transport);
   late final RemoteInputClient remoteInput = RemoteInputClient(transport);
+  late final ClipboardClient clipboard = ClipboardClient(transport);
   late final PairingClient pairing = PairingClient(transport);
   late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
@@ -233,6 +234,11 @@ class CommandClient {
   Future<void> sendMouseScroll(int deltaX, int deltaY, {String? deviceId}) => remoteInput.sendMouseScroll(deltaX, deltaY, deviceId: deviceId);
   Future<void> sendKeyInput(String key, {String? deviceId}) => remoteInput.sendKeyInput(key, deviceId: deviceId);
   Future<void> sendTextInput(String text, {String? deviceId}) => remoteInput.sendTextInput(text, deviceId: deviceId);
+
+  // ---- Clipboard ----
+  Future<ClipboardPayload> getClipboardText() => clipboard.getClipboardText();
+  Future<ClipboardWriteResult> setClipboardText(String text, {bool openUrl = false}) =>
+      clipboard.setClipboardText(text, openUrl: openUrl);
 
   // ---- Pairing ----
   Future<PairingSession> createPairingSession() => pairing.createPairingSession();

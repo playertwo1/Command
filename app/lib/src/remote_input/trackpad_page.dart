@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
@@ -83,6 +84,7 @@ class _TrackpadPageState extends State<TrackpadPage>
 
   PageRoute<dynamic>? _route;
   bool _createdLocalController = false;
+  bool _clipboardBusy = false;
 
   @override
   void initState() {
@@ -225,11 +227,105 @@ class _TrackpadPageState extends State<TrackpadPage>
     }
   }
 
+  String _clipboardPreview(String text) {
+    final compact = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (compact.length <= 48) return compact;
+    return '${compact.substring(0, 48)}…';
+  }
+
+  void _showClipboardSnackBar(String message, {bool isSuccess = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isSuccess ? StatusTheme.of(context).success : null,
+      ),
+    );
+  }
+
+  Future<void> _sendClipboardToPc() async {
+    final client = _sessionCoordinator.client;
+    if (_clipboardBusy || client == null) return;
+    setState(() => _clipboardBusy = true);
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text;
+      if (text == null || text.isEmpty) {
+        _showClipboardSnackBar(
+          tr('A área de transferência deste dispositivo está vazia.'),
+        );
+        return;
+      }
+      if (utf8.encode(text).length > kMaxClipboardUtf8Bytes) {
+        _showClipboardSnackBar(tr('O texto excede o limite de 64 KiB.'));
+        return;
+      }
+      await client.setClipboardText(text);
+      _showClipboardSnackBar(
+        tr('Área de transferência enviada para o PC ({chars} caracteres).', {
+          'chars': '${text.length}',
+        }),
+        isSuccess: true,
+      );
+    } on ClipboardTooLargeException {
+      _showClipboardSnackBar(tr('O texto excede o limite de 64 KiB.'));
+    } on ClipboardUnauthorizedException {
+      _showClipboardSnackBar(
+        tr('Permissão expirada. Confira o pareamento com o PC.'),
+      );
+    } catch (_) {
+      _showClipboardSnackBar(
+        tr('Não foi possível enviar o texto para o PC. Confira a conexão.'),
+      );
+    } finally {
+      if (mounted) setState(() => _clipboardBusy = false);
+    }
+  }
+
+  Future<void> _pullPcClipboard() async {
+    final client = _sessionCoordinator.client;
+    if (_clipboardBusy || client == null) return;
+    setState(() => _clipboardBusy = true);
+    try {
+      final payload = await client.getClipboardText();
+      if (!payload.hasText || payload.text == null || payload.text!.isEmpty) {
+        _showClipboardSnackBar(
+          tr('A área de transferência do PC não contém texto.'),
+        );
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: payload.text!));
+      _showClipboardSnackBar(
+        tr('Texto do PC copiado: "{preview}"', {
+          'preview': _clipboardPreview(payload.text!),
+        }),
+        isSuccess: true,
+      );
+    } on ClipboardTooLargeException {
+      _showClipboardSnackBar(
+        tr('A área de transferência do PC excede o limite de 64 KiB.'),
+      );
+    } on ClipboardUnauthorizedException {
+      _showClipboardSnackBar(
+        tr('Permissão expirada. Confira o pareamento com o PC.'),
+      );
+    } catch (_) {
+      _showClipboardSnackBar(
+        tr('Não foi possível ler a área de transferência do PC. Confira a conexão.'),
+      );
+    } finally {
+      if (mounted) setState(() => _clipboardBusy = false);
+    }
+  }
+
   Widget _buildKeyboardPanel({bool wrapShortcuts = false}) {
     if (!_keyboardController.showPanel) return const SizedBox.shrink();
     return TrackpadKeyboardPanel(
       controller: _keyboardController,
       wrapShortcuts: wrapShortcuts,
+      onSendClipboard: _sendClipboardToPc,
+      onPullClipboard: _pullPcClipboard,
+      clipboardEnabled: !_clipboardBusy && _sessionCoordinator.client != null,
     );
   }
 
