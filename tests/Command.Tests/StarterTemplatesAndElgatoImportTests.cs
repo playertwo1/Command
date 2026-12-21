@@ -51,6 +51,35 @@ namespace Command.Tests
         }
 
         [Fact]
+        public void ListTemplates_OrdersZeroSetupTemplatesBeforeIntegrationDependentOnes()
+        {
+            var config = CreateTempConfig(out var dir);
+            try
+            {
+                var service = new StarterTemplateService(config);
+                var ids = service.ListTemplates().Select(t => t.Id).ToList();
+
+                Assert.Equal(
+                    new[]
+                    {
+                        "media-audio",
+                        "productivity",
+                        "system-monitor",
+                        "vs-code",
+                        "obs-studio",
+                        "discord",
+                        "spotify",
+                        "streaming",
+                    },
+                    ids);
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        [Fact]
         public void AppSpecificTemplates_ExposeAutoSwitchAppsRequiredIntegrationAndNativeActions()
         {
             var config = CreateTempConfig(out var dir);

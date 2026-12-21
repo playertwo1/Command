@@ -1,8 +1,9 @@
 import 'dart:convert';
 
 import 'package:command/core/command_client/models/power_models.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:command/src/connection/constants.dart';
+import 'package:command/src/services/notification_mirroring_service.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Um PC pareado com este celular (Perfil de PC - Command v0.2 Fase S7).
@@ -266,6 +267,7 @@ class PcStore {
         await prefs.remove(_currentKey);
         await prefs.remove(Constants.ipAddrKey);
         await prefs.remove(Constants.apiKeyKey);
+        await NotificationMirroringService.syncActivePcTarget(null);
       }
     }
   }
@@ -301,6 +303,9 @@ class PcStore {
       }
       rethrow;
     }
+    if (currentId == pcId) {
+      await NotificationMirroringService.syncActivePcTarget(list[index]);
+    }
     return true;
   }
 
@@ -335,6 +340,7 @@ class PcStore {
     final prefs = await SharedPreferences.getInstance();
     if (currentId == pcId) {
       await prefs.setString(Constants.ipAddrKey, newIp);
+      await NotificationMirroringService.syncActivePcTarget(list[index]);
     }
 
     return true;
@@ -361,6 +367,12 @@ class PcStore {
         p.id == pc.id ? p.copyWith(lastConnectedAt: now) : p,
     ];
     await _save(updated);
+
+    final latestPc = updated.where((p) => p.id == pc.id).firstOrNull ?? pc;
+    final credential = pc.controlCredential ?? await _readCredentialSafe(pc.id);
+    await NotificationMirroringService.syncActivePcTarget(
+      latestPc.copyWith(controlCredential: credential),
+    );
   }
 
   /// Chave de preferência separada por PC (cache do deck, último perfil).
