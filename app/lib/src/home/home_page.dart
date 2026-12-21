@@ -69,6 +69,8 @@ class HomePageState extends State<HomePage> {
   int selectedIndex = 0;
   bool _showRoutineBindingPrompt = false;
   void Function()? _deckOnlyCleanup;
+  void Function()? _ringDialogCleanup;
+  bool _ringDialogOpen = false;
   StreamSubscription<AndroidShortcutRequest>? _shortcutSub;
   StreamSubscription<SharePushPayload>? _sharePushSub;
   SharePushHandler? _sharePushHandler;
@@ -101,6 +103,65 @@ class HomePageState extends State<HomePage> {
       if (_ownsController) controller.startPolling();
       overviewController.initialize();
       _initAndroidBridges();
+      final signalR = _resolveSignalRService();
+      if (signalR != null) {
+        _ringDialogCleanup = effect(() {
+          final ringing = signalR.isPhoneRinging.value;
+          untracked(() => _syncRingDialog(signalR, ringing));
+        });
+      }
+    }
+  }
+
+  SignalRService? _resolveSignalRService() {
+    if (widget.signalRService != null) return widget.signalRService;
+    try {
+      return Injector.get<SignalRService>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _syncRingDialog(SignalRService signalR, bool ringing) {
+    if (!mounted) return;
+    if (ringing && !_ringDialogOpen) {
+      _ringDialogOpen = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !signalR.isPhoneRinging.value) {
+          _ringDialogOpen = false;
+          return;
+        }
+        unawaited(_showRingDialog(signalR));
+      });
+    } else if (!ringing && _ringDialogOpen) {
+      _ringDialogOpen = false;
+      Navigator.of(context, rootNavigator: true).maybePop();
+    }
+  }
+
+  Future<void> _showRingDialog(SignalRService signalR) async {
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        useRootNavigator: true,
+        builder: (dialogContext) => AlertDialog(
+          icon: const Icon(Icons.notifications_active, size: 36),
+          title: Text(tr('Encontrando este dispositivo')),
+          content: Text(tr('O PC acionou o alarme deste celular.')),
+          actions: [
+            FilledButton.icon(
+              onPressed: () {
+                unawaited(signalR.stopPhoneRing());
+              },
+              icon: const Icon(Icons.alarm_off),
+              label: Text(tr('Parar alarme')),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _ringDialogOpen = false;
     }
   }
 
@@ -235,6 +296,7 @@ class HomePageState extends State<HomePage> {
     _shortcutSub?.cancel();
     _shortcutRequestNotifier.dispose();
     _deckOnlyCleanup?.call();
+    _ringDialogCleanup?.call();
     if (_ownsController) controller.dispose();
     _ownedOverviewController?.dispose();
     _pageController.dispose();

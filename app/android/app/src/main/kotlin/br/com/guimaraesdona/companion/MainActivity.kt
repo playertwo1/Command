@@ -36,6 +36,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val pending = ArrayDeque<PendingShare>()
     private var channel: MethodChannel? = null
     private var shortcutChannel: MethodChannel? = null
+    private var phoneCompanionPlugin: PhoneCompanionPlugin? = null
     private var notificationMirrorChannel: MethodChannel? = null
     private var pendingShortcutUri: String? = null
     private var picker: MethodChannel.Result? = null
@@ -57,6 +58,8 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/share_upload")
         shortcutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHORTCUTS_CHANNEL)
+        phoneCompanionPlugin?.dispose()
+        phoneCompanionPlugin = PhoneCompanionPlugin(this, flutterEngine.dartExecutor.binaryMessenger)
         notificationMirrorChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             NOTIFICATION_MIRROR_CHANNEL,
@@ -291,6 +294,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        phoneCompanionPlugin?.dispose()
+        phoneCompanionPlugin = null
         channel?.setMethodCallHandler(null)
         shortcutChannel?.setMethodCallHandler(null)
         notificationMirrorChannel?.setMethodCallHandler(null)
