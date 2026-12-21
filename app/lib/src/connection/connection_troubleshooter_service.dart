@@ -268,9 +268,13 @@ class ConnectionTroubleshooterService {
       checks[3] = checks[3].copyWith(
         status: TroubleshootStatus.warning,
         summary: tr('Nenhum IP de PC salvo ou descoberto para testar /api/ping.'),
-        remediation: tr(
-          'Pareie o PC pelo QR Code na bandeja do Windows ou informe o IP manualmente em Configurações.',
-        ),
+        remediation: kIsWeb
+            ? tr(
+                'Pareie o PC pelo QR Code na bandeja do Windows ou informe o IP manualmente em Configurações.',
+              )
+            : tr(
+                'Abra "Parear dispositivo (QR)…" no ícone da bandeja do Windows e escaneie o código no app.',
+              ),
         durationMs: 0,
       );
     } else {
@@ -425,9 +429,13 @@ class ConnectionTroubleshooterService {
       return base.copyWith(
         status: TroubleshootStatus.warning,
         summary: tr('Nenhum IP de PC salvo para comparar a sub-rede.'),
-        remediation: tr(
-          'Escaneie o QR Code na bandeja do Windows ou digite o IP do PC em Configurações.',
-        ),
+        remediation: kIsWeb
+            ? tr(
+                'Escaneie o QR Code na bandeja do Windows ou digite o IP do PC em Configurações.',
+              )
+            : tr(
+                'Abra "Parear dispositivo (QR)…" no ícone da bandeja do Windows e escaneie o código no app.',
+              ),
         durationMs: elapsedMs,
       );
     }

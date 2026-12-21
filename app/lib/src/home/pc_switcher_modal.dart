@@ -56,13 +56,7 @@ class PcSwitcherModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
-    final activeBadgeFg = StatusTheme.onTintedSurface(
-      status.accent,
-      theme.colorScheme.surface,
-      tintAlpha: 0.2,
-      minRatio: kWcagMinNormalTextContrast,
-    );
+    final primary = theme.colorScheme.primary;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
@@ -70,31 +64,18 @@ class PcSwitcherModal extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.computer,
-                      color: status.accent,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      tr('Computadores Pareados'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                AccessibleIconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  tooltip: tr('Fechar'),
-                  onPressed: onClose,
-                ),
-              ],
+            AccessibleSectionHeader.sheet(
+              leading: Icon(
+                Icons.computer,
+                color: primary,
+                size: 22,
+              ),
+              title: tr('Computadores Pareados'),
+              trailing: AccessibleIconButton(
+                icon: const Icon(Icons.close, size: 20),
+                tooltip: tr('Fechar'),
+                onPressed: onClose,
+              ),
             ),
             const SizedBox(height: 12),
             for (final pc in savedPcs) ...[
@@ -105,7 +86,7 @@ class PcSwitcherModal extends StatelessWidget {
                       ? Icons.radio_button_checked
                       : Icons.radio_button_unchecked,
                   color: pc.id == currentPc?.id
-                      ? status.accent
+                      ? primary
                       : theme.colorScheme.onSurfaceVariant,
                 ),
                 title: Text(
@@ -130,15 +111,15 @@ class PcSwitcherModal extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: status.accent.withValues(alpha: 0.2),
+                          color: primary.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           tr('Ativo'),
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: activeBadgeFg,
+                            color: primary,
                           ),
                         ),
                       )

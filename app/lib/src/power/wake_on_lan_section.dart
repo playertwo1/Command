@@ -2,8 +2,6 @@ import 'package:command/core/core.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'power_card_colors.dart';
-
 class WakeConfigSummaryCard extends StatelessWidget {
   const WakeConfigSummaryCard({
     super.key,
@@ -20,9 +18,10 @@ class WakeConfigSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = PowerCardColors.accentOf(context);
-    final success = PowerCardColors.successOf(context);
-    final error = PowerCardColors.errorOf(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    final colors = CommandColors.of(context);
+    final success = colors.success;
+    final error = colors.danger;
 
     final currentConfig = config;
     final configured = currentConfig != null && currentConfig.isConfigured;
@@ -38,7 +37,7 @@ class WakeConfigSummaryCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: configured
-            ? PowerCardColors.buttonBg
+            ? colors.elevated
             : error.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
@@ -71,8 +70,8 @@ class WakeConfigSummaryCard extends StatelessWidget {
                           'effectivePcName': effectivePcName,
                         }),
                   style: TextStyle(
-                    color: configured ? Colors.white : error,
-                    fontSize: 11,
+                    color: configured ? colors.foreground : error,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -154,10 +153,11 @@ class WakeStatusBanner extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final accent = PowerCardColors.accentOf(context);
-    final success = PowerCardColors.successOf(context);
-    final warning = PowerCardColors.warningOf(context);
-    final error = PowerCardColors.errorOf(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    final colors = CommandColors.of(context);
+    final success = colors.success;
+    final warning = colors.warning;
+    final error = colors.danger;
 
     final (String title, Color color, IconData icon) = switch (status) {
       WakeVerificationStatus.sending => (
@@ -219,7 +219,7 @@ class WakeStatusBanner extends StatelessWidget {
                   key: const ValueKey('wol-cancel-button'),
                   onPressed: onCancel,
                   style: TextButton.styleFrom(
-                    foregroundColor: Colors.white70,
+                    foregroundColor: colors.muted,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     minimumSize: const Size(0, 28),
                   ),
@@ -234,8 +234,8 @@ class WakeStatusBanner extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               summary!,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: colors.foreground,
                 fontSize: 12,
                 height: 1.3,
               ),
@@ -248,7 +248,7 @@ class WakeStatusBanner extends StatelessWidget {
               value: attempt > 0
                   ? (attempt / maxAttempts).clamp(0.0, 1.0)
                   : null,
-              backgroundColor: Colors.white12,
+              backgroundColor: colors.border,
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ],
@@ -256,10 +256,10 @@ class WakeStatusBanner extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               tr('Passos de verificação:'),
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: colors.foreground,
                 fontWeight: FontWeight.w600,
-                fontSize: 11,
+                fontSize: 12,
               ),
             ),
             const SizedBox(height: 4),
@@ -268,9 +268,9 @@ class WakeStatusBanner extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   '• $step',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 11,
+                  style: TextStyle(
+                    color: colors.muted,
+                    fontSize: 12,
                     height: 1.3,
                   ),
                 ),

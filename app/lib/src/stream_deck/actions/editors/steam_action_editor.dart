@@ -69,6 +69,7 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final colors = CommandColors.of(context);
     final selected = _games.where((g) => g.$1 == _appId).firstOrNull;
     final visible = _games
         .where((g) => g.$2.toLowerCase().contains(_filter.toLowerCase()))
@@ -131,8 +132,7 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
                   selected: isSelected,
                   title: Text(g.$2, overflow: TextOverflow.ellipsis),
                   trailing: isSelected
-                      ? Icon(Icons.check_circle,
-                          color: StatusTheme.of(context).success)
+                      ? Icon(Icons.check_circle, color: colors.success)
                       : const Icon(Icons.add_circle_outline),
                   onTap: () => _pick(g),
                 );

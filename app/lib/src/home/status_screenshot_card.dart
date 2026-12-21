@@ -29,17 +29,7 @@ class StatusScreenshotCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
-    final errorFg = StatusTheme.onTintedSurface(
-      status.error,
-      theme.colorScheme.surface,
-      tintAlpha: 0.12,
-    );
-    final captureBtnFg =
-        contrastRatio(Colors.white, status.accent) >=
-            contrastRatio(Colors.black, status.accent)
-        ? Colors.white
-        : Colors.black;
+    final colors = CommandColors.of(context);
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
@@ -62,7 +52,7 @@ class StatusScreenshotCard extends StatelessWidget {
                     Icon(
                       Icons.photo_camera_outlined,
                       size: 20,
-                      color: status.accent,
+                      color: theme.colorScheme.primary,
                     ),
                     const SizedBox(width: 8),
                     Text(
@@ -93,8 +83,8 @@ class StatusScreenshotCard extends StatelessWidget {
 
             if (capturing && lastScreenshot != null) ...[
               LinearProgressIndicator(
-                color: status.accent,
-                backgroundColor: status.accent.withValues(alpha: 0.18),
+                color: theme.colorScheme.primary,
+                backgroundColor: colors.border.withValues(alpha: 0.4),
               ),
               const SizedBox(height: 10),
             ],
@@ -103,17 +93,17 @@ class StatusScreenshotCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: status.error.withValues(alpha: 0.12),
+                  color: colors.danger.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: status.error.withValues(alpha: 0.3),
+                    color: colors.danger.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
                   children: [
                     Icon(
                       Icons.lock_outline,
-                      color: errorFg,
+                      color: colors.danger,
                       size: 20,
                     ),
                     const SizedBox(width: 10),
@@ -121,7 +111,7 @@ class StatusScreenshotCard extends StatelessWidget {
                       child: Text(
                         error!,
                         style: TextStyle(
-                          color: errorFg,
+                          color: colors.danger,
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                         ),
@@ -140,7 +130,7 @@ class StatusScreenshotCard extends StatelessWidget {
                   constraints: const BoxConstraints(maxHeight: 180),
                   width: double.infinity,
                   decoration: BoxDecoration(
-                    color: Colors.black26,
+                    color: colors.mediaCanvas,
                     border: Border.all(
                       color: theme.colorScheme.outlineVariant.withValues(
                         alpha: 0.4,
@@ -162,7 +152,7 @@ class StatusScreenshotCard extends StatelessWidget {
                     '${lastScreenshot!.width}x${lastScreenshot!.height} · ${(lastScreenshot!.sizeBytes / 1024).toStringAsFixed(1)} KB',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                   ),
                   Text(
@@ -171,9 +161,9 @@ class StatusScreenshotCard extends StatelessWidget {
                         : tr('Válido por 10 min'),
                     style: TextStyle(
                       color: lastScreenshot!.isExpired
-                          ? status.error
-                          : status.success,
-                      fontSize: 11,
+                          ? colors.danger
+                          : colors.success,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -186,7 +176,7 @@ class StatusScreenshotCard extends StatelessWidget {
                     Icon(
                       Icons.bolt,
                       size: 14,
-                      color: status.accent,
+                      color: theme.colorScheme.primary,
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -263,8 +253,8 @@ class StatusScreenshotCard extends StatelessWidget {
                 width: double.infinity,
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: status.accent,
-                    foregroundColor: captureBtnFg,
+                    backgroundColor: theme.colorScheme.primary,
+                    foregroundColor: theme.colorScheme.onPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
@@ -276,7 +266,7 @@ class StatusScreenshotCard extends StatelessWidget {
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: captureBtnFg,
+                            color: theme.colorScheme.onPrimary,
                           ),
                         )
                       : const Icon(Icons.camera_alt, size: 18),

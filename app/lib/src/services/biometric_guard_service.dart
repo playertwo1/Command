@@ -230,4 +230,3 @@ class BiometricGuardService extends ChangeNotifier {
     return diff == 0;
   }
 }
-

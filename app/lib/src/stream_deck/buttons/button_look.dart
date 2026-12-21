@@ -218,7 +218,7 @@ class ButtonLook {
       height: size,
       gaplessPlayback: true,
       errorBuilder: (ctx, __, ___) =>
-          Icon(Icons.error, color: StatusTheme.of(ctx).error),
+          Icon(Icons.error, color: CommandColors.of(ctx).danger),
     );
   }
 

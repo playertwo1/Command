@@ -629,7 +629,7 @@ class _HotkeyActionEditorState extends State<HotkeyActionEditor> {
                       Chip(
                         label: Text(
                           tr('Legado (SendKeys)'),
-                          style: const TextStyle(fontSize: 11),
+                          style: const TextStyle(fontSize: 12),
                         ),
                         visualDensity: VisualDensity.compact,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,

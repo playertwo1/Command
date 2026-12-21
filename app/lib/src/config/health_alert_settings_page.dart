@@ -56,14 +56,10 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
     );
     await _service.saveThresholds(newThresholds);
     if (mounted) {
-      final status = StatusTheme.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            tr('Limiares de alerta salvos com sucesso!'),
-            style: TextStyle(color: bestForegroundColor(status.success)),
-          ),
-          backgroundColor: status.success,
+          content: Text(tr('Limiares de alerta salvos com sucesso!')),
+          backgroundColor: CommandColors.of(context).success,
         ),
       );
       Navigator.of(context).pop();
@@ -73,6 +69,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = CommandColors.of(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -105,7 +102,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             max: 100,
             divisions: 50,
             icon: Icons.memory,
-            activeColor: StatusTheme.of(context).accent,
+            activeColor: theme.colorScheme.primary,
             semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _cpu = v),
           ),
@@ -120,7 +117,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             max: 100,
             divisions: 50,
             icon: Icons.storage,
-            activeColor: const Color(0xFF38BDF8),
+            activeColor: colors.info,
             semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _ram = v),
           ),
@@ -135,7 +132,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             max: 105,
             divisions: 45,
             icon: Icons.thermostat,
-            activeColor: StatusTheme.of(context).warning,
+            activeColor: colors.warning,
             semanticFormatterCallback: (v) => '${v.round()}°C',
             onChanged: (v) => setState(() => _temp = v),
           ),
@@ -150,7 +147,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             max: 99,
             divisions: 29,
             icon: Icons.disc_full_outlined,
-            activeColor: StatusTheme.of(context).error,
+            activeColor: colors.danger,
             semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _disk = v),
           ),
@@ -165,7 +162,7 @@ class _HealthAlertSettingsPageState extends State<HealthAlertSettingsPage> {
             max: 30,
             divisions: 25,
             icon: Icons.battery_alert,
-            activeColor: StatusTheme.of(context).error,
+            activeColor: colors.danger,
             semanticFormatterCallback: (v) => '${v.round()}%',
             onChanged: (v) => setState(() => _battery = v.toInt()),
           ),
