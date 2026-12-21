@@ -425,6 +425,246 @@ void main() {
         );
       },
     );
+
+    test('falls back to /api/metrics over HTTP when diagnostics returns 404',
+        () async {
+      final paths = <String>[];
+      final mockHttp = MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path == '/api/ping') {
+          return http.Response('{"ok":true}', 200);
+        }
+        if (request.url.path == '/api/v1/diagnostics/network') {
+          return http.Response('Not Found', 404);
+        }
+        if (request.url.path == '/api/metrics') {
+          expect(request.headers['X-API-KEY'], 'MY-SECRET-API-KEY-999');
+          return http.Response('{"cpu":12}', 200);
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: mockHttp,
+        probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+      );
+
+      final result = await service.run(pc: samplePc);
+      final byId = {for (final c in result.checks) c.id: c};
+
+      expect(byId['http_ping']!.status, TroubleshootStatus.pass);
+      expect(byId['auth']!.status, TroubleshootStatus.pass);
+      expect(paths, ['/api/ping', '/api/v1/diagnostics/network', '/api/metrics']);
+    });
+
+    test(
+        'reports primary 404 status when HTTP /api/metrics fallback returns 500',
+        () async {
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/ping') {
+          return http.Response('{"ok":true}', 200);
+        }
+        if (request.url.path == '/api/v1/diagnostics/network') {
+          return http.Response('Not Found', 404);
+        }
+        if (request.url.path == '/api/metrics') {
+          return http.Response('Server Error', 500);
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: mockHttp,
+        probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+      );
+
+      final result = await service.run(pc: samplePc);
+      final byId = {for (final c in result.checks) c.id: c};
+
+      expect(byId['auth']!.status, TroubleshootStatus.warning);
+      expect(byId['auth']!.summary, contains('404'));
+      expect(byId['auth']!.summary, isNot(contains('500')));
+    });
+
+    test('fails http_ping and https_control on non-2xx ping responses',
+        () async {
+      const pinnedPc = SavedPc(
+        id: 'pc-non-2xx',
+        name: 'Non2xx-PC',
+        ip: '192.168.1.42',
+        port: '4787',
+        controlPort: '4788',
+        controlCertificatePin: 'valid-pin',
+        controlCredential: 'TOKEN-123',
+      );
+
+      final service = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: MockClient((_) async => http.Response('Unavailable', 503)),
+        pinnedClientFactory: (_) =>
+            MockClient((_) async => http.Response('Bad Gateway', 502)),
+      );
+
+      final result = await service.run(pc: pinnedPc);
+      final byId = {for (final c in result.checks) c.id: c};
+
+      expect(byId['http_ping']!.status, TroubleshootStatus.fail);
+      expect(byId['http_ping']!.summary, contains('503'));
+      expect(byId['http_ping']!.requiresRepair, isFalse);
+      expect(byId['https_control']!.status, TroubleshootStatus.fail);
+      expect(byId['https_control']!.summary, contains('502'));
+      expect(byId['https_control']!.requiresRepair, isFalse);
+      expect(byId['auth']!.status, TroubleshootStatus.warning);
+    });
+
+    test('handles pinned HTTPS timeout on ping and auth probes', () async {
+      const pinnedPc = SavedPc(
+        id: 'pc-pinned-timeout',
+        name: 'Timeout-PC',
+        ip: '192.168.1.42',
+        port: '4787',
+        controlCertificatePin: 'valid-pin',
+        controlCredential: 'TOKEN-123',
+      );
+
+      final pingTimeoutService = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: MockClient((_) async => http.Response('ok', 200)),
+        pinnedClientFactory: (_) => MockClient((_) async {
+          throw TimeoutException('pinned ping timed out');
+        }),
+      );
+
+      final pingTimeoutResult = await pingTimeoutService.run(pc: pinnedPc);
+      final pingById = {for (final c in pingTimeoutResult.checks) c.id: c};
+
+      expect(pingById['https_control']!.status, TroubleshootStatus.fail);
+      expect(pingById['https_control']!.summary, contains('Tempo esgotado'));
+      expect(pingById['https_control']!.requiresRepair, isFalse);
+      expect(pingById['auth']!.status, TroubleshootStatus.warning);
+
+      final authTimeoutService = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: MockClient((_) async => http.Response('ok', 200)),
+        pinnedClientFactory: (_) => MockClient((request) async {
+          if (request.url.path == '/api/ping') {
+            return http.Response('ok', 200);
+          }
+          throw TimeoutException('pinned auth timed out');
+        }),
+      );
+
+      final authTimeoutResult = await authTimeoutService.run(pc: pinnedPc);
+      final authById = {for (final c in authTimeoutResult.checks) c.id: c};
+
+      expect(authById['https_control']!.status, TroubleshootStatus.pass);
+      expect(authById['auth']!.status, TroubleshootStatus.fail);
+      expect(authById['auth']!.summary, contains('Tempo esgotado'));
+      expect(authById['auth']!.requiresRepair, isFalse);
+    });
+
+    test(
+        'routes unexpected TlsException on HTTP probes to generic failure without requiresRepair',
+        () async {
+      final pingTlsService = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: MockClient((_) async {
+          throw const HandshakeException('Unexpected TLS error on HTTP');
+        }),
+        probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+      );
+
+      final pingTlsResult = await pingTlsService.run(pc: samplePc);
+      final pingById = {for (final c in pingTlsResult.checks) c.id: c};
+
+      expect(pingById['http_ping']!.status, TroubleshootStatus.fail);
+      expect(pingById['http_ping']!.requiresRepair, isFalse);
+      expect(pingById['http_ping']!.summary, contains('/api/ping'));
+
+      final authTlsService = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/api/ping') {
+            return http.Response('ok', 200);
+          }
+          throw const HandshakeException('Unexpected TLS error on HTTP auth');
+        }),
+        probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+      );
+
+      final authTlsResult = await authTlsService.run(pc: samplePc);
+      final authById = {for (final c in authTlsResult.checks) c.id: c};
+
+      expect(authById['http_ping']!.status, TroubleshootStatus.pass);
+      expect(authById['auth']!.status, TroubleshootStatus.fail);
+      expect(authById['auth']!.requiresRepair, isFalse);
+      expect(authById['auth']!.summary, isNot(contains('pin')));
+    });
+
+    test(
+        'never closes injected httpClient and always closes pinned clients in finally',
+        () async {
+      const pinnedPc = SavedPc(
+        id: 'pc-disposal',
+        name: 'Disposal-PC',
+        ip: '192.168.1.42',
+        port: '4787',
+        controlCertificatePin: 'valid-pin',
+        controlCredential: 'TOKEN-123',
+      );
+
+      final injectedHttp = _CloseTrackingClient(
+        MockClient((request) async => http.Response('ok', 200)),
+      );
+      final createdPinnedClients = <_CloseTrackingClient>[];
+
+      final httpOnlyService = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: injectedHttp,
+        probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+      );
+
+      await httpOnlyService.run(pc: samplePc);
+      expect(injectedHttp.closeCount, 0);
+
+      final pinnedService = ConnectionTroubleshooterService(
+        getLocalWifiIp: () async => '192.168.1.10',
+        discoverDevices: (_) async => const [],
+        httpClient: injectedHttp,
+        pinnedClientFactory: (_) {
+          final tracked = _CloseTrackingClient(
+            MockClient((request) async {
+              if (request.url.path == '/api/ping') {
+                return http.Response('ok', 200);
+              }
+              throw const HandshakeException('Pin mismatch during auth');
+            }),
+          );
+          createdPinnedClients.add(tracked);
+          return tracked;
+        },
+      );
+
+      final pinnedResult = await pinnedService.run(pc: pinnedPc);
+      final byId = {for (final c in pinnedResult.checks) c.id: c};
+
+      expect(injectedHttp.closeCount, 0);
+      expect(createdPinnedClients.length, 2);
+      expect(createdPinnedClients.every((c) => c.closeCount == 1), isTrue);
+      expect(byId['https_control']!.status, TroubleshootStatus.pass);
+      expect(byId['auth']!.status, TroubleshootStatus.fail);
+      expect(byId['auth']!.requiresRepair, isTrue);
+    });
   });
 
   group('Offline Health Report with Connection Diagnostics & Events', () {
@@ -864,4 +1104,21 @@ void main() {
       );
     });
   });
+}
+
+class _CloseTrackingClient extends http.BaseClient {
+  final http.Client _inner;
+  int closeCount = 0;
+
+  _CloseTrackingClient(this._inner);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      _inner.send(request);
+
+  @override
+  void close() {
+    closeCount++;
+    _inner.close();
+  }
 }
