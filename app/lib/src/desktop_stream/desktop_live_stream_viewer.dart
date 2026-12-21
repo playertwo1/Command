@@ -38,33 +38,8 @@ class DesktopLiveStreamViewer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
-    final surface = theme.colorScheme.surface;
-    final successOnTint = StatusTheme.onTintedSurface(
-      status.success,
-      surface,
-      tintAlpha: 0.15,
-    );
-    final errorOnTint = StatusTheme.onTintedSurface(
-      status.error,
-      surface,
-      tintAlpha: 0.12,
-    );
-    final pauseBtnFg = StatusTheme.onTintedSurface(
-      status.error,
-      surface,
-      tintAlpha: 0.15,
-    );
-    final playBtnFg =
-        contrastRatio(Colors.white, status.accent) >=
-            contrastRatio(Colors.black, status.accent)
-        ? Colors.white
-        : Colors.black;
-    final accentOnBlack = ensureMinContrast(
-      status.accent,
-      Colors.black,
-      minRatio: 4.5,
-    );
+    final colors = CommandColors.of(context);
+    final primary = theme.colorScheme.primary;
 
     return ListenableBuilder(
       listenable: controller,
@@ -89,7 +64,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.videocam_outlined, size: 20, color: status.accent),
+                        Icon(Icons.videocam_outlined, size: 20, color: primary),
                         const SizedBox(width: 8),
                         Text(
                           tr('Tela ao Vivo'),
@@ -105,9 +80,9 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
-                              color: status.success.withValues(alpha: 0.15),
+                              color: colors.success.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: status.success.withValues(alpha: 0.4)),
+                              border: Border.all(color: colors.success.withValues(alpha: 0.4)),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -116,7 +91,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                                   width: 6,
                                   height: 6,
                                   decoration: BoxDecoration(
-                                    color: successOnTint,
+                                    color: colors.success,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -124,7 +99,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                                 Text(
                                   '${controller.fps} FPS',
                                   style: TextStyle(
-                                    color: successOnTint,
+                                    color: colors.success,
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -150,7 +125,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                                 child: Row(
                                   children: [
                                     if (preset == controller.preset)
-                                      Icon(Icons.check, size: 16, color: status.accent)
+                                      Icon(Icons.check, size: 16, color: primary)
                                     else
                                       const SizedBox(width: 16),
                                     const SizedBox(width: 8),
@@ -187,19 +162,19 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: status.error.withValues(alpha: 0.12),
+                        color: colors.danger.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: status.error.withValues(alpha: 0.3)),
+                        border: Border.all(color: colors.danger.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.error_outline, color: errorOnTint, size: 20),
+                          Icon(Icons.error_outline, color: colors.danger, size: 20),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               controller.errorMessage!,
                               style: TextStyle(
-                                color: errorOnTint,
+                                color: colors.danger,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -226,7 +201,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                       height: 200,
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        color: Colors.black,
+                        color: colors.mediaCanvas,
                         border: Border.all(
                           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
                         ),
@@ -248,11 +223,11 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                             Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                CircularProgressIndicator(color: accentOnBlack),
+                                CircularProgressIndicator(color: primary),
                                 const SizedBox(height: 12),
                                 Text(
                                   tr('Conectando ao stream do PC...'),
-                                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                                  style: TextStyle(color: colors.onScrimMuted, fontSize: 12),
                                 ),
                               ],
                             )
@@ -260,11 +235,11 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                             Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const Icon(Icons.tv_off, size: 40, color: Colors.white38),
+                                Icon(Icons.tv_off, size: 40, color: colors.onScrimMuted.withValues(alpha: 0.6)),
                                 const SizedBox(height: 8),
                                 Text(
                                   tr('Transmissão pausada'),
-                                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                                  style: TextStyle(color: colors.onScrimMuted, fontSize: 13),
                                 ),
                               ],
                             ),
@@ -275,17 +250,17 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.6),
+                                  color: colors.scrim,
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.touch_app, size: 14, color: Colors.white70),
+                                    Icon(Icons.touch_app, size: 14, color: colors.onScrimMuted),
                                     const SizedBox(width: 4),
                                     Text(
                                       tr('Toque para tela cheia'),
-                                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                                      style: TextStyle(color: colors.onScrimMuted, fontSize: 12),
                                     ),
                                   ],
                                 ),
@@ -304,9 +279,11 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: controller.isPlaying
-                          ? status.error.withValues(alpha: 0.15)
-                          : status.accent,
-                      foregroundColor: controller.isPlaying ? pauseBtnFg : playBtnFg,
+                          ? colors.danger.withValues(alpha: 0.15)
+                          : primary,
+                      foregroundColor: controller.isPlaying
+                          ? colors.danger
+                          : theme.colorScheme.onPrimary,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
@@ -558,28 +535,13 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
 
   @override
   Widget build(BuildContext context) {
-    final status = StatusTheme.of(context);
-    final accentOnBlack = ensureMinContrast(
-      status.accent,
-      Colors.black,
-      minRatio: 4.5,
-    );
-    final successOnBlack = ensureMinContrast(
-      status.success,
-      Colors.black,
-      minRatio: 4.5,
-    );
-    final errorOnBlack = ensureMinContrast(
-      status.error,
-      Colors.black,
-      minRatio: 4.5,
-    );
-    final statusBannerColor = _statusBannerIsError
-        ? errorOnBlack
-        : successOnBlack;
+    final theme = Theme.of(context);
+    final colors = CommandColors.of(context);
+    final primary = theme.colorScheme.primary;
+    final bannerColor = _statusBannerIsError ? colors.danger : colors.success;
     final orientation = MediaQuery.maybeOrientationOf(context);
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: colors.mediaCanvas,
       body: SafeArea(
         child: ListenableBuilder(
           listenable: _viewerListenable,
@@ -669,11 +631,11 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                             height: 36,
                                             decoration: BoxDecoration(
                                               shape: BoxShape.circle,
-                                              color: accentOnBlack.withValues(alpha: 0.4),
-                                              border: Border.all(color: accentOnBlack, width: 2),
+                                              color: primary.withValues(alpha: 0.4),
+                                              border: Border.all(color: primary, width: 2),
                                               boxShadow: [
                                                 BoxShadow(
-                                                  color: accentOnBlack.withValues(alpha: 0.6),
+                                                  color: primary.withValues(alpha: 0.6),
                                                   blurRadius: 10,
                                                   spreadRadius: 2,
                                                 ),
@@ -690,15 +652,19 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 if (widget.controller.isPlaying)
-                                  CircularProgressIndicator(color: accentOnBlack)
+                                  CircularProgressIndicator(color: primary)
                                 else
-                                  const Icon(Icons.tv_off, size: 48, color: Colors.white38),
+                                  Icon(
+                                    Icons.tv_off,
+                                    size: 48,
+                                    color: colors.onScrimMuted.withValues(alpha: 0.6),
+                                  ),
                                 const SizedBox(height: 12),
                                 Text(
                                   widget.controller.isPlaying
                                       ? tr('Carregando stream...')
                                       : tr('Transmissão pausada'),
-                                  style: const TextStyle(color: Colors.white70),
+                                  style: TextStyle(color: colors.onScrimMuted),
                                 ),
                               ],
                             ),
@@ -713,9 +679,9 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           CircleAvatar(
-                            backgroundColor: Colors.black54,
+                            backgroundColor: colors.scrim,
                             child: AccessibleIconButton(
-                              icon: const Icon(Icons.arrow_back, color: Colors.white),
+                              icon: Icon(Icons.arrow_back, color: colors.onScrim),
                               tooltip: tr('Voltar'),
                               onPressed: () => Navigator.of(context).pop(),
                             ),
@@ -739,14 +705,14 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                       decoration: BoxDecoration(
-                                        color: Colors.black87,
+                                        color: colors.scrim,
                                         borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(color: successOnBlack),
+                                        border: Border.all(color: colors.success),
                                       ),
                                       child: Text(
                                         '${widget.controller.fps} FPS',
                                         style: TextStyle(
-                                          color: successOnBlack,
+                                          color: colors.success,
                                           fontWeight: FontWeight.bold,
                                           fontSize: 12,
                                         ),
@@ -757,13 +723,13 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                   // Alternador de Modo: Toque para Clicar vs Zoom/Navegação
                                   CircleAvatar(
                                     backgroundColor: _touchToClickEnabled
-                                        ? accentOnBlack.withValues(alpha: 0.3)
-                                        : Colors.black54,
+                                        ? primary.withValues(alpha: 0.3)
+                                        : colors.scrim,
                                     child: IconButton(
                                       key: const ValueKey('desktop_mode_toggle_button'),
                                       icon: Icon(
                                         _touchToClickEnabled ? Icons.touch_app : Icons.pan_tool_outlined,
-                                        color: _touchToClickEnabled ? accentOnBlack : Colors.white70,
+                                        color: _touchToClickEnabled ? primary : colors.onScrimMuted,
                                         size: 20,
                                       ),
                                       tooltip: _touchToClickEnabled
@@ -783,10 +749,10 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
 
                                   // Menu de qualidade
                                   CircleAvatar(
-                                    backgroundColor: Colors.black54,
+                                    backgroundColor: colors.scrim,
                                     child: PopupMenuButton<StreamQualityPreset>(
                                       tooltip: tr('Qualidade'),
-                                      icon: const Icon(Icons.tune, color: Colors.white, size: 20),
+                                      icon: Icon(Icons.tune, color: colors.onScrim, size: 20),
                                       onSelected: (preset) {
                                         widget.controller.setPreset(preset);
                                         if (widget.controller.isPlaying) {
@@ -800,7 +766,7 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                             child: Row(
                                               children: [
                                                 if (preset == widget.controller.preset)
-                                                  Icon(Icons.check, size: 16, color: status.accent)
+                                                  Icon(Icons.check, size: 16, color: primary)
                                                 else
                                                   const SizedBox(width: 16),
                                                 const SizedBox(width: 8),
@@ -814,11 +780,11 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                   const SizedBox(width: 8),
 
                                   CircleAvatar(
-                                    backgroundColor: Colors.black54,
+                                    backgroundColor: colors.scrim,
                                     child: AccessibleIconButton(
                                       icon: Icon(
                                         widget.controller.isPlaying ? Icons.pause : Icons.play_arrow,
-                                        color: Colors.white,
+                                        color: colors.onScrim,
                                       ),
                                       tooltip: widget.controller.isPlaying
                                           ? tr('Pausar transmissão')
@@ -855,19 +821,19 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             decoration: BoxDecoration(
-                              color: statusBannerColor.withValues(alpha: 0.2),
+                              color: bannerColor.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: statusBannerColor.withValues(alpha: 0.5)),
+                              border: Border.all(color: bannerColor.withValues(alpha: 0.5)),
                             ),
                             child: Row(
                               children: [
-                                Icon(Icons.lock_outline, size: 18, color: statusBannerColor),
+                                Icon(Icons.lock_outline, size: 18, color: bannerColor),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     _statusBannerMessage!,
                                     style: TextStyle(
-                                      color: statusBannerColor,
+                                      color: bannerColor,
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -889,20 +855,20 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.75),
+                              color: colors.scrim,
                               borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: Colors.white24),
+                              border: Border.all(color: colors.onScrim.withValues(alpha: 0.24)),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.touch_app, size: 16, color: accentOnBlack),
+                                Icon(Icons.touch_app, size: 16, color: primary),
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
                                     tr('Toque: Clique esquerdo | Toque longo: Direito'),
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                                    style: TextStyle(color: colors.onScrim, fontSize: 12),
                                   ),
                                 ),
                               ],

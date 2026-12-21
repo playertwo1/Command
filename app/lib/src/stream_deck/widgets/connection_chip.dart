@@ -35,6 +35,7 @@ class ConnectionChip extends StatelessWidget {
       'Suspended' => tr('Conexão suspensa'),
       _ => tr('Sem conexão com o PC'),
     };
+    final colors = CommandColors.of(context);
     final visibleLabel = !compact
         ? label
         : switch (status) {
@@ -45,14 +46,13 @@ class ConnectionChip extends StatelessWidget {
             _ when status.startsWith('Conn Error') => tr('Erro'),
             _ => tr('Offline'),
           };
-    final statusTheme = StatusTheme.of(context);
     final color = connected
-        ? statusTheme.success
+        ? colors.success
         : connecting
-        ? statusTheme.warning
+        ? colors.warning
         : failed
-        ? statusTheme.error
-        : statusTheme.mutedText;
+        ? colors.danger
+        : colors.muted;
     final fgColor = StatusTheme.onTintedSurface(
       color,
       Theme.of(context).colorScheme.surface,

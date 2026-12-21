@@ -46,6 +46,7 @@ class _QrScanPageState extends State<QrScanPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(tr(widget.title))),
       body: Stack(
@@ -57,7 +58,7 @@ class _QrScanPageState extends State<QrScanPage> {
             width: 240,
             height: 240,
             decoration: BoxDecoration(
-              border: Border.all(color: Colors.yellow, width: 3),
+              border: Border.all(color: colors.warning, width: 3),
               borderRadius: BorderRadius.circular(12),
             ),
           ),
@@ -65,11 +66,11 @@ class _QrScanPageState extends State<QrScanPage> {
             bottom: 40,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              color: Colors.black54,
+              color: colors.scrim,
               child: Text(
                 widget.hintOverride ?? tr(widget.hint),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white),
+                style: TextStyle(color: colors.onScrim),
               ),
             ),
           ),

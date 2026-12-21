@@ -17,10 +17,11 @@ class LiveScreenZoomResetChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = StatusTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final colors = CommandColors.of(context);
     final foreground = ensureMinContrast(
-      status.accent,
-      Colors.black,
+      scheme.primary,
+      colors.scrim,
       minRatio: kWcagMinNormalTextContrast,
     );
     final label = '${scale.toStringAsFixed(1)}x · 100%';
@@ -30,13 +31,13 @@ class LiveScreenZoomResetChip extends StatelessWidget {
       semanticLabel: tr('Redefinir zoom para 100%'),
       excludeSemantics: true,
       borderRadius: BorderRadius.circular(10),
-      focusBackgroundColor: Colors.black,
+      focusBackgroundColor: colors.scrim,
       onTap: onReset,
       child: Container(
         constraints: const BoxConstraints(minHeight: 28),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.78),
+          color: colors.scrim,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: foreground.withValues(alpha: 0.65),

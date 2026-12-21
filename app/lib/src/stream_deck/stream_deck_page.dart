@@ -1075,7 +1075,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                     ),
                   if (isLoading && profiles.isNotEmpty)
                     Container(
-                      color: Colors.black.withValues(alpha: 0.5),
+                      color: CommandColors.of(context).scrim,
                       child: const Center(child: CircularProgressIndicator()),
                     ),
                   // Sobreposição da pasta aberta (perfil empilhado).

@@ -93,7 +93,7 @@ class MixerDeviceCard extends StatelessWidget {
                 device.mute
                     ? (isInput ? Icons.mic_off : Icons.volume_off)
                     : (isInput ? Icons.mic : Icons.volume_up),
-                color: device.mute ? StatusTheme.of(context).error : null,
+                color: device.mute ? CommandColors.of(context).danger : null,
               ),
               tooltip: device.mute
                   ? tr('Desmutar {name}', {'name': device.title ?? item.id ?? tr('Desconhecido')})
