@@ -51,6 +51,7 @@ class ActionPicker extends StatefulWidget {
   /// ação dos botões que já os têm — o botão continua funcionando.
   static const privilegedTypes = {
     'hotkey',
+    'type_text',
     'launch_app',
     'launchapp',
     'activatewindow',
@@ -272,6 +273,10 @@ class _ActionPickerState extends State<ActionPicker> {
     switch (a.type) {
       case 'hotkey':
         summary = tr('Atalho: {keys}', {'keys': a.parameters['keys'] ?? ''});
+      case 'type_text':
+        final raw = (a.parameters['text'] ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+        final preview = raw.length > 40 ? '${raw.substring(0, 40)}…' : raw;
+        summary = tr('Digitar texto: {text}', {'text': preview});
       case 'launch_app':
       case 'launchApp':
         summary = tr('Abre: {path}', {'path': a.parameters['path'] ?? ''});

@@ -409,14 +409,15 @@ class _StatusPageState extends State<StatusPage>
   Future<void> _handleSwitchPc(SavedPc pc) async {
     final switched = await overviewController.switchPc(pc);
     if (switched && mounted) {
-      final colors = CommandColors.of(context);
+      final status = StatusTheme.of(context);
+      final snackFg = bestForegroundColor(status.success);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             tr('Alternado com sucesso para "{name}".', {'name': pc.name}),
-            style: TextStyle(color: colors.onSuccess),
+            style: TextStyle(color: snackFg),
           ),
-          backgroundColor: colors.success,
+          backgroundColor: status.success,
           duration: const Duration(seconds: 2),
         ),
       );
@@ -436,7 +437,8 @@ class _StatusPageState extends State<StatusPage>
   Widget _buildNetworkAndUptimeStrip(
     SystemStats stats,
     ThemeData theme,
-    CommandColors colors,
+    CommandTheme cmd,
+    StatusTheme status,
   ) {
     final networkSection = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -460,7 +462,7 @@ class _StatusPageState extends State<StatusPage>
                 Icon(
                   Icons.arrow_downward,
                   size: 14,
-                  color: colors.success,
+                  color: status.success,
                 ),
                 const SizedBox(width: 4),
                 Flexible(
@@ -468,10 +470,9 @@ class _StatusPageState extends State<StatusPage>
                     '${stats.netDown.toStringAsFixed(1)} KB/s',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: cmd.telemetryStyle.copyWith(
                       fontWeight: FontWeight.w600,
                       fontSize: 12.5,
-                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -483,7 +484,7 @@ class _StatusPageState extends State<StatusPage>
                 Icon(
                   Icons.arrow_upward,
                   size: 14,
-                  color: theme.colorScheme.primary,
+                  color: status.accent,
                 ),
                 const SizedBox(width: 4),
                 Flexible(
@@ -491,10 +492,9 @@ class _StatusPageState extends State<StatusPage>
                     '${stats.netUp.toStringAsFixed(1)} KB/s',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: cmd.telemetryStyle.copyWith(
                       fontWeight: FontWeight.w600,
                       fontSize: 12.5,
-                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -522,10 +522,9 @@ class _StatusPageState extends State<StatusPage>
           stats.formattedUptime,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: cmd.telemetryStyle.copyWith(
             fontWeight: FontWeight.w600,
             fontSize: 13,
-            fontFeatures: [FontFeature.tabularFigures()],
           ),
         ),
       ],
@@ -533,12 +532,10 @@ class _StatusPageState extends State<StatusPage>
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
+        side: BorderSide(color: cmd.border),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -554,9 +551,7 @@ class _StatusPageState extends State<StatusPage>
                   networkSection,
                   Divider(
                     height: 20,
-                    color: theme.colorScheme.outlineVariant.withValues(
-                      alpha: 0.5,
-                    ),
+                    color: cmd.border,
                   ),
                   buildUptimeSection(CrossAxisAlignment.start),
                 ],
@@ -569,9 +564,7 @@ class _StatusPageState extends State<StatusPage>
                   Container(
                     width: 1,
                     margin: const EdgeInsets.symmetric(horizontal: 12),
-                    color: theme.colorScheme.outlineVariant.withValues(
-                      alpha: 0.5,
-                    ),
+                    color: cmd.border,
                   ),
                   Flexible(
                     flex: 2,
@@ -586,16 +579,18 @@ class _StatusPageState extends State<StatusPage>
     );
   }
 
-  Widget _buildPcDetailsEntryCard(BuildContext context, ThemeData theme) {
+  Widget _buildPcDetailsEntryCard(
+    BuildContext context,
+    ThemeData theme,
+    CommandTheme cmd,
+  ) {
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
+        side: BorderSide(color: cmd.border),
       ),
       child: InkWell(
         key: const ValueKey('pc_details_entry_card'),
@@ -665,7 +660,8 @@ class _StatusPageState extends State<StatusPage>
   Widget build(BuildContext context) {
     final signalR = overviewController.signalR ?? Injector.get<SignalRService>();
     final theme = Theme.of(context);
-    final colors = CommandColors.of(context);
+    final cmd = CommandTheme.of(context);
+    final status = StatusTheme.of(context);
 
     return Scaffold(
       floatingActionButton: FullscreenToggleFab(
@@ -725,6 +721,21 @@ class _StatusPageState extends State<StatusPage>
                   final isConnected =
                       signalR.connectionStatus.value == 'Connected';
                   if (isConnected) return const SizedBox.shrink();
+                  final errorFg = StatusTheme.onTintedSurface(
+                    status.error,
+                    theme.colorScheme.surface,
+                    tintAlpha: 0.12,
+                  );
+                  final troubleshootFg = StatusTheme.onTintedSurface(
+                    status.warning,
+                    theme.colorScheme.surface,
+                    tintAlpha: 0.12,
+                  );
+                  final reconnectFg = StatusTheme.onTintedSurface(
+                    status.accent,
+                    theme.colorScheme.surface,
+                    tintAlpha: 0.12,
+                  );
                   final disconnectedTitle = tr('Command Bridge Desconectado');
                   final disconnectedDetail = tr(
                     'Tentando reconectar automaticamente. Verifique se o aplicativo está aberto no PC ou abra as configurações.',
@@ -737,10 +748,10 @@ class _StatusPageState extends State<StatusPage>
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: colors.danger.withValues(alpha: 0.12),
+                          color: status.error.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: colors.danger.withValues(alpha: 0.4),
+                            color: status.error.withValues(alpha: 0.4),
                             width: 1.0,
                           ),
                         ),
@@ -751,7 +762,7 @@ class _StatusPageState extends State<StatusPage>
                               children: [
                                 Icon(
                                   Icons.wifi_off,
-                                  color: colors.danger,
+                                  color: errorFg,
                                   size: 24,
                                 ),
                                 const SizedBox(width: 12),
@@ -764,7 +775,7 @@ class _StatusPageState extends State<StatusPage>
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 13,
-                                          color: colors.danger,
+                                          color: errorFg,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
@@ -792,7 +803,7 @@ class _StatusPageState extends State<StatusPage>
                                     'troubleshoot_bridge_button',
                                   ),
                                   style: TextButton.styleFrom(
-                                    foregroundColor: colors.warning,
+                                    foregroundColor: troubleshootFg,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
                                     ),
@@ -838,7 +849,7 @@ class _StatusPageState extends State<StatusPage>
                                 TextButton.icon(
                                   key: const ValueKey('reconnect_bridge_button'),
                                   style: TextButton.styleFrom(
-                                    foregroundColor: theme.colorScheme.primary,
+                                    foregroundColor: reconnectFg,
                                     minimumSize: const Size(48, 48),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -999,14 +1010,15 @@ class _StatusPageState extends State<StatusPage>
                   (context) => _buildNetworkAndUptimeStrip(
                     signalR.systemStats.value,
                     theme,
-                    colors,
+                    cmd,
+                    status,
                   ),
                 ),
 
                 const SizedBox(height: 16),
 
                 // 6. Detalhes do PC navigation entry
-                _buildPcDetailsEntryCard(context, theme),
+                _buildPcDetailsEntryCard(context, theme, cmd),
               ],
             ),
           );
