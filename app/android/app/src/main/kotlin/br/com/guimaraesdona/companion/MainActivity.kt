@@ -44,6 +44,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var shortcutChannel: MethodChannel? = null
     private var presenterChannel: MethodChannel? = null
     private var presenterVolumeInterceptEnabled = false
+    private var phoneCompanionPlugin: PhoneCompanionPlugin? = null
     private var notificationMirrorChannel: MethodChannel? = null
     private var pendingShortcutUri: String? = null
     private var picker: MethodChannel.Result? = null
@@ -91,6 +92,8 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+        phoneCompanionPlugin?.dispose()
+        phoneCompanionPlugin = PhoneCompanionPlugin(this, flutterEngine.dartExecutor.binaryMessenger)
         notificationMirrorChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             NOTIFICATION_MIRROR_CHANNEL,
@@ -346,6 +349,8 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         presenterVolumeInterceptEnabled = false
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        phoneCompanionPlugin?.dispose()
+        phoneCompanionPlugin = null
         channel?.setMethodCallHandler(null)
         shortcutChannel?.setMethodCallHandler(null)
         presenterChannel?.setMethodCallHandler(null)
