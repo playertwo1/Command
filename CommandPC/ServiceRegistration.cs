@@ -80,6 +80,7 @@ namespace Command
         public static IServiceCollection AddActionProviders(this IServiceCollection services)
         {
             services.AddSingleton<IActionProvider, HotkeyProvider>();
+            services.AddSingleton<IActionProvider, TypeTextProvider>();
             services.AddSingleton<IActionProvider, LaunchAppProvider>();
             services.AddSingleton<IActionProvider, ActivateWindowProvider>();
             services.AddSingleton<IActionProvider, MediaProvider>();
