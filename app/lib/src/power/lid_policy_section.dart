@@ -199,36 +199,30 @@ class LidPolicySection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.laptop_windows, size: 16, color: accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  tr('Ao fechar a tampa'),
-                  style: TextStyle(
-                    color: colors.foreground,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
+          AccessibleSectionHeader.card(
+            leading: Icon(Icons.laptop_windows, size: 16, color: accent),
+            leadingSpacing: 8,
+            title: tr('Ao fechar a tampa'),
+            titleStyle: TextStyle(
+              color: colors.foreground,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                tr('Somente na tomada'),
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  tr('Somente na tomada'),
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 8),
           content,

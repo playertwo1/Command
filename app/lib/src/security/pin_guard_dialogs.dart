@@ -633,9 +633,11 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
               style: TextStyle(color: colors.muted, fontSize: 13),
             ),
             const SizedBox(height: 12),
-            TextField(
-              key: const Key('field_recovery_code'),
+            LabeledTextField(
+              fieldKey: const Key('field_recovery_code'),
               controller: _codeController,
+              labelText: tr('Código de recuperação'),
+              hintText: 'XXXX-XXXX',
               textCapitalization: TextCapitalization.characters,
               style: TextStyle(
                 color: colors.foreground,

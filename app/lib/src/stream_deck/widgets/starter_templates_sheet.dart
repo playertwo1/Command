@@ -248,11 +248,12 @@ class _StarterTemplatesDialogState extends State<StarterTemplatesDialog> {
                             if (preview != null &&
                                 preview.previewButtons.isNotEmpty) ...[
                               const SizedBox(height: 8),
-                              Text(
-                                tr('Prévia dos botões ({n})', {
+                              AccessibleSectionHeader.section(
+                                headingLevel: 3,
+                                title: tr('Prévia dos botões ({n})', {
                                   'n': preview.buttonCount,
                                 }),
-                                style: Theme.of(context)
+                                titleStyle: Theme.of(context)
                                     .textTheme
                                     .titleSmall
                                     ?.copyWith(fontWeight: FontWeight.bold),

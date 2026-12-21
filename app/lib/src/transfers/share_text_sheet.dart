@@ -232,14 +232,14 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
                       Text(
                         tr('{chars} caracteres', {'chars': '${widget.text.length}'}),
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                       Text(
                         '${_formatSize(_utf8Bytes)} / 64 KiB',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: _isTooLarge
                               ? status.error
