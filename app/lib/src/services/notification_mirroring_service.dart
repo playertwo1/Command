@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -25,6 +28,14 @@ abstract class NotificationMirrorPlatformAdapter {
     required bool enabled,
     required Set<String> allowedPackages,
   });
+  Future<void> syncTarget({
+    required String baseUrl,
+    String? controlCertificatePin,
+    String? apiKey,
+    required String acceptLanguage,
+    String? controlCredential,
+  });
+  Future<void> clearTarget();
 }
 
 class MethodChannelNotificationMirrorAdapter
@@ -34,8 +45,7 @@ class MethodChannelNotificationMirrorAdapter
   static const MethodChannel _channel =
       MethodChannel('command/notification_mirror');
 
-  bool get _isAndroid =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get _isAndroid => !kIsWeb && Platform.isAndroid;
 
   @override
   Future<bool> isPermissionGranted() async {
@@ -104,6 +114,38 @@ class MethodChannelNotificationMirrorAdapter
       // Degradação graciosa caso o canal nativo não esteja disponível.
     }
   }
+
+  @override
+  Future<void> syncTarget({
+    required String baseUrl,
+    String? controlCertificatePin,
+    String? apiKey,
+    required String acceptLanguage,
+    String? controlCredential,
+  }) async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('setTarget', {
+        'baseUrl': baseUrl,
+        'controlCertificatePin': controlCertificatePin,
+        'apiKey': apiKey,
+        'acceptLanguage': acceptLanguage,
+        'controlCredential': controlCredential,
+      });
+    } catch (_) {
+      // Degradação graciosa caso o canal nativo não esteja disponível.
+    }
+  }
+
+  @override
+  Future<void> clearTarget() async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('clearTarget');
+    } catch (_) {
+      // Degradação graciosa caso o canal nativo não esteja disponível.
+    }
+  }
 }
 
 /// Gerencia a configuração opt-in de espelhamento Android -> Windows,
@@ -111,6 +153,10 @@ class MethodChannelNotificationMirrorAdapter
 class NotificationMirroringService {
   static final NotificationMirroringService instance =
       NotificationMirroringService();
+
+  /// Hook opcional para testes interceptarem sincronizações de alvo disparadas por [PcStore].
+  @visibleForTesting
+  static Future<void> Function(SavedPc? pc)? targetSyncOverride;
 
   static const String enabledPrefKey = 'notification_mirror_enabled';
   static const String allowedPackagesPrefKey =
@@ -125,17 +171,44 @@ class NotificationMirroringService {
   NotificationMirroringService({
     NotificationMirrorPlatformAdapter? adapter,
     Future<SharedPreferences> Function()? prefsProvider,
+    Future<SavedPc?> Function()? loadCurrentPc,
   })  : _adapter = adapter ?? const MethodChannelNotificationMirrorAdapter(),
-        _prefsProvider = prefsProvider ?? SharedPreferences.getInstance;
+        _prefsProvider = prefsProvider ?? SharedPreferences.getInstance,
+        _loadCurrentPc = loadCurrentPc ?? PcStore.current;
 
   final NotificationMirrorPlatformAdapter _adapter;
   final Future<SharedPreferences> Function() _prefsProvider;
+  final Future<SavedPc?> Function() _loadCurrentPc;
 
   bool _enabled = false;
   Set<String> _allowedPackages = <String>{};
 
   bool get isEnabled => _enabled;
   Set<String> get allowedPackages => Set<String>.unmodifiable(_allowedPackages);
+
+  /// Sincroniza o PC ativo (ou limpa o alvo quando `null`) com o forwarder nativo Android.
+  static Future<void> syncActivePcTarget(SavedPc? pc) async {
+    final override = targetSyncOverride;
+    if (override != null) {
+      await override(pc);
+      return;
+    }
+    await instance.syncTarget(pc);
+  }
+
+  Future<void> syncTarget(SavedPc? pc) async {
+    if (pc == null) {
+      await _adapter.clearTarget();
+      return;
+    }
+    await _adapter.syncTarget(
+      baseUrl: pc.baseUrl,
+      controlCertificatePin: pc.controlCertificatePin,
+      apiKey: pc.apiKey,
+      acceptLanguage: AppLanguage.header,
+      controlCredential: pc.controlCredential,
+    );
+  }
 
   /// Carrega estado salvo (opt-in: false e allowlist vazia por padrão) e sincroniza com o Android.
   Future<void> load() async {
@@ -157,6 +230,12 @@ class NotificationMirroringService {
       enabled: _enabled,
       allowedPackages: _allowedPackages,
     );
+    try {
+      final currentPc = await _loadCurrentPc();
+      await syncTarget(currentPc);
+    } catch (_) {
+      // Não falhar o carregamento se PcStore não estiver disponível.
+    }
   }
 
   Future<bool> isPermissionGranted() => _adapter.isPermissionGranted();

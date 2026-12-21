@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Command.Models;
+using Command.Services.Transfers;
 using Microsoft.Extensions.Logging;
 
 namespace Command.Services
@@ -93,7 +94,7 @@ namespace Command.Services
 
             string fileName = fi.Name;
             string ext = Path.GetExtension(fileName);
-            if (string.IsNullOrWhiteSpace(ext) || BlockedExtensions.Contains(ext))
+            if (string.IsNullOrWhiteSpace(ext) || TransferPathPolicy.BlockedExtensions.Contains(ext))
             {
                 return new PushTokenRegistrationResult
                 {
@@ -104,7 +105,7 @@ namespace Command.Services
             }
 
             string nameWithoutExt = Path.GetFileNameWithoutExtension(fileName).Trim();
-            if (ReservedWindowsNames.Contains(nameWithoutExt))
+            if (TransferPathPolicy.ReservedWindowsNames.Contains(nameWithoutExt))
             {
                 return new PushTokenRegistrationResult
                 {

@@ -1,5 +1,6 @@
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/services/notification_mirroring_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
+    NotificationMirroringService.targetSyncOverride = null;
+  });
+
+  tearDown(() {
+    NotificationMirroringService.targetSyncOverride = null;
   });
 
   test('migra o PC único das versões antigas, com o deck guardado', () async {
@@ -95,6 +101,63 @@ void main() {
         ),
         isNull,
       );
+    },
+  );
+
+  test(
+    'sincroniza e limpa o alvo nativo em select, setControlCredential, updateIpIfIdentityMatches e remove',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final synced = <SavedPc?>[];
+      NotificationMirroringService.targetSyncOverride = (pc) async {
+        synced.add(pc);
+      };
+
+      final pcA = await PcStore.upsert(
+        ip: '192.168.1.10',
+        port: '4787',
+        apiKey: 'key-a',
+      );
+      expect(synced.last?.baseUrl, 'http://192.168.1.10:4787');
+
+      final pinA = List.filled(64, 'b').join();
+      await PcStore.setControlCredential(
+        pcId: pcA.id,
+        deviceId: 'dev-a',
+        certificatePin: pinA,
+        credential: 'cred-a',
+      );
+      expect(synced.last?.baseUrl, 'https://192.168.1.10:4788');
+      expect(synced.last?.controlCredential, 'cred-a');
+      expect(synced.last?.controlCertificatePin, pinA);
+
+      final updatedIp = await PcStore.updateIpIfIdentityMatches(
+        pcId: pcA.id,
+        newIp: '192.168.1.25',
+        certPin: pinA,
+      );
+      expect(updatedIp, isTrue);
+      expect(synced.last?.baseUrl, 'https://192.168.1.25:4788');
+      expect(synced.last?.controlCredential, 'cred-a');
+
+      final pcB = await PcStore.upsert(
+        ip: '192.168.1.30',
+        port: '4787',
+        apiKey: 'key-b',
+      );
+      expect(synced.last?.baseUrl, 'http://192.168.1.30:4787');
+
+      await PcStore.select(pcA);
+      expect(synced.last?.id, pcA.id);
+      expect(synced.last?.controlCredential, 'cred-a');
+
+      // Removing active PC switches to remaining PC B and syncs B.
+      await PcStore.remove(pcA.id);
+      expect(synced.last?.id, pcB.id);
+
+      // Removing last PC clears native target.
+      await PcStore.remove(pcB.id);
+      expect(synced.last, isNull);
     },
   );
 }
