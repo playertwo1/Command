@@ -5,6 +5,8 @@ import 'package:command/src/services/signalr_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'integration_settings_widgets.dart';
+
 /// Um campo da tela de uma integração com conta.
 class IntegrationField {
   final String key;
@@ -252,27 +254,10 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
                 _deviceCodeCard(),
               ],
               const SizedBox(height: 16),
-              Card(
-                child: ExpansionTile(
-                  initiallyExpanded: !_status.configured,
-                  leading: const Icon(Icons.help_outline),
-                  title: Text(tr('Como configurar')),
-                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  children: [
-                    for (var i = 0; i < spec.steps.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${i + 1}. ',
-                                style: const TextStyle(fontWeight: FontWeight.bold)),
-                            Expanded(child: Text(tr(spec.steps[i]))),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
+              IntegrationGuideCard(
+                title: tr('Como configurar'),
+                initiallyExpanded: !_status.configured,
+                steps: [for (final step in spec.steps) tr(step)],
               ),
               if (redirect != null) ...[
                 const SizedBox(height: 12),
@@ -308,30 +293,21 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
                 ),
                 const SizedBox(height: 12),
               ],
-              Row(children: [
-                if (connected || _status.configured)
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : _logout,
-                      icon: const Icon(Icons.logout),
-                      label: Text(connected ? tr('Desconectar') : tr('Esquecer')),
-                    ),
-                  ),
-                if (connected || _status.configured)
-                  const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _busy ? null : _connect,
-                    icon: _busy
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : Icon(spec.icon),
-                    label: Text(connected ? tr('Conectar de novo') : tr(spec.connectLabel)),
-                  ),
-                ),
-              ]),
+              IntegrationActionRow(
+                busy: _busy,
+                secondaryLabel: (connected || _status.configured)
+                    ? (connected ? tr('Desconectar') : tr('Esquecer'))
+                    : null,
+                secondaryIcon:
+                    (connected || _status.configured) ? Icons.logout : null,
+                onSecondaryPressed:
+                    (connected || _status.configured) ? _logout : null,
+                primaryLabel: connected
+                    ? tr('Conectar de novo')
+                    : tr(spec.connectLabel),
+                primaryIcon: spec.icon,
+                onPrimaryPressed: _connect,
+              ),
               if (spec.browserLogin) ...[
                 const SizedBox(height: 8),
                 Text(tr('O login abre no navegador do PC, mesmo quando você toca aqui no celular.'),
@@ -359,14 +335,12 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
           : pending
               ? tr('Aguardando o login…')
               : (_status.message ?? tr('Desconectado.'));
-      return StatusBanner(
+      return IntegrationStatusCard(
         tone: tone,
         icon: connected
             ? Icons.check_circle
             : (pending ? Icons.hourglass_top : Icons.link_off),
-        iconSize: 24,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Text(text),
+        text: text,
       );
     });
   }

@@ -286,6 +286,12 @@ const Map<String, String> enScreens = {
   'Clique Direito': 'Right Click',
   'Digite o texto para enviar ao PC...': 'Type text to send to the PC...',
   'Digite aqui — enviado em tempo real ao PC...': 'Type here — sent live to the PC...',
+  'Digitação ao vivo': 'Live typing',
+  'Digitação ao vivo para o PC': 'Live typing to PC',
+  'Texto para enviar ao PC': 'Text to send to PC',
+  'Comando rápido': 'Quick command',
+  'Permissão do dispositivo': 'Device permission',
+  'Permissão do dispositivo {device}': 'Device permission for {device}',
   'Compor': 'Compose',
   'Enviar texto': 'Send text',
   'Trackpad & Teclado': 'Trackpad & Keyboard',
@@ -1013,6 +1019,10 @@ const Map<String, String> enScreens = {
       '{targetName} is responding again on the paired connection.',
   'Pedido enviado para {targetName}, mas sem confirmação após {maxAttempts} verificações. Enviar o pacote não garante que o PC acordou.':
       'Request sent to {targetName}, with no confirmation after {maxAttempts} checks. Sending the packet does not guarantee the PC woke up.',
+
+  // Multi-monitor display switcher
+  'Selecionar monitor': 'Select display',
+  'Principal': 'Primary',
 
   // Dispositivos Pareados (Centro de Segurança)
   'Gerenciar Dispositivos Pareados': 'Manage Paired Devices',

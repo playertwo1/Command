@@ -31,7 +31,10 @@ namespace Command.Services
 
         public bool IsStreamingActive => _streamLock.CurrentCount == 0;
 
-        public async Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken, int maxShortSide = 0)
+        public Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken, int maxShortSide = 0)
+            => WriteStreamAsync(outputStream, fps, quality, scale, cancellationToken, maxShortSide, null);
+
+        public async Task WriteStreamAsync(Stream outputStream, int fps, int quality, double scale, CancellationToken cancellationToken, int maxShortSide, string? displayId)
         {
             if (!_streamLock.Wait(0))
             {
@@ -44,7 +47,8 @@ namespace Command.Services
             maxShortSide = maxShortSide <= 0 ? 0 : Math.Clamp(maxShortSide, 180, 2160);
             var frameInterval = TimeSpan.FromMilliseconds(Math.Ceiling(1000d / fps));
 
-            _logger.LogInformation("Iniciando stream de desktop MJPEG: {Fps} FPS, {Quality}% qualidade, {Scale:F2}x escala", fps, quality, scale);
+            _logger.LogInformation("Iniciando stream de desktop MJPEG: {Fps} FPS, {Quality}% qualidade, {Scale:F2}x escala, display={DisplayId}",
+                fps, quality, scale, string.IsNullOrWhiteSpace(displayId) ? "primary" : displayId);
 
             try
             {
@@ -67,7 +71,9 @@ namespace Command.Services
                     sw.Restart();
                     try
                     {
-                        frameBytes = await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, cancellationToken);
+                        frameBytes = string.IsNullOrWhiteSpace(displayId)
+                            ? await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, cancellationToken)
+                            : await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, displayId, cancellationToken);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {

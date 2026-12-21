@@ -221,11 +221,7 @@ class _ActionsPageState extends State<ActionsPage>
         _routinesRefreshTick++;
       });
       final status = StatusTheme.of(context);
-      final snackFg =
-          contrastRatio(Colors.white, status.success) >=
-              contrastRatio(Colors.black, status.success)
-          ? Colors.white
-          : Colors.black;
+      final snackFg = bestForegroundColor(status.success);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -318,11 +314,7 @@ class _ActionsPageState extends State<ActionsPage>
   Future<void> _handleDownloadFile(TransferItem file) async {
     final result = await overviewController.downloadFile(file);
     if (!mounted || result == null) return;
-    final status = StatusTheme.of(context);
-    Color onBg(Color bg) =>
-        contrastRatio(Colors.white, bg) >= contrastRatio(Colors.black, bg)
-        ? Colors.white
-        : Colors.black;
+    final colors = CommandColors.of(context);
     if (result.errorMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -330,9 +322,9 @@ class _ActionsPageState extends State<ActionsPage>
             tr('Falha ao baixar o arquivo: {error}', {
               'error': result.errorMessage,
             }),
-            style: TextStyle(color: onBg(status.error)),
+            style: TextStyle(color: colors.onDanger),
           ),
-          backgroundColor: status.error,
+          backgroundColor: colors.danger,
         ),
       );
       return;
@@ -345,9 +337,9 @@ class _ActionsPageState extends State<ActionsPage>
               '{fileName}: Download concluído! SHA-256 verificado ({v}...)',
               {'fileName': result.fileName, 'v': result.shaPrefix ?? ''},
             ),
-            style: TextStyle(color: onBg(status.success)),
+            style: TextStyle(color: colors.onSuccess),
           ),
-          backgroundColor: status.success,
+          backgroundColor: colors.success,
         ),
       );
     } else {
@@ -358,9 +350,9 @@ class _ActionsPageState extends State<ActionsPage>
               'AVISO DE SEGURANÇA: Divergência de checksum SHA-256 no arquivo {fileName}!',
               {'fileName': result.fileName},
             ),
-            style: TextStyle(color: onBg(status.error)),
+            style: TextStyle(color: colors.onDanger),
           ),
-          backgroundColor: status.error,
+          backgroundColor: colors.danger,
         ),
       );
     }
@@ -395,13 +387,15 @@ class _ActionsPageState extends State<ActionsPage>
       baseUrl: baseUrl,
       apiKey: apiKey,
       client: client,
+      displays: overviewController.displays,
+      selectedDisplayId: overviewController.selectedDisplayId,
+      onSelectDisplay: (display) => overviewController.selectDisplay(display.id),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
     final signalR = overviewController.signalR;
 
     return ListenableBuilder(
@@ -441,7 +435,7 @@ class _ActionsPageState extends State<ActionsPage>
                                       targetPc?.name ?? tr('Selecione um PC'),
                                       overflow: TextOverflow.ellipsis,
                                       style: theme.textTheme.bodySmall?.copyWith(
-                                        color: status.accent,
+                                        color: theme.colorScheme.primary,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -450,7 +444,7 @@ class _ActionsPageState extends State<ActionsPage>
                                   Icon(
                                     Icons.keyboard_arrow_down,
                                     size: 16,
-                                    color: status.accent,
+                                    color: theme.colorScheme.primary,
                                   ),
                                 ],
                               ),
@@ -545,6 +539,10 @@ class _ActionsPageState extends State<ActionsPage>
                       ? _triggerManualScreenshot
                       : null,
                   capturedViaShortcut: _capturedViaShortcut,
+                  displays: overviewController.displays,
+                  selectedDisplayId: overviewController.selectedDisplayId,
+                  onSelectDisplay: (display) =>
+                      overviewController.selectDisplay(display.id),
                 ),
                 const SizedBox(height: 12),
                 StatusTransferCard(

@@ -233,16 +233,16 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: LabeledTextField(
                       controller: _query,
                       focusNode: _queryFocus,
                       autofocus: true,
+                      labelText: t('Pesquisar apps'),
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search),
-                        hintText: t('Pesquisar apps'),
                         suffixIcon: _query.text.isNotEmpty
-                            ? IconButton(
-                                tooltip: t('Fechar'),
+                            ? AccessibleIconButton(
+                                tooltip: t('Limpar pesquisa'),
                                 icon: const Icon(Icons.clear),
                                 onPressed: () => setState(() {
                                   _query.clear();

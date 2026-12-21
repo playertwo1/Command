@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Command.Models;
+using Command.Services;
 
 namespace Command.Lib.Input
 {
@@ -18,7 +21,15 @@ namespace Command.Lib.Input
         private const uint MOUSEEVENTF_MIDDLEUP = 0x0040;
         private const uint MOUSEEVENTF_WHEEL = 0x0800;
         private const uint MOUSEEVENTF_HWHEEL = 0x1000;
+        private const uint MOUSEEVENTF_VIRTUALDESK = 0x4000;
         private const uint MOUSEEVENTF_ABSOLUTE = 0x8000;
+
+        private readonly IDesktopCaptureProvider? _captureProvider;
+
+        public WindowsRemoteInputInjector(IDesktopCaptureProvider? captureProvider = null)
+        {
+            _captureProvider = captureProvider;
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct MOUSEINPUT
@@ -116,15 +127,130 @@ namespace Command.Lib.Input
             }
         }
 
+        internal static Rectangle ComputeVirtualDesktopBounds(IReadOnlyList<DisplayInfo> displays)
+        {
+            if (displays == null || displays.Count == 0)
+            {
+                return Rectangle.Empty;
+            }
+
+            int minX = int.MaxValue;
+            int minY = int.MaxValue;
+            int maxX = int.MinValue;
+            int maxY = int.MinValue;
+
+            for (int i = 0; i < displays.Count; i++)
+            {
+                var d = displays[i];
+                if (d.Width <= 0 || d.Height <= 0) continue;
+                if (d.X < minX) minX = d.X;
+                if (d.Y < minY) minY = d.Y;
+                if (d.X + d.Width > maxX) maxX = d.X + d.Width;
+                if (d.Y + d.Height > maxY) maxY = d.Y + d.Height;
+            }
+
+            if (minX >= maxX || minY >= maxY)
+            {
+                return Rectangle.Empty;
+            }
+
+            return new Rectangle(minX, minY, maxX - minX, maxY - minY);
+        }
+
+        internal static DisplayInfo? ResolveTargetDisplay(IReadOnlyList<DisplayInfo> displays, string? displayId)
+        {
+            if (displays == null || displays.Count == 0)
+            {
+                return null;
+            }
+
+            if (!string.IsNullOrWhiteSpace(displayId))
+            {
+                string requested = displayId.Trim();
+                string normalized = WindowsDesktopCaptureProvider.NormalizeDisplayId(requested, 0);
+                for (int i = 0; i < displays.Count; i++)
+                {
+                    var d = displays[i];
+                    if (string.Equals(d.Id, requested, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(d.Id, normalized, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(d.Index.ToString(System.Globalization.CultureInfo.InvariantCulture), requested, StringComparison.Ordinal))
+                    {
+                        return d;
+                    }
+                }
+            }
+
+            for (int i = 0; i < displays.Count; i++)
+            {
+                if (displays[i].IsPrimary)
+                {
+                    return displays[i];
+                }
+            }
+
+            return displays[0];
+        }
+
+        internal static (int AbsX, int AbsY) MapNormalizedToVirtualDesktop(
+            double normalizedX,
+            double normalizedY,
+            Rectangle targetDisplay,
+            Rectangle virtualDesktop)
+        {
+            normalizedX = Math.Clamp(normalizedX, 0.0, 1.0);
+            normalizedY = Math.Clamp(normalizedY, 0.0, 1.0);
+
+            if (targetDisplay.Width <= 0 || targetDisplay.Height <= 0 ||
+                virtualDesktop.Width <= 0 || virtualDesktop.Height <= 0)
+            {
+                return ((int)Math.Round(normalizedX * 65535.0), (int)Math.Round(normalizedY * 65535.0));
+            }
+
+            double pixelX = targetDisplay.Left + normalizedX * Math.Max(0, targetDisplay.Width - 1);
+            double pixelY = targetDisplay.Top + normalizedY * Math.Max(0, targetDisplay.Height - 1);
+
+            double normVirtualX = virtualDesktop.Width <= 1
+                ? 0.0
+                : (pixelX - virtualDesktop.Left) / (virtualDesktop.Width - 1);
+            double normVirtualY = virtualDesktop.Height <= 1
+                ? 0.0
+                : (pixelY - virtualDesktop.Top) / (virtualDesktop.Height - 1);
+
+            int absX = (int)Math.Round(Math.Clamp(normVirtualX, 0.0, 1.0) * 65535.0);
+            int absY = (int)Math.Round(Math.Clamp(normVirtualY, 0.0, 1.0) * 65535.0);
+            return (absX, absY);
+        }
+
         public void SendMouseClickAt(MouseButton button, MouseAction action, double normalizedX, double normalizedY)
+            => SendMouseClickAt(button, action, normalizedX, normalizedY, null);
+
+        public void SendMouseClickAt(MouseButton button, MouseAction action, double normalizedX, double normalizedY, string? displayId)
         {
             if (!OperatingSystem.IsWindows()) return;
 
             normalizedX = Math.Clamp(normalizedX, 0.0, 1.0);
             normalizedY = Math.Clamp(normalizedY, 0.0, 1.0);
 
-            int absX = (int)Math.Round(normalizedX * 65535.0);
-            int absY = (int)Math.Round(normalizedY * 65535.0);
+            int absX;
+            int absY;
+            uint moveFlags;
+
+            var displays = _captureProvider?.GetDisplays();
+            var targetDisplay = displays != null ? ResolveTargetDisplay(displays, displayId) : null;
+            var virtualDesktop = displays != null ? ComputeVirtualDesktopBounds(displays) : Rectangle.Empty;
+
+            if (targetDisplay != null && virtualDesktop.Width > 0 && virtualDesktop.Height > 0)
+            {
+                var targetRect = new Rectangle(targetDisplay.X, targetDisplay.Y, targetDisplay.Width, targetDisplay.Height);
+                (absX, absY) = MapNormalizedToVirtualDesktop(normalizedX, normalizedY, targetRect, virtualDesktop);
+                moveFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+            }
+            else
+            {
+                absX = (int)Math.Round(normalizedX * 65535.0);
+                absY = (int)Math.Round(normalizedY * 65535.0);
+                moveFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE;
+            }
 
             var moveInput = new INPUT
             {
@@ -135,7 +261,7 @@ namespace Command.Lib.Input
                     {
                         dx = absX,
                         dy = absY,
-                        dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE
+                        dwFlags = moveFlags
                     }
                 }
             };

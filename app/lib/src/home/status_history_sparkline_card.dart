@@ -16,7 +16,7 @@ class StatusHistorySparklineCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
+    final colors = CommandColors.of(context);
     final cpuValues = stats.history.map((s) => s.cpu).toList();
     final ramValues = stats.history.map((s) => s.ram).toList();
 
@@ -34,21 +34,13 @@ class StatusHistorySparklineCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.show_chart,
-                  size: 20,
-                  color: status.accent,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  tr('Histórico de Carga (60s)'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
+            AccessibleSectionHeader.card(
+              leading: Icon(
+                Icons.show_chart,
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
+              title: tr('Histórico de Carga (60s)'),
             ),
             const SizedBox(height: 14),
             Row(
@@ -65,7 +57,7 @@ class StatusHistorySparklineCard extends StatelessWidget {
                               Icon(
                                 Icons.memory,
                                 size: 14,
-                                color: status.accent,
+                                color: theme.colorScheme.primary,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -83,7 +75,7 @@ class StatusHistorySparklineCard extends StatelessWidget {
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
-                              color: status.accent,
+                              color: theme.colorScheme.primary,
                             ),
                           ),
                         ],
@@ -91,7 +83,7 @@ class StatusHistorySparklineCard extends StatelessWidget {
                       const SizedBox(height: 6),
                       MetricSparkline(
                         values: cpuValues,
-                        lineColor: status.accent,
+                        lineColor: theme.colorScheme.primary,
                         height: 38,
                         metricLabel: 'CPU',
                         unit: '%',
@@ -113,7 +105,7 @@ class StatusHistorySparklineCard extends StatelessWidget {
                               Icon(
                                 Icons.storage,
                                 size: 14,
-                                color: status.info,
+                                color: colors.info,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -131,7 +123,7 @@ class StatusHistorySparklineCard extends StatelessWidget {
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
-                              color: status.info,
+                              color: colors.info,
                             ),
                           ),
                         ],
@@ -139,7 +131,7 @@ class StatusHistorySparklineCard extends StatelessWidget {
                       const SizedBox(height: 6),
                       MetricSparkline(
                         values: ramValues,
-                        lineColor: status.info,
+                        lineColor: colors.info,
                         height: 38,
                         metricLabel: 'RAM',
                         unit: '%',
