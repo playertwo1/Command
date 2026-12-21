@@ -1,14 +1,13 @@
 import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'power_card_colors.dart';
-
 class PowerCardHeader extends StatelessWidget {
   const PowerCardHeader({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final accent = PowerCardColors.accentOf(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    final colors = CommandColors.of(context);
     return Row(
       children: [
         Icon(Icons.power_settings_new, color: accent, size: 24),
@@ -19,15 +18,15 @@ class PowerCardHeader extends StatelessWidget {
             children: [
               Text(
                 tr('Controle de Energia & Sessão'),
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: colors.foreground,
                   fontWeight: FontWeight.bold,
                   fontSize: 15,
                 ),
               ),
               Text(
                 tr('Bloquear, suspender, desligar e reiniciar com confirmação'),
-                style: const TextStyle(color: Colors.white60, fontSize: 12),
+                style: TextStyle(color: colors.muted, fontSize: 12),
               ),
             ],
           ),
@@ -59,15 +58,15 @@ class PowerActionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = PowerCardColors.accentOf(context);
-    final neutralBorder = BorderSide(
-      color: Colors.white.withValues(alpha: 0.1),
-    );
+    final accent = Theme.of(context).colorScheme.primary;
+    final colors = CommandColors.of(context);
+    final neutralBorder = BorderSide(color: colors.border);
     final accentBorder = BorderSide(color: accent.withValues(alpha: 0.45));
 
     ButtonStyle actionButtonStyle(BorderSide side) => ElevatedButton.styleFrom(
-      backgroundColor: PowerCardColors.buttonBg,
-      foregroundColor: Colors.white,
+      backgroundColor: colors.elevated,
+      foregroundColor: colors.foreground,
+      elevation: 0,
       padding: const EdgeInsets.symmetric(vertical: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),

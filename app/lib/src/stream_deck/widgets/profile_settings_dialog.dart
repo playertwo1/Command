@@ -45,7 +45,7 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
   late double _rows = widget.profile.rows.clamp(2, 6).toDouble();
   late double _gap = widget.profile.gap.clamp(4, 24).toDouble();
   late double _margin = widget.profile.margin.clamp(0, 32).toDouble();
-  late Color _bg = parseHexColor(widget.profile.backgroundColor) ?? const Color(0xFF13101B);
+  late Color _bg = parseHexColor(widget.profile.backgroundColor) ?? CommandColors.darkDefault.shell;
   late Color _bgEnd = parseHexColor(widget.profile.backgroundColorEnd) ?? _bg;
   late bool _gradient = widget.profile.backgroundColorEnd?.isNotEmpty == true;
   late String? _image = widget.profile.backgroundImageBase64;

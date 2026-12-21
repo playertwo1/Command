@@ -461,6 +461,7 @@ class _ButtonPreviewChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final bg = parseHexColor(button.backgroundColor) ??
         Theme.of(context).colorScheme.surfaceContainerHighest;
+    final fg = bestForegroundColor(bg);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -474,15 +475,15 @@ class _ButtonPreviewChip extends StatelessWidget {
             Icon(
               buttonIconData(button.iconName!),
               size: 14,
-              color: Colors.white,
+              color: fg,
             ),
             const SizedBox(width: 6),
           ],
           Text(
             button.label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: Colors.white,
+              color: fg,
               fontWeight: FontWeight.w500,
             ),
           ),

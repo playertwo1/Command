@@ -110,7 +110,7 @@ class _IntegrationListState extends State<_IntegrationList> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final status = StatusTheme.of(context);
+    final colors = CommandColors.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(tr('Integrações'))),
       body: Center(
@@ -121,7 +121,7 @@ class _IntegrationListState extends State<_IntegrationList> {
               if (_isLoading)
                 LinearProgressIndicator(
                   key: const Key('integrations_loading_indicator'),
-                  color: status.accent,
+                  color: scheme.primary,
                 ),
               if (_errorMessage != null)
                 Container(
@@ -130,10 +130,10 @@ class _IntegrationListState extends State<_IntegrationList> {
                   margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: status.error.withValues(alpha: 0.14),
+                    color: colors.danger.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: status.error.withValues(alpha: 0.4),
+                      color: colors.danger.withValues(alpha: 0.4),
                     ),
                   ),
                   child: Column(
@@ -144,7 +144,7 @@ class _IntegrationListState extends State<_IntegrationList> {
                         children: [
                           Icon(
                             Icons.wifi_off,
-                            color: status.error,
+                            color: colors.danger,
                             size: 20,
                           ),
                           const SizedBox(width: 10),
@@ -152,7 +152,7 @@ class _IntegrationListState extends State<_IntegrationList> {
                             child: Text(
                               _errorMessage!,
                               style: TextStyle(
-                                color: status.error,
+                                color: colors.danger,
                                 fontSize: 13,
                               ),
                             ),
@@ -165,7 +165,7 @@ class _IntegrationListState extends State<_IntegrationList> {
                         child: TextButton.icon(
                           key: const Key('btn_retry_integrations'),
                           style: TextButton.styleFrom(
-                            foregroundColor: status.error,
+                            foregroundColor: colors.danger,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 4,
@@ -194,7 +194,7 @@ class _IntegrationListState extends State<_IntegrationList> {
                           children: [
                             if (_connected[key] == true && key != 'soundboard')
                               Text(tr('Conectado'),
-                                  style: TextStyle(fontSize: 12, color: status.success)),
+                                  style: TextStyle(fontSize: 12, color: colors.success)),
                             Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
                           ],
                         ),
