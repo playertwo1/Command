@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF13131B"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <TextView
+        android:id="@+id/deck_config_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/deck_widget_config_title"
+        android:textColor="#FFE4E1ED"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/deck_config_subtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/deck_widget_config_subtitle"
+        android:textColor="#FFCAC4D4"
+        android:textSize="13sp" />
+
+    <!-- Empty state when no Deck profiles are synced yet -->
+    <LinearLayout
+        android:id="@+id/deck_config_empty_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="24dp"
+        android:layout_weight="1"
+        android:background="@drawable/deck_widget_bg"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/deck_widget_config_empty"
+            android:textColor="#FFCAC4D4"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/deck_config_open_app_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/deck_widget_tile_active_bg"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:text="@string/deck_widget_open_command"
+            android:textAllCaps="false"
+            android:textColor="#FFE4E1ED" />
+    </LinearLayout>
+
+    <!-- Main configuration content -->
+    <LinearLayout
+        android:id="@+id/deck_config_content"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="16dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/deck_widget_config_profile_label"
+            android:textColor="#FFCAC4D4"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/deck_config_profile_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/deck_widget_tile_bg"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp" />
+
+        <CheckBox
+            android:id="@+id/deck_config_all_buttons_checkbox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:checked="true"
+            android:text="@string/deck_widget_config_all_buttons"
+            android:textColor="#FFE4E1ED"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/deck_config_buttons_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/deck_widget_config_select_buttons"
+            android:textColor="#FFCAC4D4"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/deck_widget_bg"
+            android:padding="12dp">
+
+            <LinearLayout
+                android:id="@+id/deck_config_buttons_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- Action buttons -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/deck_config_cancel_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:background="@drawable/deck_widget_tile_bg"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:text="@string/qs_tile_prefs_cancel"
+            android:textAllCaps="false"
+            android:textColor="#FFCAC4D4" />
+
+        <Button
+            android:id="@+id/deck_config_save_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_marginStart="12dp"
+            android:background="@drawable/deck_widget_tile_active_bg"
+            android:paddingStart="22dp"
+            android:paddingEnd="22dp"
+            android:text="@string/deck_widget_config_save"
+            android:textAllCaps="false"
+            android:textColor="#FFE4E1ED"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>
