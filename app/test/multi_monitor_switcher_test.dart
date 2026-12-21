@@ -175,6 +175,66 @@ void main() {
       expect(d.toJson()['id'], 'DISPLAY2');
     });
 
+    test('DisplayInfo.resolveActive handles empty, match, missing, primary, and first fallbacks',
+        () {
+      const nonPrimaryA = DisplayInfo(
+        id: 'DISPLAY_A',
+        index: 1,
+        name: 'Monitor A',
+        isPrimary: false,
+        width: 1920,
+        height: 1080,
+      );
+      const nonPrimaryB = DisplayInfo(
+        id: 'DISPLAY_B',
+        index: 2,
+        name: 'Monitor B',
+        isPrimary: false,
+        width: 1280,
+        height: 720,
+      );
+
+      expect(DisplayInfo.resolveActive(const [], 'DISPLAY1'), isNull);
+      expect(DisplayInfo.resolveActive(const [], null), isNull);
+
+      expect(
+        DisplayInfo.resolveActive(const [_display1, _display2], 'DISPLAY2')?.id,
+        'DISPLAY2',
+      );
+      expect(
+        DisplayInfo.resolveActive(const [_display2, _display1], 'MISSING')?.id,
+        'DISPLAY1',
+      );
+      expect(
+        DisplayInfo.resolveActive(const [_display2, _display1], '')?.id,
+        'DISPLAY1',
+      );
+      expect(
+        DisplayInfo.resolveActive(const [_display2, _display1], null)?.id,
+        'DISPLAY1',
+      );
+      expect(
+        DisplayInfo.resolveActive(const [nonPrimaryA, nonPrimaryB], 'MISSING')
+            ?.id,
+        'DISPLAY_A',
+      );
+    });
+
+    test('DisplayInfo.menuLabel formats primary and secondary displays', () {
+      expect(
+        _display1.menuLabel(primaryLabel: 'Principal'),
+        'Monitor 1 (Principal) · 1920x1080',
+      );
+      expect(
+        _display2.menuLabel(primaryLabel: 'Principal'),
+        'Monitor 2 · 2560x1440',
+      );
+      expect(
+        _display1.menuLabel(primaryLabel: 'Primary'),
+        'Monitor 1 (Primary) · 1920x1080',
+      );
+    });
+
     test('StreamClient.getDisplays calls GET /api/v1/stream/displays', () async {
       final dio = Dio();
       RequestOptions? lastRequest;
@@ -550,6 +610,138 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(selected?.id, 'DISPLAY2');
+    });
+
+    testWidgets(
+        'DisplaySelectorMenu hides on single monitor, renders DisplaySelectorChip and formatted items, and selects display',
+        (tester) async {
+      DisplayInfo? selected;
+
+      await tester.pumpWidget(
+        wrap(
+          DisplaySelectorMenu(
+            buttonKey: const Key('shared-display-selector'),
+            displays: const [_display1],
+            selectedDisplayId: 'DISPLAY1',
+            onSelected: (d) => selected = d,
+            triggerBuilder: (_, active) =>
+                DisplaySelectorChip(label: active.name),
+          ),
+        ),
+      );
+
+      expect(find.byKey(const Key('shared-display-selector')), findsNothing);
+
+      await tester.pumpWidget(
+        wrap(
+          DisplaySelectorMenu(
+            buttonKey: const Key('shared-display-selector'),
+            displays: const [_display1, _display2],
+            selectedDisplayId: 'UNKNOWN',
+            onSelected: (d) => selected = d,
+            triggerBuilder: (_, active) =>
+                DisplaySelectorChip(label: active.name),
+          ),
+        ),
+      );
+
+      expect(find.byKey(const Key('shared-display-selector')), findsOneWidget);
+      expect(find.text('Monitor 1'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('shared-display-selector')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Monitor 1 (Principal) · 1920x1080'), findsOneWidget);
+      expect(find.text('Monitor 2 · 2560x1440'), findsOneWidget);
+      expect(find.byIcon(Icons.check), findsOneWidget);
+
+      await tester.tap(find.text('Monitor 2 · 2560x1440'));
+      await tester.pumpAndSettle();
+
+      expect(selected?.id, 'DISPLAY2');
+    });
+
+    testWidgets(
+        'DisplaySelectorMenu renders leading monitor icon when showLeadingMonitorIcon is true',
+        (tester) async {
+      DisplayInfo? selected;
+
+      await tester.pumpWidget(
+        wrap(
+          DisplaySelectorMenu(
+            buttonKey: const Key('icon-display-selector'),
+            displays: const [_display1, _display2],
+            selectedDisplayId: 'DISPLAY2',
+            showLeadingMonitorIcon: true,
+            menuColor: Colors.black,
+            menuShape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            onSelected: (d) => selected = d,
+            triggerBuilder: (_, active) => Text('Active: ${active.shortLabel}'),
+          ),
+        ),
+      );
+
+      expect(find.text('Active: 2'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('icon-display-selector')));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.monitor), findsNWidgets(2));
+      expect(find.byIcon(Icons.check), findsOneWidget);
+
+      await tester.tap(find.text('Monitor 1 (Principal) · 1920x1080'));
+      await tester.pumpAndSettle();
+
+      expect(selected?.id, 'DISPLAY1');
+    });
+
+    testWidgets(
+        'DesktopFullScreenViewerPage hides selector on single monitor and shows on multi-monitor',
+        (tester) async {
+      final streamController = _TrackingStreamController();
+      addTearDown(streamController.dispose);
+      DisplayInfo? selected;
+
+      await tester.pumpWidget(
+        wrap(
+          DesktopFullScreenViewerPage(
+            controller: streamController,
+            baseUrl: 'https://test.deck',
+            displays: const [_display1],
+            selectedDisplayId: 'DISPLAY1',
+            onSelectDisplay: (d) => selected = d,
+          ),
+        ),
+      );
+
+      expect(find.byKey(const Key('fullscreen-display-selector')), findsNothing);
+
+      await tester.pumpWidget(
+        wrap(
+          DesktopFullScreenViewerPage(
+            controller: streamController,
+            baseUrl: 'https://test.deck',
+            displays: const [_display1, _display2],
+            selectedDisplayId: 'DISPLAY1',
+            onSelectDisplay: (d) => selected = d,
+          ),
+        ),
+      );
+
+      expect(
+        find.byKey(const Key('fullscreen-display-selector')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('fullscreen-display-selector')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('Monitor 2').last);
+      await tester.pumpAndSettle();
+
+      expect(selected?.id, 'DISPLAY2');
+      expect(streamController.displayId, 'DISPLAY2');
     });
   });
 }

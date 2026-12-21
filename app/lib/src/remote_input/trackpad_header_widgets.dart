@@ -221,63 +221,22 @@ class TrackpadDisplaySelector extends StatelessWidget {
     required this.onSelectDisplay,
   });
 
-  DisplayInfo get _activeDisplay {
-    if (selectedDisplayId != null) {
-      for (final d in displays) {
-        if (d.id == selectedDisplayId) return d;
-      }
-    }
-    for (final d in displays) {
-      if (d.isPrimary) return d;
-    }
-    return displays.first;
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = CommandColors.of(context);
-    final current = _activeDisplay;
-    return PopupMenuButton<DisplayInfo>(
-      key: const Key('display-selector-button'),
-      tooltip: tr('Selecionar monitor'),
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
+    return DisplaySelectorMenu(
+      buttonKey: const Key('display-selector-button'),
+      displays: displays,
+      selectedDisplayId: selectedDisplayId,
+      onSelected: onSelectDisplay,
+      menuColor: colors.surface,
+      menuShape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: colors.border),
       ),
-      onSelected: onSelectDisplay,
-      itemBuilder: (context) => displays.map((display) {
-        final isSelected = display.id == current.id;
-        return PopupMenuItem<DisplayInfo>(
-          value: display,
-          child: Row(
-            children: [
-              Icon(
-                Icons.monitor,
-                size: 16,
-                color: isSelected ? scheme.primary : colors.muted,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  display.isPrimary
-                      ? '${display.name} (${tr("Principal")}) · ${display.resolutionLabel}'
-                      : '${display.name} · ${display.resolutionLabel}',
-                  style: TextStyle(
-                    color: isSelected ? scheme.primary : colors.foreground,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-              if (isSelected)
-                Icon(Icons.check, size: 16, color: scheme.primary),
-            ],
-          ),
-        );
-      }).toList(),
-      child: Container(
+      showLeadingMonitorIcon: true,
+      triggerBuilder: (_, activeDisplay) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         decoration: BoxDecoration(
           color: colors.surface,
@@ -290,7 +249,7 @@ class TrackpadDisplaySelector extends StatelessWidget {
             Icon(Icons.monitor, size: 14, color: scheme.primary),
             const SizedBox(width: 3),
             Text(
-              current.shortLabel,
+              activeDisplay.shortLabel,
               style: TextStyle(
                 color: colors.foreground,
                 fontSize: 12,

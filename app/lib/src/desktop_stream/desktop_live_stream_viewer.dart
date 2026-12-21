@@ -32,21 +32,6 @@ class DesktopLiveStreamViewer extends StatelessWidget {
   String? get _effectiveDisplayId =>
       selectedDisplayId ?? controller.displayId;
 
-  DisplayInfo? get _activeDisplay {
-    final list = _effectiveDisplays;
-    if (list.isEmpty) return null;
-    final id = _effectiveDisplayId;
-    if (id != null && id.isNotEmpty) {
-      for (final d in list) {
-        if (d.id == id) return d;
-      }
-    }
-    for (final d in list) {
-      if (d.isPrimary) return d;
-    }
-    return list.first;
-  }
-
   void _handleSelectDisplay(DisplayInfo display) {
     controller.setDisplayId(display.id);
     onSelectDisplay?.call(display);
@@ -158,58 +143,15 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                           const SizedBox(width: 8),
                         ],
                         if (_effectiveDisplays.length > 1) ...[
-                          PopupMenuButton<DisplayInfo>(
-                            key: const Key('live-stream-display-selector'),
-                            tooltip: tr('Selecionar monitor'),
+                          DisplaySelectorMenu(
+                            buttonKey: const Key('live-stream-display-selector'),
+                            displays: _effectiveDisplays,
+                            selectedDisplayId: _effectiveDisplayId,
                             onSelected: _handleSelectDisplay,
-                            itemBuilder: (context) => [
-                              for (final display in _effectiveDisplays)
-                                PopupMenuItem<DisplayInfo>(
-                                  value: display,
-                                  child: Row(
-                                    children: [
-                                      if (display.id == _activeDisplay?.id)
-                                        Icon(Icons.check, size: 16, color: primary)
-                                      else
-                                        const SizedBox(width: 16),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          display.isPrimary
-                                              ? '${display.name} (${tr("Principal")}) · ${display.resolutionLabel}'
-                                              : '${display.name} · ${display.resolutionLabel}',
-                                          overflow: TextOverflow.ellipsis,
-                                          maxLines: 1,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                            triggerBuilder: (_, activeDisplay) =>
+                                DisplaySelectorChip(
+                                  label: activeDisplay.shortLabel,
                                 ),
-                            ],
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.monitor, size: 14, color: primary),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    _activeDisplay?.shortLabel ?? '1',
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const Icon(Icons.arrow_drop_down, size: 14),
-                                ],
-                              ),
-                            ),
                           ),
                           const SizedBox(width: 4),
                         ],
@@ -706,72 +648,37 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
 
                           // Alternador de monitor (visível somente com múltiplos monitores)
                           if ((widget.displays ?? widget.controller.displays).length > 1) ...[
-                            Builder(
-                              builder: (context) {
-                                final availableDisplays =
-                                    widget.displays ?? widget.controller.displays;
-                                final currentId = widget.controller.displayId ??
-                                    widget.selectedDisplayId;
-                                final currentDisplay = availableDisplays.firstWhere(
-                                  (d) => d.id == currentId,
-                                  orElse: () => availableDisplays.firstWhere(
-                                    (d) => d.isPrimary,
-                                    orElse: () => availableDisplays.first,
-                                  ),
-                                );
-                                return CircleAvatar(
-                                  backgroundColor: colors.scrim,
-                                  child: PopupMenuButton<DisplayInfo>(
-                                    key: const Key('fullscreen-display-selector'),
-                                    tooltip: tr('Selecionar monitor'),
-                                    onSelected: (display) {
-                                      widget.controller.setDisplayId(display.id);
-                                      widget.onSelectDisplay?.call(display);
-                                      if (widget.controller.isPlaying) {
-                                        unawaited(widget.controller.start(
-                                          baseUrl: widget.baseUrl,
-                                          apiKey: widget.apiKey,
-                                          displayId: display.id,
-                                        ));
-                                      }
-                                    },
-                                    itemBuilder: (context) => [
-                                      for (final display in availableDisplays)
-                                        PopupMenuItem<DisplayInfo>(
-                                          value: display,
-                                          child: Row(
-                                            children: [
-                                              if (display.id == currentDisplay.id)
-                                                Icon(Icons.check, size: 16, color: primary)
-                                              else
-                                                const SizedBox(width: 16),
-                                              const SizedBox(width: 8),
-                                              Flexible(
-                                                child: Text(
-                                                  display.isPrimary
-                                                      ? '${display.name} (${tr("Principal")}) · ${display.resolutionLabel}'
-                                                      : '${display.name} · ${display.resolutionLabel}',
-                                                  overflow: TextOverflow.ellipsis,
-                                                  maxLines: 1,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                    ],
-                                    child: Center(
-                                      child: Text(
-                                        currentDisplay.shortLabel,
-                                        style: TextStyle(
-                                          color: colors.onScrim,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13,
-                                        ),
-                                      ),
+                            CircleAvatar(
+                              backgroundColor: colors.scrim,
+                              child: DisplaySelectorMenu(
+                                buttonKey:
+                                    const Key('fullscreen-display-selector'),
+                                displays:
+                                    widget.displays ?? widget.controller.displays,
+                                selectedDisplayId: widget.controller.displayId ??
+                                    widget.selectedDisplayId,
+                                onSelected: (display) {
+                                  widget.controller.setDisplayId(display.id);
+                                  widget.onSelectDisplay?.call(display);
+                                  if (widget.controller.isPlaying) {
+                                    unawaited(widget.controller.start(
+                                      baseUrl: widget.baseUrl,
+                                      apiKey: widget.apiKey,
+                                      displayId: display.id,
+                                    ));
+                                  }
+                                },
+                                triggerBuilder: (_, activeDisplay) => Center(
+                                  child: Text(
+                                    activeDisplay.shortLabel,
+                                    style: TextStyle(
+                                      color: colors.onScrim,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
                                     ),
                                   ),
-                                );
-                              },
+                                ),
+                              ),
                             ),
                             const SizedBox(width: 8),
                           ],

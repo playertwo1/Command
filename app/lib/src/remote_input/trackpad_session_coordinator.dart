@@ -107,18 +107,8 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   List<SavedPc> get availablePcs => List<SavedPc>.unmodifiable(_availablePcs);
   List<DisplayInfo> get displays => List<DisplayInfo>.unmodifiable(_displays);
   String? get selectedDisplayId => _selectedDisplayId;
-  DisplayInfo? get activeDisplay {
-    if (_displays.isEmpty) return null;
-    if (_selectedDisplayId != null) {
-      for (final d in _displays) {
-        if (d.id == _selectedDisplayId) return d;
-      }
-    }
-    for (final d in _displays) {
-      if (d.isPrimary) return d;
-    }
-    return _displays.first;
-  }
+  DisplayInfo? get activeDisplay =>
+      DisplayInfo.resolveActive(_displays, _selectedDisplayId);
   RemoteInputStatus get status => _status;
   String? get statusMessage => _statusMessage;
   bool get streamEnabled => _streamEnabled;
@@ -179,11 +169,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
         _selectedDisplayId = null;
       }
       if (_selectedDisplayId == null && _displays.isNotEmpty) {
-        final primary = _displays.firstWhere(
-          (d) => d.isPrimary,
-          orElse: () => _displays.first,
-        );
-        _selectedDisplayId = primary.id;
+        _selectedDisplayId = DisplayInfo.resolveActive(_displays, null)?.id;
       }
       _streamController.setDisplays(_displays);
       _streamController.setDisplayId(_selectedDisplayId);
