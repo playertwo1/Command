@@ -12,6 +12,7 @@ import '../services/hardware_volume_service.dart';
 import '../services/mobile_notification_service.dart';
 import '../services/signalr_service.dart';
 import '../stream_deck/stream_deck_page.dart';
+import '../transfers/share_push_handler.dart';
 import 'actions_page.dart';
 import 'activity_page.dart';
 import 'audio_page.dart';
@@ -76,6 +77,8 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _showRoutineBindingPrompt = false;
   void Function()? _deckOnlyCleanup;
   StreamSubscription<AndroidShortcutRequest>? _shortcutSub;
+  StreamSubscription<SharePushPayload>? _sharePushSub;
+  SharePushHandler? _sharePushHandler;
 
   static const int _audioTabIndex = 3;
   static const int _hardwareVolumeStep = 5;
@@ -114,7 +117,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
     // No web o foco é configurar o deck; não precisa do polling de mixer.
     if (!kIsWeb) {
-      controller.startPolling();
+      if (_ownsController) controller.startPolling();
       overviewController.initialize();
       _initAndroidBridges();
     }
@@ -162,17 +165,86 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _initAndroidBridges() {
+    _sharePushHandler = SharePushHandler(
+      clientProvider: () =>
+          widget.client ?? overviewController.client ?? Injector.get<CommandClient>(),
+      notificationService: _notificationService,
+    );
+
     _notificationService.onNotificationTap = (payload) {
+      if (payload != null &&
+          payload.startsWith(MobileNotificationService.sharePushPayloadPrefix)) {
+        unawaited(_handleSharePushNotification(payloadUri: payload));
+        return;
+      }
       _shortcutService.emitUri(
         payload ?? MobileNotificationService.statusTapPayload,
       );
     };
+    _notificationService.onSharePushAction = (actionId, payload) {
+      if (payload != null &&
+          payload.startsWith(MobileNotificationService.sharePushPayloadPrefix)) {
+        unawaited(
+          _handleSharePushNotification(payloadUri: payload, actionId: actionId),
+        );
+      }
+    };
     unawaited(_notificationService.initialize(requestPermission: true));
+
+    SignalRService? signalR = widget.signalRService;
+    if (signalR == null) {
+      try {
+        signalR = Injector.get<SignalRService>();
+      } catch (_) {
+        signalR = null;
+      }
+    }
+    if (signalR != null) {
+      _sharePushSub = signalR.sharePushStream.listen((push) {
+        if (!push.isUrl || !push.hasValidHttpUrl) return;
+        unawaited(_maybeAutoOpenSharedUrl(push));
+      });
+    }
 
     _shortcutService.startListening();
     _shortcutSub = _shortcutService.requests.listen(_handleShortcutRequest);
     unawaited(_consumeInitialShortcut());
     unawaited(RoutineShortcutStore.syncAndroidWidget());
+  }
+
+  Future<void> _maybeAutoOpenSharedUrl(SharePushPayload push) async {
+    final autoOpen = await SharePushHandler.isAutoOpenUrlsEnabled();
+    if (!autoOpen || !mounted) return;
+    await _sharePushHandler?.handleSharePush(
+      push,
+      actionId: MobileNotificationService.sharePushActionOpenUrl,
+    );
+  }
+
+  Future<void> _handleSharePushNotification({
+    required String payloadUri,
+    String? actionId,
+  }) async {
+    final handler = _sharePushHandler;
+    if (handler == null) return;
+    final result = await handler.handlePayloadUri(
+      payloadUri: payloadUri,
+      actionId: actionId,
+    );
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final status = StatusTheme.of(context);
+    final bg = result.success ? status.success : status.error;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          result.message,
+          style: TextStyle(color: bestForegroundColor(bg)),
+        ),
+        backgroundColor: bg,
+      ),
+    );
   }
 
   void _openActionsTab({bool promptRoutineBinding = false}) {
@@ -229,6 +301,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
         unawaited(_hardwareVolumeService.setInterceptEnabled(false));
       }
     }
+    _sharePushSub?.cancel();
     _shortcutSub?.cancel();
     _shortcutRequestNotifier.dispose();
     _deckOnlyCleanup?.call();
@@ -249,8 +322,9 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     final pageBody = Watch((context) {
       final deckOnly = ThemeController.instance.deckOnly.value;
-      final isAudioLoading =
-          controller.isLoading.value && controller.outputs.value.isEmpty;
+      final isAudioLoading = controller.isLoading.value &&
+          controller.outputs.value.isEmpty &&
+          controller.inputs.value.isEmpty;
       final err = controller.error.value ?? '';
       // 401/403 = pareamento invalido: retry so falha de novo. Oferece voltar
       // ao pareamento pra nao prender o usuario nesta tela. Outros erros (PC
@@ -264,19 +338,12 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  isAuthError
-                      ? tr(
-                          'O PC não reconheceu este aparelho (a chave mudou ou é de outro PC).\nPareie de novo pelo QR.',
-                        )
-                      : tr('Erro: {error}', {'error': err}),
+                  tr(
+                    'O PC não reconheceu este aparelho (a chave mudou ou é de outro PC).\nPareie de novo pelo QR.',
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
-                if (!isAuthError)
-                  ElevatedButton(
-                    onPressed: controller.fetchOutputs,
-                    child: Text(tr('Tentar novamente')),
-                  ),
                 TextButton.icon(
                   onPressed: () =>
                       Navigator.of(context).pushReplacementNamed('/config'),
@@ -349,7 +416,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                   actions: [
                     TextButton(
-                      onPressed: controller.fetchOutputs,
+                      onPressed: controller.refreshAudio,
                       child: Text(tr('Tentar novamente')),
                     ),
                   ],

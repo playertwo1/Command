@@ -412,6 +412,7 @@ void main() {
 
         final controller = HomeController(client: client, signalR: signalR);
         addTearDown(controller.dispose);
+        await controller.fetchOutputs();
         final overview = PcOverviewController(
           signalRServiceOverride: signalR,
           clientOverride: client,
