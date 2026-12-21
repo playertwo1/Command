@@ -106,6 +106,51 @@ class TransfersClient {
     );
   }
 
+  /// Envia um arquivo local do PC ou uma URL http/https para o celular via SignalR (somente loopback).
+  Future<SharePushPayload> pushShareToPhone({
+    required String kind,
+    String? filePath,
+    String? url,
+    String? deviceId,
+  }) async {
+    final response = await _transport.dio.post(
+      '/api/transfers/push',
+      data: {
+        'kind': kind,
+        if (filePath != null && filePath.trim().isNotEmpty) 'filePath': filePath.trim(),
+        if (url != null && url.trim().isNotEmpty) 'url': url.trim(),
+        if (deviceId != null && deviceId.trim().isNotEmpty) 'deviceId': deviceId.trim(),
+      },
+    );
+    return SharePushPayload.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  /// Baixa um arquivo enviado via PC-to-phone share push usando token assinado de uso único.
+  Future<FileDownloadData> downloadPushedFile(
+    String token, {
+    String? fileName,
+    String? deviceId,
+  }) async {
+    final encodedToken = Uri.encodeComponent(token);
+    final response = await _transport.dio.get<List<int>>(
+      '/api/transfers/push/$encodedToken',
+      options: _transport.deviceOptions(
+        deviceId,
+        responseType: ResponseType.bytes,
+      ),
+    );
+    final sha256 = response.headers.value('X-Checksum-Sha256') ?? '';
+    final resolvedName =
+        (fileName != null && fileName.trim().isNotEmpty) ? fileName.trim() : 'file';
+    return FileDownloadData(
+      fileName: resolvedName,
+      bytes: Uint8List.fromList(response.data!),
+      checksumSha256: sha256,
+    );
+  }
+
   /// Pastas de destino nomeadas que o PC autorizou para receber arquivos.
   Future<List<DestinationFolder>> listDestinations() async {
     final response = await _transport.dio.get('/api/transfers/destinations');

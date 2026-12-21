@@ -183,12 +183,8 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
 
   @override
   Widget build(BuildContext context) {
+    final cmd = CommandTheme.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final colors = CommandColors.of(context);
-    final accent = scheme.primary;
-    final cardBg = colors.surface;
-    final buttonBg = colors.elevated;
-    final borderColor = colors.border;
     final versionLabel =
         _appVersion != null ? 'Command v$_appVersion' : 'Command';
 
@@ -196,9 +192,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
       margin: EdgeInsets.zero,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: borderColor, width: 1.5),
+        color: cmd.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cmd.border, width: 1.0),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,12 +205,12 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.15),
+                  color: scheme.primary.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   Icons.shield_outlined,
-                  color: accent,
+                  color: scheme.primary,
                   size: 26,
                 ),
               ),
@@ -226,7 +222,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                     Text(
                       tr('Centro de Segurança e Integridade'),
                       style: TextStyle(
-                        color: colors.foreground,
+                        color: scheme.onSurface,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),
@@ -236,7 +232,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                       versionLabel,
                       key: const Key('security_center_version_label'),
                       style: TextStyle(
-                        color: accent,
+                        color: scheme.primary,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -254,9 +250,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
             builder: (context, _) {
               return Container(
                 decoration: BoxDecoration(
-                  color: buttonBg,
+                  color: cmd.elevated,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: borderColor),
+                  border: Border.all(color: cmd.border),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -270,25 +266,26 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                         switchKey: const Key('switch_biometric_guard'),
                         leading: Icon(
                           Icons.lock_outline,
-                          color: accent,
+                          color: scheme.primary,
                           size: 22,
                         ),
                         label: tr('Exigir PIN em Ações Críticas'),
                         labelStyle: TextStyle(
-                          color: colors.foreground,
+                          color: scheme.onSurface,
                           fontWeight: FontWeight.w600,
                           fontSize: 14,
                         ),
                         subtitle: Text(
                           tr('Protege comandos de sessão, backups e rotinas'),
                           style: TextStyle(
-                            color: colors.muted,
+                            color: cmd.muted,
                             fontSize: 12,
                           ),
                         ),
                         value: _guard.isGuardEnabled,
-                        activeThumbColor: accent,
-                        activeTrackColor: accent.withValues(alpha: 0.35),
+                        activeThumbColor: scheme.primary,
+                        activeTrackColor:
+                            scheme.primary.withValues(alpha: 0.35),
                         onChanged: _handleTogglePinGuard,
                       ),
                     ),
@@ -296,7 +293,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                       Divider(
                         height: 1,
                         thickness: 1,
-                        color: borderColor,
+                        color: cmd.border,
                         indent: 14,
                         endIndent: 14,
                       ),
@@ -314,7 +311,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                               children: [
                                 Icon(
                                   Icons.key_outlined,
-                                  color: accent,
+                                  color: scheme.primary,
                                   size: 20,
                                 ),
                                 const SizedBox(width: 12),
@@ -326,18 +323,16 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                       Text(
                                         tr('Alterar PIN'),
                                         style: TextStyle(
-                                          color: colors.foreground,
+                                          color: scheme.onSurface,
                                           fontWeight: FontWeight.w600,
                                           fontSize: 13,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        tr(
-                                          'PIN personalizado salvo com segurança',
-                                        ),
+                                        tr('PIN personalizado salvo com segurança'),
                                         style: TextStyle(
-                                          color: colors.muted,
+                                          color: cmd.muted,
                                           fontSize: 12,
                                         ),
                                       ),
@@ -346,7 +341,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                 ),
                                 Icon(
                                   Icons.chevron_right,
-                                  color: colors.muted,
+                                  color: cmd.muted,
                                   size: 20,
                                 ),
                               ],
@@ -359,7 +354,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                       Divider(
                         height: 1,
                         thickness: 1,
-                        color: borderColor,
+                        color: cmd.border,
                         indent: 14,
                         endIndent: 14,
                       ),
@@ -380,7 +375,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                               children: [
                                 Icon(
                                   Icons.lock_reset_outlined,
-                                  color: colors.danger,
+                                  color: cmd.danger,
                                   size: 20,
                                 ),
                                 const SizedBox(width: 12),
@@ -392,18 +387,16 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                       Text(
                                         tr('Redefinir Guardião de PIN'),
                                         style: TextStyle(
-                                          color: colors.foreground,
+                                          color: scheme.onSurface,
                                           fontWeight: FontWeight.w600,
                                           fontSize: 13,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        tr(
-                                          'Recuperar com código ou redefinir sem PIN',
-                                        ),
+                                        tr('Recuperar com código ou redefinir sem PIN'),
                                         style: TextStyle(
-                                          color: colors.muted,
+                                          color: cmd.muted,
                                           fontSize: 12,
                                         ),
                                       ),
@@ -412,7 +405,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                 ),
                                 Icon(
                                   Icons.chevron_right,
-                                  color: colors.muted,
+                                  color: cmd.muted,
                                   size: 20,
                                 ),
                               ],
@@ -434,8 +427,8 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
             child: ElevatedButton.icon(
               key: const Key('btn_open_paired_devices'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: buttonBg,
-                foregroundColor: colors.foreground,
+                backgroundColor: cmd.elevated,
+                foregroundColor: scheme.onSurface,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(
                   vertical: 13,
@@ -444,13 +437,13 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 alignment: Alignment.centerLeft,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: borderColor),
+                  side: BorderSide(color: cmd.border),
                 ),
               ),
               onPressed: _handleOpenPairedDevices,
               icon: Icon(
                 Icons.devices_outlined,
-                color: accent,
+                color: scheme.primary,
                 size: 20,
               ),
               label: Text(
@@ -467,8 +460,8 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
             child: ElevatedButton.icon(
               key: const Key('btn_open_encrypted_backup'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: buttonBg,
-                foregroundColor: colors.foreground,
+                backgroundColor: cmd.elevated,
+                foregroundColor: scheme.onSurface,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(
                   vertical: 13,
@@ -477,17 +470,14 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 alignment: Alignment.centerLeft,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: borderColor),
+                  side: BorderSide(color: cmd.border),
                 ),
               ),
               onPressed: _handleOpenBackup,
-              icon: Icon(Icons.security, color: accent, size: 20),
+              icon: Icon(Icons.security, color: scheme.primary, size: 20),
               label: Text(
                 tr('Backup Criptografado (AES-256)'),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
               ),
             ),
           ),
@@ -499,8 +489,8 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
             child: ElevatedButton.icon(
               key: const Key('btn_check_system_stability'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: buttonBg,
-                foregroundColor: colors.foreground,
+                backgroundColor: cmd.elevated,
+                foregroundColor: scheme.onSurface,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(
                   vertical: 13,
@@ -509,7 +499,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 alignment: Alignment.centerLeft,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: borderColor),
+                  side: BorderSide(color: cmd.border),
                 ),
               ),
               onPressed:
@@ -522,7 +512,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                     )
                   : Icon(
                       Icons.system_update_alt,
-                      color: accent,
+                      color: scheme.primary,
                       size: 20,
                     ),
               label: Text(
@@ -541,34 +531,61 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
             const SizedBox(height: 12),
             Container(
               key: const Key('security_center_error_banner'),
+              width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: colors.dangerContainer,
+                color: cmd.danger.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: colors.danger.withValues(alpha: 0.35),
+                  color: cmd.danger.withValues(alpha: 0.4),
                 ),
               ),
-              child: Row(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: Icon(
-                      Icons.info_outline,
-                      color: colors.danger,
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      _checkError!,
-                      style: TextStyle(
-                        color: colors.danger,
-                        fontSize: 12,
-                        height: 1.35,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.info_outline,
+                          color: cmd.danger,
+                          size: 18,
+                        ),
                       ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _checkError!,
+                          style: TextStyle(
+                            color: cmd.danger,
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      key: const Key('btn_retry_system_stability'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: cmd.danger,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: _isCheckingSystem
+                          ? null
+                          : _handleCheckUpdatesAndStability,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: Text(tr('Tentar novamente')),
                     ),
                   ),
                 ],
@@ -581,9 +598,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: buttonBg,
+                color: cmd.elevated,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: borderColor),
+                border: Border.all(color: cmd.border),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -592,8 +609,12 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                     Row(
                       children: [
                         Icon(
-                          Icons.verified_user_outlined,
-                          color: accent,
+                          _updateStatus!.updateAvailable
+                              ? Icons.system_update_alt
+                              : Icons.verified_user_outlined,
+                          color: _updateStatus!.updateAvailable
+                              ? cmd.warning
+                              : cmd.success,
                           size: 16,
                         ),
                         const SizedBox(width: 8),
@@ -609,8 +630,8 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                   }),
                             style: TextStyle(
                               color: _updateStatus!.updateAvailable
-                                  ? colors.warning
-                                  : colors.success,
+                                  ? cmd.warning
+                                  : cmd.success,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                             ),
@@ -625,7 +646,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                       children: [
                         Icon(
                           Icons.shield_outlined,
-                          color: accent,
+                          color: scheme.primary,
                           size: 16,
                         ),
                         const SizedBox(width: 8),
@@ -635,10 +656,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                             'Mem: ${_stabilityStatus!.workingSetMb.toStringAsFixed(1)} MB | '
                             'Threads: ${_stabilityStatus!.threadCount} | '
                             'Handles: ${_stabilityStatus!.handleCount}',
-                            style: TextStyle(
-                              color: colors.muted,
+                            style: cmd.telemetryStyle.copyWith(
+                              color: cmd.muted,
                               fontSize: 12,
-                              fontFamily: 'monospace',
                             ),
                           ),
                         ),
