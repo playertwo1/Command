@@ -113,11 +113,10 @@ class _ShareTextSheetState extends State<ShareTextSheet> {
       surface,
       tintAlpha: 0.15,
     );
-    final colors = CommandColors.of(context);
-    final openCtaBg = colors.success;
-    final openCtaFg = colors.onSuccess;
-    final ctaBg = _isSuccess ? colors.success : theme.colorScheme.primary;
-    final ctaFg = _isSuccess ? colors.onSuccess : theme.colorScheme.onPrimary;
+    final openCtaBg = status.success;
+    final openCtaFg = bestForegroundColor(openCtaBg);
+    final ctaBg = _isSuccess ? status.success : status.accent;
+    final ctaFg = bestForegroundColor(ctaBg);
     final pcName = widget.targetPc?.name ?? tr('PC Pareado (Command)');
     final subject = widget.subject?.trim();
 

@@ -18,10 +18,11 @@ class WakeConfigSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    final colors = CommandColors.of(context);
-    final success = colors.success;
-    final error = colors.danger;
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = scheme.primary;
+    final success = cmd.success;
+    final error = cmd.danger;
 
     final currentConfig = config;
     final configured = currentConfig != null && currentConfig.isConfigured;
@@ -37,12 +38,12 @@ class WakeConfigSummaryCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: configured
-            ? colors.elevated
+            ? cmd.elevated
             : error.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: configured
-              ? success.withValues(alpha: 0.35)
+              ? success.withValues(alpha: 0.4)
               : error.withValues(alpha: 0.35),
         ),
       ),
@@ -70,7 +71,7 @@ class WakeConfigSummaryCard extends StatelessWidget {
                           'effectivePcName': effectivePcName,
                         }),
                   style: TextStyle(
-                    color: configured ? colors.foreground : error,
+                    color: configured ? scheme.onSurface : error,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -153,11 +154,12 @@ class WakeStatusBanner extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final accent = Theme.of(context).colorScheme.primary;
-    final colors = CommandColors.of(context);
-    final success = colors.success;
-    final warning = colors.warning;
-    final error = colors.danger;
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = scheme.primary;
+    final success = cmd.success;
+    final warning = cmd.warning;
+    final error = cmd.danger;
 
     final (String title, Color color, IconData icon) = switch (status) {
       WakeVerificationStatus.sending => (
@@ -219,7 +221,7 @@ class WakeStatusBanner extends StatelessWidget {
                   key: const ValueKey('wol-cancel-button'),
                   onPressed: onCancel,
                   style: TextButton.styleFrom(
-                    foregroundColor: colors.muted,
+                    foregroundColor: cmd.muted,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     minimumSize: const Size(0, 28),
                   ),
@@ -235,7 +237,7 @@ class WakeStatusBanner extends StatelessWidget {
             Text(
               summary!,
               style: TextStyle(
-                color: colors.foreground,
+                color: scheme.onSurface,
                 fontSize: 12,
                 height: 1.3,
               ),
@@ -248,7 +250,7 @@ class WakeStatusBanner extends StatelessWidget {
               value: attempt > 0
                   ? (attempt / maxAttempts).clamp(0.0, 1.0)
                   : null,
-              backgroundColor: colors.border,
+              backgroundColor: cmd.border,
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ],
@@ -257,7 +259,7 @@ class WakeStatusBanner extends StatelessWidget {
             Text(
               tr('Passos de verificação:'),
               style: TextStyle(
-                color: colors.foreground,
+                color: scheme.onSurface,
                 fontWeight: FontWeight.w600,
                 fontSize: 12,
               ),
@@ -269,7 +271,7 @@ class WakeStatusBanner extends StatelessWidget {
                 child: Text(
                   '• $step',
                   style: TextStyle(
-                    color: colors.muted,
+                    color: cmd.muted,
                     fontSize: 12,
                     height: 1.3,
                   ),
