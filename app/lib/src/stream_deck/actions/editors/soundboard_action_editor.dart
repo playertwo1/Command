@@ -240,8 +240,7 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
                 ),
                 title: Text(s.title, overflow: TextOverflow.ellipsis),
                 trailing: selected
-                    ? Icon(Icons.check_circle,
-                        color: StatusTheme.of(context).success)
+                    ? Icon(Icons.check_circle, color: CommandColors.of(context).success)
                     : const Icon(Icons.add_circle_outline),
                 onTap: () {
                   _update(() {
@@ -323,8 +322,7 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
                 title: Text('${emoji.isNotEmpty ? '$emoji  ' : ''}$name',
                     overflow: TextOverflow.ellipsis),
                 trailing: selected
-                    ? Icon(Icons.check_circle,
-                        color: StatusTheme.of(context).success)
+                    ? Icon(Icons.check_circle, color: CommandColors.of(context).success)
                     : const Icon(Icons.add_circle_outline),
                 onTap: () {
                   _update(() {

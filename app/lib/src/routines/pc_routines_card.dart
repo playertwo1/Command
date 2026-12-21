@@ -36,12 +36,6 @@ class PcRoutinesCard extends StatefulWidget {
 }
 
 class _PcRoutinesCardState extends State<PcRoutinesCard> {
-  static const Color _amethystContainer = Color(0xFFB99AFF);
-  static const Color _onAmethystContainer = Color(0xFF24005B);
-  static const Color _cardBg = Color(0xFF161424);
-  static const Color _itemBg = Color(0xFF1E1B2E);
-  static const Color _borderColor = Color(0xFF2E2A4A);
-
   Color _accentOn(Color bg) => ensureMinContrast(
     StatusTheme.of(context).accent,
     bg,
@@ -224,40 +218,44 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: _cardBg,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: _borderColor),
-        ),
-        title: Text(
-          tr('Excluir rotina?'),
-          style: const TextStyle(color: Colors.white),
-        ),
-        content: Text(
-          tr('Deseja excluir "{name}" do PC? Essa ação não pode ser desfeita.', {
-            'name': routine.name,
-          }),
-          style: const TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(
-              tr('Cancelar'),
-              style: const TextStyle(color: Colors.white60),
-            ),
+      builder: (ctx) {
+        final colors = CommandColors.of(ctx);
+        final err = _errorOn(colors.surface);
+        return AlertDialog(
+          backgroundColor: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: colors.border),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: _errorOn(_cardBg),
-              foregroundColor: bestForegroundColor(_errorOn(_cardBg)),
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(tr('Excluir')),
+          title: Text(
+            tr('Excluir rotina?'),
+            style: TextStyle(color: colors.foreground),
           ),
-        ],
-      ),
+          content: Text(
+            tr('Deseja excluir "{name}" do PC? Essa ação não pode ser desfeita.', {
+              'name': routine.name,
+            }),
+            style: TextStyle(color: colors.muted),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(
+                tr('Cancelar'),
+                style: TextStyle(color: colors.muted),
+              ),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: err,
+                foregroundColor: bestForegroundColor(err),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(tr('Excluir')),
+            ),
+          ],
+        );
+      },
     );
 
     if (confirmed != true || !mounted) return;
@@ -379,13 +377,21 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
     bool isError = false,
   }) {
     if (!mounted) return;
+    final colors = CommandColors.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
+        content: Text(
+          message,
+          style: isError
+              ? TextStyle(color: colors.onDanger)
+              : isSuccess
+                  ? TextStyle(color: colors.onSuccess)
+                  : null,
+        ),
         backgroundColor: isError
-            ? Colors.redAccent
+            ? colors.danger
             : isSuccess
-                ? const Color(0xFF2E7D32)
+                ? colors.success
                 : null,
       ),
     );
@@ -394,7 +400,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = _accentOn(_cardBg);
+    final colors = CommandColors.of(context);
+    final accent = _accentOn(colors.surface);
 
     return AnimatedBuilder(
       animation: _guard,
@@ -407,67 +414,54 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
           margin: EdgeInsets.zero,
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: _cardBg,
+            color: colors.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _borderColor, width: 1.5),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            border: Border.all(color: colors.border, width: 1.0),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Header
-              Row(
-                children: [
-                  Icon(
-                    Icons.auto_awesome,
-                    color: accent,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      tr('Rotinas do PC'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
+              AccessibleSectionHeader.card(
+                leading: Icon(
+                  Icons.auto_awesome,
+                  color: accent,
+                  size: 22,
+                ),
+                leadingSpacing: 10,
+                title: tr('Rotinas do PC'),
+                titleStyle: theme.textTheme.titleMedium?.copyWith(
+                  color: colors.foreground,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+                trailing: OutlinedButton.icon(
+                  key: const Key('btn_new_routine'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: accent,
+                    side: BorderSide(
+                      color: accent.withValues(alpha: 0.6),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    minimumSize: const Size(0, 34),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
                     ),
                   ),
-                  OutlinedButton.icon(
-                    key: const Key('btn_new_routine'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: accent,
-                      side: BorderSide(
-                        color: accent.withValues(alpha: 0.6),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      minimumSize: const Size(0, 34),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    onPressed: widget.client == null ? null : _openBuilder,
-                    icon: const Icon(Icons.add, size: 16),
-                    label: Text(
-                      tr('Nova Rotina'),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  onPressed: widget.client == null ? null : _openBuilder,
+                  icon: const Icon(Icons.add, size: 16),
+                  label: Text(
+                    tr('Nova Rotina'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ],
+                ),
               ),
 
               if (widget.showBindingPrompt) ...[
@@ -498,8 +492,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                           tr(
                             'Escolha uma rotina tocando no ícone de alfinete para vincular ao Atalho Android.',
                           ),
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: colors.foreground,
                             fontSize: 12,
                           ),
                         ),
@@ -520,7 +514,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text(
                       tr('Nenhum PC conectado para carregar rotinas.'),
-                      style: const TextStyle(color: Colors.white60, fontSize: 13),
+                      style: TextStyle(color: colors.muted, fontSize: 13),
                     ),
                   ),
                 )
@@ -540,8 +534,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                         const SizedBox(width: 8),
                         Text(
                           tr('Carregando rotinas…'),
-                          style: const TextStyle(
-                            color: Colors.white60,
+                          style: TextStyle(
+                            color: colors.muted,
                             fontSize: 13,
                           ),
                         ),
@@ -556,23 +550,23 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: _itemBg,
+                      color: colors.elevated,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: _borderColor),
+                      border: Border.all(color: colors.border),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.info_outline,
-                          color: Color(0xFFFFB4AB),
+                          color: colors.danger,
                           size: 18,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             _error!,
-                            style: const TextStyle(
-                              color: Colors.white70,
+                            style: TextStyle(
+                              color: colors.muted,
                               fontSize: 12,
                             ),
                           ),
@@ -597,7 +591,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                       tr(
                         'Nenhuma rotina configurada no PC ainda. Crie a primeira com "Nova Rotina".',
                       ),
-                      style: const TextStyle(color: Colors.white60, fontSize: 13),
+                      style: TextStyle(color: colors.muted, fontSize: 13),
                     ),
                   ),
                 )
@@ -606,10 +600,10 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                   children: [
                     for (var i = 0; i < routines.length; i++) ...[
                       if (i > 0)
-                        const Divider(
+                        Divider(
                           height: 1,
                           thickness: 1,
-                          color: _borderColor,
+                          color: colors.border,
                         ),
                       _buildRoutineRow(
                         routines[i],
@@ -622,7 +616,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
 
               // Helper Footer
               const SizedBox(height: 6),
-              const Divider(height: 1, thickness: 1, color: _borderColor),
+              Divider(height: 1, thickness: 1, color: colors.border),
               const SizedBox(height: 10),
               Text(
                 pinEnabled
@@ -631,8 +625,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                         'Confirmação exibida antes de executar rotinas. Ative o PIN no Centro de Segurança para proteção extra.',
                       ),
                 key: const Key('routines_pin_footer'),
-                style: const TextStyle(
-                  color: Colors.white60,
+                style: TextStyle(
+                  color: colors.muted,
                   fontSize: 12,
                 ),
               ),
@@ -648,8 +642,9 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
     required bool isBound,
     required bool pinEnabled,
   }) {
-    final accent = _accentOn(_cardBg);
-    final errorColor = _errorOn(_cardBg);
+    final colors = CommandColors.of(context);
+    final accent = _accentOn(colors.surface);
+    final errorColor = _errorOn(colors.surface);
     final isRunning = _executingRoutineId == routine.id;
     final stepLabel = routine.steps.length == 1
         ? tr('1 passo')
@@ -677,8 +672,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                     routine.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: colors.foreground,
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
                     ),
@@ -689,7 +684,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: isBound ? accent : Colors.white60,
+                      color: isBound ? accent : colors.muted,
                       fontSize: 12,
                       fontWeight: isBound ? FontWeight.w500 : FontWeight.normal,
                     ),
@@ -700,9 +695,9 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                       routine.description,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 11.5,
+                      style: TextStyle(
+                        color: colors.muted,
+                        fontSize: 12,
                       ),
                     ),
                   ],
@@ -716,10 +711,10 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                 if (!isBound)
                   IconButton(
                     key: Key('btn_bind_routine_${routine.id}'),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.push_pin_outlined,
                       size: 18,
-                      color: Colors.white70,
+                      color: colors.muted,
                     ),
                     tooltip: tr('Fixar como Atalho Android'),
                     visualDensity: VisualDensity.compact,
@@ -732,10 +727,10 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                   ),
                 IconButton(
                   key: Key('btn_edit_routine_${routine.id}'),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.edit_outlined,
                     size: 19,
-                    color: Colors.white70,
+                    color: colors.muted,
                   ),
                   tooltip: tr('Editar {name}', {'name': routine.name}),
                   visualDensity: VisualDensity.compact,
@@ -784,7 +779,9 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
     required bool pinEnabled,
     required bool isRunning,
   }) {
-    final accent = _accentOn(_cardBg);
+    final scheme = Theme.of(context).colorScheme;
+    final colors = CommandColors.of(context);
+    final accent = _accentOn(colors.surface);
     final showLock = pinEnabled || routine.requiresConfirmation;
     final iconWidget = isRunning
         ? SizedBox(
@@ -792,7 +789,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
             height: 14,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              color: isBound ? _onAmethystContainer : accent,
+              color: isBound ? scheme.onPrimaryContainer : accent,
             ),
           )
         : Icon(
@@ -804,8 +801,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
       return FilledButton.icon(
         key: Key('btn_run_routine_${routine.id}'),
         style: FilledButton.styleFrom(
-          backgroundColor: _amethystContainer,
-          foregroundColor: _onAmethystContainer,
+          backgroundColor: scheme.primaryContainer,
+          foregroundColor: scheme.onPrimaryContainer,
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           minimumSize: const Size(0, 36),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -829,7 +826,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
       key: Key('btn_run_routine_${routine.id}'),
       style: OutlinedButton.styleFrom(
         foregroundColor: accent,
-        side: const BorderSide(color: _borderColor),
+        side: BorderSide(color: colors.border),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         minimumSize: const Size(0, 36),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -869,34 +866,31 @@ class _RoutineInspectSheet extends StatelessWidget {
   final VoidCallback onExecute;
   final VoidCallback? onDelete;
 
-  static const Color _surfaceBg = Color(0xFF161424);
-  static const Color _stepBg = Color(0xFF1E1B2E);
-  static const Color _borderColor = Color(0xFF2E2A4A);
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = CommandColors.of(context);
     final status = StatusTheme.of(context);
     final accent = ensureMinContrast(
       status.accent,
-      _surfaceBg,
+      colors.surface,
       minRatio: kWcagMinNormalTextContrast,
     );
     final errorColor = ensureMinContrast(
       status.error,
-      _surfaceBg,
+      colors.surface,
       minRatio: kWcagMinNormalTextContrast,
     );
     final onAccent = bestForegroundColor(accent);
     return SafeArea(
       child: Container(
-        decoration: const BoxDecoration(
-          color: _surfaceBg,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           border: Border(
-            top: BorderSide(color: _borderColor, width: 1.5),
-            left: BorderSide(color: _borderColor, width: 1.5),
-            right: BorderSide(color: _borderColor, width: 1.5),
+            top: BorderSide(color: colors.border, width: 1.5),
+            left: BorderSide(color: colors.border, width: 1.5),
+            right: BorderSide(color: colors.border, width: 1.5),
           ),
         ),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -910,7 +904,7 @@ class _RoutineInspectSheet extends StatelessWidget {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white24,
+                    color: colors.border,
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -919,7 +913,7 @@ class _RoutineInspectSheet extends StatelessWidget {
               Text(
                 routine.name,
                 style: theme.textTheme.titleLarge?.copyWith(
-                  color: Colors.white,
+                  color: colors.foreground,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -927,15 +921,15 @@ class _RoutineInspectSheet extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   routine.description,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  style: TextStyle(color: colors.muted, fontSize: 13),
                 ),
               ],
               const SizedBox(height: 14),
               Container(
                 decoration: BoxDecoration(
-                  color: _stepBg,
+                  color: colors.elevated,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: _borderColor),
+                  border: Border.all(color: colors.border),
                 ),
                 padding: const EdgeInsets.all(12),
                 child: Column(
@@ -952,7 +946,7 @@ class _RoutineInspectSheet extends StatelessWidget {
                     const SizedBox(height: 8),
                     for (var i = 0; i < routine.steps.length; i++) ...[
                       if (i > 0)
-                        const Divider(height: 14, color: _borderColor),
+                        Divider(height: 14, color: colors.border),
                       Row(
                         children: [
                           Icon(
@@ -964,8 +958,8 @@ class _RoutineInspectSheet extends StatelessWidget {
                           Expanded(
                             child: Text(
                               '${i + 1}. ${formatRoutineActionLabel(routine.steps[i])}',
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: colors.foreground,
                                 fontSize: 13,
                               ),
                             ),
@@ -985,7 +979,7 @@ class _RoutineInspectSheet extends StatelessWidget {
                     onPressed: onToggleBind,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: accent,
-                      side: const BorderSide(color: _borderColor),
+                      side: BorderSide(color: colors.border),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(999),
                       ),
@@ -1003,8 +997,8 @@ class _RoutineInspectSheet extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: onEdit,
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: _borderColor),
+                      foregroundColor: colors.foreground,
+                      side: BorderSide(color: colors.border),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(999),
                       ),

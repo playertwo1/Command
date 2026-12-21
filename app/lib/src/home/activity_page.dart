@@ -113,7 +113,7 @@ class _ActivityPageState extends State<ActivityPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
+    final colors = CommandColors.of(context);
 
     return ListenableBuilder(
       listenable: overviewController,
@@ -128,9 +128,9 @@ class _ActivityPageState extends State<ActivityPage>
         final remainingCount = totalCount - shownCount;
 
         return Scaffold(
-          floatingActionButton: FullscreenFab(
+          floatingActionButton: FullscreenToggleFab(
             isFullscreen: widget.isFullscreen,
-            onToggle: widget.onToggleFullscreen,
+            onPressed: widget.onToggleFullscreen,
           ),
           appBar: widget.isFullscreen
               ? null
@@ -178,7 +178,7 @@ class _ActivityPageState extends State<ActivityPage>
                                 Icon(
                                   Icons.history_rounded,
                                   size: 20,
-                                  color: status.accent,
+                                  color: theme.colorScheme.primary,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
@@ -265,7 +265,7 @@ class _ActivityPageState extends State<ActivityPage>
                                     .join(', '),
                               }),
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: status.warning,
+                                color: colors.warning,
                                 fontSize: 12,
                               ),
                             ),
@@ -326,15 +326,10 @@ class _ActivityPageState extends State<ActivityPage>
                               final isSuccess = job.status == 'succeeded';
                               final isFailed = job.status == 'failed';
                               final color = isSuccess
-                                  ? status.success
+                                  ? colors.success
                                   : isFailed
-                                  ? status.error
-                                  : status.warning;
-                              final badgeFg = StatusTheme.onTintedSurface(
-                                color,
-                                theme.colorScheme.surface,
-                                tintAlpha: 0.15,
-                              );
+                                  ? colors.danger
+                                  : colors.warning;
                               final icon = isSuccess
                                   ? Icons.check_circle_outline
                                   : isFailed
@@ -373,10 +368,10 @@ class _ActivityPageState extends State<ActivityPage>
                                       style:
                                           theme.textTheme.bodySmall?.copyWith(
                                         color: isFailed
-                                            ? status.error
+                                            ? colors.danger
                                             : theme
                                                   .colorScheme.onSurfaceVariant,
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         fontFamily: 'monospace',
                                       ),
                                     ),
@@ -388,8 +383,8 @@ class _ActivityPageState extends State<ActivityPage>
                                             'Estado indeterminado: verifique o PC antes de reenviar (sem retry automático).',
                                           ),
                                           style: TextStyle(
-                                            color: status.warning,
-                                            fontSize: 10,
+                                            color: colors.warning,
+                                            fontSize: 12,
                                           ),
                                         ),
                                       )
@@ -401,8 +396,8 @@ class _ActivityPageState extends State<ActivityPage>
                                             'Falha: confira a conexão e o alvo antes de tentar novamente.',
                                           ),
                                           style: TextStyle(
-                                            color: status.error,
-                                            fontSize: 10,
+                                            color: colors.danger,
+                                            fontSize: 12,
                                           ),
                                         ),
                                       ),
@@ -420,8 +415,8 @@ class _ActivityPageState extends State<ActivityPage>
                                   child: Text(
                                     job.status,
                                     style: TextStyle(
-                                      fontSize: 10,
-                                      color: badgeFg,
+                                      fontSize: 12,
+                                      color: color,
                                       fontWeight: FontWeight.bold,
                                       fontFamily: 'monospace',
                                     ),

@@ -65,7 +65,7 @@ class MixerDeviceCard extends StatelessWidget {
                       Text(
                         tr('Padrão'),
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: colorScheme.onPrimaryContainer,
                         ),
@@ -78,9 +78,8 @@ class MixerDeviceCard extends StatelessWidget {
               return TextButton(
                 onPressed: () => controller.setDefaultDevice(item.id!),
                 style: TextButton.styleFrom(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  minimumSize: const Size(44, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(48, 48),
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),
                 child: Text(
@@ -94,7 +93,7 @@ class MixerDeviceCard extends StatelessWidget {
                 device.mute
                     ? (isInput ? Icons.mic_off : Icons.volume_off)
                     : (isInput ? Icons.mic : Icons.volume_up),
-                color: device.mute ? StatusTheme.of(context).error : null,
+                color: device.mute ? CommandColors.of(context).danger : null,
               ),
               tooltip: device.mute
                   ? tr('Desmutar {name}', {'name': device.title ?? item.id ?? tr('Desconhecido')})
@@ -106,7 +105,7 @@ class MixerDeviceCard extends StatelessWidget {
                 isInput: isInput,
               ),
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             ),
           ],
         ),

@@ -204,8 +204,7 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
               TextButton.icon(
                 key: const Key('multi_record_button'),
                 onPressed: _record,
-                icon: const Icon(Icons.fiber_manual_record,
-                    color: Colors.redAccent),
+                icon: Icon(Icons.fiber_manual_record, color: CommandColors.of(context).danger),
                 label: Text(tr('Gravar do teclado')),
               ),
             TextButton.icon(
@@ -260,8 +259,10 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
                 ),
                 AccessibleIconButton(
                   key: ValueKey('multi_step_delete_$k'),
-                  icon: const Icon(Icons.delete_outline,
-                      color: Colors.redAccent),
+                  icon: Icon(
+                    Icons.delete_outline,
+                    color: CommandColors.of(context).danger,
+                  ),
                   tooltip: tr('Remover passo'),
                   onPressed: () => _update(() => _steps.removeAt(index)),
                 ),
@@ -381,7 +382,7 @@ class _RecordingDialogState extends State<_RecordingDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Row(children: [
-        const Icon(Icons.fiber_manual_record, color: Colors.redAccent),
+        Icon(Icons.fiber_manual_record, color: CommandColors.of(context).danger),
         const SizedBox(width: 8),
         Text(tr('Gravando')),
       ]),

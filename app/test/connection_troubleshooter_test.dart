@@ -388,6 +388,43 @@ void main() {
       expect(seenPorts, [4899, 4899]);
       expect(seenUrls.every((u) => u.port == 4899 && u.scheme == 'https'), isTrue);
     });
+
+    test(
+      'mobile remediation without saved PC advises QR pairing and omits manual IP entry',
+      () async {
+        final service = ConnectionTroubleshooterService(
+          getLocalWifiIp: () async => '192.168.1.10',
+          discoverDevices: (_) async => const [],
+          httpClient: MockClient((_) async => http.Response('ok', 200)),
+          probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+        );
+
+        final result = await service.run();
+        final byId = {for (final c in result.checks) c.id: c};
+
+        expect(byId['subnet']!.status, TroubleshootStatus.warning);
+        expect(byId['subnet']!.remediation, contains('QR'));
+        expect(
+          byId['subnet']!.remediation!.toLowerCase(),
+          isNot(contains('digite o ip')),
+        );
+        expect(
+          byId['subnet']!.remediation!.toLowerCase(),
+          isNot(contains('manualmente')),
+        );
+
+        expect(byId['http_ping']!.status, TroubleshootStatus.warning);
+        expect(byId['http_ping']!.remediation, contains('QR'));
+        expect(
+          byId['http_ping']!.remediation!.toLowerCase(),
+          isNot(contains('informe o ip')),
+        );
+        expect(
+          byId['http_ping']!.remediation!.toLowerCase(),
+          isNot(contains('manualmente')),
+        );
+      },
+    );
   });
 
   group('Offline Health Report with Connection Diagnostics & Events', () {
