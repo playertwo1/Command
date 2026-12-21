@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
@@ -43,8 +45,7 @@ class MethodChannelNotificationMirrorAdapter
   static const MethodChannel _channel =
       MethodChannel('command/notification_mirror');
 
-  bool get _isAndroid =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get _isAndroid => !kIsWeb && Platform.isAndroid;
 
   @override
   Future<bool> isPermissionGranted() async {
