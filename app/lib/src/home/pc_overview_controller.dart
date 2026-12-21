@@ -63,7 +63,9 @@ class PcOverviewController extends ChangeNotifier {
   final HealthAlertService healthAlertService;
   final ReconnectionFallbackService? fallbackServiceOverride;
 
-  final DesktopStreamController streamController = DesktopStreamController();
+  final DesktopStreamController streamController = DesktopStreamController(
+    decodePreview: true,
+  );
   final Map<String, CommandClient> _targetClients = {};
   final Set<String> _pendingDownloads = {};
 

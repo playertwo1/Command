@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/desktop_stream/desktop_live_stream_viewer.dart';
 import 'package:command/src/desktop_stream/screen_coordinate_mapper.dart';
+import 'package:command/src/home/pc_overview_controller.dart';
 
 class MockStreamHttpClient extends http.BaseClient {
   final int statusCode;
@@ -963,5 +965,386 @@ void main() {
       expect(mockClient.calls, contains('endRemoteInputSession'));
       controller.dispose();
     });
+  });
+
+  group('Scoped Notifiers, Single-Flight Decode, and RawImage Rendering', () {
+    Future<ui.Image> createTestImage({int width = 16, int height = 9}) async {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawRect(
+        ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+        ui.Paint()..color = const ui.Color(0xFF00AAFF),
+      );
+      final picture = recorder.endRecording();
+      try {
+        return await picture.toImage(width, height);
+      } finally {
+        picture.dispose();
+      }
+    }
+
+    const multiDisplays = [
+      DisplayInfo(
+        id: 'DISPLAY1',
+        index: 1,
+        name: 'Monitor 1',
+        isPrimary: true,
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1080,
+      ),
+      DisplayInfo(
+        id: 'DISPLAY2',
+        index: 2,
+        name: 'Monitor 2',
+        isPrimary: false,
+        x: 1920,
+        y: 0,
+        width: 2560,
+        height: 1440,
+      ),
+    ];
+
+    test('PcOverviewController enables decodePreview on streamController', () {
+      final overviewController = PcOverviewController();
+      addTearDown(overviewController.dispose);
+
+      expect(overviewController.streamController.decodePreview, isTrue);
+    });
+
+    test(
+      'burst frames coalesce to a single in-flight decode in _decodeLatest',
+      () async {
+        final source = StreamController<List<int>>();
+        var activeDecodes = 0;
+        var maxConcurrentDecodes = 0;
+        final decodedPayloads = <int>[];
+        final pendingCompleters = <Completer<ui.Image>>[];
+
+        final controller = DesktopStreamController(
+          initialPreset: StreamQualityPreset.fluid,
+          decodePreview: true,
+          frameDecoderForTesting: (bytes) {
+            activeDecodes++;
+            if (activeDecodes > maxConcurrentDecodes) {
+              maxConcurrentDecodes = activeDecodes;
+            }
+            // Payload marker byte sits at index 2 (after SOI 0xFF 0xD8).
+            decodedPayloads.add(bytes[2]);
+            final completer = Completer<ui.Image>();
+            pendingCompleters.add(completer);
+            return completer.future.whenComplete(() {
+              activeDecodes--;
+            });
+          },
+        );
+        addTearDown(() async {
+          await source.close();
+          controller.dispose();
+        });
+
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: source.stream,
+          ),
+        );
+
+        // Push first frame -> starts decode #1 and holds it in flight.
+        source.add([0xFF, 0xD8, 0x01, 0xFF, 0xD9]);
+        await Future<void>.delayed(Duration.zero);
+        expect(pendingCompleters, hasLength(1));
+        expect(maxConcurrentDecodes, 1);
+
+        // Push burst of frames 2, 3, 4, 5 while decode #1 is still in flight.
+        source.add([0xFF, 0xD8, 0x02, 0xFF, 0xD9]);
+        source.add([0xFF, 0xD8, 0x03, 0xFF, 0xD9]);
+        source.add([0xFF, 0xD8, 0x04, 0xFF, 0xD9]);
+        source.add([0xFF, 0xD8, 0x05, 0xFF, 0xD9]);
+        await Future<void>.delayed(Duration.zero);
+
+        // Still only 1 decode in flight; intermediate frames have not started decodes.
+        expect(pendingCompleters, hasLength(1));
+        expect(maxConcurrentDecodes, 1);
+        expect(decodedPayloads, [0x01]);
+
+        // Complete decode #1 -> _decodeLatest must jump straight to newest frame 0x05.
+        final img1 = await createTestImage();
+        pendingCompleters.first.complete(img1);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(pendingCompleters, hasLength(2));
+        expect(maxConcurrentDecodes, 1);
+        expect(decodedPayloads, [0x01, 0x05]);
+
+        // Complete decode #2 -> no further decodes scheduled.
+        final img2 = await createTestImage();
+        pendingCompleters.last.complete(img2);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(pendingCompleters, hasLength(2));
+        expect(maxConcurrentDecodes, 1);
+        expect(controller.previewImage, same(img2));
+
+        await controller.stop();
+      },
+    );
+
+    test(
+      'scoped listenables isolate steady-state frame updates from controlStateListenable',
+      () async {
+        final controller = DesktopStreamController(decodePreview: true);
+        addTearDown(controller.dispose);
+
+        var controlNotifications = 0;
+        var frameNotifications = 0;
+        var previewNotifications = 0;
+        var fpsNotifications = 0;
+
+        controller.controlStateListenable.addListener(
+          () => controlNotifications++,
+        );
+        controller.frameListenable.addListener(() => frameNotifications++);
+        controller.previewImageListenable.addListener(
+          () => previewNotifications++,
+        );
+        controller.fpsListenable.addListener(() => fpsNotifications++);
+
+        // Initial transition: idle -> playing with first frame.
+        final img1 = await createTestImage();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: img1,
+          fps: 20,
+        );
+        expect(controlNotifications, 1);
+        expect(frameNotifications, 1);
+        expect(previewNotifications, 1);
+        expect(fpsNotifications, 1);
+
+        // Steady-state frames with constant FPS: controlState and FPS must not fire.
+        for (var i = 0; i < 5; i++) {
+          final nextImg = await createTestImage();
+          controller.setStreamStateForTesting(
+            isPlaying: true,
+            previewImage: nextImg,
+            fps: 20,
+          );
+        }
+        expect(controlNotifications, 1);
+        expect(fpsNotifications, 1);
+        expect(frameNotifications, 6);
+        expect(previewNotifications, 6);
+
+        // Low-frequency control state change fires controlStateListenable.
+        controller.setPreset(StreamQualityPreset.fluid);
+        expect(controlNotifications, 2);
+      },
+    );
+
+    testWidgets(
+      'DesktopLiveStreamViewer renders RawImage inside RepaintBoundary, calls markRendered, and keeps semantic label',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+
+        final controller = DesktopStreamController(decodePreview: true);
+        final image = await tester.runAsync(() => createTestImage());
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: image,
+          fps: 20,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DesktopLiveStreamViewer(
+                controller: controller,
+                baseUrl: 'http://192.168.1.100:5000',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final rawImageFinder = find.byType(RawImage);
+        expect(rawImageFinder, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: rawImageFinder,
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsWidgets,
+        );
+        expect(find.byType(AccessibleImage), findsNothing);
+        expect(controller.renderedFps, 1);
+
+        final semNode = tester.getSemantics(rawImageFinder);
+        expect(semNode.label, contains(tr('Transmissão ao vivo da tela do PC')));
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'DesktopFullScreenViewerPage renders RawImage inside RepaintBoundary, calls markRendered, and keeps semantic label',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+
+        final controller = DesktopStreamController(decodePreview: true);
+        final image = await tester.runAsync(() => createTestImage());
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: image,
+          fps: 20,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final rawImageFinder = find.byType(RawImage);
+        expect(rawImageFinder, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: rawImageFinder,
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsWidgets,
+        );
+        expect(find.byType(AccessibleImage), findsNothing);
+        expect(controller.renderedFps, 1);
+
+        final semNode = tester.getSemantics(rawImageFinder);
+        expect(semNode.label, contains(tr('Transmissão ao vivo da tela do PC')));
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'DesktopLiveStreamViewer produces zero control rebuilds across 20 steady-state frames',
+      (tester) async {
+        final controller = DesktopStreamController(decodePreview: true);
+        controller.setDisplays(multiDisplays);
+        final initialImg = await tester.runAsync(() => createTestImage());
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: initialImg,
+          fps: 20,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DesktopLiveStreamViewer(
+                controller: controller,
+                baseUrl: 'http://192.168.1.100:5000',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final rebuiltTypes = <Type, int>{};
+        final previousHook = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (Element e, bool builtOnce) {
+          final type = e.widget.runtimeType;
+          rebuiltTypes[type] = (rebuiltTypes[type] ?? 0) + 1;
+          previousHook?.call(e, builtOnce);
+        };
+        addTearDown(() => debugOnRebuildDirtyWidget = previousHook);
+
+        for (var i = 0; i < 20; i++) {
+          final nextImg = await tester.runAsync(() => createTestImage());
+          controller.setStreamStateForTesting(
+            isPlaying: true,
+            previewImage: nextImg,
+            fps: 20,
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        expect(rebuiltTypes[Card], isNull);
+        expect(rebuiltTypes[PopupMenuButton<DisplayInfo>], isNull);
+        expect(rebuiltTypes[PopupMenuButton<StreamQualityPreset>], isNull);
+        expect(rebuiltTypes[ElevatedButton], isNull);
+        expect(rebuiltTypes[IconButton], isNull);
+        expect(rebuiltTypes[AccessibleSurface], isNull);
+        expect(rebuiltTypes[Text], isNull);
+        expect(rebuiltTypes[ValueListenableBuilder<DesktopStreamFrame>], 20);
+        expect(controller.renderedFps, 21);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'DesktopFullScreenViewerPage produces zero control rebuilds across 20 steady-state frames',
+      (tester) async {
+        final controller = DesktopStreamController(decodePreview: true);
+        controller.setDisplays(multiDisplays);
+        final initialImg = await tester.runAsync(() => createTestImage());
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: initialImg,
+          fps: 20,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final rebuiltTypes = <Type, int>{};
+        final previousHook = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (Element e, bool builtOnce) {
+          final type = e.widget.runtimeType;
+          rebuiltTypes[type] = (rebuiltTypes[type] ?? 0) + 1;
+          previousHook?.call(e, builtOnce);
+        };
+        addTearDown(() => debugOnRebuildDirtyWidget = previousHook);
+
+        for (var i = 0; i < 20; i++) {
+          final nextImg = await tester.runAsync(() => createTestImage());
+          controller.setStreamStateForTesting(
+            isPlaying: true,
+            previewImage: nextImg,
+            fps: 20,
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        expect(rebuiltTypes[PopupMenuButton<DisplayInfo>], isNull);
+        expect(rebuiltTypes[PopupMenuButton<StreamQualityPreset>], isNull);
+        expect(rebuiltTypes[AccessibleIconButton], isNull);
+        expect(rebuiltTypes[IconButton], isNull);
+        expect(rebuiltTypes[GestureDetector], isNull);
+        expect(rebuiltTypes[Text], isNull);
+        expect(rebuiltTypes[ValueListenableBuilder<DesktopStreamFrame>], 20);
+        expect(controller.renderedFps, 21);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
   });
 }
