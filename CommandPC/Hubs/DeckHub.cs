@@ -76,6 +76,10 @@ namespace Command.Hubs
             Interlocked.Increment(ref _connectedCount);
             var connectionId = Context?.ConnectionId ?? "(desconhecido)";
             var deviceId = ResolveDeviceId();
+            if (!string.IsNullOrWhiteSpace(Context?.ConnectionId) && !string.IsNullOrWhiteSpace(deviceId))
+            {
+                GetDeviceRegistry().RegisterConnection(Context.ConnectionId, deviceId);
+            }
             if (!string.IsNullOrWhiteSpace(deviceId) && Context?.ConnectionId is not null && Groups is not null)
             {
                 try
@@ -205,10 +209,30 @@ namespace Command.Hubs
             await base.OnConnectedAsync();
         }
 
+        public Task ReportPhoneBattery(int percent, bool isCharging)
+        {
+            var connectionId = Context?.ConnectionId;
+            if (string.IsNullOrWhiteSpace(connectionId))
+            {
+                return Task.CompletedTask;
+            }
+
+            GetDeviceRegistry().UpdateBattery(connectionId, percent, isCharging);
+            return Task.CompletedTask;
+        }
+
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
             Interlocked.Decrement(ref _connectedCount);
+            if (!string.IsNullOrWhiteSpace(Context?.ConnectionId))
+            {
+                GetDeviceRegistry().UnregisterConnection(Context.ConnectionId);
+            }
             await base.OnDisconnectedAsync(exception);
         }
+
+        private Services.ConnectedDeviceRegistry GetDeviceRegistry() =>
+            _services.GetService(typeof(Services.ConnectedDeviceRegistry)) as Services.ConnectedDeviceRegistry
+            ?? Services.ConnectedDeviceRegistry.Shared;
     }
 }

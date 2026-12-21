@@ -57,6 +57,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Receiver para parar o alarme de "Tocar celular" a partir da notificação -->
+        <receiver
+            android:name=".PhoneCompanionStopRingReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="br.com.guimaraesdona.companion.ACTION_STOP_RING"/>
+            </intent-filter>
+        </receiver>
+
         <!-- Widget de tela inicial para ações rápidas no PC (WoL, Captura, Rotina) -->
         <receiver
             android:name=".CommandWidgetProvider"

@@ -33,5 +33,10 @@
     <string name="bg_action_failed">Could not complete the action.</string>
     <string name="bg_action_error">Failed to run action (%1$s).</string>
     <string name="bg_action_unsupported">Unsupported action.</string>
+    <string name="find_phone_channel_name">Find Phone Alarm</string>
+    <string name="find_phone_channel_description">High-priority alarm triggered by Command on your PC.</string>
+    <string name="find_phone_notification_title">Command is ringing this device</string>
+    <string name="find_phone_notification_body">Tap Stop Alarm to silence it.</string>
+    <string name="find_phone_stop_action">Stop Alarm</string>
     <string name="notification_mirror_service_label">Command Notification Mirroring</string>
 </resources>
