@@ -103,6 +103,7 @@ class RemoteInputClient {
     double? normalizedX,
     double? normalizedY,
     String? deviceId,
+    String? displayId,
   }) async {
     try {
       await _transport.dio.post(
@@ -112,6 +113,7 @@ class RemoteInputClient {
           'action': action,
           if (normalizedX != null) 'normalizedX': normalizedX,
           if (normalizedY != null) 'normalizedY': normalizedY,
+          if (displayId != null && displayId.isNotEmpty) 'displayId': displayId,
         },
         options: _transport.deviceOptions(deviceId),
       );

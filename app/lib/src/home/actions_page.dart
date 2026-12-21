@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:command/core/core.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../connection/pc_store.dart';
@@ -60,6 +62,7 @@ class ActionsPage extends StatefulWidget {
 
 class _ActionsPageState extends State<ActionsPage>
     with PcOverviewControllerOwnerMixin<ActionsPage> {
+  bool _clipboardBusy = false;
   int _routinesRefreshTick = 0;
   final GlobalKey<PowerControlCardState> _powerCardKey =
       GlobalKey<PowerControlCardState>();
@@ -213,6 +216,281 @@ class _ActionsPageState extends State<ActionsPage>
     await overviewController.captureScreenshot();
   }
 
+  String _clipboardPreview(String text) {
+    final compact = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (compact.length <= 48) return compact;
+    return '${compact.substring(0, 48)}…';
+  }
+
+  Future<void> _sendClipboardToPc() async {
+    if (_clipboardBusy) return;
+    final client = overviewController.targetClient;
+    if (client == null) {
+      showShareErrorSnackBar(
+        context,
+        tr('Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.'),
+      );
+      return;
+    }
+
+    setState(() => _clipboardBusy = true);
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text;
+      if (text == null || text.isEmpty) {
+        if (mounted) {
+          showShareErrorSnackBar(
+            context,
+            tr('A área de transferência deste dispositivo está vazia.'),
+          );
+        }
+        return;
+      }
+      if (utf8.encode(text).length > kMaxClipboardUtf8Bytes) {
+        if (mounted) {
+          showShareErrorSnackBar(
+            context,
+            tr('O texto excede o limite de 64 KiB.'),
+          );
+        }
+        return;
+      }
+      await client.setClipboardText(text);
+      if (mounted) {
+        final status = StatusTheme.of(context);
+        final snackFg =
+            contrastRatio(Colors.white, status.success) >=
+                contrastRatio(Colors.black, status.success)
+            ? Colors.white
+            : Colors.black;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('Área de transferência enviada para o PC ({chars} caracteres).', {
+                'chars': '${text.length}',
+              }),
+              style: TextStyle(color: snackFg),
+            ),
+            backgroundColor: status.success,
+          ),
+        );
+      }
+    } on ClipboardTooLargeException {
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          tr('O texto excede o limite de 64 KiB.'),
+        );
+      }
+    } on ClipboardUnauthorizedException {
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          tr('Permissão expirada. Confira o pareamento com o PC.'),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          tr('Não foi possível enviar o texto para o PC. Confira a conexão.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _clipboardBusy = false);
+    }
+  }
+
+  Future<void> _pullPcClipboard() async {
+    if (_clipboardBusy) return;
+    final client = overviewController.targetClient;
+    if (client == null) {
+      showShareErrorSnackBar(
+        context,
+        tr('Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.'),
+      );
+      return;
+    }
+
+    setState(() => _clipboardBusy = true);
+    try {
+      final payload = await client.getClipboardText();
+      if (!payload.hasText || payload.text == null || payload.text!.isEmpty) {
+        if (mounted) {
+          showShareErrorSnackBar(
+            context,
+            tr('A área de transferência do PC não contém texto.'),
+          );
+        }
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: payload.text!));
+      if (mounted) {
+        final status = StatusTheme.of(context);
+        final snackFg =
+            contrastRatio(Colors.white, status.success) >=
+                contrastRatio(Colors.black, status.success)
+            ? Colors.white
+            : Colors.black;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('Texto do PC copiado: "{preview}"', {
+                'preview': _clipboardPreview(payload.text!),
+              }),
+              style: TextStyle(color: snackFg),
+            ),
+            backgroundColor: status.success,
+          ),
+        );
+      }
+    } on ClipboardTooLargeException {
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          tr('A área de transferência do PC excede o limite de 64 KiB.'),
+        );
+      }
+    } on ClipboardUnauthorizedException {
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          tr('Permissão expirada. Confira o pareamento com o PC.'),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        showShareErrorSnackBar(
+          context,
+          tr('Não foi possível ler a área de transferência do PC. Confira a conexão.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _clipboardBusy = false);
+    }
+  }
+
+  Widget _buildClipboardCard(ThemeData theme) {
+    final status = StatusTheme.of(context);
+    final ctaBg = status.accent;
+    final ctaFg =
+        contrastRatio(Colors.white, ctaBg) >=
+            contrastRatio(Colors.black, ctaBg)
+        ? Colors.white
+        : Colors.black;
+    return Card(
+      key: const Key('clipboard-sync-card'),
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.content_paste_rounded,
+                  size: 20,
+                  color: status.accent,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('Área de Transferência'),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        tr('Envie ou traga texto sob demanda (até 64 KiB)'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_clipboardBusy)
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    key: const Key('home-send-clipboard-button'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: ctaBg,
+                      foregroundColor: ctaFg,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.upload_rounded, size: 16),
+                    label: Text(
+                      tr('Enviar área de transferência'),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                    onPressed: _clipboardBusy ? null : _sendClipboardToPc,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('home-pull-clipboard-button'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.download_rounded, size: 16),
+                    label: Text(
+                      tr('Trazer do PC'),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                    onPressed: _clipboardBusy ? null : _pullPcClipboard,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _handleSwitchPc(SavedPc pc) async {
     final switched = await overviewController.switchPc(pc);
     if (switched && mounted) {
@@ -221,11 +499,7 @@ class _ActionsPageState extends State<ActionsPage>
         _routinesRefreshTick++;
       });
       final status = StatusTheme.of(context);
-      final snackFg =
-          contrastRatio(Colors.white, status.success) >=
-              contrastRatio(Colors.black, status.success)
-          ? Colors.white
-          : Colors.black;
+      final snackFg = bestForegroundColor(status.success);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -318,11 +592,7 @@ class _ActionsPageState extends State<ActionsPage>
   Future<void> _handleDownloadFile(TransferItem file) async {
     final result = await overviewController.downloadFile(file);
     if (!mounted || result == null) return;
-    final status = StatusTheme.of(context);
-    Color onBg(Color bg) =>
-        contrastRatio(Colors.white, bg) >= contrastRatio(Colors.black, bg)
-        ? Colors.white
-        : Colors.black;
+    final colors = CommandColors.of(context);
     if (result.errorMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -330,9 +600,9 @@ class _ActionsPageState extends State<ActionsPage>
             tr('Falha ao baixar o arquivo: {error}', {
               'error': result.errorMessage,
             }),
-            style: TextStyle(color: onBg(status.error)),
+            style: TextStyle(color: colors.onDanger),
           ),
-          backgroundColor: status.error,
+          backgroundColor: colors.danger,
         ),
       );
       return;
@@ -345,9 +615,9 @@ class _ActionsPageState extends State<ActionsPage>
               '{fileName}: Download concluído! SHA-256 verificado ({v}...)',
               {'fileName': result.fileName, 'v': result.shaPrefix ?? ''},
             ),
-            style: TextStyle(color: onBg(status.success)),
+            style: TextStyle(color: colors.onSuccess),
           ),
-          backgroundColor: status.success,
+          backgroundColor: colors.success,
         ),
       );
     } else {
@@ -358,9 +628,9 @@ class _ActionsPageState extends State<ActionsPage>
               'AVISO DE SEGURANÇA: Divergência de checksum SHA-256 no arquivo {fileName}!',
               {'fileName': result.fileName},
             ),
-            style: TextStyle(color: onBg(status.error)),
+            style: TextStyle(color: colors.onDanger),
           ),
-          backgroundColor: status.error,
+          backgroundColor: colors.danger,
         ),
       );
     }
@@ -395,13 +665,15 @@ class _ActionsPageState extends State<ActionsPage>
       baseUrl: baseUrl,
       apiKey: apiKey,
       client: client,
+      displays: overviewController.displays,
+      selectedDisplayId: overviewController.selectedDisplayId,
+      onSelectDisplay: (display) => overviewController.selectDisplay(display.id),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
     final signalR = overviewController.signalR;
 
     return ListenableBuilder(
@@ -411,9 +683,9 @@ class _ActionsPageState extends State<ActionsPage>
         final activePc = overviewController.currentPc;
 
         return Scaffold(
-          floatingActionButton: FullscreenFab(
+          floatingActionButton: FullscreenToggleFab(
             isFullscreen: widget.isFullscreen,
-            onToggle: widget.onToggleFullscreen,
+            onPressed: widget.onToggleFullscreen,
           ),
           appBar: widget.isFullscreen
               ? null
@@ -441,7 +713,7 @@ class _ActionsPageState extends State<ActionsPage>
                                       targetPc?.name ?? tr('Selecione um PC'),
                                       overflow: TextOverflow.ellipsis,
                                       style: theme.textTheme.bodySmall?.copyWith(
-                                        color: status.accent,
+                                        color: theme.colorScheme.primary,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -450,7 +722,7 @@ class _ActionsPageState extends State<ActionsPage>
                                   Icon(
                                     Icons.keyboard_arrow_down,
                                     size: 16,
-                                    color: status.accent,
+                                    color: theme.colorScheme.primary,
                                   ),
                                 ],
                               ),
@@ -545,6 +817,10 @@ class _ActionsPageState extends State<ActionsPage>
                       ? _triggerManualScreenshot
                       : null,
                   capturedViaShortcut: _capturedViaShortcut,
+                  displays: overviewController.displays,
+                  selectedDisplayId: overviewController.selectedDisplayId,
+                  onSelectDisplay: (display) =>
+                      overviewController.selectDisplay(display.id),
                 ),
                 const SizedBox(height: 12),
                 StatusTransferCard(
@@ -579,6 +855,8 @@ class _ActionsPageState extends State<ActionsPage>
                   onDownloadFile: _handleDownloadFile,
                   onPickAndSendFile: _pickAndSendFile,
                 ),
+                const SizedBox(height: 12),
+                _buildClipboardCard(theme),
                 const SizedBox(height: 12),
                 PcRoutinesCard(
                   client: overviewController.targetClient,

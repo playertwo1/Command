@@ -487,12 +487,12 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.bySemanticsLabel('Do tema'), findsOneWidget);
-        for (final color in kAccentChoices) {
-          final name = accentColorName(color);
+        for (final choice in kAccentChoices) {
+          final name = accentColorName(choice.color);
           expect(
             find.bySemanticsLabel(name),
             findsWidgets,
-            reason: 'Missing semantic label "$name" for accent color $color',
+            reason: 'Missing semantic label "$name" for accent color ${choice.color}',
           );
         }
 

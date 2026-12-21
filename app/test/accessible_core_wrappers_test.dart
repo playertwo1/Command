@@ -2,9 +2,15 @@ import 'dart:io';
 import 'dart:ui' show Tristate;
 
 import 'package:command/core/core.dart';
+import 'package:command/src/config/appearance_settings_page.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/pc_dashboard_card.dart';
+import 'package:command/src/home/pc_switcher_modal.dart';
 import 'package:command/src/home/status_health_alerts_banner.dart';
+import 'package:command/src/home/status_history_sparkline_card.dart';
+import 'package:command/src/home/status_temp_history_card.dart';
+import 'package:command/src/routines/pc_routines_card.dart';
+import 'package:command/src/routines/routine_execution_sheet.dart';
 import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/health_alert_service.dart';
@@ -481,6 +487,178 @@ void main() {
 
       // Pump past the 4-second optimistic fallback timer so no pending timers remain.
       await tester.pump(const Duration(seconds: 5));
+      handle.dispose();
+    });
+
+    testWidgets(
+        'duration toggle supports Tab focus, visible focus ring, Enter/Space activation, 24x24 target size, and toggled semantics',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+      final theme = buildAppTheme(const ThemeSettings(), Brightness.dark);
+
+      final session = MediaSession(
+        id: 'spotify',
+        title: 'Test Track',
+        artist: 'Test Artist',
+        playbackStatus: 'Paused',
+        canPlayPause: true,
+        canGoNext: true,
+        canGoPrevious: true,
+        canSeek: true,
+        position: 60,
+        duration: 300,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: MediaControlWidget(
+              session: session,
+              onCommand: (_) {},
+              onSeek: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      final durationText = find.byKey(const Key('media-duration-time'));
+      final durationSurface = find.ancestor(
+        of: durationText,
+        matching: find.byType(AccessibleSurface),
+      );
+      expect(durationSurface, findsOneWidget);
+      expect(find.text('05:00'), findsOneWidget);
+
+      // WCAG 2.2 SC 2.5.8: minimum 24x24dp hit target.
+      final size = tester.getSize(durationSurface);
+      expect(size.width, greaterThanOrEqualTo(24.0));
+      expect(size.height, greaterThanOrEqualTo(24.0));
+
+      // WCAG 2.2 SC 4.1.2: button role, localized label merged with child duration text, and live toggled state.
+      final initialData =
+          tester.getSemantics(durationSurface).getSemanticsData();
+      expect(initialData.label, 'Toggle remaining time\n05:00');
+      expect(initialData.flagsCollection.isButton, isTrue);
+      expect(initialData.flagsCollection.isEnabled, Tristate.isTrue);
+      expect(initialData.flagsCollection.isToggled, Tristate.isFalse);
+
+      // WCAG 2.2 SC 2.1.1 & SC 2.4.7: reach duration toggle via Tab and verify visible focus ring.
+      final surfaceWidget = tester.widget<AccessibleSurface>(durationSurface);
+      expect(
+        surfaceWidget.alignment,
+        AlignmentDirectional.centerEnd,
+      );
+      final expectedCardBg =
+          theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow;
+      expect(surfaceWidget.focusBackgroundColor, expectedCardBg);
+
+      bool isDurationFocused() {
+        final primaryFocus = FocusManager.instance.primaryFocus;
+        if (primaryFocus == null || primaryFocus.context == null) return false;
+        return find
+            .descendant(
+              of: durationSurface,
+              matching: find.byWidget(primaryFocus.context!.widget),
+            )
+            .evaluate()
+            .isNotEmpty;
+      }
+
+      for (var i = 0; i < 6 && !isDurationFocused(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(isDurationFocused(), isTrue);
+
+      final focusBox = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: durationSurface,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.position == DecorationPosition.foreground,
+          ),
+        ),
+      );
+      final focusDecoration = focusBox.decoration as BoxDecoration;
+      expect(focusDecoration.border, isNotNull);
+      final focusColor = (focusDecoration.border! as Border).top.color;
+      expect(
+        AccessibleSurface.contrastRatio(focusColor, expectedCardBg),
+        greaterThanOrEqualTo(3.0),
+      );
+
+      // Enter activates toggle -> remaining time (-04:00) and toggled=true.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(find.text('-04:00'), findsOneWidget);
+      final toggledData =
+          tester.getSemantics(durationSurface).getSemanticsData();
+      expect(toggledData.label, 'Toggle remaining time\n-04:00');
+      expect(toggledData.flagsCollection.isToggled, Tristate.isTrue);
+
+      // Space toggles back -> total duration (05:00) and toggled=false.
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(find.text('05:00'), findsOneWidget);
+      final untoggledData =
+          tester.getSemantics(durationSurface).getSemanticsData();
+      expect(untoggledData.label, 'Toggle remaining time\n05:00');
+      expect(untoggledData.flagsCollection.isToggled, Tristate.isFalse);
+
+      handle.dispose();
+    });
+
+    testWidgets(
+        'duration toggle falls back to plain non-interactive text when duration is 0',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'en';
+
+      final liveSession = MediaSession(
+        id: 'live-stream',
+        title: 'Live Radio',
+        artist: 'Station',
+        playbackStatus: 'Paused',
+        canPlayPause: true,
+        canSeek: false,
+        position: 0,
+        duration: 0,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MediaControlWidget(
+              session: liveSession,
+              onCommand: (_) {},
+              onSeek: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      final durationText = find.byKey(const Key('media-duration-time'));
+      final durationSurface = find.ancestor(
+        of: durationText,
+        matching: find.byType(AccessibleSurface),
+      );
+      expect(durationSurface, findsOneWidget);
+      expect(
+        find.descendant(
+          of: durationSurface,
+          matching: find.byType(FocusableActionDetector),
+        ),
+        findsNothing,
+      );
+
+      final data = tester.getSemantics(durationText).getSemanticsData();
+      expect(data.flagsCollection.isButton, isFalse);
+      expect(data.flagsCollection.isFocused, Tristate.none);
+      expect(data.flagsCollection.isToggled, Tristate.none);
+
       handle.dispose();
     });
   });
@@ -1203,6 +1381,43 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('forwards autocorrect, enableSuggestions, and enableIMEPersonalizedLearning',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                LabeledTextField(
+                  fieldKey: Key('default_ime_field'),
+                  labelText: 'Default IME',
+                ),
+                LabeledTextField(
+                  fieldKey: Key('disabled_ime_field'),
+                  labelText: 'Live Input',
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final defaultField =
+          tester.widget<TextField>(find.byKey(const Key('default_ime_field')));
+      expect(defaultField.autocorrect, isTrue);
+      expect(defaultField.enableSuggestions, isTrue);
+      expect(defaultField.enableIMEPersonalizedLearning, isTrue);
+
+      final disabledField =
+          tester.widget<TextField>(find.byKey(const Key('disabled_ime_field')));
+      expect(disabledField.autocorrect, isFalse);
+      expect(disabledField.enableSuggestions, isFalse);
+      expect(disabledField.enableIMEPersonalizedLearning, isFalse);
+    });
+
     test('asserts non-empty labelText or semanticLabel', () {
       expect(
         () => LabeledTextField(),
@@ -1212,6 +1427,96 @@ void main() {
         () => LabeledTextField(labelText: ''),
         throwsAssertionError,
       );
+    });
+  });
+
+  group('LabeledDropdownFormField', () {
+    testWidgets('exposes labelText, semanticLabel, and updates selected value',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      String selected = 'FullControl';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => LabeledDropdownFormField<String>(
+                fieldKey: const Key('test_labeled_dropdown'),
+                initialValue: selected,
+                labelText: 'Device permission',
+                semanticLabel: 'Device permission for Pixel 9',
+                items: const [
+                  DropdownMenuItem(
+                    value: 'FullControl',
+                    child: Text('FullControl'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'ViewerOnly',
+                    child: Text('ViewerOnly'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => selected = value);
+                  }
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final dropdown = tester.widget<DropdownButtonFormField<String>>(
+        find.byKey(const Key('test_labeled_dropdown')),
+      );
+      expect(dropdown.decoration.labelText, 'Device permission');
+
+      final semantics =
+          tester.getSemantics(find.byType(LabeledDropdownFormField<String>));
+      expect(semantics.label, contains('Device permission for Pixel 9'));
+
+      await tester.tap(find.byKey(const Key('test_labeled_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ViewerOnly').last);
+      await tester.pumpAndSettle();
+
+      expect(selected, 'ViewerOnly');
+      handle.dispose();
+    });
+
+    test('asserts non-empty labelText or semanticLabel', () {
+      expect(
+        () => LabeledDropdownFormField<String>(
+          items: const [],
+          onChanged: (_) {},
+        ),
+        throwsAssertionError,
+      );
+      expect(
+        () => LabeledDropdownFormField<String>(
+          labelText: '',
+          semanticLabel: '',
+          items: const [],
+          onChanged: (_) {},
+        ),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets('asserts on whitespace-only labels when built', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LabeledDropdownFormField<String>(
+              labelText: '   ',
+              items: const [],
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isA<AssertionError>());
     });
   });
 
@@ -1402,6 +1707,298 @@ void main() {
 
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
+      handle.dispose();
+    });
+  });
+
+  group('AccessibleSectionHeader', () {
+    testWidgets(
+        'exposes isHeader semantics with default heading levels per variant',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AccessibleSectionHeader.section(title: 'Layout'),
+                AccessibleSectionHeader.sheet(title: 'Connection Diagnostics'),
+                AccessibleSectionHeader.card(title: 'Temperature History'),
+                AccessibleSectionHeader.card(
+                  title: 'Subgroup',
+                  headingLevel: 4,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final sectionNode = tester.getSemantics(find.text('Layout'));
+      expect(
+        sectionNode,
+        matchesSemantics(label: 'Layout', isHeader: true),
+      );
+      expect(sectionNode.getSemanticsData().headingLevel, 2);
+
+      final sheetNode =
+          tester.getSemantics(find.text('Connection Diagnostics'));
+      expect(
+        sheetNode,
+        matchesSemantics(label: 'Connection Diagnostics', isHeader: true),
+      );
+      expect(sheetNode.getSemanticsData().headingLevel, 2);
+
+      final cardNode = tester.getSemantics(find.text('Temperature History'));
+      expect(
+        cardNode,
+        matchesSemantics(label: 'Temperature History', isHeader: true),
+      );
+      expect(cardNode.getSemanticsData().headingLevel, 3);
+
+      final customNode = tester.getSemantics(find.text('Subgroup'));
+      expect(
+        customNode,
+        matchesSemantics(label: 'Subgroup', isHeader: true),
+      );
+      expect(customNode.getSemanticsData().headingLevel, 4);
+
+      handle.dispose();
+    });
+
+    testWidgets(
+        'excludes decorative leading icon, keeps eyebrow/subtitle non-header, and keeps trailing button separate',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      var trailingTapped = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AccessibleSectionHeader.sheet(
+              leading: const Icon(
+                Icons.troubleshoot,
+                semanticLabel: 'Decorative icon',
+              ),
+              eyebrow: 'Confirm execution',
+              title: 'Morning Routine',
+              subtitle: 'Runs 3 steps',
+              trailing: AccessibleIconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Close sheet',
+                onPressed: () => trailingTapped = true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Leading decorative icon is excluded from semantics.
+      expect(find.bySemanticsLabel('Decorative icon'), findsNothing);
+
+      // Only the title exposes isHeader: true.
+      final titleNode = tester.getSemantics(find.text('Morning Routine'));
+      expect(
+        titleNode,
+        matchesSemantics(label: 'Morning Routine', isHeader: true),
+      );
+      expect(titleNode.getSemanticsData().headingLevel, 2);
+
+      final eyebrowNode = tester.getSemantics(find.text('Confirm execution'));
+      expect(eyebrowNode.getSemanticsData().flagsCollection.isHeader, isFalse);
+
+      final subtitleNode = tester.getSemantics(find.text('Runs 3 steps'));
+      expect(subtitleNode.getSemanticsData().flagsCollection.isHeader, isFalse);
+
+      // Trailing button remains an independent focusable button outside header.
+      final closeFinder = find.byType(AccessibleIconButton);
+      final closeNode = tester.getSemantics(closeFinder);
+      expect(
+        closeNode,
+        matchesSemantics(
+          label: 'Close sheet',
+          isButton: true,
+          isEnabled: true,
+          hasEnabledState: true,
+          isFocusable: true,
+          hasFocusAction: true,
+          hasTapAction: true,
+        ),
+      );
+      expect(closeNode.getSemanticsData().flagsCollection.isHeader, isFalse);
+
+      await tester.tap(closeFinder);
+      expect(trailingTapped, isTrue);
+
+      handle.dispose();
+    });
+
+    test('asserts valid headingLevel range 1..6', () {
+      expect(
+        () => AccessibleSectionHeader.section(title: 'Bad', headingLevel: 0),
+        throwsAssertionError,
+      );
+      expect(
+        () => AccessibleSectionHeader.card(title: 'Bad', headingLevel: 7),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets(
+        'migrated AppearanceSettingsPage exposes heading semantics on section headers',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'pt';
+
+      await tester.pumpWidget(
+        const MaterialApp(home: AppearanceSettingsPage()),
+      );
+
+      for (final label in ['IDIOMA', 'LAYOUT']) {
+        final node = tester.getSemantics(find.text(label));
+        expect(
+          node,
+          matchesSemantics(label: label, isHeader: true),
+        );
+        expect(node.getSemanticsData().headingLevel, 2);
+      }
+
+      handle.dispose();
+    });
+
+    testWidgets(
+        'migrated cards and sheets expose heading semantics with separate trailing buttons',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      AppLanguage.choice.value = 'pt';
+
+      final stats = SystemStats(
+        cpuUsage: 40,
+        ramUsage: 60,
+        ramTotal: 16384,
+        ramAvailable: 6553,
+        cpuTempC: 62,
+        gpuTempC: 55,
+        history: [
+          MetricSample(
+            timestampUtc: DateTime.utc(2026, 5, 1, 10, 0),
+            cpu: 35,
+            ram: 58,
+            cpuTempC: 60,
+            gpuTempC: 53,
+          ),
+          MetricSample(
+            timestampUtc: DateTime.utc(2026, 5, 1, 10, 1),
+            cpu: 40,
+            ram: 60,
+            cpuTempC: 62,
+            gpuTempC: 55,
+          ),
+        ],
+      );
+
+      const routine = RoutineDefinitionData(
+        id: 'r1',
+        name: 'Modo Stream',
+        description: 'Abre OBS e ajusta luzes',
+        steps: [],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  StatusTempHistoryCard(stats: stats),
+                  StatusHistorySparklineCard(stats: stats),
+                  const PcRoutinesCard(client: null),
+                  PcSwitcherModal(
+                    savedPcs: const [],
+                    currentPc: null,
+                    onClose: () {},
+                    onSelectPc: (_) async {},
+                    onManagePcs: () {},
+                  ),
+                  const RoutineConfirmationSheet(
+                    routine: routine,
+                    pinGuardEnabled: false,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Card titles expose level-3 heading semantics.
+      final tempNode =
+          tester.getSemantics(find.text('Histórico de Temperatura (60s)'));
+      expect(
+        tempNode,
+        matchesSemantics(
+          label: 'Histórico de Temperatura (60s)',
+          isHeader: true,
+        ),
+      );
+      expect(tempNode.getSemanticsData().headingLevel, 3);
+
+      final loadNode =
+          tester.getSemantics(find.text('Histórico de Carga (60s)'));
+      expect(
+        loadNode,
+        matchesSemantics(label: 'Histórico de Carga (60s)', isHeader: true),
+      );
+      expect(loadNode.getSemanticsData().headingLevel, 3);
+
+      final routinesNode = tester.getSemantics(find.text('Rotinas do PC'));
+      expect(
+        routinesNode,
+        matchesSemantics(label: 'Rotinas do PC', isHeader: true),
+      );
+      expect(routinesNode.getSemanticsData().headingLevel, 3);
+
+      final newRoutineBtn =
+          tester.getSemantics(find.byKey(const Key('btn_new_routine')));
+      expect(newRoutineBtn.getSemanticsData().flagsCollection.isButton, isTrue);
+      expect(
+        newRoutineBtn.getSemanticsData().flagsCollection.isHeader,
+        isFalse,
+      );
+
+      // Sheet titles expose level-2 heading semantics and keep trailing buttons separate.
+      final switcherNode =
+          tester.getSemantics(find.text('Computadores Pareados'));
+      expect(
+        switcherNode,
+        matchesSemantics(label: 'Computadores Pareados', isHeader: true),
+      );
+      expect(switcherNode.getSemanticsData().headingLevel, 2);
+
+      final closeBtn = tester.getSemantics(
+        find.descendant(
+          of: find.byType(PcSwitcherModal),
+          matching: find.byType(AccessibleIconButton),
+        ),
+      );
+      expect(closeBtn.getSemanticsData().flagsCollection.isButton, isTrue);
+      expect(closeBtn.getSemanticsData().flagsCollection.isHeader, isFalse);
+
+      // RoutineConfirmationSheet keeps eyebrow non-header and routine.name as level-2 heading.
+      await tester.ensureVisible(find.text('Modo Stream'));
+      await tester.pump();
+      final eyebrowNode = tester.getSemantics(find.text('Confirmar execução'));
+      expect(eyebrowNode.getSemanticsData().flagsCollection.isHeader, isFalse);
+
+      final routineTitleNode = tester.getSemantics(find.text('Modo Stream'));
+      expect(
+        routineTitleNode,
+        matchesSemantics(label: 'Modo Stream', isHeader: true),
+      );
+      expect(routineTitleNode.getSemanticsData().headingLevel, 2);
+
       handle.dispose();
     });
   });

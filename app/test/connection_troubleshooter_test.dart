@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command/core/command_client/pinned_tls_client.dart';
+import 'package:command/core/core.dart';
 import 'package:command/src/config/config_page.dart';
 import 'package:command/src/connection/connection_event_log.dart';
 import 'package:command/src/connection/connection_troubleshooter_service.dart';
@@ -14,6 +14,7 @@ import 'package:command/src/services/health_report_generator.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -387,6 +388,43 @@ void main() {
       expect(seenPorts, [4899, 4899]);
       expect(seenUrls.every((u) => u.port == 4899 && u.scheme == 'https'), isTrue);
     });
+
+    test(
+      'mobile remediation without saved PC advises QR pairing and omits manual IP entry',
+      () async {
+        final service = ConnectionTroubleshooterService(
+          getLocalWifiIp: () async => '192.168.1.10',
+          discoverDevices: (_) async => const [],
+          httpClient: MockClient((_) async => http.Response('ok', 200)),
+          probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+        );
+
+        final result = await service.run();
+        final byId = {for (final c in result.checks) c.id: c};
+
+        expect(byId['subnet']!.status, TroubleshootStatus.warning);
+        expect(byId['subnet']!.remediation, contains('QR'));
+        expect(
+          byId['subnet']!.remediation!.toLowerCase(),
+          isNot(contains('digite o ip')),
+        );
+        expect(
+          byId['subnet']!.remediation!.toLowerCase(),
+          isNot(contains('manualmente')),
+        );
+
+        expect(byId['http_ping']!.status, TroubleshootStatus.warning);
+        expect(byId['http_ping']!.remediation, contains('QR'));
+        expect(
+          byId['http_ping']!.remediation!.toLowerCase(),
+          isNot(contains('informe o ip')),
+        );
+        expect(
+          byId['http_ping']!.remediation!.toLowerCase(),
+          isNot(contains('manualmente')),
+        );
+      },
+    );
   });
 
   group('Offline Health Report with Connection Diagnostics & Events', () {
@@ -601,6 +639,141 @@ void main() {
       expect(preview, contains('## 4. Diagnóstico de Conexão'));
       expect(preview, contains('192.168.*.***'));
     });
+
+    testWidgets(
+      'ConnectionTroubleshooterSheet exposes isLiveRegion and announces running -> failure (assertive) and pass (polite) without stealing focus',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+
+        final announcements = <Map<String, dynamic>>[];
+        tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          (dynamic message) async {
+            if (message is Map && message['type'] == 'announce') {
+              announcements.add(
+                Map<String, dynamic>.from(message['data'] as Map),
+              );
+            }
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger
+              .setMockDecodedMessageHandler<dynamic>(
+            SystemChannels.accessibility,
+            null,
+          );
+        });
+
+        final gate = Completer<String?>();
+        final failingService = ConnectionTroubleshooterService(
+          getLocalWifiIp: () => gate.future,
+          discoverDevices: (_) async => const [],
+          httpClient: MockClient((_) async => throw TimeoutException('timeout')),
+          probeTcpPort: (_, _, _) async => TcpProbeOutcome.timeout,
+        );
+        final focusNode = FocusNode();
+        addTearDown(focusNode.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  TextButton(
+                    focusNode: focusNode,
+                    onPressed: () {},
+                    child: const Text('Keep Focus'),
+                  ),
+                  Expanded(
+                    child: ConnectionTroubleshooterSheet(
+                      pc: const SavedPc(
+                        id: 'pc-1',
+                        name: 'Studio',
+                        ip: '192.168.1.20',
+                        port: '4787',
+                      ),
+                      service: failingService,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        focusNode.requestFocus();
+        await tester.pump();
+        expect(focusNode.hasFocus, isTrue);
+
+        // Running state: polite announcement + liveRegion semantics.
+        expect(
+          tester.getSemantics(find.byType(AccessibleStatusRegion)),
+          matchesSemantics(isLiveRegion: true),
+        );
+        expect(announcements, hasLength(1));
+        expect(
+          announcements.last['message'],
+          'Executando verificações de rede e da Bridge…',
+        );
+        expect(announcements.last['assertiveness'], isNull);
+
+        // Complete diagnostics with failures -> assertive announcement, focus retained.
+        gate.complete(null);
+        await tester.pumpAndSettle();
+        expect(focusNode.hasFocus, isTrue);
+        expect(
+          announcements.last['message'],
+          'Foram encontrados problemas que impedem a conexão. Siga as recomendações abaixo.',
+        );
+        expect(
+          announcements.last['assertiveness'],
+          Assertiveness.assertive.index,
+        );
+
+        // Pass state -> polite announcement.
+        announcements.clear();
+        final passService = ConnectionTroubleshooterService(
+          getLocalWifiIp: () async => '192.168.1.10',
+          discoverDevices: (_) async => const [
+            DiscoveredCommandDevice(name: 'Studio', ip: '192.168.1.20'),
+          ],
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/api/ping') {
+              return http.Response('{"ok":true}', 200);
+            }
+            return http.Response('{"overallStatus":"pass"}', 200);
+          }),
+          probeTcpPort: (_, _, _) async => TcpProbeOutcome.reachable,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ConnectionTroubleshooterSheet(
+                pc: const SavedPc(
+                  id: 'pc-1',
+                  name: 'Studio',
+                  ip: '192.168.1.20',
+                  port: '4787',
+                  apiKey: 'secret',
+                ),
+                service: passService,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          announcements.last['message'],
+          'Todas as verificações passaram com sucesso.',
+        );
+        expect(announcements.last['assertiveness'], isNull);
+        handle.dispose();
+      },
+    );
 
     testWidgets(
         'ConnectionTroubleshooterSheet shows Re-pair via QR button on pin mismatch and invokes callback',

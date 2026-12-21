@@ -57,6 +57,7 @@ class _FakeSessionClient extends CommandClient {
     double? normalizedX,
     double? normalizedY,
     String? deviceId,
+    String? displayId,
   }) async {
     calls.add('click:$button:$action');
     if (inputException != null) {
@@ -68,6 +69,7 @@ class _FakeSessionClient extends CommandClient {
       'normalizedX': normalizedX,
       'normalizedY': normalizedY,
       'deviceId': deviceId,
+      if (displayId != null) 'displayId': displayId,
     });
   }
 

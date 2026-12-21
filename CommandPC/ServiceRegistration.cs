@@ -63,6 +63,7 @@ namespace Command
                 registry.AttachHubContext(sp.GetRequiredService<IHubContext<DeckHub>>());
                 return registry;
             });
+            services.AddSingleton<IClipboardService, WindowsClipboardService>();
             services.AddSingleton<INotificationMirrorService>(NotificationMirrorService.Shared);
             services.AddSingleton<OperationIdempotencyStore>();
             services.AddSingleton<IsolatedCollectorRunner>();

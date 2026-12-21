@@ -330,5 +330,79 @@ namespace Command.Tests
             Assert.NotNull(resUnknown);
             Assert.Equal(400, resUnknown.StatusCode);
         }
+
+        [Fact]
+        public void Click_ComDisplayId_EncaminhaDisplayIdParaInjetor()
+        {
+            var sessionMock = new Mock<IRemoteControlSessionService>();
+            sessionMock.Setup(s => s.ValidateCanInput("device-1", "FullControl"))
+                .Returns(SessionValidateResult.Allowed);
+
+            var injectorMock = new Mock<IRemoteInputInjector>();
+            var controller = CreateController(sessionMock.Object, injectorMock.Object);
+
+            var result = controller.Click(new MouseClickRequest("left", "click", 0.5, 0.5, "DISPLAY2")) as NoContentResult;
+            Assert.NotNull(result);
+            Assert.Equal(204, result.StatusCode);
+            injectorMock.Verify(i => i.SendMouseClickAt(MouseButton.Left, MouseAction.Click, 0.5, 0.5, "DISPLAY2"), Times.Once);
+
+            var batchResult = controller.Input(new RemoteInputBatchRequest
+            {
+                Type = "click",
+                Button = "right",
+                Action = "click",
+                NormalizedX = 0.25,
+                NormalizedY = 0.75,
+                DisplayId = "DISPLAY2"
+            }) as NoContentResult;
+            Assert.NotNull(batchResult);
+            injectorMock.Verify(i => i.SendMouseClickAt(MouseButton.Right, MouseAction.Click, 0.25, 0.75, "DISPLAY2"), Times.Once);
+        }
+
+        [Fact]
+        public void MapNormalizedToVirtualDesktop_MapeiaCorretamenteMonitoresComCoordenadasNegativas()
+        {
+            var displays = new[]
+            {
+                new DisplayInfo { Id = "DISPLAY1", Index = 1, Name = "Monitor 1", IsPrimary = true, X = 0, Y = 0, Width = 1920, Height = 1080 },
+                new DisplayInfo { Id = "DISPLAY2", Index = 2, Name = "Monitor 2", IsPrimary = false, X = -1920, Y = 0, Width = 1920, Height = 1080 }
+            };
+
+            var virtualDesktop = WindowsRemoteInputInjector.ComputeVirtualDesktopBounds(displays);
+            Assert.Equal(new System.Drawing.Rectangle(-1920, 0, 3840, 1080), virtualDesktop);
+
+            // Top-left of left (negative-X) secondary monitor -> absX = 0, absY = 0
+            var leftRect = new System.Drawing.Rectangle(-1920, 0, 1920, 1080);
+            var (leftStartX, leftStartY) = WindowsRemoteInputInjector.MapNormalizedToVirtualDesktop(0.0, 0.0, leftRect, virtualDesktop);
+            Assert.Equal(0, leftStartX);
+            Assert.Equal(0, leftStartY);
+
+            // Center of left secondary monitor -> ~25% of virtual desktop width, 50% height
+            var (leftMidX, leftMidY) = WindowsRemoteInputInjector.MapNormalizedToVirtualDesktop(0.5, 0.5, leftRect, virtualDesktop);
+            Assert.InRange(leftMidX, 16370, 16390);
+            Assert.InRange(leftMidY, 32760, 32775);
+
+            // Center of primary (right) monitor -> ~75% of virtual desktop width
+            var primaryRect = new System.Drawing.Rectangle(0, 0, 1920, 1080);
+            var (rightMidX, _) = WindowsRemoteInputInjector.MapNormalizedToVirtualDesktop(0.5, 0.5, primaryRect, virtualDesktop);
+            Assert.InRange(rightMidX, 49145, 49165);
+
+            // Secondary monitor positioned ABOVE primary (negative Y)
+            var stacked = new[]
+            {
+                new DisplayInfo { Id = "DISPLAY1", Index = 1, Name = "Monitor 1", IsPrimary = true, X = 0, Y = 0, Width = 1920, Height = 1080 },
+                new DisplayInfo { Id = "DISPLAY2", Index = 2, Name = "Monitor 2", IsPrimary = false, X = 0, Y = -1440, Width = 2560, Height = 1440 }
+            };
+            var stackedVirtual = WindowsRemoteInputInjector.ComputeVirtualDesktopBounds(stacked);
+            Assert.Equal(new System.Drawing.Rectangle(0, -1440, 2560, 2520), stackedVirtual);
+            var topRect = new System.Drawing.Rectangle(0, -1440, 2560, 1440);
+            var (_, topStartY) = WindowsRemoteInputInjector.MapNormalizedToVirtualDesktop(0.5, 0.0, topRect, stackedVirtual);
+            Assert.Equal(0, topStartY);
+
+            // Invalid displayId resolves safely to primary
+            var fallback = WindowsRemoteInputInjector.ResolveTargetDisplay(displays, "DISCONNECTED");
+            Assert.NotNull(fallback);
+            Assert.Equal("DISPLAY1", fallback.Id);
+        }
     }
 }

@@ -22,6 +22,7 @@ class FakeScreenshotClient extends CommandClient {
   Future<ScreenshotInfo> captureScreenshot({
     required String requestId,
     String? deviceId,
+    String? displayId,
   }) async {
     captureCalls++;
     if (shouldThrowLocked) {

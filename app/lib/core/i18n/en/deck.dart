@@ -16,6 +16,10 @@ const Map<String, String> enDeck = {
   'Fonte': 'Source',
   'Novo botão': 'New button',
   'Nenhum perfil encontrado': 'No profiles found',
+  'Escolha um modelo pronto, importe um backup ou crie seu primeiro perfil para começar.':
+      'Choose a starter template, import a backup, or create your first profile to get started.',
+  'Criar perfil': 'Create profile',
+  'Carregando deck…': 'Loading deck…',
   'Atualizar': 'Refresh',
   'Voltar': 'Back',
   'Pasta': 'Folder',
@@ -46,6 +50,9 @@ const Map<String, String> enDeck = {
   'Tela cheia': 'Full screen',
   'Parear dispositivo (QR)': 'Pair device (QR)',
   'Código QR de pareamento': 'Pairing QR code',
+  'Gerando código QR de pareamento…': 'Generating pairing QR code…',
+  'Código QR de pareamento pronto para leitura.':
+      'Pairing QR code ready to scan.',
   'Escaneie este QR no app Command para parear deck, telemetria e controle remoto.':
       'Scan this QR code in the Command app to pair deck, telemetry, and remote control.',
   'Expira em {remaining}': 'Expires in {remaining}',

@@ -20,6 +20,7 @@ import '../services/health_alert_service.dart';
 import '../services/signalr_service.dart';
 import '../services/wake_on_lan_service.dart';
 import '../transfers/android_share_upload_helper.dart';
+import '../transfers/share_text_sheet.dart';
 import 'friendly_pc_error.dart';
 import 'pc_dashboard_card.dart';
 import 'pc_detail_page.dart';
@@ -335,16 +336,31 @@ class _StatusPageState extends State<StatusPage>
         final source = await androidShareUploadChannel
             .invokeMapMethod<String, dynamic>('next');
         if (source == null) break;
+        final isText = source['type'] == 'text';
         final client = overviewController.targetClient;
         if (client == null || !mounted) {
-          await releaseAndroidSharedFile(source['id'] as String);
+          if (!isText && source['id'] != null) {
+            await releaseAndroidSharedFile(source['id'] as String);
+          }
           if (client == null && mounted) {
             showShareErrorSnackBar(
               context,
-              tr('Pareie um PC e compartilhe o arquivo novamente.'),
+              isText
+                  ? tr('Pareie um PC e compartilhe o texto novamente.')
+                  : tr('Pareie um PC e compartilhe o arquivo novamente.'),
             );
           }
           if (!mounted) return;
+        } else if (isText) {
+          final text = source['text'] as String? ?? '';
+          if (text.isNotEmpty && mounted) {
+            await _showTextShareSheet(
+              client: client,
+              target: overviewController.targetPc,
+              text: text,
+              subject: source['subject'] as String?,
+            );
+          }
         } else {
           await showAndroidShareUpload(
             context: context,
@@ -371,22 +387,36 @@ class _StatusPageState extends State<StatusPage>
     }
   }
 
+  Future<void> _showTextShareSheet({
+    required CommandClient client,
+    required SavedPc? target,
+    required String text,
+    String? subject,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => ShareTextSheet(
+        text: text,
+        subject: subject,
+        client: client,
+        targetPc: target,
+      ),
+    );
+  }
+
   Future<void> _handleSwitchPc(SavedPc pc) async {
     final switched = await overviewController.switchPc(pc);
     if (switched && mounted) {
-      final status = StatusTheme.of(context);
-      final snackFg =
-          contrastRatio(Colors.white, status.success) >=
-              contrastRatio(Colors.black, status.success)
-          ? Colors.white
-          : Colors.black;
+      final colors = CommandColors.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             tr('Alternado com sucesso para "{name}".', {'name': pc.name}),
-            style: TextStyle(color: snackFg),
+            style: TextStyle(color: colors.onSuccess),
           ),
-          backgroundColor: status.success,
+          backgroundColor: colors.success,
           duration: const Duration(seconds: 2),
         ),
       );
@@ -406,7 +436,7 @@ class _StatusPageState extends State<StatusPage>
   Widget _buildNetworkAndUptimeStrip(
     SystemStats stats,
     ThemeData theme,
-    StatusTheme status,
+    CommandColors colors,
   ) {
     return Card(
       elevation: 0,
@@ -445,7 +475,7 @@ class _StatusPageState extends State<StatusPage>
                             Icon(
                               Icons.arrow_downward,
                               size: 14,
-                              color: status.success,
+                              color: colors.success,
                             ),
                             const SizedBox(width: 4),
                             Flexible(
@@ -466,7 +496,7 @@ class _StatusPageState extends State<StatusPage>
                             Icon(
                               Icons.arrow_upward,
                               size: 14,
-                              color: status.accent,
+                              color: theme.colorScheme.primary,
                             ),
                             const SizedBox(width: 4),
                             Flexible(
@@ -603,12 +633,12 @@ class _StatusPageState extends State<StatusPage>
   Widget build(BuildContext context) {
     final signalR = overviewController.signalR ?? Injector.get<SignalRService>();
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
+    final colors = CommandColors.of(context);
 
     return Scaffold(
-      floatingActionButton: FullscreenFab(
+      floatingActionButton: FullscreenToggleFab(
         isFullscreen: widget.isFullscreen,
-        onToggle: widget.onToggleFullscreen,
+        onPressed: widget.onToggleFullscreen,
       ),
       appBar: widget.isFullscreen
           ? null
@@ -661,21 +691,6 @@ class _StatusPageState extends State<StatusPage>
                   final isConnected =
                       signalR.connectionStatus.value == 'Connected';
                   if (isConnected) return const SizedBox.shrink();
-                  final errorFg = StatusTheme.onTintedSurface(
-                    status.error,
-                    theme.colorScheme.surface,
-                    tintAlpha: 0.12,
-                  );
-                  final troubleshootFg = StatusTheme.onTintedSurface(
-                    status.warning,
-                    theme.colorScheme.surface,
-                    tintAlpha: 0.12,
-                  );
-                  final reconnectFg = StatusTheme.onTintedSurface(
-                    status.accent,
-                    theme.colorScheme.surface,
-                    tintAlpha: 0.12,
-                  );
                   final disconnectedTitle = tr('Command Bridge Desconectado');
                   final disconnectedDetail = tr(
                     'Tentando reconectar automaticamente. Verifique se o aplicativo está aberto no PC ou abra as configurações.',
@@ -688,10 +703,10 @@ class _StatusPageState extends State<StatusPage>
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: status.error.withValues(alpha: 0.12),
+                          color: colors.danger.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: status.error.withValues(alpha: 0.4),
+                            color: colors.danger.withValues(alpha: 0.4),
                             width: 1.0,
                           ),
                         ),
@@ -702,7 +717,7 @@ class _StatusPageState extends State<StatusPage>
                               children: [
                                 Icon(
                                   Icons.wifi_off,
-                                  color: errorFg,
+                                  color: colors.danger,
                                   size: 24,
                                 ),
                                 const SizedBox(width: 12),
@@ -715,7 +730,7 @@ class _StatusPageState extends State<StatusPage>
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 13,
-                                          color: errorFg,
+                                          color: colors.danger,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
@@ -724,7 +739,7 @@ class _StatusPageState extends State<StatusPage>
                                         style: theme.textTheme.bodySmall?.copyWith(
                                           color:
                                               theme.colorScheme.onSurfaceVariant,
-                                          fontSize: 11,
+                                          fontSize: 12,
                                         ),
                                       ),
                                     ],
@@ -743,7 +758,7 @@ class _StatusPageState extends State<StatusPage>
                                     'troubleshoot_bridge_button',
                                   ),
                                   style: TextButton.styleFrom(
-                                    foregroundColor: troubleshootFg,
+                                    foregroundColor: colors.warning,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
                                     ),
@@ -789,7 +804,7 @@ class _StatusPageState extends State<StatusPage>
                                 TextButton.icon(
                                   key: const ValueKey('reconnect_bridge_button'),
                                   style: TextButton.styleFrom(
-                                    foregroundColor: reconnectFg,
+                                    foregroundColor: theme.colorScheme.primary,
                                     minimumSize: const Size(48, 48),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -938,7 +953,7 @@ class _StatusPageState extends State<StatusPage>
                   (context) => _buildNetworkAndUptimeStrip(
                     signalR.systemStats.value,
                     theme,
-                    status,
+                    colors,
                   ),
                 ),
 
