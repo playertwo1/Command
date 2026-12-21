@@ -217,6 +217,22 @@ void main() {
         expect(signalR.lastBaseUrl, equals('http://192.168.1.20:4787'));
       },
     );
+
+    test(
+      'dispose during in-flight init negotiation completes without deadlocking',
+      () async {
+        final signalR = SignalRService(retryDelaysMs: const [20]);
+        final initFuture = signalR.init(
+          'http://192.168.1.20:4787',
+          apiKey: 'secret-key',
+        );
+
+        await signalR.dispose().timeout(const Duration(seconds: 2));
+        await initFuture.timeout(const Duration(seconds: 2));
+
+        expect(signalR.connectionStatus.value, equals('Suspended'));
+      },
+    );
   });
 
   group('StatusPage offline banner', () {
