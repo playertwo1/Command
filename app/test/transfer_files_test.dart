@@ -255,4 +255,46 @@ void main() {
       // O seletor de arquivos é um canal de plataforma; o envio em si é coberto por share_receiver_test.
     });
   });
+
+  group('TransfersClient.downloadNestedFile rootId routing', () {
+    test('requests /api/transfers/<rootId>/download and defaults to outbound', () async {
+      final requestedPaths = <String>[];
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost:4787'));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requestedPaths.add(options.path);
+            final payload = utf8.encode('hello-file');
+            handler.resolve(
+              Response<List<int>>(
+                requestOptions: options,
+                statusCode: 200,
+                data: payload,
+                headers: Headers.fromMap({
+                  'X-Checksum-Sha256': [sha256.convert(payload).toString()],
+                }),
+              ),
+            );
+          },
+        ),
+      );
+
+      final transport = CommandHttpTransport(
+        baseUrl: 'http://localhost:4787',
+        dio: dio,
+      );
+      final client = TransfersClient(transport);
+
+      await client.downloadNestedFile('docs/manual.pdf');
+      await client.downloadNestedFile(
+        'sub/Relatório (1).pdf',
+        rootId: 'dest-downloads-1',
+      );
+
+      expect(requestedPaths, [
+        '/api/transfers/outbound/download',
+        '/api/transfers/dest-downloads-1/download',
+      ]);
+    });
+  });
 }

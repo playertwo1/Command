@@ -133,5 +133,149 @@ namespace Command.Tests
 
             Assert.Empty(store.List());
         }
+
+        [Fact]
+        public void Browse_ConfiguredDestination_ListsNestedAndSkipsTempFiles()
+        {
+            var nested = Path.Combine(_series, "Temporada (1)");
+            Directory.CreateDirectory(nested);
+            Directory.CreateDirectory(Path.Combine(_series, ".hidden"));
+            File.WriteAllText(Path.Combine(_series, "Resumo.pdf"), "root pdf");
+            File.WriteAllText(Path.Combine(_series, "partial.tmp"), "temp");
+            File.WriteAllText(Path.Combine(nested, "Episódio (1).txt"), "conteudo");
+
+            var root = _service.BrowseDirectory(_dest.Id, null, "dev");
+            Assert.True(root.Success, root.ErrorMessage);
+            Assert.Equal(_dest.Id, root.RootId);
+            Assert.Equal(2, root.Items.Count);
+            Assert.Equal("Temporada (1)", root.Items[0].Name);
+            Assert.True(root.Items[0].IsDirectory);
+            Assert.Equal("Resumo.pdf", root.Items[1].Name);
+            Assert.False(root.Items[1].IsDirectory);
+
+            var sub = _service.BrowseDirectory(_dest.Id, "Temporada (1)", "dev");
+            Assert.True(sub.Success, sub.ErrorMessage);
+            Assert.Equal("Temporada (1)", sub.CurrentPath);
+            Assert.Single(sub.Items);
+            Assert.Equal("Episódio (1).txt", sub.Items[0].Name);
+            Assert.Equal("Temporada (1)/Episódio (1).txt", sub.Items[0].RelativePath);
+        }
+
+        [Fact]
+        public async Task Download_ConfiguredDestinationAndInbound_SucceedsWithLocalizedAndParenthesizedNames()
+        {
+            var nested = Path.Combine(_series, "Ação (2026)");
+            Directory.CreateDirectory(nested);
+            File.WriteAllText(Path.Combine(nested, "Relatório (1).pdf"), "pdf-bytes");
+            File.WriteAllText(Path.Combine(_base, "inbound", "nota (cópia).txt"), "inbound-bytes");
+
+            var destDownload = await _service.GetFileForDownloadAsync(_dest.Id, "Ação (2026)/Relatório (1).pdf", "dev");
+            Assert.True(destDownload.Success, destDownload.ErrorMessage);
+            Assert.Equal("Relatório (1).pdf", destDownload.FileName);
+            Assert.NotEmpty(destDownload.Sha256);
+            using (var reader = new StreamReader(destDownload.Stream!))
+            {
+                Assert.Equal("pdf-bytes", await reader.ReadToEndAsync());
+            }
+
+            var inboundDownload = await _service.GetFileForDownloadAsync("inbound", "nota (cópia).txt", "dev");
+            Assert.True(inboundDownload.Success, inboundDownload.ErrorMessage);
+            Assert.Equal("nota (cópia).txt", inboundDownload.FileName);
+            using (var reader = new StreamReader(inboundDownload.Stream!))
+            {
+                Assert.Equal("inbound-bytes", await reader.ReadToEndAsync());
+            }
+        }
+
+        [Fact]
+        public async Task Upload_LocalizedAndParenthesizedFilename_SucceedsInConfiguredDestination()
+        {
+            var r = await _service.UploadFileAsync(_dest.Id, "Relatório (1).pdf", Bytes("ok"), null, "dev");
+            Assert.True(r.Success, r.ErrorMessage);
+            Assert.Equal("Relatório (1).pdf", r.Item!.Name);
+            Assert.True(File.Exists(Path.Combine(_series, "Relatório (1).pdf")));
+        }
+
+        [Fact]
+        public async Task Upload_ToOutbound_RemainsDisallowed()
+        {
+            var r = await _service.UploadFileAsync("outbound", "blocked.txt", Bytes("no"), null, "dev");
+            Assert.False(r.Success);
+            Assert.Equal("INVALID_ROOT", r.ErrorCode);
+        }
+
+        [Fact]
+        public async Task BrowseAndDownload_RemovedOrUnknownDestination_ReturnsInvalidRoot()
+        {
+            Assert.Equal("INVALID_ROOT", _service.BrowseDirectory("unknown-root", null, "dev").ErrorCode);
+            Assert.Equal("INVALID_ROOT", (await _service.GetFileForDownloadAsync("unknown-root", "a.txt", "dev")).ErrorCode);
+
+            _store.Remove(_dest.Id);
+            Assert.Equal("INVALID_ROOT", _service.BrowseDirectory(_dest.Id, null, "dev").ErrorCode);
+            Assert.Equal("INVALID_ROOT", (await _service.GetFileForDownloadAsync(_dest.Id, "a.txt", "dev")).ErrorCode);
+        }
+
+        [Theory]
+        [InlineData("../outside.txt", "PATH_TRAVERSAL")]
+        [InlineData("sub/../../outside.txt", "PATH_TRAVERSAL")]
+        [InlineData("C:\\Windows\\win.ini", "PATH_TRAVERSAL")]
+        [InlineData("payload.exe", "BLOCKED_EXTENSION")]
+        [InlineData("sub/script.ps1", "BLOCKED_EXTENSION")]
+        [InlineData("CON.txt", "RESERVED_FILENAME")]
+        [InlineData("sub/NUL.pdf", "RESERVED_FILENAME")]
+        [InlineData("bad\u0001name.txt", "INVALID_FILENAME_PATTERN")]
+        [InlineData("sub/bad\u0001name.txt", "INVALID_PATH_PATTERN")]
+        public async Task Download_ConfiguredDestination_RejectsSecurityViolations(string path, string expectedError)
+        {
+            var r = await _service.GetFileForDownloadAsync(_dest.Id, path, "dev");
+            Assert.False(r.Success);
+            Assert.Equal(expectedError, r.ErrorCode);
+        }
+
+        [Fact]
+        public async Task BrowseAndDownload_ConfiguredDestination_RejectsSymlinks()
+        {
+            var outsideDir = Path.Combine(_base, "outside");
+            Directory.CreateDirectory(outsideDir);
+            var outsideFile = Path.Combine(outsideDir, "secret.txt");
+            File.WriteAllText(outsideFile, "secret");
+
+            var fileLink = Path.Combine(_series, "linked.txt");
+            var dirLink = Path.Combine(_series, "linked_dir");
+
+            bool createdLinks;
+            try
+            {
+                File.CreateSymbolicLink(fileLink, outsideFile);
+                Directory.CreateSymbolicLink(dirLink, outsideDir);
+                createdLinks = true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                createdLinks = false;
+            }
+            catch (IOException)
+            {
+                createdLinks = false;
+            }
+
+            if (!createdLinks) return;
+
+            var browseRoot = _service.BrowseDirectory(_dest.Id, null, "dev");
+            Assert.True(browseRoot.Success);
+            Assert.DoesNotContain(browseRoot.Items, i => i.Name == "linked.txt" || i.Name == "linked_dir");
+
+            var browseLinkDir = _service.BrowseDirectory(_dest.Id, "linked_dir", "dev");
+            Assert.False(browseLinkDir.Success);
+            Assert.Equal("ACCESS_DENIED", browseLinkDir.ErrorCode);
+
+            var downloadLinkFile = await _service.GetFileForDownloadAsync(_dest.Id, "linked.txt", "dev");
+            Assert.False(downloadLinkFile.Success);
+            Assert.Equal("ACCESS_DENIED", downloadLinkFile.ErrorCode);
+
+            var downloadThroughLinkDir = await _service.GetFileForDownloadAsync(_dest.Id, "linked_dir/secret.txt", "dev");
+            Assert.False(downloadThroughLinkDir.Success);
+            Assert.Equal("ACCESS_DENIED", downloadThroughLinkDir.ErrorCode);
+        }
     }
 }

@@ -28,6 +28,11 @@ namespace Command.Services
             "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
         };
 
+        private static readonly HashSet<char> InvalidPathSegmentChars = new()
+        {
+            '<', '>', '"', '|', '?', '*', ':', '/', '\\'
+        };
+
         private readonly string _inboundRoot;
         private readonly string _outboundRoot;
         private readonly IDestinationFolderStore? _destinations;
@@ -257,13 +262,14 @@ namespace Command.Services
             long? length = null,
             CancellationToken cancellationToken = default)
         {
-            if (!string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase))
+            var baseRoot = ResolveAuthorizedRoot(rootId);
+            if (baseRoot == null)
             {
                 return new FileDownloadResult
                 {
                     Success = false,
                     ErrorCode = "INVALID_ROOT",
-                    ErrorMessage = "Download permitido exclusivamente a partir da raiz 'outbound'."
+                    ErrorMessage = "Raiz de download inválida ou não autorizada."
                 };
             }
 
@@ -295,7 +301,7 @@ namespace Command.Services
                 }
 
                 cleanName = Path.GetFileName(subValidation.NormalizedSubPath);
-                targetPath = Path.Combine(_outboundRoot, subValidation.NormalizedSubPath.Replace('/', Path.DirectorySeparatorChar));
+                targetPath = Path.Combine(baseRoot, subValidation.NormalizedSubPath.Replace('/', Path.DirectorySeparatorChar));
             }
             else
             {
@@ -311,16 +317,26 @@ namespace Command.Services
                 }
 
                 cleanName = validation.CleanFileName;
-                targetPath = Path.Combine(_outboundRoot, cleanName);
+                targetPath = Path.Combine(baseRoot, cleanName);
             }
 
-            if (!IsPathWithinDirectory(targetPath, _outboundRoot))
+            if (!IsPathWithinDirectory(targetPath, baseRoot))
             {
                 return new FileDownloadResult
                 {
                     Success = false,
                     ErrorCode = "PATH_TRAVERSAL",
                     ErrorMessage = "Tentativa de acesso fora da raiz autorizada."
+                };
+            }
+
+            if (HasReparsePointInPath(baseRoot, Path.GetDirectoryName(targetPath) ?? baseRoot))
+            {
+                return new FileDownloadResult
+                {
+                    Success = false,
+                    ErrorCode = "ACCESS_DENIED",
+                    ErrorMessage = "Links simbólicos e reparse points não são autorizados para leitura."
                 };
             }
 
@@ -332,7 +348,7 @@ namespace Command.Services
                 {
                     Success = false,
                     ErrorCode = "FILE_NOT_FOUND",
-                    ErrorMessage = $"O arquivo '{cleanName}' não foi encontrado na pasta de saída."
+                    ErrorMessage = $"O arquivo '{cleanName}' não foi encontrado na pasta autorizada."
                 };
             }
 
@@ -393,22 +409,14 @@ namespace Command.Services
 
         public DirectoryBrowseResult BrowseDirectory(string rootId, string? subPath, string requestingDeviceId)
         {
-            string baseRoot;
-            if (string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase))
-            {
-                baseRoot = _outboundRoot;
-            }
-            else if (string.Equals(rootId, "inbound", StringComparison.OrdinalIgnoreCase))
-            {
-                baseRoot = _inboundRoot;
-            }
-            else
+            var baseRoot = ResolveAuthorizedRoot(rootId);
+            if (baseRoot == null)
             {
                 return new DirectoryBrowseResult
                 {
                     Success = false,
                     ErrorCode = "INVALID_ROOT",
-                    ErrorMessage = "Apenas as raízes 'outbound' e 'inbound' são autorizadas para navegação."
+                    ErrorMessage = "Raiz inválida ou não autorizada para navegação."
                 };
             }
 
@@ -449,7 +457,7 @@ namespace Command.Services
                 };
             }
 
-            if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0)
+            if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0 || HasReparsePointInPath(baseRoot, targetDir))
             {
                 return new DirectoryBrowseResult
                 {
@@ -497,10 +505,15 @@ namespace Command.Services
                 });
             }
 
+            string normalizedRootId =
+                string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase) ? "outbound" :
+                string.Equals(rootId, "inbound", StringComparison.OrdinalIgnoreCase) ? "inbound" :
+                rootId;
+
             return new DirectoryBrowseResult
             {
                 Success = true,
-                RootId = rootId.ToLowerInvariant(),
+                RootId = normalizedRootId,
                 CurrentPath = relativeSubPath,
                 Items = items.OrderByDescending(i => i.IsDirectory).ThenBy(i => i.Name).ToList()
             };
@@ -515,28 +528,38 @@ namespace Command.Services
 
             string name = rawName.Trim();
 
-            // Rejeita caracteres de controle e barras
+            // Rejeita barras, traversal e dois-pontos (drive/ADS)
             if (name.Contains('/') || name.Contains('\\') || name.Contains("..") || name.Contains(':'))
             {
                 return (false, string.Empty, "PATH_TRAVERSAL", "Nome de arquivo contém caracteres ou sequências de traversal proibidos.");
             }
 
-            // Verifica padrão simples: letras, números, hífen, sublinhado, ponto e espaço
-            if (!Regex.IsMatch(name, @"^[a-zA-Z0-9_\-\. ]+\.[a-zA-Z0-9]+$"))
+            // Rejeita caracteres de controle, inválidos do Windows ou ponto/espaço finais
+            if (name.Any(c => char.IsControl(c) || InvalidPathSegmentChars.Contains(c)) ||
+                name.StartsWith('.') ||
+                name.EndsWith('.'))
             {
-                return (false, string.Empty, "INVALID_FILENAME_PATTERN", "Nome de arquivo deve conter apenas caracteres alfanuméricos simples e extensão.");
+                return (false, string.Empty, "INVALID_FILENAME_PATTERN", "Nome de arquivo contém caracteres inválidos.");
             }
 
             string ext = Path.GetExtension(name);
-            if (string.IsNullOrWhiteSpace(ext) || BlockedExtensions.Contains(ext))
+            string nameWithoutExt = Path.GetFileNameWithoutExtension(name).Trim();
+            if (string.IsNullOrWhiteSpace(nameWithoutExt) ||
+                string.IsNullOrWhiteSpace(ext) ||
+                !Regex.IsMatch(ext, @"^\.[a-zA-Z0-9]+$"))
+            {
+                return (false, string.Empty, "INVALID_FILENAME_PATTERN", "Nome de arquivo deve conter nome válido e extensão.");
+            }
+
+            if (BlockedExtensions.Contains(ext))
             {
                 return (false, string.Empty, "BLOCKED_EXTENSION", $"A extensão '{ext}' não é permitida por motivos de segurança.");
             }
 
-            string nameWithoutExt = Path.GetFileNameWithoutExtension(name).Trim();
-            if (ReservedWindowsNames.Contains(nameWithoutExt))
+            string firstSegment = name.Split('.')[0].Trim();
+            if (ReservedWindowsNames.Contains(nameWithoutExt) || ReservedWindowsNames.Contains(firstSegment))
             {
-                return (false, string.Empty, "RESERVED_FILENAME", $"O nome '{nameWithoutExt}' é um dispositivo reservado do Windows.");
+                return (false, string.Empty, "RESERVED_FILENAME", $"O nome '{firstSegment}' é um dispositivo reservado do Windows.");
             }
 
             return (true, name, string.Empty, string.Empty);
@@ -584,6 +607,11 @@ namespace Command.Services
                 return (true, string.Empty, string.Empty, string.Empty);
             }
 
+            if (rawSubPath.Any(char.IsControl))
+            {
+                return (false, string.Empty, "INVALID_PATH_PATTERN", "Subcaminho contém caracteres de controle proibidos.");
+            }
+
             string clean = rawSubPath.Trim().Replace('\\', '/');
 
             // Rejeita traversal explícito e drives
@@ -601,13 +629,18 @@ namespace Command.Services
                     return (false, string.Empty, "PATH_TRAVERSAL", "Segmento de caminho inválido.");
                 }
 
-                if (!Regex.IsMatch(segment, @"^[a-zA-Z0-9_\-\. ]+$"))
+                if (segment.Any(c => char.IsControl(c) || InvalidPathSegmentChars.Contains(c)) ||
+                    segment.EndsWith('.') ||
+                    segment.EndsWith(' '))
                 {
                     return (false, string.Empty, "INVALID_PATH_PATTERN", $"O segmento '{segment}' contém caracteres proibidos.");
                 }
 
                 string segWithoutExt = Path.GetFileNameWithoutExtension(segment).Trim();
-                if (ReservedWindowsNames.Contains(segWithoutExt) || ReservedWindowsNames.Contains(segment))
+                string firstPart = segment.Split('.')[0].Trim();
+                if (ReservedWindowsNames.Contains(segWithoutExt) ||
+                    ReservedWindowsNames.Contains(firstPart) ||
+                    ReservedWindowsNames.Contains(segment))
                 {
                     return (false, string.Empty, "RESERVED_FILENAME", $"O segmento '{segment}' é um nome reservado do Windows.");
                 }
@@ -617,11 +650,47 @@ namespace Command.Services
             return (true, normalized, string.Empty, string.Empty);
         }
 
-        private string? ResolveUploadRoot(string rootId)
+        private string? ResolveAuthorizedRoot(string rootId, bool allowOutbound = true)
         {
+            if (string.IsNullOrWhiteSpace(rootId)) return null;
+            if (allowOutbound && string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase)) return _outboundRoot;
             if (string.Equals(rootId, "inbound", StringComparison.OrdinalIgnoreCase)) return _inboundRoot;
             var path = _destinations?.TryGetPath(rootId);
-            return path != null && Directory.Exists(path) ? path : null;
+            return path != null && Directory.Exists(path) ? Path.GetFullPath(path) : null;
+        }
+
+        private string? ResolveUploadRoot(string rootId) => ResolveAuthorizedRoot(rootId, allowOutbound: false);
+
+        private static bool HasReparsePointInPath(string baseRoot, string targetDir)
+        {
+            string normalizedRoot = Path.GetFullPath(baseRoot)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var rootInfo = new DirectoryInfo(normalizedRoot);
+            if (!rootInfo.Exists || (rootInfo.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                return true;
+            }
+
+            string normalizedTarget = Path.GetFullPath(targetDir)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var current = new DirectoryInfo(normalizedTarget);
+            while (current != null)
+            {
+                string currentPath = current.FullName.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.Equals(currentPath, normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+
+                if (current.Exists && (current.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    return true;
+                }
+
+                current = current.Parent;
+            }
+
+            return false;
         }
 
         private static bool IsConflictPolicy(string? policy) => policy is "replace" or "keepBoth";
