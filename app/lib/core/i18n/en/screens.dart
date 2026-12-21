@@ -711,6 +711,8 @@ const Map<String, String> enScreens = {
       'No saved or discovered PC IP to test /api/ping.',
   'Pareie o PC pelo QR Code na bandeja do Windows ou informe o IP manualmente em Configurações.':
       'Pair the PC using the QR Code in the Windows tray or enter the IP manually in Settings.',
+  'Abra Configurações e pareie o PC pelo QR Code exibido na bandeja do Windows.':
+      'Open Settings and pair the PC using the QR Code shown in the Windows tray.',
   'Verificando porta HTTPS {port}…': 'Checking HTTPS port {port}…',
   'Sem endereço do PC para verificar a porta HTTPS 4788.':
       'No PC address available to check HTTPS port 4788.',
@@ -729,6 +731,8 @@ const Map<String, String> enScreens = {
       'No saved PC IP to compare subnets.',
   'Escaneie o QR Code na bandeja do Windows ou digite o IP do PC em Configurações.':
       'Scan the QR Code in the Windows tray or enter the PC IP in Settings.',
+  'Abra Configurações e escaneie o QR Code exibido na bandeja do Windows para parear o PC.':
+      'Open Settings and scan the QR Code shown in the Windows tray to pair the PC.',
   'O IP salvo pertence à rede Tailscale (CGNAT 100.64.x.x); comparação de sub-rede LAN não se aplica.':
       'The saved IP belongs to the Tailscale network (CGNAT 100.64.x.x); LAN subnet comparison does not apply.',
   'Não foi possível comparar a sub-rede sem o IP Wi-Fi local.':
@@ -763,6 +767,8 @@ const Map<String, String> enScreens = {
       'Could not connect to the /api/ping endpoint.',
   'Confirme o IP do PC em Configurações e verifique se o Command Bridge está aberto.':
       'Confirm the PC IP in Settings and verify that Command Bridge is running.',
+  'Verifique se o Command Bridge está aberto no PC e refaça o pareamento pelo QR Code em Configurações.':
+      'Check that Command Bridge is open on the PC and pair again using the QR Code in Settings.',
   'Porta HTTPS {port} acessível ({ms} ms).':
       'HTTPS port {port} reachable ({ms} ms).',
   'Conexão recusada na porta HTTPS {port}.':

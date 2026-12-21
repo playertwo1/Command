@@ -350,14 +350,12 @@ class _ConnectionTroubleshooterSheetState
                 if (widget.onOpenSettings != null)
                   TextButton.icon(
                     key: const ValueKey('troubleshooter_settings_button'),
-                    onPressed: _running
-                        ? null
-                        : () {
-                            if (Navigator.of(context).canPop()) {
-                              Navigator.of(context).pop();
-                            }
-                            widget.onOpenSettings!();
-                          },
+                    onPressed: () {
+                      if (Navigator.of(context).canPop()) {
+                        Navigator.of(context).pop();
+                      }
+                      widget.onOpenSettings!();
+                    },
                     icon: const Icon(Icons.settings_outlined, size: 16),
                     label: Text(tr('Configurações')),
                   ),
