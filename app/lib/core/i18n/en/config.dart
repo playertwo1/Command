@@ -347,6 +347,29 @@ const Map<String, String> enConfig = {
   'Enviar notificações de apps escolhidos para o Windows':
       'Send notifications from selected apps to Windows',
   'Atualizar status': 'Refresh status',
+  'Atualizando status…': 'Refreshing status…',
+  'Status e lista de aplicativos atualizados.':
+      'Status and app list refreshed.',
+  'Carregando espelhamento de notificações…':
+      'Loading notification mirroring…',
+  'Verificando permissão e aplicativos instalados.':
+      'Checking permission and installed apps.',
+  'Não foi possível carregar os aplicativos': 'Could not load apps',
+  'Não foi possível carregar as configurações de espelhamento. Tente novamente.':
+      'Could not load mirroring settings. Try again.',
+  'Não foi possível carregar os aplicativos instalados no dispositivo. Tente novamente.':
+      'Could not load installed apps on this device. Try again.',
+  'Não foi possível verificar a permissão de notificações. Tente novamente.':
+      'Could not verify notification permission. Try again.',
+  'Não foi possível salvar a configuração de espelhamento. Tente novamente.':
+      'Could not save mirroring settings. Try again.',
+  'Acesso concedido. Espelhamento de notificações ativado.':
+      'Access granted. Notification mirroring enabled.',
+  'Atualize a lista após instalar aplicativos compatíveis.':
+      'Refresh the list after installing compatible apps.',
+  'Tente outro nome ou limpe o filtro de busca.':
+      'Try another name or clear the search filter.',
+  'Limpar busca': 'Clear search',
   'O espelhamento é opcional (opt-in) e envia notificações apenas dos apps permitidos diretamente pela rede local (HTTPS autenticado). O conteúdo nunca é salvo em disco ou logs.':
       'Mirroring is strictly opt-in and sends notifications only from allowed apps directly over your local network (authenticated HTTPS). Content is never saved to disk or logs.',
   'Acesso às notificações concedido': 'Notification access granted',
