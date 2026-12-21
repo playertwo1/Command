@@ -118,4 +118,203 @@ void main() {
     }
     expect(missing, isEmpty, reason: 'Missing translations: ${missing.join(', ')}');
   });
+
+  /// Returns only the characters at parenthesis depth 1 of a constructor
+  /// invocation snippet (e.g. `Semantics(...)`), excluding nested call
+  /// arguments so inner `InkWell(onTap: ...)` does not match an outer
+  /// `Semantics` check.
+  String topLevelArgs(String snippet) {
+    final openParen = snippet.indexOf('(');
+    if (openParen == -1) return '';
+    final buffer = StringBuffer();
+    var depth = 0;
+    String? inString;
+    var i = openParen;
+    while (i < snippet.length) {
+      final ch = snippet[i];
+      if (inString != null) {
+        if (ch == r'\') {
+          i += 2;
+          continue;
+        }
+        if (ch == inString) inString = null;
+      } else {
+        if (ch == "'" || ch == '"') {
+          inString = ch;
+        } else if (ch == '(') {
+          depth++;
+          if (depth == 2) buffer.write('(');
+        } else if (ch == ')') {
+          if (depth == 2) buffer.write(')');
+          depth--;
+          if (depth == 0) break;
+        } else if (depth == 1) {
+          buffer.write(ch);
+        }
+      }
+      i++;
+    }
+    return buffer.toString();
+  }
+
+  final hasExcludeSemanticsTrue = RegExp(r'\bexcludeSemantics\s*:\s*true\b');
+  final hasExcludingFalse = RegExp(r'\bexcluding\s*:\s*false\b');
+  final hasNonNullOnTap = RegExp(r'\bonTap\s*:\s*(?!null\b)');
+
+  List<String> findExcludedInteractiveViolations(
+    String source,
+    String fileLabel,
+  ) {
+    final violations = <String>[];
+
+    bool wrapsInteractiveControl(String snippet) =>
+        findWidgetCalls(snippet, 'InkWell').isNotEmpty ||
+        findWidgetCalls(snippet, 'GestureDetector').isNotEmpty;
+
+    for (final call in findWidgetCalls(source, 'ExcludeSemantics')) {
+      final args = topLevelArgs(call.snippet);
+      if (hasExcludingFalse.hasMatch(args)) continue;
+      if (wrapsInteractiveControl(call.snippet)) {
+        violations.add(
+          '$fileLabel:${call.line} ExcludeSemantics wraps InkWell/GestureDetector (use AccessibleSurface)',
+        );
+      }
+    }
+
+    for (final call in findWidgetCalls(source, 'Semantics')) {
+      final args = topLevelArgs(call.snippet);
+      if (!hasExcludeSemanticsTrue.hasMatch(args)) continue;
+      if (!wrapsInteractiveControl(call.snippet)) continue;
+      if (!hasNonNullOnTap.hasMatch(args)) {
+        violations.add(
+          '$fileLabel:${call.line} Semantics(excludeSemantics: true) wraps InkWell/GestureDetector without onTap (use AccessibleSurface)',
+        );
+      }
+    }
+
+    return violations;
+  }
+
+  test('excluded-interactive detector flags violating fixtures and allows valid patterns', () {
+    const excludeSemanticsInkWellFixture = '''
+Widget build() {
+  return Semantics(
+    label: 'Color',
+    button: true,
+    child: ExcludeSemantics(
+      child: InkWell(
+        onTap: () {},
+        child: const SizedBox(width: 48, height: 48),
+      ),
+    ),
+  );
+}
+''';
+    expect(
+      findExcludedInteractiveViolations(
+        excludeSemanticsInkWellFixture,
+        'fixture.dart',
+      ),
+      isNotEmpty,
+    );
+
+    const semanticsExcludeWithoutOnTapFixture = '''
+Widget build() {
+  return Semantics(
+    button: true,
+    label: 'Connected',
+    excludeSemantics: true,
+    child: Tooltip(
+      message: 'Connected',
+      child: InkWell(
+        onTap: onTap,
+        child: const Text('Online'),
+      ),
+    ),
+  );
+}
+''';
+    expect(
+      findExcludedInteractiveViolations(
+        semanticsExcludeWithoutOnTapFixture,
+        'fixture.dart',
+      ),
+      isNotEmpty,
+    );
+
+    const excludeSemanticsGestureDetectorFixture = '''
+Widget build() {
+  return ExcludeSemantics(
+    child: GestureDetector(
+      onTap: () {},
+      child: const Text('Tap'),
+    ),
+  );
+}
+''';
+    expect(
+      findExcludedInteractiveViolations(
+        excludeSemanticsGestureDetectorFixture,
+        'fixture.dart',
+      ),
+      isNotEmpty,
+    );
+
+    const validForwardingSemanticsFixture = '''
+Widget build() {
+  return Semantics(
+    button: true,
+    label: 'Connected',
+    excludeSemantics: true,
+    onTap: onTap,
+    child: InkWell(
+      onTap: onTap,
+      child: const Text('Online'),
+    ),
+  );
+}
+''';
+    expect(
+      findExcludedInteractiveViolations(
+        validForwardingSemanticsFixture,
+        'fixture.dart',
+      ),
+      isEmpty,
+    );
+
+    const decorativeExcludeFixture = '''
+Widget build() {
+  return const ExcludeSemantics(
+    child: Icon(Icons.check),
+  );
+}
+''';
+    expect(
+      findExcludedInteractiveViolations(
+        decorativeExcludeFixture,
+        'fixture.dart',
+      ),
+      isEmpty,
+    );
+  });
+
+  test(
+    'no file in lib/ outside AccessibleSurface wraps InkWell or GestureDetector in ExcludeSemantics or Semantics(excludeSemantics: true) without onTap',
+    () {
+      final violations = <String>[];
+      for (final file in libDartFiles()) {
+        final normalizedPath = file.path.replaceAll(r'\', '/');
+        if (normalizedPath.endsWith('lib/core/ui/accessible_surface.dart')) {
+          continue;
+        }
+        violations.addAll(
+          findExcludedInteractiveViolations(
+            file.readAsStringSync(),
+            normalizedPath,
+          ),
+        );
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    },
+  );
 }

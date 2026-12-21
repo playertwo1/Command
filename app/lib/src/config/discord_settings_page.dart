@@ -198,12 +198,24 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
       ],
       trailing: [
         const SizedBox(height: 8),
-        InkWell(
+        AccessibleSurface(
+          enableInkSplash: true,
+          excludeSemantics: true,
+          minHeight: 48,
+          borderRadius: BorderRadius.circular(6),
+          semanticLabel: tr(
+            'Copiar endereço de redirecionamento {uri}',
+            {'uri': redirectUri},
+          ),
+          tooltip: tr('Copiar'),
           onTap: () {
             Clipboard.setData(const ClipboardData(text: redirectUri));
             _snack(tr('Redirect copiado.'));
           },
           child: Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(minHeight: 48),
+            alignment: Alignment.centerLeft,
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: CommandColors.of(context).elevated,
@@ -212,7 +224,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
             child: const Row(
               children: [
                 Expanded(
-                  child: SelectableText(
+                  child: Text(
                     redirectUri,
                     style: TextStyle(fontFamily: 'monospace'),
                   ),
