@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'integration_settings_widgets.dart';
@@ -15,6 +16,7 @@ class SoundboardSettingsPage extends StatefulWidget {
 
 class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
   bool _loading = true;
+  String? _loadError;
   bool _busy = false;
   List<Map<String, String>> _devices = [];
   String? _cableDeviceId;
@@ -29,10 +31,16 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
   }
 
   Future<void> _load() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
     final client = Injector.get<CommandClient>();
     try {
-      final devices = await client.getSoundDevices();
-      final cfg = await client.getSoundboardConfig();
+      final devices = await client.getSoundDevices(throwOnError: true);
+      final cfg = await client.getSoundboardConfig(throwOnError: true);
       if (!mounted) return;
       setState(() {
         _devices = devices;
@@ -47,9 +55,15 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
           _volume = ((cfg['volume'] as num?)?.toDouble() ?? 100).clamp(0, 100);
         }
         _loading = false;
+        _loadError = null;
       });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadError = friendlyPcError(e);
+        });
+      }
     }
   }
 
@@ -69,8 +83,8 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
         volume: _volume.round(),
       );
       _snack(tr('Configuração da soundboard salva.'));
-    } catch (_) {
-      _snack(tr('Não foi possível salvar (servidor acessível?).'));
+    } catch (e) {
+      _snack(friendlyPcError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -79,75 +93,70 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
   Future<void> _stopTest() async {
     try {
       await Injector.get<CommandClient>().stopSounds();
-    } catch (_) {}
+    } catch (e) {
+      _snack(friendlyPcError(e));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Soundboard')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _guideCard(),
-                    const SizedBox(height: 16),
-                    _deviceDropdown(
-                      label: tr('Saída "cabo" (vai pro Discord/OBS)'),
-                      helper: tr(
-                          'Ex.: "CABLE Input" (VB-Cable). Vazio = dispositivo padrão do Windows.'),
-                      value: _cableDeviceId,
-                      allowNull: true,
-                      onChanged: (v) => setState(() => _cableDeviceId = v),
-                    ),
-                    const SizedBox(height: 16),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(tr('Tocar também no monitor')),
-                      subtitle: Text(tr('Pra você ouvir o som (fone/alto-falante)')),
-                      value: _monitorEnabled,
-                      onChanged: (v) => setState(() => _monitorEnabled = v),
-                    ),
-                    if (_monitorEnabled) ...[
-                      const SizedBox(height: 8),
-                      _deviceDropdown(
-                        label: tr('Saída "monitor"'),
-                        helper: tr('Seu fone/alto-falante.'),
-                        value: _monitorDeviceId,
-                        allowNull: false,
-                        onChanged: (v) => setState(() => _monitorDeviceId = v),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    Text(tr('Volume: {percent}%', {'percent': _volume.round()})),
-                    LabeledSlider(
-                      label: tr('Volume do soundboard'),
-                      value: _volume,
-                      min: 0,
-                      max: 100,
-                      divisions: 100,
-                      valueLabel: '${_volume.round()}%',
-                      semanticFormatterCallback: (val) => '${val.round()}%',
-                      onChanged: (v) => setState(() => _volume = v),
-                    ),
-                    const SizedBox(height: 8),
-                    IntegrationActionRow(
-                      busy: _busy,
-                      secondaryLabel: tr('Parar tudo'),
-                      secondaryIcon: Icons.stop,
-                      onSecondaryPressed: _stopTest,
-                      primaryLabel: tr('Salvar'),
-                      primaryIcon: Icons.save,
-                      onPrimaryPressed: _save,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+    return IntegrationSettingsScaffold(
+      title: 'Soundboard',
+      loading: _loading,
+      errorMessage: _loadError,
+      onRetry: _load,
+      children: [
+        _guideCard(),
+        const SizedBox(height: 16),
+        _deviceDropdown(
+          label: tr('Saída "cabo" (vai pro Discord/OBS)'),
+          helper: tr(
+              'Ex.: "CABLE Input" (VB-Cable). Vazio = dispositivo padrão do Windows.'),
+          value: _cableDeviceId,
+          allowNull: true,
+          onChanged: (v) => setState(() => _cableDeviceId = v),
+        ),
+        const SizedBox(height: 16),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Tocar também no monitor')),
+          subtitle: Text(tr('Pra você ouvir o som (fone/alto-falante)')),
+          value: _monitorEnabled,
+          onChanged: (v) => setState(() => _monitorEnabled = v),
+        ),
+        if (_monitorEnabled) ...[
+          const SizedBox(height: 8),
+          _deviceDropdown(
+            label: tr('Saída "monitor"'),
+            helper: tr('Seu fone/alto-falante.'),
+            value: _monitorDeviceId,
+            allowNull: false,
+            onChanged: (v) => setState(() => _monitorDeviceId = v),
+          ),
+        ],
+        const SizedBox(height: 24),
+        Text(tr('Volume: {percent}%', {'percent': _volume.round()})),
+        LabeledSlider(
+          label: tr('Volume do soundboard'),
+          value: _volume,
+          min: 0,
+          max: 100,
+          divisions: 100,
+          valueLabel: '${_volume.round()}%',
+          semanticFormatterCallback: (val) => '${val.round()}%',
+          onChanged: (v) => setState(() => _volume = v),
+        ),
+        const SizedBox(height: 8),
+        IntegrationActionRow(
+          busy: _busy,
+          secondaryLabel: tr('Parar tudo'),
+          secondaryIcon: Icons.stop,
+          onSecondaryPressed: _stopTest,
+          primaryLabel: tr('Salvar'),
+          primaryIcon: Icons.save,
+          onPrimaryPressed: _save,
+        ),
+      ],
     );
   }
 
@@ -169,11 +178,11 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
                 overflow: TextOverflow.ellipsis),
           )),
     ];
-    return DropdownButtonFormField<String?>(
+    return LabeledDropdownFormField<String?>(
+      labelText: label,
       initialValue: (value != null && ids.contains(value)) ? value : null,
       isExpanded: true,
       decoration: InputDecoration(
-        labelText: label,
         helperText: helper,
         helperMaxLines: 3,
         border: const OutlineInputBorder(),
