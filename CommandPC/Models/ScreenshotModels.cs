@@ -10,6 +10,9 @@ namespace Command.Models
 
         [JsonPropertyName("deviceId")]
         public string? DeviceId { get; set; }
+
+        [JsonPropertyName("displayId")]
+        public string? DisplayId { get; set; }
     }
 
     public class ScreenshotInfoDto
@@ -37,6 +40,9 @@ namespace Command.Models
 
         [JsonPropertyName("isExpired")]
         public bool IsExpired => DateTime.UtcNow > ExpiresAtUtc;
+
+        [JsonPropertyName("displayId")]
+        public string? DisplayId { get; set; }
     }
 
     public class ScreenshotMetadata
@@ -44,6 +50,7 @@ namespace Command.Models
         public string Id { get; set; } = "";
         public string RequestId { get; set; } = "";
         public string? DeviceId { get; set; }
+        public string? DisplayId { get; set; }
         public DateTime CreatedAtUtc { get; set; }
         public DateTime ExpiresAtUtc { get; set; }
         public int Width { get; set; }

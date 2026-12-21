@@ -17,6 +17,8 @@ namespace Command.Tests
         public int Width { get; set; } = 1920;
         public int Height { get; set; } = 1080;
 
+        public string? LastDisplayId { get; private set; }
+
         public DesktopSessionState CheckSessionState() => StateToReturn;
 
         public byte[] CapturePreview(double scale, int quality, int maxShortSide) => throw new System.NotSupportedException();
@@ -24,6 +26,16 @@ namespace Command.Tests
         public byte[] CapturePrimaryScreen(out int width, out int height)
         {
             CaptureCallCount++;
+            LastDisplayId = null;
+            width = Width;
+            height = Height;
+            return DummyBytes;
+        }
+
+        public byte[] CaptureDisplay(string? displayId, out int width, out int height)
+        {
+            CaptureCallCount++;
+            LastDisplayId = displayId;
             width = Width;
             height = Height;
             return DummyBytes;
@@ -180,6 +192,32 @@ namespace Command.Tests
             var result = service.GetScreenshot(capture.Metadata.Id, "device_A");
             Assert.Equal(ScreenshotFileStatus.Expired, result.Status);
             Assert.False(File.Exists(path), "O arquivo temporário no disco deve ser excluído após a expiração de 10 min.");
+        }
+
+        [Fact]
+        public void CaptureScreen_WithDisplayId_CapturesTargetDisplayAndRecordsDisplayInJobHistory()
+        {
+            var fakeCapture = new FakeDesktopCaptureProvider { Width = 2560, Height = 1440 };
+            var jobHistory = new JobHistoryService(NullLogger<JobHistoryService>.Instance);
+            var service = new ScreenshotService(fakeCapture, jobHistory, NullLogger<ScreenshotService>.Instance);
+
+            var result = service.CaptureScreen("req_display_2", "device_s25", "DISPLAY2");
+
+            Assert.True(result.Success);
+            Assert.NotNull(result.Metadata);
+            Assert.Equal("DISPLAY2", fakeCapture.LastDisplayId);
+            Assert.Equal("DISPLAY2", result.Metadata.DisplayId);
+            Assert.Equal(2560, result.Metadata.Width);
+            Assert.Equal(1440, result.Metadata.Height);
+
+            var dto = ScreenshotService.ToDto(result.Metadata);
+            Assert.Equal("DISPLAY2", dto.DisplayId);
+
+            var job = jobHistory.GetJob("req_display_2");
+            Assert.NotNull(job);
+            Assert.Equal("screenshot.capture", job.ActionType);
+            Assert.Equal("display:DISPLAY2", job.TargetId);
+            Assert.Equal("succeeded", job.Status);
         }
     }
 }

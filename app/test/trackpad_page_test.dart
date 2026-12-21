@@ -64,6 +64,7 @@ class MockRemoteInputClient extends CommandClient {
     double? normalizedX,
     double? normalizedY,
     String? deviceId,
+    String? displayId,
   }) async {
     calls.add('sendMouseClick');
     if (inputException != null) {
@@ -72,6 +73,7 @@ class MockRemoteInputClient extends CommandClient {
     final map = <String, dynamic>{'button': button, 'action': action};
     if (normalizedX != null) map['normalizedX'] = normalizedX;
     if (normalizedY != null) map['normalizedY'] = normalizedY;
+    if (displayId != null) map['displayId'] = displayId;
     clickCalls.add(map);
   }
 
