@@ -293,19 +293,27 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
       try {
         await widget.onTriggerAction!(action);
         if (mounted) {
+          final colors = CommandColors.of(context);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(tr('Ação "{title}" executada com sucesso!', {'title': action.title})),
-              backgroundColor: const Color(0xFF2E7D32),
+              content: Text(
+                tr('Ação "{title}" executada com sucesso!', {'title': action.title}),
+                style: TextStyle(color: colors.onSuccess),
+              ),
+              backgroundColor: colors.success,
             ),
           );
         }
       } catch (e) {
         if (mounted) {
+          final colors = CommandColors.of(context);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(tr('Falha ao executar ação: {error}', {'error': friendlyPcError(e)})),
-              backgroundColor: Colors.redAccent,
+              content: Text(
+                tr('Falha ao executar ação: {error}', {'error': friendlyPcError(e)}),
+                style: TextStyle(color: colors.onDanger),
+              ),
+              backgroundColor: colors.danger,
             ),
           );
         }

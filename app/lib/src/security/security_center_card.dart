@@ -73,10 +73,14 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   Future<void> _handleChangePin() async {
     final changed = await _guard.promptChangePin(context);
     if (changed && mounted) {
+      final colors = CommandColors.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('PIN atualizado com sucesso.')),
-          backgroundColor: const Color(0xFF2E7D32),
+          content: Text(
+            tr('PIN atualizado com sucesso.'),
+            style: TextStyle(color: colors.onSuccess),
+          ),
+          backgroundColor: colors.success,
         ),
       );
     }
@@ -90,12 +94,14 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
       );
     }
     if (wasReset && mounted) {
+      final colors = CommandColors.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             tr('Guardião de PIN redefinido. A proteção foi desativada.'),
+            style: TextStyle(color: colors.onSuccess),
           ),
-          backgroundColor: const Color(0xFF2E7D32),
+          backgroundColor: colors.success,
         ),
       );
     }

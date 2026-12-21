@@ -2,6 +2,7 @@ import 'package:command/core/i18n/i18n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'color_contrast.dart';
+import 'command_colors.dart';
 import 'command_theme.dart';
 import 'deck_theme.dart';
 import 'status_theme.dart';
@@ -217,11 +218,12 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
 
   DeckTheme deck;
   CommandTheme command;
+  CommandColors commandColors;
   StatusTheme status;
   Color scaffold;
   Color cardBorderColor;
   if (dark) {
-    final cardSurface = preset.id == 'ametista' ? preset.tile : preset.surface;
+    final cardSurface = preset.tile;
     final mutedText = preset.id == 'ametista'
         ? const Color(0xFFA99FB8)
         : scheme.onSurfaceVariant;
@@ -252,6 +254,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     );
     cardBorderColor = outlineStroke;
     scaffold = preset.background;
+    commandColors = CommandColors.fromPreset(preset, scheme);
     deck = DeckTheme(
       tileStyle: style,
       background: preset.background,
@@ -310,6 +313,10 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     scheme = scheme.copyWith(outlineVariant: lightOutlineStroke);
     cardBorderColor = lightOutlineStroke;
     scaffold = scheme.surface;
+    commandColors = CommandColors.fromScheme(scheme).copyWith(
+      surface: scheme.surfaceContainerLowest,
+      elevated: scheme.surfaceContainerLow,
+    );
     deck = DeckTheme.fromScheme(scheme, style: style);
     command = CommandTheme(
       surface: scheme.surfaceContainerLowest,
@@ -385,6 +392,6 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       backgroundColor: scaffold,
       surfaceTintColor: Colors.transparent,
     ),
-    extensions: [deck, command, status],
+    extensions: [deck, command, commandColors, status],
   );
 }

@@ -375,11 +375,7 @@ class _StatusPageState extends State<StatusPage>
     final switched = await overviewController.switchPc(pc);
     if (switched && mounted) {
       final status = StatusTheme.of(context);
-      final snackFg =
-          contrastRatio(Colors.white, status.success) >=
-              contrastRatio(Colors.black, status.success)
-          ? Colors.white
-          : Colors.black;
+      final snackFg = bestForegroundColor(status.success);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(

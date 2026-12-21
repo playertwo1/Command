@@ -293,7 +293,7 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: CommandColors.of(context).onScrim,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: colors.outlineVariant),
               ),

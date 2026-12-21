@@ -32,6 +32,7 @@ export 'command_client/models/starter_template_models.dart';
 
 export 'ui/atoms/accessible_icon_button.dart';
 export 'ui/atoms/accessible_image.dart';
+export 'ui/atoms/accessible_section_header.dart';
 export 'ui/atoms/accessible_status_region.dart';
 export 'ui/atoms/fullscreen_fab.dart';
 export 'ui/atoms/labeled_slider.dart';
@@ -46,6 +47,7 @@ export 'ui/molecules/blocking_progress_dialog.dart';
 
 
 export 'theme/color_contrast.dart';
+export 'theme/command_colors.dart';
 export 'theme/command_theme.dart';
 export 'theme/deck_theme.dart';
 export 'theme/status_theme.dart';

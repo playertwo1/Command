@@ -65,9 +65,10 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
     final directTouchMode = widget.gestureController.directTouchMode;
     final isDragLocked = widget.gestureController.isDragLocked;
     final tapRipplePosition = widget.gestureController.tapRipplePosition;
+    final colors = CommandColors.of(context);
     final warningOnOverlay = ensureMinContrast(
       cmd.warning,
-      Colors.black,
+      colors.mediaCanvas,
       minRatio: kWcagMinNormalTextContrast,
     );
 
@@ -319,7 +320,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                         ),
                         excludeSemantics: true,
                         borderRadius: BorderRadius.circular(10),
-                        focusBackgroundColor: Colors.black,
+                        focusBackgroundColor: colors.mediaCanvas,
                         onTap: () => unawaited(
                           widget.gestureController.releaseDragLockIfActive(),
                         ),
@@ -330,7 +331,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.78),
+                            color: colors.mediaCanvas.withValues(alpha: 0.78),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: warningOnOverlay.withValues(alpha: 0.8),

@@ -82,11 +82,11 @@ void main() {
       final oled = _oledDarkTheme().extension<CommandTheme>()!;
       final ambar = _ambarDarkTheme().extension<CommandTheme>()!;
 
-      expect(oled.surface, presetById('oled').surface);
+      expect(oled.surface, presetById('oled').tile);
       expect(oled.elevated, presetById('oled').elevated);
       expect(oled.border, presetById('oled').border);
 
-      expect(ambar.surface, presetById('ambar').surface);
+      expect(ambar.surface, presetById('ambar').tile);
       expect(ambar.elevated, presetById('ambar').elevated);
       expect(ambar.border, presetById('ambar').border);
       expect(oled.surface, isNot(equals(ambar.surface)));

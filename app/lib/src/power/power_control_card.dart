@@ -111,10 +111,14 @@ class PowerControlCardState extends State<PowerControlCard> {
 
   void _showFeedback(String message, {required bool isSuccess}) {
     if (!mounted) return;
+    final colors = CommandColors.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: isSuccess ? const Color(0xFF2E7D32) : Colors.redAccent,
+        content: Text(
+          message,
+          style: TextStyle(color: isSuccess ? colors.onSuccess : colors.onDanger),
+        ),
+        backgroundColor: isSuccess ? colors.success : colors.danger,
       ),
     );
   }
