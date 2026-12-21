@@ -74,6 +74,17 @@ namespace Command.Lib
             ["\"{name}\" está offline no momento. Conecte o app Command no celular para tocar o alarme."] = "\"{name}\" está desconectado en este momento. Conecta la app Command en tu teléfono para hacer sonar la alarma.",
             ["Nenhum celular conectado no momento."] = "No hay ningún teléfono conectado en este momento.",
             ["Não foi possível tocar \"{name}\": {error}"] = "No se pudo hacer sonar \"{name}\": {error}",
+
+            ["Enviar arquivo para o celular…"] = "Enviar archivo al teléfono…",
+            ["Enviar arquivo para o celular"] = "Enviar archivo al teléfono",
+            ["Enviar URL da área de transferência"] = "Enviar URL del portapapeles",
+            ["Serviço de envio para o celular ainda não está pronto."] = "El servicio de envío al teléfono aún no está listo.",
+            ["Arquivo \"{file}\" enviado para o celular."] = "Archivo \"{file}\" enviado al teléfono.",
+            ["Não foi possível enviar o arquivo para o celular."] = "No se pudo enviar el archivo al teléfono.",
+            ["A área de transferência não contém um link http/https."] = "El portapapeles no contiene un enlace http/https.",
+            ["Link enviado para o celular."] = "Enlace enviado al teléfono.",
+            ["Não foi possível enviar o link para o celular."] = "No se pudo enviar el enlace al teléfono.",
+
             ["Status"] = "Estado",
             ["Verificação"] = "Comprobación",
             ["Detalhes"] = "Detalles",

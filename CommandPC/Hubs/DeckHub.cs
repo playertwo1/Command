@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using System.Threading.Tasks;
@@ -22,16 +23,75 @@ namespace Command.Hubs
             _logger = logger;
         }
 
+        public static string DeviceGroupName(string deviceId) => $"device:{deviceId.Trim()}";
+
+        private HttpContext? TryGetHttpContext() =>
+            Context?.Features is null ? null : Context.GetHttpContext();
+
+        private string? ResolveDeviceId()
+        {
+            var claim = Context?.User?.FindFirst("device_id")?.Value;
+            if (!string.IsNullOrWhiteSpace(claim)) return claim.Trim();
+
+            var http = TryGetHttpContext();
+            if (http is null) return null;
+
+            if (http.Request.Headers.TryGetValue("X-Device-Id", out var header) &&
+                !string.IsNullOrWhiteSpace(header))
+            {
+                return header.ToString().Trim();
+            }
+
+            if (http.Request.Query.TryGetValue("deviceId", out var query) &&
+                !string.IsNullOrWhiteSpace(query))
+            {
+                return query.ToString().Trim();
+            }
+
+            return null;
+        }
+
+        private bool IsWebConfiguratorClient()
+        {
+            var http = TryGetHttpContext();
+            return http is not null &&
+                   string.Equals(http.Request.Query["client"].ToString(), "web", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public Task<bool> AcknowledgeSharePush(string pushId)
+        {
+            if (_services.GetService(typeof(Services.ISharePushService)) is not Services.ISharePushService sharePush)
+            {
+                return Task.FromResult(false);
+            }
+
+            var deviceId = ResolveDeviceId();
+            return Task.FromResult(sharePush.AcknowledgePush(pushId, deviceId));
+        }
+
         // Ao conectar (ou reconectar), envia o estado atual de cada integração só para este
         // cliente, pra UI não ficar desatualizada após reconexão / reinício do backend.
         public override async Task OnConnectedAsync()
         {
             Interlocked.Increment(ref _connectedCount);
             var connectionId = Context?.ConnectionId ?? "(desconhecido)";
-            var deviceId = Context?.User?.FindFirst("device_id")?.Value;
+            var deviceId = ResolveDeviceId();
             if (!string.IsNullOrWhiteSpace(Context?.ConnectionId) && !string.IsNullOrWhiteSpace(deviceId))
             {
                 GetDeviceRegistry().RegisterConnection(Context.ConnectionId, deviceId);
+            }
+            if (!string.IsNullOrWhiteSpace(deviceId) && Context?.ConnectionId is not null && Groups is not null)
+            {
+                try
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, DeviceGroupName(deviceId));
+                }
+#pragma warning disable CA1031 // Best-effort group registration on connect
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao registrar cliente {ConnectionId} no grupo do dispositivo {DeviceId}", connectionId, deviceId);
+                }
+#pragma warning restore CA1031
             }
             // Manda a grade física atual (o configurador web a usa no lugar de um seletor manual).
             if (_services.GetService(typeof(Services.StreamDeckConfigService)) is Services.StreamDeckConfigService cfg)
@@ -113,6 +173,24 @@ namespace Command.Hubs
                     _logger.LogWarning(ex, "Falha ao enviar historico de telemetria inicial ({Event}) para cliente {ConnectionId}", Services.SystemMonitorService.HistoryEvent, connectionId);
                 }
 #pragma warning restore CA1031
+            }
+            // Replay de envios PC-para-celular ainda nao expirados e nao confirmados por este dispositivo.
+            if (!IsWebConfiguratorClient() &&
+                _services.GetService(typeof(Services.ISharePushService)) is Services.ISharePushService sharePush)
+            {
+                foreach (var pending in sharePush.GetPendingPushesForDevice(deviceId))
+                {
+                    try
+                    {
+                        await Clients.Caller.SendAsync(Services.SharePushService.EventName, pending);
+                    }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por item
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Falha ao reenviar share push pendente {PushId} para cliente {ConnectionId}", pending.PushId, connectionId);
+                    }
+#pragma warning restore CA1031
+                }
             }
             await base.OnConnectedAsync();
         }

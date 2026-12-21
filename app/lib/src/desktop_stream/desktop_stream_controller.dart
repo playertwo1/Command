@@ -5,6 +5,7 @@ import 'package:command/core/command_client/pinned_tls_client.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../home/friendly_pc_error.dart';
 import 'screen_coordinate_mapper.dart';
 
 enum StreamQualityPreset {
@@ -231,7 +232,7 @@ class DesktopStreamController extends ChangeNotifier {
         },
         onError: (e) {
           if (generation == _generation && _isPlaying) {
-            _errorMessage = 'Conexão interrompida: $e';
+            _errorMessage = friendlyPcError(e);
             _isPlaying = false;
             notifyListeners();
           }
@@ -246,7 +247,7 @@ class DesktopStreamController extends ChangeNotifier {
       );
     } catch (e) {
       if (generation != _generation) return;
-      _errorMessage = 'Erro de conexão: $e';
+      _errorMessage = friendlyPcError(e);
       _isPlaying = false;
       notifyListeners();
     }

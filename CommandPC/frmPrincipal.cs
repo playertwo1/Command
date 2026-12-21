@@ -386,6 +386,12 @@ namespace Command
                 f.ShowDialog();
             };
 
+            var sendFileItem = new ToolStripMenuItem(L.Ui("Enviar arquivo para o celular…"));
+            sendFileItem.Click += (_, _) => _ = SendFileToPhoneAsync();
+
+            var sendUrlItem = new ToolStripMenuItem(L.Ui("Enviar URL da área de transferência"));
+            sendUrlItem.Click += (_, _) => _ = SendClipboardUrlToPhoneAsync();
+
             _endRemoteControlItem = new ToolStripMenuItem(L.Ui("Encerrar controle remoto"))
             {
                 Visible = false,
@@ -455,6 +461,10 @@ namespace Command
             menu.Items.Add(_phoneBatteryItem);
             menu.Items.Add(_ringPhoneItem);
             menu.Items.Add(foldersItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(sendFileItem);
+            menu.Items.Add(sendUrlItem);
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(_endRemoteControlItem);
             menu.Items.Add(_pauseNotificationsItem);
             menu.Items.Add(_autoStartItem);
@@ -470,6 +480,105 @@ namespace Command
 
             ntiTray.ContextMenuStrip = menu;
             ntiTray.DoubleClick += (_, _) => OpenWebUi();
+        }
+
+        private async System.Threading.Tasks.Task SendFileToPhoneAsync()
+        {
+            using var dialog = new OpenFileDialog
+            {
+                Title = L.Ui("Enviar arquivo para o celular"),
+                CheckFileExists = true,
+                Multiselect = false,
+            };
+
+            if (dialog.ShowDialog() != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+                return;
+
+            var sharePush = Program.HostServices?.GetService(typeof(Services.ISharePushService)) as Services.ISharePushService;
+            if (sharePush is null)
+            {
+                ntiTray.ShowBalloonTip(4000, "Command",
+                    L.Ui("Serviço de envio para o celular ainda não está pronto."), ToolTipIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                var result = await sharePush.PushFileAsync(dialog.FileName);
+                if (result.Success && result.Payload is not null)
+                {
+                    ntiTray.ShowBalloonTip(4000, "Command",
+                        L.Ui("Arquivo \"{file}\" enviado para o celular.", ("file", result.Payload.FileName)),
+                        ToolTipIcon.Info);
+                }
+                else
+                {
+                    ntiTray.ShowBalloonTip(5000, "Command",
+                        result.ErrorMessage, ToolTipIcon.Warning);
+                }
+            }
+#pragma warning disable CA1031 // WinForms tray UI boundary
+            catch (Exception ex)
+            {
+                Lib.Log.Warning($"Falha ao enviar arquivo para o celular: {ex.Message}");
+                ntiTray.ShowBalloonTip(5000, "Command",
+                    L.Ui("Não foi possível enviar o arquivo para o celular."), ToolTipIcon.Error);
+            }
+#pragma warning restore CA1031
+        }
+
+        private async System.Threading.Tasks.Task SendClipboardUrlToPhoneAsync()
+        {
+            string? rawText = null;
+            try
+            {
+                if (Clipboard.ContainsText())
+                    rawText = Clipboard.GetText()?.Trim();
+            }
+#pragma warning disable CA1031 // Clipboard access may fail if locked by another process
+            catch (Exception ex)
+            {
+                Lib.Log.Warning($"Falha ao ler área de transferência: {ex.Message}");
+            }
+#pragma warning restore CA1031
+
+            if (string.IsNullOrWhiteSpace(rawText))
+            {
+                ntiTray.ShowBalloonTip(4000, "Command",
+                    L.Ui("A área de transferência não contém um link http/https."), ToolTipIcon.Warning);
+                return;
+            }
+
+            var sharePush = Program.HostServices?.GetService(typeof(Services.ISharePushService)) as Services.ISharePushService;
+            if (sharePush is null)
+            {
+                ntiTray.ShowBalloonTip(4000, "Command",
+                    L.Ui("Serviço de envio para o celular ainda não está pronto."), ToolTipIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                var result = await sharePush.PushUrlAsync(rawText);
+                if (result.Success && result.Payload is not null)
+                {
+                    ntiTray.ShowBalloonTip(4000, "Command",
+                        L.Ui("Link enviado para o celular."), ToolTipIcon.Info);
+                }
+                else
+                {
+                    ntiTray.ShowBalloonTip(5000, "Command",
+                        result.ErrorMessage, ToolTipIcon.Warning);
+                }
+            }
+#pragma warning disable CA1031 // WinForms tray UI boundary
+            catch (Exception ex)
+            {
+                Lib.Log.Warning($"Falha ao enviar URL para o celular: {ex.Message}");
+                ntiTray.ShowBalloonTip(5000, "Command",
+                    L.Ui("Não foi possível enviar o link para o celular."), ToolTipIcon.Error);
+            }
+#pragma warning restore CA1031
         }
 
         private void ShowNetworkDiagnosticsDialog()
