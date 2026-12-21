@@ -6,11 +6,11 @@ class PowerCardHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    final colors = CommandColors.of(context);
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
-        Icon(Icons.power_settings_new, color: accent, size: 24),
+        Icon(Icons.power_settings_new, color: scheme.primary, size: 24),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -19,14 +19,14 @@ class PowerCardHeader extends StatelessWidget {
               Text(
                 tr('Controle de Energia & Sessão'),
                 style: TextStyle(
-                  color: colors.foreground,
+                  color: scheme.onSurface,
                   fontWeight: FontWeight.bold,
                   fontSize: 15,
                 ),
               ),
               Text(
                 tr('Bloquear, suspender, desligar e reiniciar com confirmação'),
-                style: TextStyle(color: colors.muted, fontSize: 12),
+                style: TextStyle(color: cmd.muted, fontSize: 12),
               ),
             ],
           ),
@@ -58,14 +58,15 @@ class PowerActionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    final colors = CommandColors.of(context);
-    final neutralBorder = BorderSide(color: colors.border);
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = scheme.primary;
+    final neutralBorder = BorderSide(color: cmd.border);
     final accentBorder = BorderSide(color: accent.withValues(alpha: 0.45));
 
     ButtonStyle actionButtonStyle(BorderSide side) => ElevatedButton.styleFrom(
-      backgroundColor: colors.elevated,
-      foregroundColor: colors.foreground,
+      backgroundColor: cmd.elevated,
+      foregroundColor: scheme.onSurface,
       elevation: 0,
       padding: const EdgeInsets.symmetric(vertical: 12),
       shape: RoundedRectangleBorder(
