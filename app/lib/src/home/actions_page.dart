@@ -257,21 +257,16 @@ class _ActionsPageState extends State<ActionsPage>
       }
       await client.setClipboardText(text);
       if (mounted) {
-        final status = StatusTheme.of(context);
-        final snackFg =
-            contrastRatio(Colors.white, status.success) >=
-                contrastRatio(Colors.black, status.success)
-            ? Colors.white
-            : Colors.black;
+        final colors = CommandColors.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               tr('Área de transferência enviada para o PC ({chars} caracteres).', {
                 'chars': '${text.length}',
               }),
-              style: TextStyle(color: snackFg),
+              style: TextStyle(color: colors.onSuccess),
             ),
-            backgroundColor: status.success,
+            backgroundColor: colors.success,
           ),
         );
       }
@@ -326,21 +321,16 @@ class _ActionsPageState extends State<ActionsPage>
       }
       await Clipboard.setData(ClipboardData(text: payload.text!));
       if (mounted) {
-        final status = StatusTheme.of(context);
-        final snackFg =
-            contrastRatio(Colors.white, status.success) >=
-                contrastRatio(Colors.black, status.success)
-            ? Colors.white
-            : Colors.black;
+        final colors = CommandColors.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               tr('Texto do PC copiado: "{preview}"', {
                 'preview': _clipboardPreview(payload.text!),
               }),
-              style: TextStyle(color: snackFg),
+              style: TextStyle(color: colors.onSuccess),
             ),
-            backgroundColor: status.success,
+            backgroundColor: colors.success,
           ),
         );
       }
@@ -372,12 +362,8 @@ class _ActionsPageState extends State<ActionsPage>
 
   Widget _buildClipboardCard(ThemeData theme) {
     final status = StatusTheme.of(context);
-    final ctaBg = status.accent;
-    final ctaFg =
-        contrastRatio(Colors.white, ctaBg) >=
-            contrastRatio(Colors.black, ctaBg)
-        ? Colors.white
-        : Colors.black;
+    final ctaBg = theme.colorScheme.primary;
+    final ctaFg = theme.colorScheme.onPrimary;
     return Card(
       key: const Key('clipboard-sync-card'),
       elevation: 0,
@@ -415,7 +401,7 @@ class _ActionsPageState extends State<ActionsPage>
                         tr('Envie ou traga texto sob demanda (até 64 KiB)'),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
-                          fontSize: 11,
+                          fontSize: 12,
                         ),
                       ),
                     ],
