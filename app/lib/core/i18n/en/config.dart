@@ -116,6 +116,8 @@ const Map<String, String> enConfig = {
       'Forget "{pcName}"? Pairing credentials for this PC will be erased and you will need to pair again to reconnect.',
   'Para acrescentar outro PC, pareie com o QR dele (ou digite o IP abaixo).':
       'To add another PC, pair with its QR code (or type the IP below).',
+  'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.':
+      'To add another PC, pair with the QR code shown in the Windows tray.',
   'Nome do PC': 'PC name',
   'Cancelar': 'Cancel',
   'Salvar': 'Save',
@@ -376,8 +378,6 @@ const Map<String, String> enConfig = {
   'Nenhum aplicativo elegível encontrado neste dispositivo.':
       'No eligible apps found on this device.',
   'Nenhum aplicativo corresponde à busca.': 'No apps match your search.',
-  'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.':
-      'To add another PC, pair with the QR code shown in the Windows tray.',
   'Atualizar IP': 'Update IP',
   'Informe o novo IP local ou Tailscale de "{pcName}". O app validará o certificado fixado antes de salvar.':
       'Enter the new local or Tailscale IP for "{pcName}". The app will verify the pinned certificate before saving.',
