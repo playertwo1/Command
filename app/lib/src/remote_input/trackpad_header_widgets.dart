@@ -5,6 +5,8 @@ import 'package:command/src/remote_input/trackpad_session_coordinator.dart';
 import 'package:material_ui/material_ui.dart';
 
 class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
+  static const double compactWidthBreakpoint = 560;
+
   final bool streamEnabled;
   final bool directTouchMode;
   final StreamQualityPreset streamPreset;
@@ -39,93 +41,352 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
+  DisplayInfo? get _activeDisplay {
+    if (displays.isEmpty) return null;
+    if (selectedDisplayId != null) {
+      for (final d in displays) {
+        if (d.id == selectedDisplayId) return d;
+      }
+    }
+    for (final d in displays) {
+      if (d.isPrimary) return d;
+    }
+    return displays.first;
+  }
+
+  List<PopupMenuEntry<VoidCallback>> _buildOverflowMenuItems(
+    ColorScheme scheme,
+    CommandColors colors,
+  ) {
+    final items = <PopupMenuEntry<VoidCallback>>[
+      PopupMenuItem<VoidCallback>(
+        value: onToggleStream,
+        child: Row(
+          children: [
+            Icon(
+              streamEnabled ? Icons.videocam : Icons.videocam_off,
+              size: 18,
+              color: streamEnabled ? colors.success : colors.muted,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                streamEnabled ? tr('Pausar vídeo') : tr('Transmitir vídeo'),
+                style: TextStyle(color: colors.foreground, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      ),
+      PopupMenuItem<VoidCallback>(
+        value: onToggleInputMode,
+        child: Row(
+          children: [
+            Icon(
+              directTouchMode ? Icons.touch_app : Icons.mouse,
+              size: 18,
+              color: directTouchMode ? colors.success : scheme.primary,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                directTouchMode
+                    ? tr('Mudar para Trackpad')
+                    : tr('Mudar para Toque Direto'),
+                style: TextStyle(color: colors.foreground, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
+
+    if (streamEnabled) {
+      items.add(const PopupMenuDivider());
+      items.add(
+        PopupMenuItem<VoidCallback>(
+          enabled: false,
+          height: 30,
+          child: Text(
+            tr('Qualidade do vídeo'),
+            style: TextStyle(
+              color: colors.muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+      for (final preset in StreamQualityPreset.values) {
+        final isSelected = preset == streamPreset;
+        items.add(
+          PopupMenuItem<VoidCallback>(
+            value: () => onSelectPreset(preset),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.tune,
+                  size: 16,
+                  color: isSelected ? scheme.primary : colors.muted,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    tr(preset.label),
+                    style: TextStyle(
+                      color: isSelected ? scheme.primary : colors.foreground,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                if (isSelected)
+                  Icon(Icons.check, size: 16, color: scheme.primary),
+              ],
+            ),
+          ),
+        );
+      }
+    }
+
+    if (displays.length > 1 && onSelectDisplay != null) {
+      final currentDisplay = _activeDisplay;
+      items.add(const PopupMenuDivider());
+      items.add(
+        PopupMenuItem<VoidCallback>(
+          enabled: false,
+          height: 30,
+          child: Text(
+            tr('Selecionar monitor'),
+            style: TextStyle(
+              color: colors.muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+      for (final display in displays) {
+        final isSelected = display.id == currentDisplay?.id;
+        items.add(
+          PopupMenuItem<VoidCallback>(
+            value: () => onSelectDisplay!(display),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.monitor,
+                  size: 16,
+                  color: isSelected ? scheme.primary : colors.muted,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    display.isPrimary
+                        ? '${display.name} (${tr("Principal")}) · ${display.resolutionLabel}'
+                        : '${display.name} · ${display.resolutionLabel}',
+                    style: TextStyle(
+                      color: isSelected ? scheme.primary : colors.foreground,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                if (isSelected)
+                  Icon(Icons.check, size: 16, color: scheme.primary),
+              ],
+            ),
+          ),
+        );
+      }
+    }
+
+    if (availablePcs.isNotEmpty) {
+      items.add(const PopupMenuDivider());
+      items.add(
+        PopupMenuItem<VoidCallback>(
+          enabled: false,
+          height: 30,
+          child: Text(
+            tr('Selecionar PC'),
+            style: TextStyle(
+              color: colors.muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+      for (final pc in availablePcs) {
+        final isSelected = pc.id == activePc?.id;
+        items.add(
+          PopupMenuItem<VoidCallback>(
+            enabled: availablePcs.length > 1,
+            value: () => onSelectPc(pc),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.computer,
+                  size: 16,
+                  color: isSelected ? scheme.primary : colors.muted,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    pc.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isSelected ? scheme.primary : colors.foreground,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                if (isSelected)
+                  Icon(Icons.check, size: 16, color: scheme.primary),
+              ],
+            ),
+          ),
+        );
+      }
+    }
+
+    return items;
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = CommandColors.of(context);
 
-    return AppBar(
-      backgroundColor: colors.shell,
-      elevation: 0,
-      titleSpacing: 8,
-      title: Text(
-        tr('Trackpad & Teclado'),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.bold,
-          color: colors.foreground,
-        ),
-      ),
-      actions: [
-        if (displays.length > 1 && onSelectDisplay != null)
-          Padding(
-            padding: const EdgeInsets.only(right: 4.0),
-            child: TrackpadDisplaySelector(
-              displays: displays,
-              selectedDisplayId: selectedDisplayId,
-              onSelectDisplay: onSelectDisplay!,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final isCompact =
+            availableWidth < TrackpadAppBar.compactWidthBreakpoint;
+
+        return AppBar(
+          backgroundColor: colors.shell,
+          elevation: 0,
+          titleSpacing: 8,
+          title: Text(
+            tr('Trackpad & Teclado'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              color: colors.foreground,
             ),
           ),
-        if (streamEnabled)
-          PopupMenuButton<StreamQualityPreset>(
-            tooltip: tr('Qualidade do vídeo'),
-            padding: EdgeInsets.zero,
-            icon: const Icon(Icons.tune, size: 20),
-            initialValue: streamPreset,
-            onSelected: onSelectPreset,
-            itemBuilder: (_) => [
-              for (final preset in StreamQualityPreset.values)
-                PopupMenuItem(value: preset, child: Text(tr(preset.label))),
-            ],
-          ),
-        IconButton(
-          key: const Key('toggle-stream-button'),
-          visualDensity: VisualDensity.compact,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-          tooltip: streamEnabled ? tr('Pausar vídeo') : tr('Transmitir vídeo'),
-          icon: Icon(
-            streamEnabled ? Icons.videocam : Icons.videocam_off,
-            color: streamEnabled ? colors.success : colors.muted,
-            size: 20,
-          ),
-          onPressed: onToggleStream,
-        ),
-        IconButton(
-          key: const Key('toggle-input-mode-button'),
-          visualDensity: VisualDensity.compact,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-          tooltip: directTouchMode
-              ? tr('Mudar para Trackpad')
-              : tr('Mudar para Toque Direto'),
-          icon: Icon(
-            directTouchMode ? Icons.touch_app : Icons.mouse,
-            color: directTouchMode ? colors.success : scheme.primary,
-            size: 20,
-          ),
-          onPressed: onToggleInputMode,
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4.0),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 120),
-            child: TrackpadPcSelector(
-              activePc: activePc,
-              availablePcs: availablePcs,
-              onSelectPc: onSelectPc,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(right: 8.0),
-          child: Center(
-            child: TrackpadStatusBadge(status: status),
-          ),
-        ),
-      ],
+          actions: isCompact
+              ? [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4.0),
+                    child: Center(
+                      child: TrackpadStatusBadge(status: status),
+                    ),
+                  ),
+                  PopupMenuButton<VoidCallback>(
+                    key: const Key('trackpad-overflow-menu-button'),
+                    tooltip: tr('Mais opções'),
+                    color: colors.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: colors.border),
+                    ),
+                    icon: Icon(
+                      Icons.more_vert,
+                      size: 22,
+                      color: colors.foreground,
+                    ),
+                    onSelected: (action) => action(),
+                    itemBuilder: (_) => _buildOverflowMenuItems(scheme, colors),
+                  ),
+                ]
+              : [
+                  if (displays.length > 1 && onSelectDisplay != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4.0),
+                      child: TrackpadDisplaySelector(
+                        displays: displays,
+                        selectedDisplayId: selectedDisplayId,
+                        onSelectDisplay: onSelectDisplay!,
+                      ),
+                    ),
+                  if (streamEnabled)
+                    PopupMenuButton<StreamQualityPreset>(
+                      tooltip: tr('Qualidade do vídeo'),
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.tune, size: 20),
+                      initialValue: streamPreset,
+                      onSelected: onSelectPreset,
+                      itemBuilder: (_) => [
+                        for (final preset in StreamQualityPreset.values)
+                          PopupMenuItem(
+                            value: preset,
+                            child: Text(tr(preset.label)),
+                          ),
+                      ],
+                    ),
+                  IconButton(
+                    key: const Key('toggle-stream-button'),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints(minWidth: 36, minHeight: 36),
+                    tooltip: streamEnabled
+                        ? tr('Pausar vídeo')
+                        : tr('Transmitir vídeo'),
+                    icon: Icon(
+                      streamEnabled ? Icons.videocam : Icons.videocam_off,
+                      color: streamEnabled ? colors.success : colors.muted,
+                      size: 20,
+                    ),
+                    onPressed: onToggleStream,
+                  ),
+                  IconButton(
+                    key: const Key('toggle-input-mode-button'),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints(minWidth: 36, minHeight: 36),
+                    tooltip: directTouchMode
+                        ? tr('Mudar para Trackpad')
+                        : tr('Mudar para Toque Direto'),
+                    icon: Icon(
+                      directTouchMode ? Icons.touch_app : Icons.mouse,
+                      color:
+                          directTouchMode ? colors.success : scheme.primary,
+                      size: 20,
+                    ),
+                    onPressed: onToggleInputMode,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 120),
+                      child: TrackpadPcSelector(
+                        activePc: activePc,
+                        availablePcs: availablePcs,
+                        onSelectPc: onSelectPc,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8.0),
+                    child: Center(
+                      child: TrackpadStatusBadge(status: status),
+                    ),
+                  ),
+                ],
+        );
+      },
     );
   }
 }
@@ -158,17 +419,17 @@ class TrackpadStatusBadge extends StatelessWidget {
         break;
       case RemoteInputStatus.locked:
         color = colors.danger;
-        text = 'Bloqueado (423)';
+        text = tr('Bloqueado');
         icon = Icons.lock_outline;
         break;
       case RemoteInputStatus.forbidden:
         color = colors.warning;
-        text = 'ViewerOnly (403)';
+        text = tr('Somente leitura');
         icon = Icons.visibility_outlined;
         break;
       case RemoteInputStatus.conflict:
         color = colors.danger;
-        text = 'Conflito (409)';
+        text = tr('Em uso');
         icon = Icons.warning_amber_rounded;
         break;
       case RemoteInputStatus.expired:
@@ -444,7 +705,7 @@ class TrackpadErrorBanner extends StatelessWidget {
       icon = Icons.lock_outline;
     } else if (status == RemoteInputStatus.forbidden) {
       bannerColor = colors.warning;
-      message = statusMessage ?? tr('Dispositivo com permissão somente leitura (ViewerOnly). Controle remoto não permitido.');
+      message = statusMessage ?? tr('Dispositivo com permissão somente leitura. Controle remoto não permitido.');
       icon = Icons.visibility_outlined;
     } else if (status == RemoteInputStatus.conflict) {
       bannerColor = colors.danger;
