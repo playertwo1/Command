@@ -23,6 +23,12 @@ namespace Command.Lib
             ["Atalho de teclado"] = "Keyboard shortcut",
             ["Teclas"] = "Keys",
             ["^ = Ctrl, + = Shift, % = Alt, # = Win, {ENTER}, {F5}…"] = "^ = Ctrl, + = Shift, % = Alt, # = Win, {ENTER}, {F5}…",
+            ["Digitar texto"] = "Type text",
+            ["Digita um texto ou comando na janela em foco."] = "Types text or a command into the focused window.",
+            ["Olá!\nTudo bem?"] = "Hello!\nHow are you?",
+            ["Máximo de 500 caracteres. Quebras de linha viram Enter."] = "Maximum 500 characters. Line breaks become Enter.",
+            ["Pressionar Enter ao final"] = "Press Enter at the end",
+            ["Envia a tecla Enter depois de digitar o texto."] = "Sends the Enter key after typing the text.",
             ["Abrir programa"] = "Open program",
             ["Abre um programa, arquivo ou endereço no PC."] = "Opens a program, file or address on the PC.",
             ["Abrir app"] = "Open app",
@@ -466,6 +472,17 @@ namespace Command.Lib
             ["Tempo Live"] = "Stream Time",
             ["Temperatura"] = "Temperature",
             ["Rede"] = "Network",
+
+            // ---- Share Push (PC -> Celular) ----
+            ["Enviar arquivo para o celular…"] = "Send file to phone…",
+            ["Enviar arquivo para o celular"] = "Send file to phone",
+            ["Enviar URL da área de transferência"] = "Send URL from clipboard",
+            ["Serviço de envio para o celular ainda não está pronto."] = "Send to phone service is not ready yet.",
+            ["Arquivo \"{file}\" enviado para o celular."] = "File \"{file}\" sent to phone.",
+            ["Não foi possível enviar o arquivo para o celular."] = "Could not send file to phone.",
+            ["A área de transferência não contém um link http/https."] = "The clipboard does not contain an http/https link.",
+            ["Link enviado para o celular."] = "Link sent to phone.",
+            ["Não foi possível enviar o link para o celular."] = "Could not send link to phone.",
 
             // ---- Espelhamento de notificações ----
             ["Pausar notificações do celular"] = "Pause phone notifications",

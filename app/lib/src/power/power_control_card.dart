@@ -116,9 +116,7 @@ class PowerControlCardState extends State<PowerControlCard> {
       SnackBar(
         content: Text(
           message,
-          style: TextStyle(
-            color: isSuccess ? colors.onSuccess : colors.onDanger,
-          ),
+          style: TextStyle(color: isSuccess ? colors.onSuccess : colors.onDanger),
         ),
         backgroundColor: isSuccess ? colors.success : colors.danger,
       ),
@@ -331,14 +329,14 @@ class PowerControlCardState extends State<PowerControlCard> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = CommandColors.of(context);
+    final cmd = CommandTheme.of(context);
 
     return Card(
       elevation: 0,
-      color: colors.surface,
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colors.border),
+        side: BorderSide(color: cmd.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),

@@ -24,11 +24,16 @@ class MainActivity : FlutterFragmentActivity() {
         const val NOTIFICATION_MIRROR_CHANNEL = "command/notification_mirror"
     }
 
+    private sealed class PendingShare {
+        class File(val id: String) : PendingShare()
+        class Text(val id: String, val text: String, val subject: String?) : PendingShare()
+    }
+
     private val worker = Executors.newSingleThreadExecutor()
     private val sources = mutableMapOf<String, Uri>()
     // Um descritor por arquivo enviado, só tocado na thread do worker; fechado ao liberar, falhar ou sair.
     private val descriptors = mutableMapOf<String, ParcelFileDescriptor>()
-    private val pending = ArrayDeque<String>()
+    private val pending = ArrayDeque<PendingShare>()
     private var channel: MethodChannel? = null
     private var shortcutChannel: MethodChannel? = null
     private var notificationMirrorChannel: MethodChannel? = null
@@ -140,9 +145,18 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
                 "next" -> {
-                    val next = pending.removeFirstOrNull()
-                    if (next == null) result.success(null)
-                    else describeSource(next, result)
+                    when (val next = pending.removeFirstOrNull()) {
+                        null -> result.success(null)
+                        is PendingShare.File -> describeSource(next.id, result)
+                        is PendingShare.Text -> result.success(
+                            mapOf(
+                                "type" to "text",
+                                "id" to next.id,
+                                "text" to next.text,
+                                "subject" to next.subject
+                            )
+                        )
+                    }
                 }
                 "read" -> {
                     val uri = id?.let(sources::get)
@@ -203,7 +217,7 @@ class MainActivity : FlutterFragmentActivity() {
                 it.statSize
             } ?: -1
             if (length < 0) throw IOException()
-            mapOf("id" to id, "name" to name, "length" to length)
+            mapOf("type" to "file", "id" to id, "name" to name, "length" to length)
         }
     }
 
@@ -248,13 +262,32 @@ class MainActivity : FlutterFragmentActivity() {
                 IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             else -> return
         }
-        uris.orEmpty().filter { it.scheme == "content" }.take((32 - sources.size).coerceAtLeast(0)).forEach {
-            val id = UUID.randomUUID().toString()
-            sources[id] = it
-            pending.addLast(id)
+        val contentUris = uris.orEmpty().filter { it.scheme == "content" }
+        var enqueued = false
+        if (contentUris.isNotEmpty()) {
+            contentUris.take((32 - sources.size).coerceAtLeast(0)).forEach {
+                val id = UUID.randomUUID().toString()
+                sources[id] = it
+                pending.addLast(PendingShare.File(id))
+                enqueued = true
+            }
+            intent.removeExtra(Intent.EXTRA_STREAM)
+        } else if (intent.action == Intent.ACTION_SEND) {
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+                ?: intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()
+            if (!sharedText.isNullOrEmpty() && pending.size < 32) {
+                val id = UUID.randomUUID().toString()
+                pending.addLast(PendingShare.Text(id, sharedText, subject))
+                enqueued = true
+            }
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            intent.removeExtra(Intent.EXTRA_SUBJECT)
         }
-        intent.removeExtra(Intent.EXTRA_STREAM)
-        channel?.invokeMethod("pending", null)
+        if (enqueued) {
+            channel?.invokeMethod("pending", null)
+        }
     }
 
     override fun onDestroy() {

@@ -352,7 +352,6 @@ void main() {
         (tester) async {
           final theme = buildAppTheme(const ThemeSettings(), brightness);
           final colors = theme.extension<CommandColors>()!;
-
           await tester.pumpWidget(
             MaterialApp(
               theme: theme,
@@ -393,7 +392,7 @@ void main() {
           final helperColor = helperText.style?.color;
           expect(helperColor, isNotNull);
           expect(
-            contrastRatio(helperColor!, colors.shell),
+            contrastRatio(helperColor!, colors.surface),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
 
@@ -417,7 +416,7 @@ void main() {
                 expect(
                   contrastRatio(
                     hint,
-                    tf.decoration?.fillColor ?? colors.surface,
+                    tf.decoration?.fillColor ?? colors.elevated,
                   ),
                   greaterThanOrEqualTo(kWcagMinNormalTextContrast),
                 );
@@ -766,7 +765,7 @@ void main() {
           final textColor = metadataText.style?.color;
           expect(textColor, isNotNull);
 
-          final expectedBg = theme.extension<CommandColors>()!.shell;
+          final expectedBg = theme.extension<CommandTheme>()!.elevated;
           final ratio = contrastRatio(textColor!, expectedBg);
           expect(
             ratio,
