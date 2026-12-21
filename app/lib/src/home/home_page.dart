@@ -46,6 +46,7 @@ class HomePage extends StatefulWidget {
         AndroidShortcutAction.wolSetup ||
         AndroidShortcutAction.openActions =>
           1,
+        AndroidShortcutAction.deckButton => 2,
         AndroidShortcutAction.openAudio => 3,
         AndroidShortcutAction.statusPc ||
         AndroidShortcutAction.workMode ||
@@ -359,6 +360,8 @@ class HomePageState extends State<HomePage> {
         return StreamDeckPage(
           onToggleFullscreen: controller.toggleFullscreen,
           isFullscreen: controller.isFullscreen.value,
+          guardService: widget.guardService,
+          shortcutRequestNotifier: _shortcutRequestNotifier,
         );
       }
 
@@ -394,6 +397,8 @@ class HomePageState extends State<HomePage> {
           StreamDeckPage(
             onToggleFullscreen: controller.toggleFullscreen,
             isFullscreen: controller.isFullscreen.value,
+            guardService: widget.guardService,
+            shortcutRequestNotifier: _shortcutRequestNotifier,
           ),
           Column(
             children: [

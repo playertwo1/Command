@@ -9,13 +9,18 @@ using System.Threading;
 using System.Threading.Tasks;
 using Command.Models;
 
-namespace Command.Services;
+namespace Command.Services.Transfers;
 
-public partial class TransferService
+internal sealed class StreamingUploadSessionManager
 {
-    public const int StreamingBlockSize = 4 * 1024 * 1024;
+    internal const int StreamingBlockSize = 4 * 1024 * 1024;
     private const long DiskReserve = 64L * 1024 * 1024;
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(24);
+
+    private readonly string _sessionDirectory;
+    private readonly IJobHistoryService _jobHistoryService;
+    private readonly Func<string, string?> _resolveUploadRoot;
+
     private readonly ConcurrentDictionary<Guid, SessionLock> _sessionLocks = new();
     private readonly ConcurrentDictionary<string, object> _directoryPublishLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _metadataLock = new();
@@ -23,11 +28,19 @@ public partial class TransferService
     private DateTime _lastExpirationCheckUtc = DateTime.MinValue;
     private int _sessionReadCount;
 
+    public StreamingUploadSessionManager(
+        string sessionDirectory,
+        IJobHistoryService jobHistoryService,
+        Func<string, string?> resolveUploadRoot)
+    {
+        _sessionDirectory = sessionDirectory;
+        _jobHistoryService = jobHistoryService;
+        _resolveUploadRoot = resolveUploadRoot;
+    }
+
     internal TimeSpan ExpirationCheckInterval { get; set; } = TimeSpan.FromMinutes(1);
     internal int ActiveSessionLockCount => _sessionLocks.Count;
     internal int SessionReadCount => Volatile.Read(ref _sessionReadCount);
-
-    private string SessionDirectory => Path.Combine(_outboundRoot, "..", "upload-sessions");
 
     private sealed class SessionLock
     {
@@ -37,11 +50,11 @@ public partial class TransferService
 
     private readonly struct SessionLockLease : IDisposable
     {
-        private readonly TransferService? _owner;
+        private readonly StreamingUploadSessionManager? _owner;
         private readonly Guid _id;
         private readonly SessionLock? _entry;
 
-        public SessionLockLease(TransferService owner, Guid id, SessionLock entry)
+        public SessionLockLease(StreamingUploadSessionManager owner, Guid id, SessionLock entry)
         {
             _owner = owner;
             _id = id;
@@ -125,26 +138,18 @@ public partial class TransferService
         return _directoryPublishLocks.GetOrAdd(key, static _ => new object());
     }
 
-    /// <summary>
-    /// Metadados da sessão. Com <c>LateDigest</c> o SHA-256 não é enviado na preparação: o cliente o entrega
-    /// em <c>POST upload/session/finalize</c> depois do último bloco e o PC só publica após conferir o
-    /// digest do temporário. Sem <c>LateDigest</c> vale o contrato anterior (SHA-256 obrigatório na preparação).
-    /// </summary>
-    public sealed record UploadMetadata(string RootId, string FileName, long TotalSize, string? Sha256,
-        string? ConflictPolicy = null, long ConfirmedOffset = 0, bool LateDigest = false);
-
-    private sealed record UploadSession(UploadMetadata Metadata, string Owner, string Root,
+    private sealed record UploadSession(TransferService.UploadMetadata Metadata, string Owner, string Root,
         DateTime Updated, long Offset, string? PublishedName = null, string? PendingName = null);
 
-    private string SessionPath(Guid id) => Path.Combine(SessionDirectory, id.ToString("N") + ".json");
+    private string SessionPath(Guid id) => Path.Combine(_sessionDirectory, id.ToString("N") + ".json");
     private static string PartPath(string root, Guid id) => Path.Combine(root, $".command-{id:N}.uploading");
 
-    private void HydrateSessionIndex()
+    internal void HydrateSessionIndex()
     {
-        if (!Directory.Exists(SessionDirectory)) return;
+        if (!Directory.Exists(_sessionDirectory)) return;
 
         var loaded = new Dictionary<Guid, UploadSession>();
-        foreach (var path in Directory.EnumerateFiles(SessionDirectory, "*.json"))
+        foreach (var path in Directory.EnumerateFiles(_sessionDirectory, "*.json"))
         {
             if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out var id)) continue;
             try
@@ -196,7 +201,7 @@ public partial class TransferService
 
     private void SaveSession(Guid id, UploadSession session)
     {
-        Directory.CreateDirectory(SessionDirectory);
+        Directory.CreateDirectory(_sessionDirectory);
         var path = SessionPath(id);
         var pending = path + ".tmp";
         File.WriteAllText(pending, JsonSerializer.Serialize(session));
@@ -228,7 +233,7 @@ public partial class TransferService
     {
         if (session.PublishedName == null && IsSafeRoot(session.Root))
             File.Delete(PartPath(session.Root, id));
-        if (Directory.Exists(SessionDirectory))
+        if (Directory.Exists(_sessionDirectory))
             File.Delete(SessionPath(id));
         RemoveSessionFromIndex(id);
     }
@@ -244,6 +249,11 @@ public partial class TransferService
         }
 
         ExpireSessions(now - SessionLifetime);
+    }
+
+    internal int CleanOrphanedParts(TimeSpan? olderThan = null)
+    {
+        return ExpireSessions(DateTime.UtcNow - (olderThan ?? SessionLifetime));
     }
 
     private int ExpireSessions(DateTime cutoff)
@@ -322,7 +332,7 @@ public partial class TransferService
     private static bool IsSha256(string? value) =>
         value is { Length: 64 } && value.All(Uri.IsHexDigit);
 
-    private async Task<string> HashFileAsync(string path, CancellationToken cancellation)
+    private static async Task<string> HashFileAsync(string path, CancellationToken cancellation)
     {
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true);
         return Convert.ToHexString(await SHA256.HashDataAsync(file, cancellation));
@@ -350,7 +360,7 @@ public partial class TransferService
 
         lock (GetDirectoryPublishLock(session.Root))
         {
-            var target = ResolveConflict(Path.Combine(session.Root, session.Metadata.FileName), session.Metadata.ConflictPolicy);
+            var target = TransferPathPolicy.ResolveConflict(Path.Combine(session.Root, session.Metadata.FileName), session.Metadata.ConflictPolicy);
             if (File.Exists(target) && session.Metadata.ConflictPolicy != "replace")
                 return Failure("FILE_ALREADY_EXISTS", "Já existe um arquivo com esse nome no destino.");
 
@@ -370,7 +380,7 @@ public partial class TransferService
     /// <summary>
     /// Finaliza uma sessão de digest tardio. Repetir a finalização devolve o mesmo recibo, sem nova publicação.
     /// </summary>
-    public async Task<ChunkUploadResult> FinalizeStreamUploadAsync(Guid id, string owner, string? sha256,
+    internal async Task<ChunkUploadResult> FinalizeStreamUploadAsync(Guid id, string owner, string? sha256,
         CancellationToken cancellation)
     {
         using var sessionLease = await AcquireSessionLockAsync(id, cancellation);
@@ -402,7 +412,7 @@ public partial class TransferService
                     ? Confirmed(id, session)
                     : Failure("CHECKSUM_MISMATCH", "O digest informado difere do arquivo já publicado.");
 
-            var authorizedRoot = ResolveUploadRoot(session.Metadata.RootId);
+            var authorizedRoot = _resolveUploadRoot(session.Metadata.RootId);
             if (authorizedRoot == null || !IsSafeRoot(authorizedRoot) ||
                 !string.Equals(Path.GetFullPath(authorizedRoot), session.Root, StringComparison.OrdinalIgnoreCase))
                 return Failure("DESTINATION_EXPIRED", "O destino deixou de estar autorizado.");
@@ -443,7 +453,7 @@ public partial class TransferService
         return Failure("PUBLISH_UNCERTAIN", "Não foi possível confirmar a publicação anterior. Confira a pasta de destino antes de reenviar.");
     }
 
-    public async Task<ChunkUploadResult> StreamUploadAsync(Guid id, string owner, UploadMetadata? metadata,
+    internal async Task<ChunkUploadResult> StreamUploadAsync(Guid id, string owner, TransferService.UploadMetadata? metadata,
         long? offset, long? contentLength, Stream? body, bool cancel, CancellationToken cancellation)
     {
         MaybeExpireSessions();
@@ -474,7 +484,7 @@ public partial class TransferService
                 if (metadata.ConfirmedOffset > (session?.Offset ?? 0))
                     return Failure("SESSION_EXPIRED", "A sessão expirou. Tente novamente para iniciar do começo.");
 
-                var validation = ValidateFileName(metadata.FileName);
+                var validation = TransferPathPolicy.ValidateFileName(metadata.FileName);
                 if (!validation.IsValid) return Failure(validation.ErrorCode, validation.ErrorMessage);
                 metadata = metadata with
                 {
@@ -487,15 +497,15 @@ public partial class TransferService
 
                 if (session == null)
                 {
-                    var resolved = ResolveUploadRoot(metadata.RootId);
+                    var resolved = _resolveUploadRoot(metadata.RootId);
                     if (resolved == null || !IsSafeRoot(resolved))
                         return Failure("DESTINATION_EXPIRED", "O destino deixou de estar autorizado.");
                     var root = Path.GetFullPath(resolved);
                     var target = Path.Combine(root, metadata.FileName);
-                    if (File.Exists(target) && !IsConflictPolicy(metadata.ConflictPolicy))
+                    if (File.Exists(target) && !TransferPathPolicy.IsConflictPolicy(metadata.ConflictPolicy))
                         return Failure("FILE_ALREADY_EXISTS", "Já existe um arquivo com esse nome no destino.");
 
-                    Directory.CreateDirectory(SessionDirectory);
+                    Directory.CreateDirectory(_sessionDirectory);
                     var pendingSession = new UploadSession(metadata, owner, root, DateTime.UtcNow, 0);
                     lock (_metadataLock)
                     {
@@ -515,14 +525,14 @@ public partial class TransferService
                     catch
                     {
                         RemoveSessionFromIndex(id);
-                        TryDeleteFile(part);
+                        TransferPathPolicy.TryDeleteFile(part);
                         throw;
                     }
                 }
             }
 
             if (session == null) return Failure("SESSION_EXPIRED", "Sessão inexistente ou expirada.");
-            var authorizedRoot = ResolveUploadRoot(session.Metadata.RootId);
+            var authorizedRoot = _resolveUploadRoot(session.Metadata.RootId);
             if (authorizedRoot == null || !IsSafeRoot(authorizedRoot) ||
                 !string.Equals(Path.GetFullPath(authorizedRoot), session.Root, StringComparison.OrdinalIgnoreCase))
                 return Failure("DESTINATION_EXPIRED", "O destino deixou de estar autorizado.");

@@ -175,6 +175,7 @@ class _ActionsPageState extends State<ActionsPage>
       case AndroidShortcutAction.workMode:
       case AndroidShortcutAction.wakeOnLan:
       case AndroidShortcutAction.openAudio:
+      case AndroidShortcutAction.deckButton:
         return;
     }
   }

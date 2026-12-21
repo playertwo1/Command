@@ -113,6 +113,34 @@ namespace Command.Services
         private static readonly List<TemplateDefinition> Definitions = new()
         {
             new(
+                "media-audio",
+                "Mídia e Áudio",
+                "Controles de reprodução, volume, microfone e faixa atual.",
+                "Mídia",
+                "music_note",
+                BuildMediaAndAudio),
+            new(
+                "productivity",
+                "Atalhos de Produtividade",
+                "Atalhos seguros de teclado, Pomodoro, cronômetro e relógio.",
+                "Utilidades",
+                "keyboard",
+                BuildProductivity),
+            new(
+                "system-monitor",
+                "Monitor do Sistema",
+                "CPU, memória, GPU, rede, temperatura, relógio e controle rápido de áudio.",
+                "Sistema",
+                "memory",
+                BuildSystemMonitor),
+            new(
+                "vs-code",
+                "VS Code",
+                "Paleta de comandos, abrir arquivo, depuração, busca global e Pomodoro para desenvolvimento.",
+                "Apps",
+                "code",
+                BuildVsCode),
+            new(
                 "obs-studio",
                 "OBS Studio",
                 "Transmissão, gravação, câmera virtual, replay buffer e captura de cena nativos do OBS.",
@@ -137,27 +165,6 @@ namespace Command.Services
                 BuildSpotify,
                 "spotify"),
             new(
-                "vs-code",
-                "VS Code",
-                "Paleta de comandos, abrir arquivo, depuração, busca global e Pomodoro para desenvolvimento.",
-                "Apps",
-                "code",
-                BuildVsCode),
-            new(
-                "media-audio",
-                "Mídia e Áudio",
-                "Controles de reprodução, volume, microfone e faixa atual.",
-                "Mídia",
-                "music_note",
-                BuildMediaAndAudio),
-            new(
-                "productivity",
-                "Atalhos de Produtividade",
-                "Atalhos seguros de teclado, Pomodoro, cronômetro e relógio.",
-                "Utilidades",
-                "keyboard",
-                BuildProductivity),
-            new(
                 "streaming",
                 "Controles de Live",
                 "Mudo de microfone e áudio, transmissão e gravação no OBS, mídia, cronômetro e contador.",
@@ -165,13 +172,6 @@ namespace Command.Services
                 "videocam",
                 BuildStreaming,
                 "obs"),
-            new(
-                "system-monitor",
-                "Monitor do Sistema",
-                "CPU, memória, GPU, rede, temperatura, relógio e controle rápido de áudio.",
-                "Sistema",
-                "memory",
-                BuildSystemMonitor),
         };
 
         private static DeckProfile BuildObsStudio() => new()
