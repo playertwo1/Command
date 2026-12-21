@@ -441,6 +441,7 @@ void main() {
           ),
           findsOneWidget,
         );
+        expect(find.textContaining('digite o IP'), findsNothing);
       },
     );
 

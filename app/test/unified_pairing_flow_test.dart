@@ -274,39 +274,89 @@ void main() {
     },
   );
 
-  test('fetchPcName refreshes tailscaleIp and lanIp from /api/system/info without overwriting custom name', () async {
-    final pin = List.filled(64, 'b').join();
-    final pc = await PcStore.upsert(
-      name: 'Meu Desktop',
-      ip: '192.168.1.30',
-      port: '4787',
-      controlPort: '4788',
-    );
-    await PcStore.setControlCredential(
-      pcId: pc.id,
-      deviceId: 'dev-1',
-      certificatePin: pin,
-      credential: 'cred-token',
-      controlPort: '4788',
-    );
-    final loaded = (await PcStore.load()).single;
+  test(
+    'fetchPcName refreshes tailscaleIp and lanIp from /api/system/info without overwriting custom name',
+    () async {
+      final pin = List.filled(64, 'b').join();
+      final pc = await PcStore.upsert(
+        name: 'Meu Desktop',
+        ip: '192.168.1.30',
+        port: '4787',
+        controlPort: '4788',
+      );
+      await PcStore.setControlCredential(
+        pcId: pc.id,
+        deviceId: 'dev-1',
+        certificatePin: pin,
+        credential: 'cred-token',
+        controlPort: '4788',
+      );
+      final loaded = (await PcStore.load()).single;
 
-    final dio = Dio();
-    dio.httpClientAdapter = _FakeSystemInfoAdapter({
-      'name': 'WINDOWS-HOST',
-      'version': '1.0.0',
-      'lanIp': '192.168.1.30',
-      'tailscaleIp': '100.91.22.33',
-    });
+      final dio = Dio();
+      dio.httpClientAdapter = _FakeSystemInfoAdapter({
+        'name': 'WINDOWS-HOST',
+        'version': '1.0.0',
+        'lanIp': '192.168.1.30',
+        'tailscaleIp': '100.91.22.33',
+      });
 
-    await fetchPcName(loaded, dioClient: dio);
+      await fetchPcName(loaded, dioClient: dio);
 
-    final refreshed = (await PcStore.load()).single;
-    expect(refreshed.name, 'Meu Desktop');
-    expect(refreshed.ip, '192.168.1.30');
-    expect(refreshed.lanIp, '192.168.1.30');
-    expect(refreshed.tailscaleIp, '100.91.22.33');
-  });
+      final refreshed = (await PcStore.load()).single;
+      expect(refreshed.name, 'Meu Desktop');
+      expect(refreshed.ip, '192.168.1.30');
+      expect(refreshed.lanIp, '192.168.1.30');
+      expect(refreshed.tailscaleIp, '100.91.22.33');
+    },
+  );
+
+  testWidgets(
+    'mobile ConfigPage hides manual IP field and Salvar button, promotes Parear (QR) to FilledButton, and shows QR-only helper caption',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: ConfigPage()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('IP do Servidor'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Salvar'), findsNothing);
+
+      final pairBtnFinder = find.byKey(const ValueKey('config_pair_qr_button'));
+      expect(pairBtnFinder, findsOneWidget);
+      expect(tester.widget(pairBtnFinder), isA<FilledButton>());
+      expect(find.text('Pesquisar Servidor'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('config_troubleshooter_button')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'mobile _saveAndGoBack blocks unpinned IP before PcStore.upsert and does not trigger legacy_repair_banner',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: ConfigPage()),
+      );
+      await tester.pumpAndSettle();
+
+      final state = tester.state<ConfigPageState>(find.byType(ConfigPage));
+      await state.saveManualIpForTest('192.168.1.99');
+      await tester.pumpAndSettle();
+
+      expect(await PcStore.load(), isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(Constants.ipAddrKey), isNull);
+      expect(prefs.getString(Constants.portKey), isNull);
+      expect(find.byKey(const Key('legacy_repair_banner')), findsNothing);
+      expect(
+        find.textContaining('Pareie pelo QR no PC para ativar HTTPS seguro'),
+        findsOneWidget,
+      );
+    },
+  );
 }
 
 class _FakeSystemInfoAdapter implements HttpClientAdapter {

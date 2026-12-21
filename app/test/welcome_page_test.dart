@@ -43,7 +43,8 @@ void main() {
     expect(find.text('tela de pareamento'), findsNothing);
   });
 
-  testWidgets('no primeiro uso mobile, oculta link de IP manual',
+  testWidgets(
+      'no primeiro uso mobile, oculta link de IP manual e mantém pareamento por QR como ação principal',
       (tester) async {
     await tester.pumpWidget(app());
 
@@ -51,6 +52,7 @@ void main() {
     expect(find.text('Voltar'), findsNothing);
     expect(find.byType(BackButton), findsNothing);
     expect(find.text('Já instalei no PC: parear'), findsOneWidget);
+    expect(find.text('Ver o site neste celular'), findsOneWidget);
   });
 
   testWidgets('aberta pela configuração, oculta IP manual e permite voltar',

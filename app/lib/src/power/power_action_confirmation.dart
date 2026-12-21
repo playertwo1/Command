@@ -19,15 +19,18 @@ Future<bool> confirmProtectedPowerAction({
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) {
+      final cmd = CommandTheme.of(ctx);
       final scheme = Theme.of(ctx).colorScheme;
-      final colors = CommandColors.of(ctx);
       return AlertDialog(
-        backgroundColor: colors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        backgroundColor: cmd.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: cmd.border),
+        ),
         title: Text(
           title,
           style: TextStyle(
-            color: colors.foreground,
+            color: scheme.onSurface,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -47,7 +50,7 @@ Future<bool> confirmProtectedPowerAction({
             Text(
               description,
               style: TextStyle(
-                color: colors.muted,
+                color: cmd.muted,
                 fontSize: 13,
                 height: 1.3,
               ),
@@ -56,7 +59,7 @@ Future<bool> confirmProtectedPowerAction({
               const SizedBox(height: 8),
               Text(
                 warningText,
-                style: TextStyle(color: colors.warning, fontSize: 12, height: 1.3),
+                style: TextStyle(color: cmd.warning, fontSize: 12, height: 1.3),
               ),
             ],
           ],
@@ -66,7 +69,7 @@ Future<bool> confirmProtectedPowerAction({
             onPressed: () => Navigator.of(ctx).pop(false),
             child: Text(
               tr('Cancelar'),
-              style: TextStyle(color: colors.muted),
+              style: TextStyle(color: cmd.muted),
             ),
           ),
           ElevatedButton(
