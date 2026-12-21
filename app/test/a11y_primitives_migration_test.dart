@@ -86,6 +86,18 @@ class _FakeMirrorAdapter implements NotificationMirrorPlatformAdapter {
     required bool enabled,
     required Set<String> allowedPackages,
   }) async {}
+
+  @override
+  Future<void> syncTarget({
+    required String baseUrl,
+    String? controlCertificatePin,
+    String? apiKey,
+    required String acceptLanguage,
+    String? controlCredential,
+  }) async {}
+
+  @override
+  Future<void> clearTarget() async {}
 }
 
 void main() {
@@ -488,21 +500,27 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final expectedTitle = tr('Prévia dos botões ({n})', {'n': 2});
-        expect(
-          find.ancestor(
-            of: find.text(expectedTitle),
-            matching: find.byType(AccessibleSectionHeader),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          tester.getSemantics(find.text(expectedTitle)),
-          matchesSemantics(
-            isHeader: true,
-            label: expectedTitle,
-          ),
-        );
+        final expectedGroupTitle = tr('Prontos para usar');
+        final expectedPreviewTitle = tr('Prévia: {name} ({n} botões)', {
+          'name': 'Mídia e Áudio',
+          'n': 2,
+        });
+        for (final expectedTitle in [expectedGroupTitle, expectedPreviewTitle]) {
+          expect(
+            find.ancestor(
+              of: find.text(expectedTitle),
+              matching: find.byType(AccessibleSectionHeader),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester.getSemantics(find.text(expectedTitle)),
+            matchesSemantics(
+              isHeader: true,
+              label: expectedTitle,
+            ),
+          );
+        }
       } finally {
         handle.dispose();
       }
