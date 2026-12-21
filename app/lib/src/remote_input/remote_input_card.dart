@@ -18,17 +18,16 @@ class RemoteInputCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = CommandColors.of(context);
-    final accent = theme.colorScheme.primary;
     final pcName = targetPc?.name ?? 'PC selecionado';
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
 
     return Card(
       elevation: 0,
-      color: colors.surface,
+      color: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colors.border),
+        side: BorderSide(color: cmd.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -40,12 +39,12 @@ class RemoteInputCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.15),
+                    color: scheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
                     Icons.mouse,
-                    color: accent,
+                    color: scheme.primary,
                     size: 22,
                   ),
                 ),
@@ -57,7 +56,7 @@ class RemoteInputCard extends StatelessWidget {
                       Text(
                         'Trackpad & Teclado Remoto',
                         style: TextStyle(
-                          color: colors.foreground,
+                          color: scheme.onSurface,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
@@ -66,7 +65,7 @@ class RemoteInputCard extends StatelessWidget {
                       Text(
                         'Alvo: $pcName',
                         style: TextStyle(
-                          color: accent,
+                          color: scheme.primary,
                           fontSize: 13,
                         ),
                       ),
@@ -79,7 +78,7 @@ class RemoteInputCard extends StatelessWidget {
             Text(
               'Controle o cursor do mouse, cliques esquerdo/direito, atalhos do teclado e envio de texto sem fios com proteção contra bloqueio.',
               style: TextStyle(
-                color: colors.muted,
+                color: cmd.muted,
                 fontSize: 13,
                 height: 1.35,
               ),
@@ -90,15 +89,16 @@ class RemoteInputCard extends StatelessWidget {
               child: ElevatedButton.icon(
                 key: const Key('open-trackpad-button'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: colors.elevated,
-                  foregroundColor: colors.foreground,
-                  side: BorderSide(color: colors.border),
+                  backgroundColor: cmd.elevated,
+                  foregroundColor: scheme.onSurface,
+                  elevation: 0,
+                  side: BorderSide(color: cmd.border),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-                icon: Icon(Icons.touch_app, color: accent, size: 20),
+                icon: Icon(Icons.touch_app, color: scheme.primary, size: 20),
                 label: const Text(
                   'Abrir Trackpad',
                   style: TextStyle(
