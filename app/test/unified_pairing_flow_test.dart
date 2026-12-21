@@ -1,6 +1,8 @@
+import 'package:command/core/core.dart' show Dio, HttpClientAdapter, RequestOptions, ResponseBody;
 import 'package:command/src/config/config_page.dart';
 import 'package:command/src/config/control_pairing_credential.dart';
 import 'package:command/src/config/pairing_flow.dart';
+import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
@@ -8,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
+import 'dart:typed_data';
 
 void main() {
   setUp(() {
@@ -226,4 +230,105 @@ void main() {
       expect(pcs.single.apiKey, 'mdns-paired-api-key');
     },
   );
+
+  testWidgets(
+    'unified QR scan with tsIp saves both lanIp and tailscaleIp',
+    (tester) async {
+      final pin = List.filled(64, 'a').join();
+      final unifiedQr =
+          'command://control-pair?ip=192.168.10.25&httpPort=4787&port=4788&ticket=OneTimeTicket_1234567890123&pin=$pin&tsIp=100.88.44.22';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          routes: {
+            '/': (_) => ConfigPage(
+              scanQr: (_, {hintOverride}) async => unifiedQr,
+              pairingFlow: PairingFlow(
+                exchangeTicket: (qr) async {
+                  expect(qr.ip, '192.168.10.25');
+                  expect(qr.tailscaleIp, '100.88.44.22');
+                  return const ControlPairingCredential(
+                    deviceId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+                    credential: 'CREDENTIAL_TOKEN_TS',
+                    apiKey: 'pc-api-key-ts',
+                  );
+                },
+                fetchName: (_) async {},
+                applyConnection: (_, __, {certificatePin}) async {},
+              ),
+            ),
+            '/home': (_) => const Scaffold(body: Text('home-route')),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Parear (QR)'));
+      await tester.pumpAndSettle();
+
+      final pcs = await PcStore.load();
+      expect(pcs, hasLength(1));
+      expect(pcs.single.ip, '192.168.10.25');
+      expect(pcs.single.lanIp, '192.168.10.25');
+      expect(pcs.single.tailscaleIp, '100.88.44.22');
+    },
+  );
+
+  test('fetchPcName refreshes tailscaleIp and lanIp from /api/system/info without overwriting custom name', () async {
+    final pin = List.filled(64, 'b').join();
+    final pc = await PcStore.upsert(
+      name: 'Meu Desktop',
+      ip: '192.168.1.30',
+      port: '4787',
+      controlPort: '4788',
+    );
+    await PcStore.setControlCredential(
+      pcId: pc.id,
+      deviceId: 'dev-1',
+      certificatePin: pin,
+      credential: 'cred-token',
+      controlPort: '4788',
+    );
+    final loaded = (await PcStore.load()).single;
+
+    final dio = Dio();
+    dio.httpClientAdapter = _FakeSystemInfoAdapter({
+      'name': 'WINDOWS-HOST',
+      'version': '1.0.0',
+      'lanIp': '192.168.1.30',
+      'tailscaleIp': '100.91.22.33',
+    });
+
+    await fetchPcName(loaded, dioClient: dio);
+
+    final refreshed = (await PcStore.load()).single;
+    expect(refreshed.name, 'Meu Desktop');
+    expect(refreshed.ip, '192.168.1.30');
+    expect(refreshed.lanIp, '192.168.1.30');
+    expect(refreshed.tailscaleIp, '100.91.22.33');
+  });
+}
+
+class _FakeSystemInfoAdapter implements HttpClientAdapter {
+  _FakeSystemInfoAdapter(this.payload);
+
+  final Map<String, dynamic> payload;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString(
+      jsonEncode(payload),
+      200,
+      headers: {
+        'content-type': ['application/json'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

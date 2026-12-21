@@ -5,6 +5,7 @@ import 'package:command/src/config/control_pairing_transport.dart';
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/connection/reconnection_fallback_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
 import 'package:material_ui/material_ui.dart';
@@ -150,9 +151,13 @@ class PairingFlow {
         await prefs.setString(Constants.controlPortKey, controlPort);
         await prefs.setString(Constants.apiKeyKey, apiKey);
 
+        final isPrimaryTailscale =
+            ReconnectionFallbackService.isTailscaleIp(qr.ip);
         final pc = await PcStore.upsert(
           ip: qr.ip,
           port: httpPort,
+          lanIp: isPrimaryTailscale ? null : qr.ip,
+          tailscaleIp: qr.tailscaleIp ?? (isPrimaryTailscale ? qr.ip : null),
           controlPort: controlPort,
           apiKey: apiKey,
         );
@@ -211,7 +216,15 @@ class PairingFlow {
         controlPort: controlPort,
       );
       if (!stored) throw StateError('Saved PC disappeared during pairing.');
+      if (qr.tailscaleIp != null) {
+        await PcStore.refreshAddressesIfIdentityMatches(
+          pcId: matches.single.id,
+          certPin: qr.pin,
+          tailscaleIp: qr.tailscaleIp,
+        );
+      }
       final upgradedPc = matches.single.copyWith(
+        tailscaleIp: qr.tailscaleIp ?? matches.single.tailscaleIp,
         controlPort: controlPort,
         controlDeviceId: credential.deviceId,
         controlCertificatePin: qr.pin,

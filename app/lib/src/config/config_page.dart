@@ -329,9 +329,14 @@ class ConfigPageState extends State<ConfigPage> {
     }
 
     final pcs = await PcStore.load();
+    final isTailscale = ReconnectionFallbackService.isTailscaleIp(candidateIp);
     final updatedPc =
         pcs.where((p) => p.id == pc.id).firstOrNull ??
-        pc.copyWith(ip: candidateIp);
+        pc.copyWith(
+          ip: candidateIp,
+          lanIp: isTailscale ? pc.lanIp : candidateIp,
+          tailscaleIp: isTailscale ? candidateIp : pc.tailscaleIp,
+        );
 
     if (pc.id == PcStore.currentId) {
       final client = Injector.get<CommandClient>();
@@ -476,7 +481,9 @@ class ConfigPageState extends State<ConfigPage> {
 
   SavedPc? _findPairedPcForDevice(DiscoveredCommandDevice dev) {
     for (final pc in _pcs) {
-      if (pc.ip == dev.ip && pc.apiKey != null && pc.apiKey!.isNotEmpty) {
+      if ((pc.ip == dev.ip || pc.lanIp == dev.ip) &&
+          pc.apiKey != null &&
+          pc.apiKey!.isNotEmpty) {
         return pc;
       }
     }
@@ -630,7 +637,7 @@ class ConfigPageState extends State<ConfigPage> {
       final matched = existing
           .where(
             (p) =>
-                p.ip == host &&
+                (p.ip == host || p.lanIp == host || p.tailscaleIp == host) &&
                 (p.port == port || p.controlPort == port) &&
                 p.hasPinnedControl,
           )

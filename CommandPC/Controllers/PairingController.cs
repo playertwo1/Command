@@ -22,13 +22,14 @@ namespace Command.Controllers
         private readonly IRemoteControlSessionService? _sessionService;
         private readonly Func<string> _lanIpProvider;
         private readonly Func<string> _pinProvider;
+        private readonly Func<string?> _tailscaleIpProvider;
 
         [ActivatorUtilitiesConstructor]
         public PairingController(
             ControlPairingTicketStore tickets,
             PairedDeviceCredentialStore credentials,
             IRemoteControlSessionService? sessionService = null)
-            : this(tickets, credentials, ApiKeyProvider.GetKey, sessionService, NetworkInfo.GetLanIp, BridgeCertificateProvider.GetSha256Pin)
+            : this(tickets, credentials, ApiKeyProvider.GetKey, sessionService, NetworkInfo.GetLanIp, BridgeCertificateProvider.GetSha256Pin, NetworkInfo.GetTailscaleIp)
         {
         }
 
@@ -38,7 +39,8 @@ namespace Command.Controllers
             Func<string> apiKeyProvider,
             IRemoteControlSessionService? sessionService = null,
             Func<string>? lanIpProvider = null,
-            Func<string>? pinProvider = null)
+            Func<string>? pinProvider = null,
+            Func<string?>? tailscaleIpProvider = null)
         {
             _tickets = tickets;
             _credentials = credentials;
@@ -46,6 +48,7 @@ namespace Command.Controllers
             _sessionService = sessionService;
             _lanIpProvider = lanIpProvider ?? NetworkInfo.GetLanIp;
             _pinProvider = pinProvider ?? BridgeCertificateProvider.GetSha256Pin;
+            _tailscaleIpProvider = tailscaleIpProvider ?? NetworkInfo.GetTailscaleIp;
         }
 
         [Authorize(AuthenticationSchemes = "ApiKey")]
@@ -55,9 +58,11 @@ namespace Command.Controllers
             if (!IsLoopbackBrowserRequest()) return StatusCode(403);
 
             var lanIp = _lanIpProvider();
+            var rawTailscaleIp = _tailscaleIpProvider();
+            var tailscaleIp = string.IsNullOrWhiteSpace(rawTailscaleIp) ? null : rawTailscaleIp.Trim();
             var pin = _pinProvider();
             var issued = _tickets.IssueSession();
-            var uri = PairingInfo.BuildControlUri(lanIp, issued.Ticket, pin, PairingInfo.Port, PairingInfo.ControlPort);
+            var uri = PairingInfo.BuildControlUri(lanIp, issued.Ticket, pin, PairingInfo.Port, PairingInfo.ControlPort, tailscaleIp);
             var qrPngBase64 = Convert.ToBase64String(PairingInfo.BuildQrPng(uri));
 
             return Ok(new CreatePairingSessionResponse(
@@ -66,7 +71,8 @@ namespace Command.Controllers
                 issued.ExpiresAtUtc,
                 lanIp,
                 PairingInfo.Port,
-                PairingInfo.ControlPort));
+                PairingInfo.ControlPort,
+                tailscaleIp));
         }
 
         [Authorize(AuthenticationSchemes = "ApiKey")]
@@ -216,7 +222,8 @@ namespace Command.Controllers
         DateTimeOffset ExpiresAtUtc,
         string LanIp,
         int HttpPort,
-        int HttpsPort);
+        int HttpsPort,
+        string? TailscaleIp = null);
 
     public sealed record PairingSessionStatusResponse(
         string SessionId,

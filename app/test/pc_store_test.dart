@@ -97,4 +97,104 @@ void main() {
       );
     },
   );
+
+  test('SavedPc.fromJson migra perfis legados para lanIp ou tailscaleIp', () {
+    final lanPc = SavedPc.fromJson({
+      'id': 'pc-lan',
+      'name': 'Home-PC',
+      'ip': '192.168.1.25',
+      'port': '4787',
+    });
+    expect(lanPc.ip, '192.168.1.25');
+    expect(lanPc.lanIp, '192.168.1.25');
+    expect(lanPc.tailscaleIp, isNull);
+
+    final tsPc = SavedPc.fromJson({
+      'id': 'pc-ts',
+      'name': 'Remote-PC',
+      'ip': '100.88.12.34',
+      'port': '4787',
+    });
+    expect(tsPc.ip, '100.88.12.34');
+    expect(tsPc.lanIp, isNull);
+    expect(tsPc.tailscaleIp, '100.88.12.34');
+
+    final dualPc = SavedPc.fromJson({
+      'id': 'pc-dual',
+      'name': 'Dual-PC',
+      'ip': '100.88.12.34',
+      'lanIp': '192.168.1.25',
+      'tailscaleIp': '100.88.12.34',
+      'port': '4787',
+    });
+    expect(dualPc.lanIp, '192.168.1.25');
+    expect(dualPc.tailscaleIp, '100.88.12.34');
+  });
+
+  test(
+    'updateIpIfIdentityMatches e refreshAddressesIfIdentityMatches preservam slots LAN e Tailscale',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final pin = List.filled(64, 'c').join();
+      final pc = await PcStore.upsert(
+        ip: '192.168.1.20',
+        port: '4787',
+        lanIp: '192.168.1.20',
+        tailscaleIp: '100.70.1.5',
+        name: 'Gaming-PC',
+      );
+      await PcStore.setControlCredential(
+        pcId: pc.id,
+        deviceId: 'dev-1',
+        certificatePin: pin,
+        credential: 'cred-1',
+      );
+
+      // Troca para Tailscale preserva lanIp
+      final switchedToTs = await PcStore.updateIpIfIdentityMatches(
+        pcId: pc.id,
+        newIp: '100.70.1.9',
+        certPin: pin,
+      );
+      expect(switchedToTs, isTrue);
+      var loaded = (await PcStore.load()).single;
+      expect(loaded.ip, '100.70.1.9');
+      expect(loaded.lanIp, '192.168.1.20');
+      expect(loaded.tailscaleIp, '100.70.1.9');
+
+      // Volta para LAN (novo IP DHCP) preserva tailscaleIp
+      final switchedToLan = await PcStore.updateIpIfIdentityMatches(
+        pcId: pc.id,
+        newIp: '192.168.1.55',
+        certPin: pin,
+      );
+      expect(switchedToLan, isTrue);
+      loaded = (await PcStore.load()).single;
+      expect(loaded.ip, '192.168.1.55');
+      expect(loaded.lanIp, '192.168.1.55');
+      expect(loaded.tailscaleIp, '100.70.1.9');
+
+      // refreshAddressesIfIdentityMatches exige pin correspondente e não muda ip ativo
+      expect(
+        await PcStore.refreshAddressesIfIdentityMatches(
+          pcId: pc.id,
+          certPin: List.filled(64, 'f').join(),
+          tailscaleIp: '100.99.9.9',
+        ),
+        isFalse,
+      );
+      expect(
+        await PcStore.refreshAddressesIfIdentityMatches(
+          pcId: pc.id,
+          certPin: pin,
+          tailscaleIp: '100.70.1.12',
+        ),
+        isTrue,
+      );
+      loaded = (await PcStore.load()).single;
+      expect(loaded.ip, '192.168.1.55');
+      expect(loaded.lanIp, '192.168.1.55');
+      expect(loaded.tailscaleIp, '100.70.1.12');
+    },
+  );
 }
