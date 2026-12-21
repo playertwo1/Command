@@ -171,7 +171,8 @@ void main() {
       }
     }
 
-    for (final accent in kAccentChoices) {
+    for (final choice in kAccentChoices) {
+      final accent = choice.color;
       for (final brightness in [Brightness.dark, Brightness.light]) {
         test('custom accent #${accent.toARGB32().toRadixString(16)} (${brightness.name}) meets >= 4.5:1', () {
           final theme = buildAppTheme(
@@ -243,7 +244,8 @@ void main() {
   });
 
   group('WCAG 2.2 — DeckTile and DeckEmptyTile contrast', () {
-    for (final accent in kAccentChoices) {
+    for (final choice in kAccentChoices) {
+      final accent = choice.color;
       final hex = accent.toARGB32().toRadixString(16).toUpperCase();
 
       testWidgets('DeckTile solid mode with #$hex meets >= 4.5:1 foreground', (
@@ -348,9 +350,12 @@ void main() {
       testWidgets(
         'LocalQuickCommandBar hint text meets >= 4.5:1 (${brightness.name})',
         (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
+          final colors = theme.extension<CommandColors>()!;
+
           await tester.pumpWidget(
             MaterialApp(
-              theme: buildAppTheme(const ThemeSettings(), brightness),
+              theme: theme,
               home: const Scaffold(
                 body: LocalQuickCommandBar(targetPcName: 'Test PC'),
               ),
@@ -361,7 +366,7 @@ void main() {
           final hintColor = textField.decoration?.hintStyle?.color;
           expect(hintColor, isNotNull);
           expect(
-            contrastRatio(hintColor!, const Color(0xFF161424)),
+            contrastRatio(hintColor!, colors.surface),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
         },
@@ -370,11 +375,13 @@ void main() {
       testWidgets(
         'TrackpadPage gesture helper text meets >= 4.5:1 (${brightness.name})',
         (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
+          final colors = theme.extension<CommandColors>()!;
           final client = _FakeRemoteInputClient();
 
           await tester.pumpWidget(
             MaterialApp(
-              theme: buildAppTheme(const ThemeSettings(), brightness),
+              theme: theme,
               home: TrackpadPage(client: client),
             ),
           );
@@ -386,7 +393,7 @@ void main() {
           final helperColor = helperText.style?.color;
           expect(helperColor, isNotNull);
           expect(
-            contrastRatio(helperColor!, const Color(0xFF13101C)),
+            contrastRatio(helperColor!, colors.shell),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
 
@@ -394,7 +401,7 @@ void main() {
           final touchIcon = tester.widget<Icon>(find.byIcon(Icons.touch_app));
           expect(touchIcon.color, isNotNull);
           expect(
-            contrastRatio(touchIcon.color!, const Color(0xFF13101C)),
+            contrastRatio(touchIcon.color!, colors.surface),
             greaterThanOrEqualTo(kWcagMinNonTextContrast),
           );
 
@@ -410,7 +417,7 @@ void main() {
                 expect(
                   contrastRatio(
                     hint,
-                    tf.decoration?.fillColor ?? const Color(0xFF13101C),
+                    tf.decoration?.fillColor ?? colors.surface,
                   ),
                   greaterThanOrEqualTo(kWcagMinNormalTextContrast),
                 );
@@ -418,7 +425,7 @@ void main() {
               final counter = tf.decoration?.counterStyle?.color;
               if (counter != null) {
                 expect(
-                  contrastRatio(counter, const Color(0xFF161424)),
+                  contrastRatio(counter, colors.surface),
                   greaterThanOrEqualTo(kWcagMinNormalTextContrast),
                 );
               }
@@ -738,9 +745,10 @@ void main() {
       testWidgets(
         'confirmation dialog action metadata meets >= 4.5:1 (${brightness.name})',
         (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
           await tester.pumpWidget(
             MaterialApp(
-              theme: buildAppTheme(const ThemeSettings(), brightness),
+              theme: theme,
               home: const Scaffold(
                 body: LocalQuickCommandBar(targetPcName: 'Test PC'),
               ),
@@ -758,10 +766,7 @@ void main() {
           final textColor = metadataText.style?.color;
           expect(textColor, isNotNull);
 
-          final expectedBg = Color.alphaBlend(
-            Colors.black.withValues(alpha: 0.3),
-            const Color(0xFF1A1829),
-          );
+          final expectedBg = theme.extension<CommandColors>()!.shell;
           final ratio = contrastRatio(textColor!, expectedBg);
           expect(
             ratio,

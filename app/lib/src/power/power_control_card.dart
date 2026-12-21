@@ -8,7 +8,6 @@ import '../home/friendly_pc_error.dart';
 import 'lid_policy_section.dart';
 import 'power_action_confirmation.dart';
 import 'power_action_grid.dart';
-import 'power_card_colors.dart';
 import 'wake_on_lan_flow.dart';
 import 'wake_on_lan_section.dart';
 
@@ -59,19 +58,6 @@ class PowerControlCardState extends State<PowerControlCard> {
 
   WakeOnLanConfig? _localSavedConfig;
   WakeUiState _wakeState = const WakeUiState();
-
-  static const Color cardBackground = PowerCardColors.cardBackground;
-  static const Color buttonBg = PowerCardColors.buttonBg;
-
-  static Color accentOf(BuildContext context) => PowerCardColors.accentOf(context);
-  static Color successOf(BuildContext context) => PowerCardColors.successOf(context);
-  static Color warningOf(BuildContext context) => PowerCardColors.warningOf(context);
-  static Color errorOf(BuildContext context) => PowerCardColors.errorOf(context);
-
-  Color get amethystAccent => accentOf(context);
-  Color get successGreen => successOf(context);
-  Color get warningAmber => warningOf(context);
-  Color get errorRed => errorOf(context);
 
   BiometricGuardService get _guard =>
       widget.guardService ?? BiometricGuardService.instance;
@@ -125,10 +111,16 @@ class PowerControlCardState extends State<PowerControlCard> {
 
   void _showFeedback(String message, {required bool isSuccess}) {
     if (!mounted) return;
+    final colors = CommandColors.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: isSuccess ? const Color(0xFF2E7D32) : Colors.redAccent,
+        content: Text(
+          message,
+          style: TextStyle(
+            color: isSuccess ? colors.onSuccess : colors.onDanger,
+          ),
+        ),
+        backgroundColor: isSuccess ? colors.success : colors.danger,
       ),
     );
   }
@@ -339,12 +331,14 @@ class PowerControlCardState extends State<PowerControlCard> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
+
     return Card(
       elevation: 0,
-      color: cardBackground,
+      color: colors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: amethystAccent.withValues(alpha: 0.2)),
+        side: BorderSide(color: colors.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),

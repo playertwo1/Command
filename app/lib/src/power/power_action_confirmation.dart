@@ -3,8 +3,6 @@ import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'power_card_colors.dart';
-
 /// Shows a confirmation dialog for a protected power/display/lid action and,
 /// when confirmed and [canExecute] is true, authorizes it via [guard].
 Future<bool> confirmProtectedPowerAction({
@@ -18,75 +16,76 @@ Future<bool> confirmProtectedPowerAction({
   required String guardActionTitle,
   bool canExecute = true,
 }) async {
-  final accent = PowerCardColors.accentOf(context);
-  final warningColor = PowerCardColors.warningOf(context);
-
   final confirmed = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: PowerCardColors.dialogBackground,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: Text(
-        title,
-        style: const TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.bold,
+    builder: (ctx) {
+      final scheme = Theme.of(ctx).colorScheme;
+      final colors = CommandColors.of(ctx);
+      return AlertDialog(
+        backgroundColor: colors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          title,
+          style: TextStyle(
+            color: colors.foreground,
+            fontWeight: FontWeight.bold,
+          ),
         ),
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            headerText,
-            style: TextStyle(
-              color: accent,
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            description,
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 13,
-              height: 1.3,
-            ),
-          ),
-          if (warningText != null) ...[
-            const SizedBox(height: 8),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Text(
-              warningText,
-              style: TextStyle(color: warningColor, fontSize: 12, height: 1.3),
+              headerText,
+              style: TextStyle(
+                color: scheme.primary,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
             ),
+            const SizedBox(height: 10),
+            Text(
+              description,
+              style: TextStyle(
+                color: colors.muted,
+                fontSize: 13,
+                height: 1.3,
+              ),
+            ),
+            if (warningText != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                warningText,
+                style: TextStyle(color: colors.warning, fontSize: 12, height: 1.3),
+              ),
+            ],
           ],
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(
-            tr('Cancelar'),
-            style: const TextStyle(color: Colors.white60),
-          ),
         ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: accent,
-            foregroundColor: Colors.black,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              tr('Cancelar'),
+              style: TextStyle(color: colors.muted),
             ),
           ),
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: Text(
-            confirmLabel,
-            style: const TextStyle(fontWeight: FontWeight.bold),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(
+              confirmLabel,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
-        ),
-      ],
-    ),
+        ],
+      );
+    },
   );
 
   if (confirmed != true || !canExecute || !context.mounted) return false;

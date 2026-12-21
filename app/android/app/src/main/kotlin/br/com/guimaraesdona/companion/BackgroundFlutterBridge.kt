@@ -54,10 +54,14 @@ object BackgroundFlutterBridge {
         action: String,
         routineId: String? = null,
         showToast: Boolean = false,
+        suppressForegroundNotification: Boolean = false,
         onComplete: (ActionResult) -> Unit = {},
     ) {
         val appContext = context.applicationContext
-        val args = mutableMapOf<String, Any?>("action" to action)
+        val args = mutableMapOf<String, Any?>(
+            "action" to action,
+            "suppressForegroundNotification" to suppressForegroundNotification,
+        )
         if (!routineId.isNullOrBlank()) {
             args["routineId"] = routineId
         }
