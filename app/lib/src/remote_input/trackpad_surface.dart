@@ -82,15 +82,22 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final colors = CommandColors.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cmd = CommandTheme.of(context);
+    final touchIconColor = ensureMinContrast(
+      scheme.primary,
+      cmd.surface,
+      minRatio: kWcagMinNonTextContrast,
+    );
     final directTouchMode = widget.gestureController.directTouchMode;
     final isDragLocked = widget.gestureController.isDragLocked;
     final tapRipplePosition = widget.gestureController.tapRipplePosition;
     final orientation = MediaQuery.maybeOrientationOf(context);
+    final colors = CommandColors.of(context);
     final warningOnOverlay = ensureMinContrast(
-      colors.warning,
-      colors.scrim,
+      cmd.warning,
+      colors.mediaCanvas,
       minRatio: kWcagMinNormalTextContrast,
     );
 
@@ -124,7 +131,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
               );
               final focusRingColor = AccessibleSurface.resolveFocusColor(
                 context,
-                backgroundColor: colors.canvas,
+                backgroundColor: theme.scaffoldBackgroundColor,
               );
 
               return Stack(
@@ -225,9 +232,9 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                             child: Container(
                               clipBehavior: Clip.antiAlias,
                               decoration: BoxDecoration(
-                                color: colors.surface,
+                                color: cmd.surface,
                                 borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: colors.border),
+                                border: Border.all(color: cmd.border),
                               ),
                               child: Stack(
                                 fit: StackFit.expand,
@@ -296,7 +303,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                                 Text(
                                                   tr('Aguardando transmissão da tela...'),
                                                   style: TextStyle(
-                                                    color: colors.muted,
+                                                    color: cmd.muted,
                                                     fontSize: 13,
                                                   ),
                                                 ),
@@ -304,17 +311,13 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                                 Icon(
                                                   Icons.touch_app,
                                                   size: 40,
-                                                  color: ensureMinContrast(
-                                                    scheme.primary,
-                                                    colors.surface,
-                                                    minRatio: kWcagMinNonTextContrast,
-                                                  ),
+                                                  color: touchIconColor,
                                                 ),
                                                 const SizedBox(height: 8),
                                                 Text(
                                                   tr('Trackpad Tátil'),
                                                   style: TextStyle(
-                                                    color: colors.muted,
+                                                    color: cmd.muted,
                                                     fontSize: 14,
                                                     fontWeight: FontWeight.w500,
                                                   ),
@@ -326,7 +329,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                                   style: TextStyle(
                                                     color: ensureMinContrast(
                                                       scheme.onSurfaceVariant,
-                                                      colors.surface,
+                                                      cmd.surface,
                                                       minRatio: kWcagMinNormalTextContrast,
                                                     ),
                                                     fontSize: 12,
@@ -422,10 +425,10 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                               decoration: BoxDecoration(
-                                color: colors.scrim,
+                                color: cmd.surface.withValues(alpha: 0.85),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                  color: colors.success.withValues(alpha: 0.4),
+                                  color: cmd.success.withValues(alpha: 0.4),
                                 ),
                               ),
                               child: Text(
@@ -435,8 +438,8 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                         'received': widget.streamController.fps,
                                       })
                                     : '${widget.streamController.fps} FPS',
-                                style: TextStyle(
-                                  color: colors.success,
+                                style: cmd.telemetryStyle.copyWith(
+                                  color: cmd.success,
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -451,17 +454,17 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                 : tr('Modo: Trackpad. Alternar para Toque Direto'),
                             excludeSemantics: true,
                             borderRadius: BorderRadius.circular(10),
-                            focusBackgroundColor: colors.scrim,
+                            focusBackgroundColor: cmd.surface,
                             onTap: widget.gestureController.toggleDirectTouchMode,
                             child: Container(
                               constraints: const BoxConstraints(minHeight: 28),
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                               decoration: BoxDecoration(
-                                color: colors.scrim,
+                                color: cmd.surface.withValues(alpha: 0.88),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
                                   color: directTouchMode
-                                      ? colors.success.withValues(alpha: 0.6)
+                                      ? cmd.success.withValues(alpha: 0.6)
                                       : scheme.primary.withValues(alpha: 0.6),
                                 ),
                               ),
@@ -472,7 +475,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                     directTouchMode ? Icons.touch_app : Icons.mouse,
                                     size: 13,
                                     color: directTouchMode
-                                        ? colors.success
+                                        ? cmd.success
                                         : scheme.primary,
                                   ),
                                   const SizedBox(width: 4),
@@ -480,7 +483,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                     directTouchMode ? tr('Toque Direto') : 'Trackpad',
                                     style: TextStyle(
                                       color: directTouchMode
-                                          ? colors.success
+                                          ? cmd.success
                                           : scheme.primary,
                                       fontSize: 12,
                                       letterSpacing: 0,
