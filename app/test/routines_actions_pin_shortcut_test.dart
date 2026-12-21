@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/actions_page.dart';
@@ -12,6 +14,7 @@ import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -661,5 +664,158 @@ void main() {
 
       expect(client.executedRoutineIds, ['preset_dev_orbit']);
     });
+
+    testWidgets(
+      'PcRoutinesCard exposes isLiveRegion and announces offline, loading, error, and empty states with appropriate assertiveness without stealing focus',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+
+        final announcements = <Map<String, dynamic>>[];
+        tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          (dynamic message) async {
+            if (message is Map && message['type'] == 'announce') {
+              announcements.add(
+                Map<String, dynamic>.from(message['data'] as Map),
+              );
+            }
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger
+              .setMockDecodedMessageHandler<dynamic>(
+            SystemChannels.accessibility,
+            null,
+          );
+        });
+
+        final guard = BiometricGuardService(
+          secureStorage: _InMemorySecureStorage(),
+        );
+        await guard.load();
+        final focusNode = FocusNode();
+        addTearDown(focusNode.dispose);
+
+        // 1. Offline state (client == null) -> assertive.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  TextButton(
+                    focusNode: focusNode,
+                    onPressed: () {},
+                    child: const Text('Keep Focus'),
+                  ),
+                  PcRoutinesCard(client: null, guardService: guard),
+                ],
+              ),
+            ),
+          ),
+        );
+        focusNode.requestFocus();
+        await tester.pump();
+        expect(focusNode.hasFocus, isTrue);
+        expect(
+          tester.getSemantics(find.byType(AccessibleStatusRegion)),
+          matchesSemantics(isLiveRegion: true),
+        );
+        expect(
+          announcements.last['message'],
+          'Nenhum PC conectado para carregar rotinas.',
+        );
+        expect(
+          announcements.last['assertiveness'],
+          Assertiveness.assertive.index,
+        );
+
+        // 2. Loading (polite) -> Error (assertive).
+        final errorCompleter = Completer<List<RoutineDefinitionData>>();
+        final controllableClient = _ControllableRoutinesClient(
+          () => errorCompleter.future,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  TextButton(
+                    focusNode: focusNode,
+                    onPressed: () {},
+                    child: const Text('Keep Focus'),
+                  ),
+                  PcRoutinesCard(
+                    client: controllableClient,
+                    guardService: guard,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(focusNode.hasFocus, isTrue);
+        expect(announcements.last['message'], 'Carregando rotinas…');
+        expect(announcements.last['assertiveness'], isNull);
+
+        errorCompleter.completeError(Exception('boom'));
+        await tester.pumpAndSettle();
+        expect(focusNode.hasFocus, isTrue);
+        expect(
+          tester.getSemantics(find.byType(AccessibleStatusRegion)),
+          matchesSemantics(isLiveRegion: true),
+        );
+        expect(
+          announcements.last['assertiveness'],
+          Assertiveness.assertive.index,
+        );
+
+        // 3. Empty state -> polite.
+        final emptyClient = _ControllableRoutinesClient(() async => const []);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  TextButton(
+                    focusNode: focusNode,
+                    onPressed: () {},
+                    child: const Text('Keep Focus'),
+                  ),
+                  PcRoutinesCard(client: emptyClient, guardService: guard),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(focusNode.hasFocus, isTrue);
+        expect(
+          tester.getSemantics(find.byType(AccessibleStatusRegion)),
+          matchesSemantics(isLiveRegion: true),
+        );
+        expect(
+          announcements.last['message'],
+          'Nenhuma rotina configurada no PC ainda. Crie a primeira com "Nova Rotina".',
+        );
+        expect(announcements.last['assertiveness'], isNull);
+        handle.dispose();
+      },
+    );
   });
+}
+
+class _ControllableRoutinesClient extends CommandClient {
+  _ControllableRoutinesClient(this._loader)
+      : super(baseUrl: 'http://127.0.0.1:4787');
+
+  final Future<List<RoutineDefinitionData>> Function() _loader;
+
+  @override
+  Future<List<RoutineDefinitionData>> getRoutines() => _loader();
 }

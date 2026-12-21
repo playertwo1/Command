@@ -359,12 +359,25 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
               Icon(Icons.flash_on_outlined, color: scheme.primary, size: 22),
               const SizedBox(width: 10),
               Expanded(
-                child: TextField(
+                child: LabeledTextField(
                   controller: _controller,
+                  labelText: tr('Comando rápido'),
+                  hintText: tr(
+                    'Comando rápido (ex: abrir obsidian, capturar tela)...',
+                  ),
                   style: TextStyle(color: scheme.onSurface, fontSize: 14),
                   decoration: InputDecoration(
-                    hintText: tr(
-                      'Comando rápido (ex: abrir obsidian, capturar tela)...',
+                    labelStyle: TextStyle(
+                      color: ensureMinContrast(
+                        cmd.muted,
+                        cmd.surface,
+                        minRatio: kWcagMinNormalTextContrast,
+                      ),
+                      fontSize: 12,
+                    ),
+                    floatingLabelStyle: TextStyle(
+                      color: scheme.primary,
+                      fontSize: 12,
                     ),
                     hintStyle: TextStyle(
                       color: ensureMinContrast(
