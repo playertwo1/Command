@@ -226,4 +226,51 @@ void main() {
       expect(pcs.single.apiKey, 'mdns-paired-api-key');
     },
   );
+
+  testWidgets(
+    'mobile ConfigPage hides manual IP field and Salvar button, promotes Parear (QR) to FilledButton, and shows QR-only helper caption',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: ConfigPage()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('IP do Servidor'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Salvar'), findsNothing);
+
+      final pairBtnFinder = find.byKey(const ValueKey('config_pair_qr_button'));
+      expect(pairBtnFinder, findsOneWidget);
+      expect(tester.widget(pairBtnFinder), isA<FilledButton>());
+      expect(find.text('Pesquisar Servidor'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('config_troubleshooter_button')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'mobile _saveAndGoBack blocks unpinned IP before PcStore.upsert and does not trigger legacy_repair_banner',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: ConfigPage()),
+      );
+      await tester.pumpAndSettle();
+
+      final state = tester.state<ConfigPageState>(find.byType(ConfigPage));
+      await state.saveManualIpForTest('192.168.1.99');
+      await tester.pumpAndSettle();
+
+      expect(await PcStore.load(), isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(Constants.ipAddrKey), isNull);
+      expect(prefs.getString(Constants.portKey), isNull);
+      expect(find.byKey(const Key('legacy_repair_banner')), findsNothing);
+      expect(
+        find.textContaining('Pareie pelo QR no PC para ativar HTTPS seguro'),
+        findsOneWidget,
+      );
+    },
+  );
 }

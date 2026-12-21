@@ -713,6 +713,8 @@ const Map<String, String> enScreens = {
       'No saved or discovered PC IP to test /api/ping.',
   'Pareie o PC pelo QR Code na bandeja do Windows ou informe o IP manualmente em Configurações.':
       'Pair the PC using the QR Code in the Windows tray or enter the IP manually in Settings.',
+  'Abra Configurações e pareie o PC pelo QR Code exibido na bandeja do Windows.':
+      'Open Settings and pair the PC using the QR Code shown in the Windows tray.',
   'Verificando porta HTTPS {port}…': 'Checking HTTPS port {port}…',
   'Sem endereço do PC para verificar a porta HTTPS 4788.':
       'No PC address available to check HTTPS port 4788.',
@@ -731,6 +733,8 @@ const Map<String, String> enScreens = {
       'No saved PC IP to compare subnets.',
   'Escaneie o QR Code na bandeja do Windows ou digite o IP do PC em Configurações.':
       'Scan the QR Code in the Windows tray or enter the PC IP in Settings.',
+  'Abra Configurações e escaneie o QR Code exibido na bandeja do Windows para parear o PC.':
+      'Open Settings and scan the QR Code shown in the Windows tray to pair the PC.',
   'O IP salvo pertence à rede Tailscale (CGNAT 100.64.x.x); comparação de sub-rede LAN não se aplica.':
       'The saved IP belongs to the Tailscale network (CGNAT 100.64.x.x); LAN subnet comparison does not apply.',
   'Não foi possível comparar a sub-rede sem o IP Wi-Fi local.':
@@ -765,6 +769,8 @@ const Map<String, String> enScreens = {
       'Could not connect to the /api/ping endpoint.',
   'Confirme o IP do PC em Configurações e verifique se o Command Bridge está aberto.':
       'Confirm the PC IP in Settings and verify that Command Bridge is running.',
+  'Verifique se o Command Bridge está aberto no PC e refaça o pareamento pelo QR Code em Configurações.':
+      'Check that Command Bridge is open on the PC and pair again using the QR Code in Settings.',
   'Porta HTTPS {port} acessível ({ms} ms).':
       'HTTPS port {port} reachable ({ms} ms).',
   'Conexão recusada na porta HTTPS {port}.':
@@ -1045,6 +1051,40 @@ const Map<String, String> enScreens = {
       '{targetName} is responding again on the paired connection.',
   'Pedido enviado para {targetName}, mas sem confirmação após {maxAttempts} verificações. Enviar o pacote não garante que o PC acordou.':
       'Request sent to {targetName}, with no confirmation after {maxAttempts} checks. Sending the packet does not guarantee the PC woke up.',
+
+  // Share Push (PC -> Celular)
+  'Arquivo recebido de {host}': 'File received from {host}',
+  'Link recebido de {host}': 'Link received from {host}',
+  'Abrir': 'Open',
+  'Copiar': 'Copy',
+  'Notificação de compartilhamento inválida.': 'Invalid share notification.',
+  'Este envio expirou ou não está mais disponível.': 'This share expired or is no longer available.',
+  'Tipo de compartilhamento não suportado.': 'Unsupported share type.',
+  'Link bloqueado: apenas URLs http e https são permitidas.': 'Link blocked: only http and https URLs are allowed.',
+  'Link copiado para a área de transferência.': 'Link copied to clipboard.',
+  'Não foi possível abrir o link no navegador.': 'Could not open the link in the browser.',
+  'Link aberto no navegador.': 'Link opened in browser.',
+  'Dados do arquivo recebido estão incompletos.': 'Received file payload is incomplete.',
+  'Falha na verificação SHA-256 do arquivo baixado.': 'SHA-256 verification failed for the downloaded file.',
+  'Arquivo recebido do PC: {name}': 'File received from PC: {name}',
+  '{name} baixado e verificado com sucesso.': '{name} downloaded and verified successfully.',
+  'Não foi possível baixar o arquivo do PC. O link pode ter expirado.': 'Could not download the file from the PC. The link may have expired.',
+  'Enviar para o celular': 'Send to phone',
+  'Link (URL)': 'Link (URL)',
+  'Arquivo local': 'Local file',
+  'Endereço (http ou https)': 'Address (http or https)',
+  'Caminho local do arquivo no PC': 'Local file path on PC',
+  'Validado com SHA-256 e token temporário de 10 minutos.': 'Verified with SHA-256 and a 10-minute temporary token.',
+  'ID do dispositivo (opcional)': 'Device ID (optional)',
+  'Deixe vazio para todos os celulares conectados': 'Leave empty for all connected phones',
+  'Requer o navegador aberto localmente neste PC (loopback).': 'Requires the browser to be opened locally on this PC (loopback).',
+  'Enviar agora': 'Send now',
+  'Informe uma URL válida iniciada com http:// ou https://.': 'Enter a valid URL starting with http:// or https://.',
+  'Informe o caminho completo de um arquivo neste PC.': 'Enter the full path of a file on this PC.',
+  'Arquivo "{name}" enviado para o celular (válido por 10 min).': 'File "{name}" sent to phone (valid for 10 min).',
+  'Link enviado para o celular.': 'Link sent to phone.',
+  'Não foi possível enviar para o celular.': 'Could not send to phone.',
+  'O envio para o celular só pode ser iniciado localmente neste PC.': 'Send to phone can only be started locally on this PC.',
 
   // Multi-monitor display switcher
   'Selecionar monitor': 'Select display',
