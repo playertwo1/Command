@@ -95,8 +95,8 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                           Flexible(
                             child: Text(
                               tr('Tela ao Vivo'),
-                              overflow: TextOverflow.ellipsis,
                               maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.bold,
                               ),

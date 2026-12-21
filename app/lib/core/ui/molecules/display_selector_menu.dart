@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../command_client/models/display_models.dart';
 import '../../i18n/i18n.dart';
-import '../../theme/command_colors.dart';
+import '../../theme/command_theme.dart';
 
 /// Composable multi-monitor display selector menu molecule.
 ///
@@ -40,7 +40,7 @@ class DisplaySelectorMenu extends StatelessWidget {
     }
 
     final scheme = Theme.of(context).colorScheme;
-    final colors = showLeadingMonitorIcon ? CommandColors.of(context) : null;
+    final cmd = showLeadingMonitorIcon ? CommandTheme.of(context) : null;
     final primaryLabel = tr('Principal');
 
     return PopupMenuButton<DisplayInfo>(
@@ -56,7 +56,7 @@ class DisplaySelectorMenu extends StatelessWidget {
             isSelected: display.id == activeDisplay.id,
             label: display.menuLabel(primaryLabel: primaryLabel),
             scheme: scheme,
-            colors: colors,
+            cmd: cmd,
           ),
       ],
       child: triggerBuilder(context, activeDisplay),
@@ -68,10 +68,10 @@ class DisplaySelectorMenu extends StatelessWidget {
     required bool isSelected,
     required String label,
     required ColorScheme scheme,
-    required CommandColors? colors,
+    required CommandTheme? cmd,
   }) {
     if (showLeadingMonitorIcon) {
-      final resolvedColors = colors!;
+      final resolvedCmd = cmd!;
       return PopupMenuItem<DisplayInfo>(
         value: display,
         child: Row(
@@ -79,15 +79,14 @@ class DisplaySelectorMenu extends StatelessWidget {
             Icon(
               Icons.monitor,
               size: 16,
-              color: isSelected ? scheme.primary : resolvedColors.muted,
+              color: isSelected ? scheme.primary : resolvedCmd.muted,
             ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 label,
                 style: TextStyle(
-                  color:
-                      isSelected ? scheme.primary : resolvedColors.foreground,
+                  color: isSelected ? scheme.primary : scheme.onSurface,
                   fontWeight:
                       isSelected ? FontWeight.bold : FontWeight.normal,
                   fontSize: 13,
