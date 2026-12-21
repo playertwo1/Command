@@ -287,6 +287,12 @@ const Map<String, String> enScreens = {
   'Clique Direito': 'Right Click',
   'Digite o texto para enviar ao PC...': 'Type text to send to the PC...',
   'Digite aqui — enviado em tempo real ao PC...': 'Type here — sent live to the PC...',
+  'Digitação ao vivo': 'Live typing',
+  'Digitação ao vivo para o PC': 'Live typing to PC',
+  'Texto para enviar ao PC': 'Text to send to PC',
+  'Comando rápido': 'Quick command',
+  'Permissão do dispositivo': 'Device permission',
+  'Permissão do dispositivo {device}': 'Device permission for {device}',
   'Compor': 'Compose',
   'Enviar texto': 'Send text',
   'Trackpad & Teclado': 'Trackpad & Keyboard',
@@ -460,6 +466,12 @@ const Map<String, String> enScreens = {
   'Delay após ação: {delayMs} ms': 'Delay after action: {delayMs} ms',
   'Aplicativo a Encerrar': 'App to Close',
   'Aplicativo a Iniciar': 'App to Start',
+  'Mover passo {n} para cima': 'Move step {n} up',
+  'Mover passo {n} para baixo': 'Move step {n} down',
+  'Arrastar para reordenar passo {n}': 'Drag to reorder step {n}',
+  'Personalizado': 'Custom',
+  'A rotina tem mudanças que ainda não foram salvas.': 'The routine has unsaved changes.',
+  'Não foi possível carregar os aplicativos do PC. Usando lista padrão.': 'Could not load apps from the PC. Using default list.',
   'Não foi possível ler as rotinas dos dois PCs.': 'Could not read the routines from both PCs.',
   'Rotina ausente em {pcName}.': 'Routine missing on {pcName}.',
   'As definições diferem entre {pcName} e {pcName2}.': 'The definitions differ between {pcName} and {pcName2}.',
@@ -1008,6 +1020,10 @@ const Map<String, String> enScreens = {
       '{targetName} is responding again on the paired connection.',
   'Pedido enviado para {targetName}, mas sem confirmação após {maxAttempts} verificações. Enviar o pacote não garante que o PC acordou.':
       'Request sent to {targetName}, with no confirmation after {maxAttempts} checks. Sending the packet does not guarantee the PC woke up.',
+
+  // Multi-monitor display switcher
+  'Selecionar monitor': 'Select display',
+  'Principal': 'Primary',
 
   // Dispositivos Pareados (Centro de Segurança)
   'Gerenciar Dispositivos Pareados': 'Manage Paired Devices',

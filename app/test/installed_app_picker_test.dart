@@ -568,6 +568,74 @@ void main() {
     expect(find.text('App B — Win32'), findsOneWidget);
     expect(find.text('Favoritos'), findsNothing);
   });
+
+  testWidgets(
+    'search input exposes persistent localized label and clear button announces clear-search tooltip instead of Fechar',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      addTearDown(() => AppLanguage.choice.value = 'auto');
+      AppLanguage.choice.value = 'en';
+      SharedPreferences.setMockInitialValues({});
+
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () {
+                    showDialog<FieldOption>(
+                      context: context,
+                      builder: (_) => const InstalledAppPickerDialog(
+                        apps: apps,
+                        translate: tr,
+                      ),
+                    );
+                  },
+                  child: const Text('Open picker'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open picker'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(LabeledTextField), findsOneWidget);
+        final field = tester.widget<TextField>(find.byType(TextField));
+        expect(field.decoration?.labelText, 'Search apps');
+
+        await tester.enterText(find.byType(TextField), 'Notepad');
+        await tester.pumpAndSettle();
+
+        final editable = find.descendant(
+          of: find.byType(LabeledTextField),
+          matching: find.byType(EditableText),
+        );
+        final searchSemantics = tester.getSemantics(editable);
+        expect(searchSemantics.label, contains('Search apps'));
+        expect(searchSemantics.flagsCollection.isTextField, isTrue);
+
+        // Clear button uses AccessibleIconButton with Clear search tooltip, not Close/Fechar.
+        final clearButton = find.ancestor(
+          of: find.byIcon(Icons.clear),
+          matching: find.byType(AccessibleIconButton),
+        );
+        expect(clearButton, findsOneWidget);
+        expect(find.byTooltip('Clear search'), findsOneWidget);
+        expect(find.byTooltip('Close'), findsNothing);
+        expect(find.byTooltip('Fechar'), findsNothing);
+        expect(tester.getSemantics(clearButton).label, contains('Clear search'));
+
+        await tester.tap(clearButton);
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, isEmpty);
+      } finally {
+        handle.dispose();
+      }
+    },
+  );
 }
 
 class _StatusClient extends CommandClient {

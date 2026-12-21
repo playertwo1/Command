@@ -10,16 +10,18 @@ class ScreenshotsClient {
 
   ScreenshotsClient(this._transport);
 
-  /// Solicita uma captura manual do monitor principal no PC.
+  /// Solicita uma captura manual de tela no PC (monitor principal ou displayId informado).
   Future<ScreenshotInfo> captureScreenshot({
     required String requestId,
     String? deviceId,
+    String? displayId,
   }) async {
     final response = await _transport.dio.post(
       '/api/screenshots/capture',
       data: {
         'requestId': requestId,
         if (deviceId != null) 'deviceId': deviceId,
+        if (displayId != null && displayId.isNotEmpty) 'displayId': displayId,
       },
     );
     return ScreenshotInfo.fromJson(response.data as Map<String, dynamic>);

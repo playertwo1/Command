@@ -240,6 +240,8 @@ class _TrackpadPageState extends State<TrackpadPage>
             streamPreset: _streamController.preset,
             activePc: _sessionCoordinator.activePc,
             availablePcs: _sessionCoordinator.availablePcs,
+            displays: _sessionCoordinator.displays,
+            selectedDisplayId: _sessionCoordinator.selectedDisplayId,
             status: _sessionCoordinator.status,
             onSelectPreset: _sessionCoordinator.setStreamPreset,
             onToggleStream: _sessionCoordinator.toggleStream,
@@ -247,6 +249,10 @@ class _TrackpadPageState extends State<TrackpadPage>
             onSelectPc: (pc) {
               _viewportController.reset();
               unawaited(_sessionCoordinator.switchPc(pc));
+            },
+            onSelectDisplay: (display) {
+              _viewportController.reset();
+              _sessionCoordinator.selectDisplay(display.id);
             },
           ),
           body: SafeArea(

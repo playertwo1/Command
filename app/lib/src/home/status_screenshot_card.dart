@@ -15,6 +15,9 @@ class StatusScreenshotCard extends StatelessWidget {
   final String? error;
   final VoidCallback? onCapture;
   final bool capturedViaShortcut;
+  final List<DisplayInfo> displays;
+  final String? selectedDisplayId;
+  final ValueChanged<DisplayInfo>? onSelectDisplay;
 
   const StatusScreenshotCard({
     super.key,
@@ -24,7 +27,23 @@ class StatusScreenshotCard extends StatelessWidget {
     required this.error,
     required this.onCapture,
     this.capturedViaShortcut = false,
+    this.displays = const [],
+    this.selectedDisplayId,
+    this.onSelectDisplay,
   });
+
+  DisplayInfo? get _activeDisplay {
+    if (displays.isEmpty) return null;
+    if (selectedDisplayId != null && selectedDisplayId!.isNotEmpty) {
+      for (final d in displays) {
+        if (d.id == selectedDisplayId) return d;
+      }
+    }
+    for (final d in displays) {
+      if (d.isPrimary) return d;
+    }
+    return displays.first;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,28 +66,102 @@ class StatusScreenshotCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.photo_camera_outlined,
-                      size: 20,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      tr('Captura de Tela'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.photo_camera_outlined,
+                        size: 20,
+                        color: theme.colorScheme.primary,
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          tr('Captura de Tela'),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (displays.length > 1 && onSelectDisplay != null)
+                      PopupMenuButton<DisplayInfo>(
+                        key: const Key('screenshot-display-selector'),
+                        tooltip: tr('Selecionar monitor'),
+                        onSelected: onSelectDisplay,
+                        itemBuilder: (context) => [
+                          for (final display in displays)
+                            PopupMenuItem<DisplayInfo>(
+                              value: display,
+                              child: Row(
+                                children: [
+                                  if (display.id == _activeDisplay?.id)
+                                    Icon(
+                                      Icons.check,
+                                      size: 16,
+                                      color: theme.colorScheme.primary,
+                                    )
+                                  else
+                                    const SizedBox(width: 16),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      display.isPrimary
+                                          ? '${display.name} (${tr("Principal")}) · ${display.resolutionLabel}'
+                                          : '${display.name} · ${display.resolutionLabel}',
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.monitor,
+                                size: 14,
+                                color: theme.colorScheme.primary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _activeDisplay?.name ?? 'Monitor 1',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const Icon(Icons.arrow_drop_down, size: 14),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (lastScreenshot != null && !capturing)
+                      IconButton(
+                        icon: const Icon(Icons.refresh, size: 20),
+                        tooltip: tr('Nova Captura'),
+                        onPressed: onCapture,
+                      ),
                   ],
                 ),
-                if (lastScreenshot != null && !capturing)
-                  IconButton(
-                    icon: const Icon(Icons.refresh, size: 20),
-                    tooltip: tr('Nova Captura'),
-                    onPressed: onCapture,
-                  ),
               ],
             ),
             const SizedBox(height: 6),
