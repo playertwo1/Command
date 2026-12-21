@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Text;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -53,42 +54,90 @@ namespace Command.Services
             try
             {
                 var sw = new Stopwatch();
+                var lengthHeaderBuffer = new byte[16];
+                var streamingProvider = _captureProvider as IStreamingDesktopCaptureProvider;
 
                 while (!cancellationToken.IsCancellationRequested)
                 {
-                    byte[]? frameBytes = null;
-
-                    var sessionState = await _captureProvider.CheckSessionStateAsync(cancellationToken);
-
-                    if (sessionState != DesktopSessionState.Ready)
+                    if (streamingProvider != null)
                     {
-                        frameBytes = CreateInfoFrame(sessionState, (int)(1280 * scale), (int)(720 * scale));
-                        await WriteFrameAsync(outputStream, frameBytes, cancellationToken);
-                        await Task.Delay(1000, cancellationToken);
-                        continue;
+                        sw.Restart();
+                        StreamCaptureResult captureResult = default;
+                        byte[]? fallbackInfoFrame = null;
+                        bool hasCaptureResult = false;
+                        try
+                        {
+                            captureResult = await streamingProvider.CaptureStreamFrameAsync(
+                                scale, quality, maxShortSide, displayId, cancellationToken);
+                            hasCaptureResult = true;
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            _logger.LogWarning(ex, "Erro pontual durante captura de frame de tela: {Message}", ex.Message);
+                            fallbackInfoFrame = CreateInfoFrame(DesktopSessionState.NotInteractive, (int)(1280 * scale), (int)(720 * scale));
+                        }
+
+                        using (captureResult)
+                        {
+                            if (hasCaptureResult && captureResult.SessionState != DesktopSessionState.Ready)
+                            {
+                                var infoFrame = CreateInfoFrame(captureResult.SessionState, (int)(1280 * scale), (int)(720 * scale));
+                                await WriteFrameAsync(outputStream, infoFrame, lengthHeaderBuffer, cancellationToken);
+                                await Task.Delay(1000, cancellationToken);
+                                continue;
+                            }
+
+                            var frameMemory = fallbackInfoFrame != null
+                                ? new ReadOnlyMemory<byte>(fallbackInfoFrame)
+                                : captureResult.FrameBytes;
+
+                            var captureTime = sw.Elapsed;
+                            if (!frameMemory.IsEmpty)
+                            {
+                                // Backpressure: capture again only after the current frame is flushed.
+                                cancellationToken.ThrowIfCancellationRequested();
+                                await WriteFrameAsync(outputStream, frameMemory, lengthHeaderBuffer, cancellationToken);
+                                _logger.LogTrace("MJPEG: captura e JPEG {CaptureMs:F1} ms, envio {SendMs:F1} ms, {Bytes} bytes",
+                                    captureTime.TotalMilliseconds, (sw.Elapsed - captureTime).TotalMilliseconds, frameMemory.Length);
+                            }
+                        }
                     }
+                    else
+                    {
+                        byte[]? frameBytes = null;
 
-                    sw.Restart();
-                    try
-                    {
-                        frameBytes = string.IsNullOrWhiteSpace(displayId)
-                            ? await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, cancellationToken)
-                            : await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, displayId, cancellationToken);
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        _logger.LogWarning(ex, "Erro pontual durante captura de frame de tela: {Message}", ex.Message);
-                        frameBytes = CreateInfoFrame(DesktopSessionState.NotInteractive, (int)(1280 * scale), (int)(720 * scale));
-                    }
+                        var sessionState = await _captureProvider.CheckSessionStateAsync(cancellationToken);
 
-                    var captureTime = sw.Elapsed;
-                    if (frameBytes.Length > 0)
-                    {
-                        // Backpressure: capture again only after the current frame is flushed.
-                        cancellationToken.ThrowIfCancellationRequested();
-                        await WriteFrameAsync(outputStream, frameBytes, cancellationToken);
-                        _logger.LogTrace("MJPEG: captura e JPEG {CaptureMs:F1} ms, envio {SendMs:F1} ms, {Bytes} bytes",
-                            captureTime.TotalMilliseconds, (sw.Elapsed - captureTime).TotalMilliseconds, frameBytes.Length);
+                        if (sessionState != DesktopSessionState.Ready)
+                        {
+                            frameBytes = CreateInfoFrame(sessionState, (int)(1280 * scale), (int)(720 * scale));
+                            await WriteFrameAsync(outputStream, frameBytes, lengthHeaderBuffer, cancellationToken);
+                            await Task.Delay(1000, cancellationToken);
+                            continue;
+                        }
+
+                        sw.Restart();
+                        try
+                        {
+                            frameBytes = string.IsNullOrWhiteSpace(displayId)
+                                ? await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, cancellationToken)
+                                : await _captureProvider.CapturePreviewAsync(scale, quality, maxShortSide, displayId, cancellationToken);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            _logger.LogWarning(ex, "Erro pontual durante captura de frame de tela: {Message}", ex.Message);
+                            frameBytes = CreateInfoFrame(DesktopSessionState.NotInteractive, (int)(1280 * scale), (int)(720 * scale));
+                        }
+
+                        var captureTime = sw.Elapsed;
+                        if (frameBytes.Length > 0)
+                        {
+                            // Backpressure: capture again only after the current frame is flushed.
+                            cancellationToken.ThrowIfCancellationRequested();
+                            await WriteFrameAsync(outputStream, frameBytes, lengthHeaderBuffer, cancellationToken);
+                            _logger.LogTrace("MJPEG: captura e JPEG {CaptureMs:F1} ms, envio {SendMs:F1} ms, {Bytes} bytes",
+                                captureTime.TotalMilliseconds, (sw.Elapsed - captureTime).TotalMilliseconds, frameBytes.Length);
+                        }
                     }
 
                     var remaining = frameInterval - sw.Elapsed;
@@ -107,11 +156,18 @@ namespace Command.Services
             }
         }
 
-        private static async Task WriteFrameAsync(Stream outputStream, byte[] frameBytes, CancellationToken cancellationToken)
+        private static async Task WriteFrameAsync(Stream outputStream, ReadOnlyMemory<byte> frameBytes, byte[] lengthHeaderBuffer, CancellationToken cancellationToken)
         {
             await outputStream.WriteAsync(BoundaryBytes, cancellationToken);
-            byte[] lengthHeader = Encoding.ASCII.GetBytes(frameBytes.Length.ToString());
-            await outputStream.WriteAsync(lengthHeader, cancellationToken);
+            if (!Utf8Formatter.TryFormat(frameBytes.Length, lengthHeaderBuffer, out int lengthHeaderLen))
+            {
+                byte[] fallbackLength = Encoding.ASCII.GetBytes(frameBytes.Length.ToString());
+                await outputStream.WriteAsync(fallbackLength, cancellationToken);
+            }
+            else
+            {
+                await outputStream.WriteAsync(lengthHeaderBuffer.AsMemory(0, lengthHeaderLen), cancellationToken);
+            }
             await outputStream.WriteAsync(HeaderEndBytes, cancellationToken);
             await outputStream.WriteAsync(frameBytes, cancellationToken);
             await outputStream.FlushAsync(cancellationToken);
