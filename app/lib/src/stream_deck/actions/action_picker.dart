@@ -4,6 +4,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
+import 'package:command/src/stream_deck/actions/editors/hotkey_action_editor.dart';
 import 'package:command/src/stream_deck/actions/schema_action_form.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,6 +29,9 @@ class ActionPicker extends StatefulWidget {
   /// Rótulo do seletor; null = "Ação".
   final String? label;
 
+  /// Tipos ocultos do seletor (ex.: `{'multi'}` dentro do editor de passos).
+  final Set<String> excludeTypes;
+
   const ActionPicker({
     super.key,
     required this.initial,
@@ -38,6 +42,7 @@ class ActionPicker extends StatefulWidget {
     this.profiles = const [],
     this.activeProfileId,
     this.label,
+    this.excludeTypes = const {},
   });
 
   /// Abrir app, atalho, ativar janela e HTTP executam código (ou acessam a rede) a
@@ -47,26 +52,47 @@ class ActionPicker extends StatefulWidget {
   static const privilegedTypes = {
     'hotkey',
     'launch_app',
-    'launchApp',
+    'launchapp',
     'activatewindow',
     'http',
   };
 
   static bool isPrivilegedType(String type) =>
-      privilegedTypes.contains(type) ||
+      privilegedTypes.contains(type.toLowerCase()) ||
       (ActionCatalog.instance.find(type)?.privileged ?? false);
+
+  /// Atalho no formato da allowlist do PC (ex.: Ctrl+C, Win+D, F5) não é privilegiado.
+  static bool isAllowlistedHotkey(DeckAction? action) {
+    if (action == null || action.type.toLowerCase() != 'hotkey') return false;
+    return parseAllowlistedHotkey(action.parameters['keys'] ?? '') != null;
+  }
 
   static bool isPrivileged(DeckAction? action) {
     if (action == null) return false;
-    if (action.type == 'catalog_app' &&
+    if (isAllowlistedHotkey(action)) return false;
+    if (action.type.toLowerCase() == 'catalog_app' &&
         (action.parameters['appId'] ?? '').startsWith('installed:')) {
       return true;
     }
     if (isPrivilegedType(action.type)) return true;
-    if (action.type != 'multi') return false;
+    if (action.type.toLowerCase() != 'multi') return false;
+    final stepsJson = action.parameters['steps'];
+    if (stepsJson == null || stepsJson.trim().isEmpty) return false;
     try {
-      final steps = jsonDecode(action.parameters['steps'] ?? '[]') as List;
-      return steps.any((s) => isPrivilegedType('${(s as Map)['type']}'));
+      final steps = jsonDecode(stepsJson) as List;
+      return steps.any((s) {
+        if (s is! Map) return true;
+        final rawParams = s['parameters'];
+        final params = rawParams is Map
+            ? rawParams.map((k, v) => MapEntry('$k', v?.toString() ?? ''))
+            : const <String, String>{};
+        return isPrivileged(
+          DeckAction(
+            type: '${s['type'] ?? ''}',
+            parameters: params,
+          ),
+        );
+      });
     } catch (_) {
       return true;
     }
@@ -114,10 +140,13 @@ class _ActionPickerState extends State<ActionPicker> {
     _emit();
   }
 
-  List<ActionSchema> get _available => _catalog.schemas.value
-      .where((s) => !widget.remote || _locked || _phoneCanCreate(s))
-      .where((s) => s.type != 'multi') // F7-01: Excluir macros não entregues no MVP
-      .toList();
+  List<ActionSchema> get _available {
+    final excluded = widget.excludeTypes.map((t) => t.toLowerCase()).toSet();
+    return _catalog.schemas.value
+        .where((s) => !excluded.contains(s.type.toLowerCase()))
+        .where((s) => !widget.remote || _locked || _phoneCanCreate(s))
+        .toList();
+  }
 
   /// No celular: atalho só entra se a tecla passar na allowlist do PC.
   /// App do catálogo já não é privilegiado. Caminho livre, janela e HTTP continuam no PC.
@@ -161,7 +190,7 @@ class _ActionPickerState extends State<ActionPicker> {
           value: '__${entry.key}',
           child: Text(entry.key.toUpperCase(),
               style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   letterSpacing: 1.1,
                   fontWeight: FontWeight.w600,
                   color: muted)),
@@ -253,32 +282,22 @@ class _ActionPickerState extends State<ActionPicker> {
       default:
         summary = _catalog.find(a.type)?.title ?? a.type;
     }
-    return Container(
+    return StatusBanner(
+      tone: StatusBannerTone.warning,
+      icon: Icons.lock_outline,
+      iconSize: 24,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.amber.withValues(alpha: 0.12),
-        border: Border.all(color: Colors.amber.withValues(alpha: 0.5)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
+      borderRadius: 8,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.lock_outline, color: Colors.amber),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(summary,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text(
-                  tr('Ações que abrem programas, enviam atalhos ou fazem requisições '
-                      'só podem ser alteradas no configurador do PC (http://localhost:4787). '
-                      'Aqui você pode mudar o nome, o ícone e as cores.'),
-                ),
-              ],
-            ),
+          Text(summary, style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Text(
+            tr('Ações que abrem programas, enviam atalhos ou fazem requisições '
+                'só podem ser alteradas no configurador do PC (http://localhost:4787). '
+                'Aqui você pode mudar o nome, o ícone e as cores.'),
           ),
         ],
       ),

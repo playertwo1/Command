@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../config/pairing_flow.dart';
+import '../config/qr_scan_page.dart';
 import '../home/export_health_report_sheet.dart';
 import 'connection_event_log.dart';
 import 'connection_troubleshooter_service.dart';
@@ -17,6 +19,7 @@ Future<void> showConnectionTroubleshooterSheet({
   ConnectionTroubleshooterService? service,
   VoidCallback? onOpenSettings,
   VoidCallback? onReconnect,
+  VoidCallback? onRepairWithQr,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -29,6 +32,7 @@ Future<void> showConnectionTroubleshooterSheet({
       service: service,
       onOpenSettings: onOpenSettings,
       onReconnect: onReconnect,
+      onRepairWithQr: onRepairWithQr,
     ),
   );
 }
@@ -42,6 +46,7 @@ class ConnectionTroubleshooterSheet extends StatefulWidget {
   final ConnectionTroubleshooterService? service;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onReconnect;
+  final VoidCallback? onRepairWithQr;
 
   const ConnectionTroubleshooterSheet({
     super.key,
@@ -51,6 +56,7 @@ class ConnectionTroubleshooterSheet extends StatefulWidget {
     this.service,
     this.onOpenSettings,
     this.onReconnect,
+    this.onRepairWithQr,
   });
 
   @override
@@ -96,20 +102,45 @@ class _ConnectionTroubleshooterSheetState
     }
   }
 
+  Future<void> _handleRepairWithQr() async {
+    if (widget.onRepairWithQr != null) {
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+      widget.onRepairWithQr!();
+      return;
+    }
+
+    final rawQr = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => QrScanPage(
+          hintOverride: tr(
+            'Escaneie o novo QR no PC para atualizar o certificado e a credencial',
+          ),
+        ),
+      ),
+    );
+    if (rawQr == null || !mounted) return;
+    final paired = await const PairingFlow().handleScannedQr(context, rawQr);
+    if (paired && mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
   Color _statusColor(
     TroubleshootStatus status,
     ThemeData theme,
-    StatusTheme statusTheme,
+    CommandColors colors,
   ) {
     switch (status) {
       case TroubleshootStatus.pass:
-        return statusTheme.success;
+        return colors.success;
       case TroubleshootStatus.warning:
-        return statusTheme.warning;
+        return colors.warning;
       case TroubleshootStatus.fail:
-        return statusTheme.error;
+        return colors.danger;
       case TroubleshootStatus.running:
-        return statusTheme.accent;
+        return theme.colorScheme.primary;
       case TroubleshootStatus.pending:
         return theme.colorScheme.onSurfaceVariant;
     }
@@ -118,9 +149,9 @@ class _ConnectionTroubleshooterSheetState
   Widget _statusIcon(
     TroubleshootStatus status,
     ThemeData theme,
-    StatusTheme statusTheme,
+    CommandColors colors,
   ) {
-    final color = _statusColor(status, theme, statusTheme);
+    final color = _statusColor(status, theme, colors);
     switch (status) {
       case TroubleshootStatus.pass:
         return Icon(Icons.check_circle, color: color, size: 22);
@@ -142,10 +173,11 @@ class _ConnectionTroubleshooterSheetState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final statusTheme = StatusTheme.of(context);
+    final colors = CommandColors.of(context);
     final hasFailures = _checks.any((c) => c.status == TroubleshootStatus.fail);
     final hasWarnings =
         _checks.any((c) => c.status == TroubleshootStatus.warning);
+    final requiresRepair = _checks.any((c) => c.requiresRepair);
 
     return Material(
       color: theme.scaffoldBackgroundColor,
@@ -157,43 +189,26 @@ class _ConnectionTroubleshooterSheetState
         decoration: BoxDecoration(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           border: Border.all(
-            color: statusTheme.accent.withValues(alpha: 0.3),
+            color: theme.colorScheme.primary.withValues(alpha: 0.3),
             width: 1,
           ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.troubleshoot,
-                        color: statusTheme.accent,
-                        size: 24,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          tr('Diagnóstico de Conexão'),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                AccessibleIconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  tooltip: tr('Fechar'),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
+            AccessibleSectionHeader.sheet(
+              leading: Icon(
+                Icons.troubleshoot,
+                color: theme.colorScheme.primary,
+                size: 24,
+              ),
+              title: tr('Diagnóstico de Conexão'),
+              overflow: TextOverflow.ellipsis,
+              trailing: AccessibleIconButton(
+                icon: const Icon(Icons.close, size: 20),
+                tooltip: tr('Fechar'),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
             ),
             const SizedBox(height: 6),
             Text(
@@ -219,7 +234,7 @@ class _ConnectionTroubleshooterSheetState
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final check = _checks[index];
-                  final color = _statusColor(check.status, theme, statusTheme);
+                  final color = _statusColor(check.status, theme, colors);
                   return Container(
                     key: ValueKey('troubleshoot_check_${check.id}'),
                     padding: const EdgeInsets.all(12),
@@ -237,7 +252,7 @@ class _ConnectionTroubleshooterSheetState
                       children: [
                         Row(
                           children: [
-                            _statusIcon(check.status, theme, statusTheme),
+                            _statusIcon(check.status, theme, colors),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -288,7 +303,7 @@ class _ConnectionTroubleshooterSheetState
                                   child: Text(
                                     check.remediation!,
                                     style: theme.textTheme.bodySmall?.copyWith(
-                                      fontSize: 11.5,
+                                      fontSize: 12,
                                     ),
                                   ),
                                 ),
@@ -308,12 +323,39 @@ class _ConnectionTroubleshooterSheetState
               runSpacing: 8,
               alignment: WrapAlignment.end,
               children: [
+                if (requiresRepair)
+                  FilledButton.icon(
+                    key: const ValueKey('troubleshooter_repair_qr_button'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: CommandColors.of(context).danger,
+                      foregroundColor: CommandColors.of(context).onDanger,
+                    ),
+                    onPressed: _running ? null : _handleRepairWithQr,
+                    icon: const Icon(Icons.qr_code_scanner, size: 16),
+                    label: Text(tr('Re-parear via QR')),
+                  ),
+                if (widget.onOpenSettings != null)
+                  TextButton.icon(
+                    key: const ValueKey('troubleshooter_settings_button'),
+                    onPressed: _running
+                        ? null
+                        : () {
+                            if (Navigator.of(context).canPop()) {
+                              Navigator.of(context).pop();
+                            }
+                            widget.onOpenSettings!();
+                          },
+                    icon: const Icon(Icons.settings_outlined, size: 16),
+                    label: Text(tr('Configurações')),
+                  ),
                 if (widget.onReconnect != null)
                   TextButton.icon(
                     onPressed: _running
                         ? null
                         : () {
-                            Navigator.of(context).pop();
+                            if (Navigator.of(context).canPop()) {
+                              Navigator.of(context).pop();
+                            }
                             widget.onReconnect!();
                           },
                     icon: const Icon(Icons.refresh, size: 16),
@@ -328,8 +370,8 @@ class _ConnectionTroubleshooterSheetState
                 FilledButton.icon(
                   key: const ValueKey('troubleshooter_export_button'),
                   style: FilledButton.styleFrom(
-                    backgroundColor: statusTheme.accent,
-                    foregroundColor: bestForegroundColor(statusTheme.accent),
+                    backgroundColor: theme.colorScheme.primary,
+                    foregroundColor: theme.colorScheme.onPrimary,
                   ),
                   onPressed: _running
                       ? null

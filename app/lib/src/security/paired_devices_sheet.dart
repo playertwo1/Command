@@ -34,10 +34,6 @@ class PairedDevicesSheet extends StatefulWidget {
 }
 
 class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
-  static const Color sheetBg = Color(0xFF161424);
-  static const Color surfaceBg = Color(0xFF1E1B2E);
-  static const Color borderColor = Color(0xFF2E2A4A);
-
   bool _isLoading = true;
   String? _error;
   List<PairedDeviceModel> _devices = const [];
@@ -115,88 +111,97 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
 
   Future<void> _handleRevoke(PairedDeviceModel device) async {
     final isSelf = _isCurrentDevice(device);
+    final displayName = _deviceDisplayName(device);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: sheetBg,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: borderColor),
-        ),
-        title: Text(
-          isSelf
-              ? 'Revogar este dispositivo?'
-              : 'Revogar dispositivo pareado?',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
+      builder: (dialogCtx) {
+        final colors = CommandColors.of(dialogCtx);
+        return AlertDialog(
+          backgroundColor: colors.shell,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: colors.border),
           ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'O dispositivo "${device.displayName}" perderá imediatamente a autorização e qualquer sessão de controle remoto ativa será encerrada.',
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
+          title: Text(
+            isSelf
+                ? tr('Revogar este dispositivo?')
+                : tr('Revogar dispositivo pareado?'),
+            style: TextStyle(
+              color: colors.foreground,
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
             ),
-            if (isSelf) ...[
-              const SizedBox(height: 12),
-              Container(
-                key: const Key('self_revoke_warning_banner'),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: Colors.amberAccent.withValues(alpha: 0.45),
-                  ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr(
+                  'O dispositivo "{name}" perderá imediatamente a autorização e qualquer sessão de controle remoto ativa será encerrada.',
+                  {'name': displayName},
                 ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      color: Colors.amberAccent,
-                      size: 18,
+                style: TextStyle(color: colors.muted, fontSize: 13),
+              ),
+              if (isSelf) ...[
+                const SizedBox(height: 12),
+                Container(
+                  key: const Key('self_revoke_warning_banner'),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: colors.warningContainer,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: colors.warning.withValues(alpha: 0.45),
                     ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Atenção: este é o dispositivo atualmente em uso. Ao revogá-lo, você perderá o controle remoto deste PC até parear novamente via QR.',
-                        style: TextStyle(
-                          color: Colors.amberAccent,
-                          fontSize: 12,
-                          height: 1.35,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        color: colors.warning,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          tr(
+                            'Atenção: este é o dispositivo atualmente em uso. Ao revogá-lo, você perderá o controle remoto deste PC até parear novamente via QR.',
+                          ),
+                          style: TextStyle(
+                            color: colors.warning,
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: Text(
+                tr('Cancelar'),
+                style: TextStyle(color: colors.muted),
+              ),
+            ),
+            ElevatedButton(
+              key: const Key('btn_confirm_revoke_device'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.danger,
+                foregroundColor: colors.onDanger,
+              ),
+              onPressed: () => Navigator.of(dialogCtx).pop(true),
+              child: Text(tr('Revogar')),
+            ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: const Text(
-              'Cancelar',
-              style: TextStyle(color: Colors.white70),
-            ),
-          ),
-          ElevatedButton(
-            key: const Key('btn_confirm_revoke_device'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFDC2626),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: const Text('Revogar'),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirmed != true || !mounted) return;
@@ -209,6 +214,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
     try {
       await widget.client.revokePairedDevice(device.deviceId);
       if (!mounted) return;
+      final colors = CommandColors.of(context);
       setState(() {
         _devices = _devices
             .where((d) => d.deviceId != device.deviceId)
@@ -217,8 +223,11 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Dispositivo "${device.displayName}" revogado.'),
-          backgroundColor: const Color(0xFF2E7D32),
+          content: Text(
+            tr('Dispositivo "{name}" revogado.', {'name': displayName}),
+            style: TextStyle(color: colors.onSuccess),
+          ),
+          backgroundColor: colors.success,
         ),
       );
     } catch (e) {
@@ -228,6 +237,26 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
         _busyDeviceIds.remove(device.deviceId);
       });
     }
+  }
+
+  String _deviceDisplayName(PairedDeviceModel device) {
+    if (device.deviceName != null && device.deviceName!.trim().isNotEmpty) {
+      return device.deviceName!.trim();
+    }
+    final shortId = device.deviceId.length > 8
+        ? device.deviceId.substring(0, 8)
+        : device.deviceId;
+    final parsed = DateTime.tryParse(device.createdAtUtc)?.toLocal();
+    if (parsed != null) {
+      final yyyy = parsed.year.toString().padLeft(4, '0');
+      final mm = parsed.month.toString().padLeft(2, '0');
+      final dd = parsed.day.toString().padLeft(2, '0');
+      return tr('Dispositivo {id} ({date})', {
+        'id': shortId,
+        'date': '$yyyy-$mm-$dd',
+      });
+    }
+    return tr('Dispositivo {id}', {'id': shortId});
   }
 
   IconData _platformIcon(String? platform) {
@@ -243,7 +272,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
   }
 
   String _formatTimestamp(String? iso) {
-    if (iso == null || iso.isEmpty) return 'Nunca';
+    if (iso == null || iso.isEmpty) return tr('Nunca');
     final parsed = DateTime.tryParse(iso)?.toLocal();
     if (parsed == null) return iso;
     final yyyy = parsed.year.toString().padLeft(4, '0');
@@ -257,21 +286,18 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final amethystAccent = ensureMinContrast(
-      StatusTheme.of(context).accent,
-      surfaceBg,
-      minRatio: kWcagMinNormalTextContrast,
-    );
+    final colors = CommandColors.of(context);
+    final primary = Theme.of(context).colorScheme.primary;
 
     return Container(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.85,
       ),
       padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
-      decoration: const BoxDecoration(
-        color: sheetBg,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(top: BorderSide(color: borderColor, width: 1.5)),
+      decoration: BoxDecoration(
+        color: colors.shell,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(top: BorderSide(color: colors.border, width: 1.5)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -282,38 +308,38 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white24,
+                color: colors.border,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Icon(Icons.devices_outlined, color: amethystAccent, size: 24),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  'Dispositivos Pareados',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              IconButton(
-                key: const Key('btn_refresh_paired_devices'),
-                onPressed: _isLoading ? null : _loadDevices,
-                icon: const Icon(Icons.refresh, color: Colors.white70),
-                tooltip: 'Atualizar',
-              ),
-            ],
+          AccessibleSectionHeader.sheet(
+            leading: Icon(
+              Icons.devices_outlined,
+              color: primary,
+              size: 24,
+            ),
+            leadingSpacing: 10,
+            title: tr('Dispositivos Pareados'),
+            titleStyle: TextStyle(
+              color: colors.foreground,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+            trailing: IconButton(
+              key: const Key('btn_refresh_paired_devices'),
+              onPressed: _isLoading ? null : _loadDevices,
+              icon: Icon(Icons.refresh, color: colors.muted),
+              tooltip: tr('Atualizar'),
+            ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Audite os aparelhos com acesso a este PC, ajuste o papel de controle ou revogue dispositivos perdidos.',
-            style: TextStyle(color: Colors.white60, fontSize: 12),
+          Text(
+            tr(
+              'Audite os aparelhos com acesso a este PC, ajuste o papel de controle ou revogue dispositivos perdidos.',
+            ),
+            style: TextStyle(color: colors.muted, fontSize: 12),
           ),
           const SizedBox(height: 14),
           if (_error != null) ...[
@@ -321,25 +347,25 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
               key: const Key('paired_devices_error_banner'),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.red.withValues(alpha: 0.15),
+                color: colors.dangerContainer,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: Colors.redAccent.withValues(alpha: 0.35),
+                  color: colors.danger.withValues(alpha: 0.35),
                 ),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.error_outline,
-                    color: Color(0xFFFFB4AB),
+                    color: colors.danger,
                     size: 18,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       _error!,
-                      style: const TextStyle(
-                        color: Color(0xFFFFB4AB),
+                      style: TextStyle(
+                        color: colors.danger,
                         fontSize: 12,
                       ),
                     ),
@@ -353,7 +379,7 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 32),
               child: Center(
-                child: CircularProgressIndicator(color: amethystAccent),
+                child: CircularProgressIndicator(color: primary),
               ),
             )
           else if (_devices.isEmpty)
@@ -361,18 +387,18 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
               width: double.infinity,
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: surfaceBg,
+                color: colors.surface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: borderColor),
+                border: Border.all(color: colors.border),
               ),
-              child: const Column(
+              child: Column(
                 children: [
-                  Icon(Icons.devices_other, color: Colors.white38, size: 32),
-                  SizedBox(height: 8),
+                  Icon(Icons.devices_other, color: colors.muted, size: 32),
+                  const SizedBox(height: 8),
                   Text(
-                    'Nenhum dispositivo pareado encontrado.',
+                    tr('Nenhum dispositivo pareado encontrado.'),
                     style: TextStyle(
-                      color: Colors.white70,
+                      color: colors.muted,
                       fontWeight: FontWeight.w600,
                       fontSize: 13,
                     ),
@@ -394,17 +420,20 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
                       device.role.toLowerCase() == 'vieweronly'
                           ? 'ViewerOnly'
                           : 'FullControl';
+                  final displayName = _deviceDisplayName(device);
+                  final platformLabel =
+                      device.platform ?? tr('Plataforma desconhecida');
 
                   return Container(
                     key: Key('paired_device_tile_${device.deviceId}'),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: surfaceBg,
+                      color: colors.surface,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: isSelf
-                            ? amethystAccent.withValues(alpha: 0.6)
-                            : borderColor,
+                            ? primary.withValues(alpha: 0.6)
+                            : colors.border,
                       ),
                     ),
                     child: Column(
@@ -416,12 +445,14 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: amethystAccent.withValues(alpha: 0.14),
+                                color: isSelf
+                                    ? primary.withValues(alpha: 0.14)
+                                    : colors.elevated,
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Icon(
                                 _platformIcon(device.platform),
-                                color: amethystAccent,
+                                color: isSelf ? primary : colors.muted,
                                 size: 20,
                               ),
                             ),
@@ -437,40 +468,45 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
                                         WrapCrossAlignment.center,
                                     children: [
                                       Text(
-                                        device.displayName,
-                                        style: const TextStyle(
-                                          color: Colors.white,
+                                        displayName,
+                                        style: TextStyle(
+                                          color: colors.foreground,
                                           fontWeight: FontWeight.w600,
-                                          fontSize: 14,
+                                          fontSize: 15,
                                         ),
                                       ),
                                       if (isSelf)
                                         _buildBadge(
-                                          'Este dispositivo',
-                                          amethystAccent,
+                                          tr('Este dispositivo'),
+                                          primary,
                                         ),
                                       if (device.isSessionActive)
                                         _buildBadge(
-                                          'Sessão ativa',
-                                          Colors.greenAccent,
+                                          tr('Sessão ativa'),
+                                          colors.success,
+                                          showDot: true,
                                         ),
                                     ],
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    '${device.platform ?? 'Plataforma desconhecida'}  ·  '
-                                    'Pareado: ${_formatTimestamp(device.createdAtUtc)}',
-                                    style: const TextStyle(
-                                      color: Colors.white60,
-                                      fontSize: 11,
+                                    '$platformLabel  ·  '
+                                    '${tr('Pareado: {time}', {'time': _formatTimestamp(device.createdAtUtc)})}',
+                                    style: TextStyle(
+                                      color: colors.muted,
+                                      fontSize: 12,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Último acesso: ${_formatTimestamp(device.lastSeenAtUtc)}',
-                                    style: const TextStyle(
-                                      color: Colors.white54,
-                                      fontSize: 11,
+                                    tr('Último acesso: {time}', {
+                                      'time': _formatTimestamp(
+                                        device.lastSeenAtUtc,
+                                      ),
+                                    }),
+                                    style: TextStyle(
+                                      color: colors.muted,
+                                      fontSize: 12,
                                     ),
                                   ),
                                 ],
@@ -479,93 +515,53 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                key: Key('role_dropdown_${device.deviceId}'),
-                                initialValue: normalizedRole,
-                                dropdownColor: sheetBg,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                ),
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 8,
-                                  ),
-                                  filled: true,
-                                  fillColor: sheetBg,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide:
-                                        const BorderSide(color: borderColor),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide:
-                                        const BorderSide(color: borderColor),
-                                  ),
-                                ),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 'FullControl',
-                                    child: Text('FullControl (Controle total)'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'ViewerOnly',
-                                    child: Text('ViewerOnly (Somente leitura)'),
-                                  ),
-                                ],
-                                onChanged: isBusy
-                                    ? null
-                                    : (val) {
-                                        if (val != null) {
-                                          _handleChangeRole(device, val);
-                                        }
-                                      },
+                        _buildRoleSelector(
+                          device: device,
+                          normalizedRole: normalizedRole,
+                          isBusy: isBusy,
+                          amethystAccent: primary,
+                        ),
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: OutlinedButton.icon(
+                            key: Key('btn_revoke_device_${device.deviceId}'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: colors.danger,
+                              side: BorderSide(
+                                color: colors.danger.withValues(alpha: 0.5),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              minimumSize: const Size(0, 36),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            OutlinedButton.icon(
-                              key: Key('btn_revoke_device_${device.deviceId}'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFFFFB4AB),
-                                side: BorderSide(
-                                  color: Colors.redAccent.withValues(alpha: 0.5),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              onPressed: isBusy
-                                  ? null
-                                  : () => _handleRevoke(device),
-                              icon: isBusy
-                                  ? const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Color(0xFFFFB4AB),
-                                      ),
-                                    )
-                                  : const Icon(Icons.link_off, size: 16),
-                              label: const Text(
-                                'Revogar',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            onPressed: isBusy
+                                ? null
+                                : () => _handleRevoke(device),
+                            icon: isBusy
+                                ? SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: colors.danger,
+                                    ),
+                                  )
+                                : const Icon(Icons.link_off, size: 16),
+                            label: Text(
+                              tr('Revogar'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ],
                     ),
@@ -574,30 +570,146 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
               ),
             ),
           const SizedBox(height: 12),
-          const Text(
-            'Revogar um dispositivo invalida sua credencial e encerra sua sessão ativa sem desconectar outros aparelhos pareados.',
-            style: TextStyle(color: Colors.white38, fontSize: 11),
+          Text(
+            tr(
+              'Revogar um dispositivo invalida sua credencial e encerra sua sessão ativa sem desconectar outros aparelhos pareados.',
+            ),
+            style: TextStyle(color: colors.muted, fontSize: 12),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildBadge(String label, Color color) {
+  Widget _buildRoleSelector({
+    required PairedDeviceModel device,
+    required String normalizedRole,
+    required bool isBusy,
+    required Color amethystAccent,
+  }) {
+    final colors = CommandColors.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      key: Key('role_selector_${device.deviceId}'),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(6),
+        color: colors.shell,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _buildRoleOption(
+              device: device,
+              wireValue: 'FullControl',
+              label: tr('Controle total'),
+              selected: normalizedRole == 'FullControl',
+              isBusy: isBusy,
+              activeBg: amethystAccent.withValues(alpha: 0.22),
+              activeBorder: amethystAccent.withValues(alpha: 0.55),
+              activeFg: amethystAccent,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _buildRoleOption(
+              device: device,
+              wireValue: 'ViewerOnly',
+              label: tr('Somente leitura'),
+              selected: normalizedRole == 'ViewerOnly',
+              isBusy: isBusy,
+              activeBg: colors.elevated,
+              activeBorder: colors.border,
+              activeFg: colors.foreground,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoleOption({
+    required PairedDeviceModel device,
+    required String wireValue,
+    required String label,
+    required bool selected,
+    required bool isBusy,
+    required Color activeBg,
+    required Color activeBorder,
+    required Color activeFg,
+  }) {
+    final colors = CommandColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: !isBusy,
+      label: label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key('role_option_${device.deviceId}_$wireValue'),
+          borderRadius: BorderRadius.circular(7),
+          onTap: isBusy ? null : () => _handleChangeRole(device, wireValue),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? activeBg : Colors.transparent,
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(
+                color: selected ? activeBorder : Colors.transparent,
+              ),
+            ),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: selected
+                    ? activeFg
+                    : colors.muted.withValues(alpha: isBusy ? 0.5 : 1.0),
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBadge(String label, Color color, {bool showDot = false}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: color.withValues(alpha: 0.45)),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showDot) ...[
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       ),
     );
   }

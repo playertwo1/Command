@@ -84,7 +84,7 @@ class ScreenshotViewerPage extends StatefulWidget {
 class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
   final GlobalKey _repaintBoundaryKey = GlobalKey();
   AnnotationMode _activeMode = AnnotationMode.none;
-  Color _selectedColor = kThemePresets.first.accent; // Amethyst padrão
+  Color? _selectedColor;
   final List<AnnotationItem> _annotations = [];
   Offset? _dragStart;
   Offset? _dragCurrent;
@@ -173,6 +173,8 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final cmdColors = CommandColors.of(context);
+    final activeColor = _selectedColor ?? colors.primary;
     final hasAnnotations = _annotations.isNotEmpty;
 
     AnnotationItem? liveItem;
@@ -181,7 +183,7 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
         _dragCurrent != null) {
       liveItem = AnnotationItem(
         mode: AnnotationMode.rectangle,
-        color: _selectedColor,
+        color: activeColor,
         strokeWidth: 3.5,
         points: const [],
         rect: Rect.fromPoints(_dragStart!, _dragCurrent!),
@@ -189,7 +191,7 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
     } else if (_activeMode == AnnotationMode.pen && _penPoints.length > 1) {
       liveItem = AnnotationItem(
         mode: AnnotationMode.pen,
-        color: _selectedColor,
+        color: activeColor,
         strokeWidth: 3.0,
         points: List.from(_penPoints),
       );
@@ -315,7 +317,7 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                                   _annotations.add(
                                     AnnotationItem(
                                       mode: AnnotationMode.rectangle,
-                                      color: _selectedColor,
+                                      color: activeColor,
                                       strokeWidth: 3.5,
                                       points: const [],
                                       rect: rect,
@@ -331,7 +333,7 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                                 _annotations.add(
                                   AnnotationItem(
                                     mode: AnnotationMode.pen,
-                                    color: _selectedColor,
+                                    color: activeColor,
                                     strokeWidth: 3.0,
                                     points: List.from(_penPoints),
                                   ),
@@ -413,20 +415,36 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                       spacing: 4,
                       children: [
                         for (final swatch in [
-                          MapEntry('Ametista', StatusTheme.of(context).accent),
-                          MapEntry('Amarelo', StatusTheme.of(context).warning),
-                          MapEntry('Verde', StatusTheme.of(context).success),
-                          MapEntry('Vermelho', StatusTheme.of(context).error),
+                          (
+                            label: 'Ametista',
+                            color: colors.primary,
+                            onColor: colors.onPrimary,
+                          ),
+                          (
+                            label: 'Amarelo',
+                            color: cmdColors.warning,
+                            onColor: cmdColors.onWarning,
+                          ),
+                          (
+                            label: 'Verde',
+                            color: cmdColors.success,
+                            onColor: cmdColors.onSuccess,
+                          ),
+                          (
+                            label: 'Vermelho',
+                            color: cmdColors.danger,
+                            onColor: cmdColors.onDanger,
+                          ),
                         ])
                           Semantics(
-                            label: tr(swatch.key),
+                            label: tr(swatch.label),
                             button: true,
-                            selected: _selectedColor == swatch.value,
+                            selected: activeColor == swatch.color,
                             child: ExcludeSemantics(
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(24),
                                 onTap: () => setState(
-                                  () => _selectedColor = swatch.value,
+                                  () => _selectedColor = swatch.color,
                                 ),
                                 child: SizedBox.square(
                                   dimension: 48,
@@ -435,22 +453,22 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                                       width: 28,
                                       height: 28,
                                       decoration: BoxDecoration(
-                                        color: swatch.value,
+                                        color: swatch.color,
                                         shape: BoxShape.circle,
                                         border: Border.all(
-                                          color: _selectedColor == swatch.value
+                                          color: activeColor == swatch.color
                                               ? colors.onSurface
                                               : colors.outline,
-                                          width: _selectedColor == swatch.value
+                                          width: activeColor == swatch.color
                                               ? 2
                                               : 1,
                                         ),
                                       ),
-                                      child: _selectedColor == swatch.value
-                                          ? const Icon(
+                                      child: activeColor == swatch.color
+                                          ? Icon(
                                               Icons.check,
                                               size: 16,
-                                              color: Colors.black,
+                                              color: swatch.onColor,
                                             )
                                           : null,
                                     ),

@@ -72,7 +72,8 @@ class TrackpadPage extends StatefulWidget {
   State<TrackpadPage> createState() => _TrackpadPageState();
 }
 
-class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
+class _TrackpadPageState extends State<TrackpadPage>
+    with RouteAware, WidgetsBindingObserver {
   late final DesktopStreamController _streamController;
   late final TrackpadSessionCoordinator _sessionCoordinator;
   late final TrackpadGestureController _gestureController;
@@ -85,6 +86,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.streamController != null) {
       _streamController = widget.streamController!;
     } else {
@@ -102,6 +104,7 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
       clientForPc: widget.clientForPc,
       streamController: _streamController,
       onFeedback: _handleFeedback,
+      onInputBlocked: () => _gestureController.clearDragLockState(),
     );
 
     _gestureController = TrackpadGestureController(
@@ -148,15 +151,33 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
   void didPopNext() => _TrackpadOrientation.update(this, true);
 
   @override
-  void didPushNext() => _TrackpadOrientation.update(this, false);
+  void didPushNext() {
+    unawaited(_gestureController.releaseDragLockIfActive());
+    _TrackpadOrientation.update(this, false);
+  }
 
   @override
-  void didPop() => _TrackpadOrientation.update(this, false);
+  void didPop() {
+    unawaited(_gestureController.releaseDragLockIfActive());
+    _TrackpadOrientation.update(this, false);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      unawaited(_gestureController.releaseDragLockIfActive());
+    }
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     trackpadRouteObserver.unsubscribe(this);
     _TrackpadOrientation.update(this, false);
+    _gestureController.clearDragLockState();
     _keyboardController.dispose();
     _gestureController.dispose();
     _sessionCoordinator.dispose();
@@ -168,16 +189,21 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
 
   void _handleFeedback(TrackpadFeedbackMessage feedback) {
     if (!mounted) return;
+    final colors = CommandColors.of(context);
+    final isWarning = feedback.severity == TrackpadFeedbackSeverity.warning;
     final messenger = ScaffoldMessenger.of(context);
     if (feedback.replaceCurrent) {
       messenger.removeCurrentSnackBar();
     }
     messenger.showSnackBar(
       SnackBar(
-        content: Text(feedback.message),
-        backgroundColor: feedback.severity == TrackpadFeedbackSeverity.warning
-            ? Colors.orangeAccent
-            : Colors.redAccent,
+        content: Text(
+          feedback.message,
+          style: TextStyle(
+            color: isWarning ? colors.onWarning : colors.onDanger,
+          ),
+        ),
+        backgroundColor: isWarning ? colors.warning : colors.danger,
       ),
     );
   }
@@ -195,12 +221,13 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
     return ListenableBuilder(
       listenable: _controllersListenable,
       builder: (context, _) {
+        final colors = CommandColors.of(context);
         final streamEnabled = _sessionCoordinator.streamEnabled;
         final directTouchMode = _gestureController.directTouchMode;
         final showKeyboardPanel = _keyboardController.showPanel;
 
         return Scaffold(
-          backgroundColor: TrackpadPalette.background,
+          backgroundColor: colors.canvas,
           appBar: TrackpadAppBar(
             streamEnabled: streamEnabled,
             directTouchMode: directTouchMode,
@@ -255,7 +282,10 @@ class _TrackpadPageState extends State<TrackpadPage> with RouteAware {
                     if (constraints.maxHeight >= 100)
                       TrackpadBottomActions(
                         showKeyboardPanel: showKeyboardPanel,
-                        onLeftClick: () => unawaited(_sessionCoordinator.sendMouseClick('left')),
+                        isDragLocked: _gestureController.isDragLocked,
+                        onLeftClick: _gestureController.handleLeftButtonTap,
+                        onToggleDragLock: () => unawaited(_gestureController.toggleDragLock()),
+                        onMiddleClick: () => unawaited(_sessionCoordinator.sendMouseClick('middle')),
                         onRightClick: () => unawaited(_sessionCoordinator.sendMouseClick('right')),
                         onToggleKeyboard: _keyboardController.togglePanel,
                         onScroll: _sessionCoordinator.sendMouseScroll,

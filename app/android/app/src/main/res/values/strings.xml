@@ -16,6 +16,9 @@
     <string name="widget_btn_wol">Wake PC</string>
     <string name="widget_btn_capture">Screen</string>
     <string name="widget_btn_routine">Routine</string>
+    <string name="widget_handoff_channel_name">Widget Action Handoff</string>
+    <string name="widget_handoff_channel_description">Notifications prompting you to open Command to confirm or rebind a widget routine.</string>
+    <string name="widget_handoff_notification_title">Open Command to continue</string>
     <string name="qs_tile_label">Command PC</string>
     <string name="qs_tile_subtitle_idle">Wake-on-LAN</string>
     <string name="qs_tile_subtitle_running">Running…</string>
@@ -30,4 +33,5 @@
     <string name="bg_action_failed">Could not complete the action.</string>
     <string name="bg_action_error">Failed to run action (%1$s).</string>
     <string name="bg_action_unsupported">Unsupported action.</string>
+    <string name="notification_mirror_service_label">Command Notification Mirroring</string>
 </resources>

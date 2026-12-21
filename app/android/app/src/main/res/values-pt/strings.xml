@@ -16,6 +16,9 @@
     <string name="widget_btn_wol">Ligar PC</string>
     <string name="widget_btn_capture">Tela</string>
     <string name="widget_btn_routine">Rotina</string>
+    <string name="widget_handoff_channel_name">Continuação de Ação do Widget</string>
+    <string name="widget_handoff_channel_description">Notificações para abrir o Command e confirmar ou vincular uma rotina do widget.</string>
+    <string name="widget_handoff_notification_title">Abra o Command para continuar</string>
     <string name="qs_tile_label">Command PC</string>
     <string name="qs_tile_subtitle_idle">Wake-on-LAN</string>
     <string name="qs_tile_subtitle_running">Executando…</string>
@@ -30,4 +33,5 @@
     <string name="bg_action_failed">Não foi possível concluir a ação.</string>
     <string name="bg_action_error">Erro ao executar ação (%1$s).</string>
     <string name="bg_action_unsupported">Ação não suportada.</string>
+    <string name="notification_mirror_service_label">Espelhamento de Notificações do Command</string>
 </resources>

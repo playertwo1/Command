@@ -173,32 +173,32 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
       final connected = ds['connected'] == true;
       final channel = ds['channelName'];
 
-      Color color;
+      StatusBannerTone tone;
       IconData icon;
       String text;
       if (!configured) {
-        color = Colors.orange;
+        tone = StatusBannerTone.warning;
         icon = Icons.warning_amber_rounded;
         text = tr('Não configurado — preencha o Client ID e o Secret abaixo.');
       } else if (!connected) {
-        color = Colors.blueGrey;
+        tone = StatusBannerTone.neutral;
         icon = Icons.link_off;
         text = tr('Configurado, mas desconectado. Com o Discord aberto no PC, toque em '
             '"Conectar" (não precisa preencher os campos de novo).');
       } else {
-        color = Colors.green;
+        tone = StatusBannerTone.success;
         icon = Icons.check_circle;
         text = (channel != null && '$channel'.isNotEmpty)
             ? tr('Conectado — no canal "{channel}".', {'channel': channel})
             : tr('Conectado.');
       }
 
-      return Card(
-        color: color.withValues(alpha: 0.15),
-        child: ListTile(
-          leading: Icon(icon, color: color),
-          title: Text(text),
-        ),
+      return StatusBanner(
+        tone: tone,
+        icon: icon,
+        iconSize: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Text(text),
       );
     });
   }
@@ -233,7 +233,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
             child: Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: Colors.black26,
+                color: CommandColors.of(context).elevated,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: const Row(

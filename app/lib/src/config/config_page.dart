@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:command/src/connection/connection_troubleshooter_service.dart';
 import 'package:command/src/connection/connection_troubleshooter_sheet.dart';
 import 'package:command/src/connection/constants.dart';
+import 'package:command/src/security/pin_guard_prompts.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -12,10 +13,12 @@ import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
+import 'package:command/src/connection/reconnection_fallback_service.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -24,6 +27,7 @@ import 'pairing_flow.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
+import 'notification_mirroring_settings_page.dart';
 import '../welcome/welcome_page.dart';
 
 class ConfigPage extends StatefulWidget {
@@ -33,6 +37,7 @@ class ConfigPage extends StatefulWidget {
   final PairingFlow pairingFlow;
   final ConnectionTroubleshooterService? troubleshooterService;
   final BiometricGuardService? guardService;
+  final ReconnectionFallbackService? reconnectionService;
 
   const ConfigPage({
     super.key,
@@ -41,6 +46,7 @@ class ConfigPage extends StatefulWidget {
     this.pairingFlow = const PairingFlow(),
     this.troubleshooterService,
     this.guardService,
+    this.reconnectionService,
   });
 
   @override
@@ -89,7 +95,7 @@ class ConfigPageState extends State<ConfigPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(tr('PCs pareados'), style: Theme.of(context).textTheme.titleSmall),
+        AccessibleSectionHeader.section(title: tr('PCs pareados')),
         const SizedBox(height: 4),
         for (final pc in _pcs)
           Watch((context) {
@@ -131,6 +137,7 @@ class ConfigPageState extends State<ConfigPage> {
               trailing: PopupMenuButton<String>(
                 onSelected: (v) async {
                   if (v == 'rename') await _renamePc(pc);
+                  if (v == 'update_ip') await _updatePcIp(pc);
                   if (v == 'remove') await _removePc(pc);
                   if (v == 'connect') await connections.connectSecondary(pc);
                   if (v == 'disconnect') await connections.onPcRemoved(pc.id);
@@ -138,6 +145,11 @@ class ConfigPageState extends State<ConfigPage> {
                 },
                 itemBuilder: (_) => [
                   PopupMenuItem(value: 'rename', child: Text(tr('Renomear'))),
+                  if (!kIsWeb && pc.hasPinnedControl)
+                    PopupMenuItem(
+                      value: 'update_ip',
+                      child: Text(tr('Atualizar IP')),
+                    ),
                   if (!isCurrent)
                     PopupMenuItem(
                       value: parallel ? 'disconnect' : 'connect',
@@ -156,9 +168,13 @@ class ConfigPageState extends State<ConfigPage> {
             );
           }),
         Text(
-          tr(
-            'Para acrescentar outro PC, pareie com o QR dele (ou digite o IP abaixo).',
-          ),
+          kIsWeb
+              ? tr(
+                  'Para acrescentar outro PC, pareie com o QR dele (ou digite o IP abaixo).',
+                )
+              : tr(
+                  'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.',
+                ),
           style: TextStyle(
             fontSize: 12,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -195,6 +211,155 @@ class ConfigPageState extends State<ConfigPage> {
     if (name == null || name.isEmpty) return;
     await PcStore.rename(pc.id, name);
     unawaited(_loadIP());
+  }
+
+  Future<void> _updatePcIp(SavedPc pc) async {
+    if (kIsWeb || !pc.hasPinnedControl) return;
+
+    final ctrl = TextEditingController(text: pc.ip);
+    final rawInput = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Atualizar IP')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr(
+                'Informe o novo IP local ou Tailscale de "{pcName}". O app validará o certificado fixado antes de salvar.',
+                {'pcName': pc.name},
+              ),
+            ),
+            const SizedBox(height: 12),
+            LabeledTextField(
+              key: const Key('update_pc_ip_field'),
+              controller: ctrl,
+              autofocus: true,
+              labelText: tr('Novo IP do PC'),
+              hintText: '192.168.x.x',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            key: const Key('btn_confirm_update_pc_ip'),
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: Text(tr('Verificar e salvar')),
+          ),
+        ],
+      ),
+    );
+    if (rawInput == null || !mounted) return;
+
+    var candidateIp = rawInput
+        .trim()
+        .replaceAll('http://', '')
+        .replaceAll('https://', '');
+    if (candidateIp.endsWith('/')) {
+      candidateIp = candidateIp.substring(0, candidateIp.length - 1);
+    }
+    if (candidateIp.contains(':')) {
+      candidateIp = candidateIp.substring(0, candidateIp.indexOf(':'));
+    }
+    candidateIp = candidateIp.trim();
+
+    if (candidateIp.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Por favor insira um IP válido'))),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    bool verified = false;
+    try {
+      final fallback =
+          widget.reconnectionService ?? ReconnectionFallbackService();
+      verified = await fallback.probeAddress(
+        candidateIp,
+        pc.controlPort,
+        bearerToken: pc.controlCredential,
+        certificatePin: pc.controlCertificatePin,
+        timeout: const Duration(seconds: 3),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+
+    if (!mounted) return;
+    if (!verified) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Não foi possível verificar o certificado em {ip}. O perfil não foi alterado. Se o PC foi reinstalado, pareie novamente pelo QR.',
+              {'ip': candidateIp},
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final updated = await PcStore.updateIpIfIdentityMatches(
+      pcId: pc.id,
+      newIp: candidateIp,
+      certPin: pc.controlCertificatePin,
+    );
+    if (!updated) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                'Não foi possível atualizar o IP deste PC. Pareie novamente pelo QR.',
+              ),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    final pcs = await PcStore.load();
+    final updatedPc =
+        pcs.where((p) => p.id == pc.id).firstOrNull ??
+        pc.copyWith(ip: candidateIp);
+
+    if (pc.id == PcStore.currentId) {
+      final client = Injector.get<CommandClient>();
+      configureCommandClientForPc(client, updatedPc);
+      final signalR = Injector.get<SignalRService>();
+      await signalR.updateUrl(
+        updatedPc.baseUrl,
+        bearerToken: updatedPc.controlCredential,
+        certificatePin: updatedPc.controlCertificatePin,
+      );
+    } else {
+      final connections = Injector.get<PcConnections>();
+      if (connections.forPc(pc.id) != null) {
+        await connections.onPcRemoved(pc.id);
+        await connections.connectSecondary(updatedPc);
+      }
+    }
+
+    await _loadIP();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('IP atualizado para {ip} com sucesso.', {'ip': candidateIp}),
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _removePc(SavedPc pc) async {
@@ -240,6 +405,18 @@ class ConfigPageState extends State<ConfigPage> {
     } else {
       unawaited(_loadIP());
     }
+  }
+
+  Future<void> _openEncryptedBackup() async {
+    final authorized = await _guard.confirmCriticalAction(
+      context,
+      actionTitle: tr('Acessar Backup Criptografado'),
+    );
+    if (!authorized || !mounted) return;
+    await EncryptedBackupSheet.show(
+      context,
+      Injector.get<CommandClient>(),
+    );
   }
 
   Future<void> _findServer() async {
@@ -308,12 +485,17 @@ class ConfigPageState extends State<ConfigPage> {
 
   void _openTroubleshooter() {
     final activePc = _pcs.where((p) => p.id == PcStore.currentId).firstOrNull;
-    final typedIp = _ipController.text.trim();
+    final typedIp = kIsWeb ? _ipController.text.trim() : '';
     showConnectionTroubleshooterSheet(
       context: context,
       pc: activePc,
       targetIp: typedIp.isNotEmpty ? typedIp : activePc?.ip,
       service: widget.troubleshooterService,
+      onRepairWithQr: () => _pairWithQr(
+        hintOverride: tr(
+          'Escaneie o novo QR no PC para atualizar o certificado e a credencial',
+        ),
+      ),
     );
   }
 
@@ -410,6 +592,14 @@ class ConfigPageState extends State<ConfigPage> {
     }
   }
 
+  @visibleForTesting
+  Future<void> saveAndGoBack({String? ipOverride}) {
+    if (ipOverride != null) {
+      _ipController.text = ipOverride;
+    }
+    return _saveAndGoBack();
+  }
+
   Future<void> _saveAndGoBack() async {
     var ip = _ipController.text.trim();
     if (ip.isEmpty) {
@@ -435,6 +625,50 @@ class ConfigPageState extends State<ConfigPage> {
       port = Constants.defaultPort;
     }
 
+    if (!kIsWeb) {
+      final existing = await PcStore.load();
+      final matched = existing
+          .where(
+            (p) =>
+                p.ip == host &&
+                (p.port == port || p.controlPort == port) &&
+                p.hasPinnedControl,
+          )
+          .firstOrNull;
+      if (matched == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                tr(
+                  'Pareie pelo QR no PC para ativar HTTPS seguro e credencial do dispositivo.',
+                ),
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      await PcStore.select(matched);
+      unawaited(fetchPcName(matched));
+
+      final client = Injector.get<CommandClient>();
+      configureCommandClientForPc(client, matched);
+
+      final signalR = Injector.get<SignalRService>();
+      await signalR.updateUrl(
+        matched.baseUrl,
+        bearerToken: matched.controlCredential,
+        certificatePin: matched.controlCertificatePin,
+      );
+
+      if (mounted) {
+        Navigator.of(context).pushReplacementNamed('/home');
+      }
+      return;
+    }
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(Constants.ipAddrKey, ip); // Save raw IP for UI
     await prefs.setString(
@@ -445,22 +679,6 @@ class ConfigPageState extends State<ConfigPage> {
       Constants.apiKeyKey,
     ); // mantém a chave do pareamento
     final pc = await PcStore.upsert(ip: host, port: port, apiKey: apiKey);
-
-    if (!kIsWeb && !pc.hasPinnedControl) {
-      await _loadIP();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              tr(
-                'Pareie pelo QR no PC para ativar HTTPS seguro e credencial do dispositivo.',
-              ),
-            ),
-          ),
-        );
-      }
-      return;
-    }
 
     unawaited(fetchPcName(pc));
 
@@ -582,13 +800,14 @@ class ConfigPageState extends State<ConfigPage> {
                   label: Text(tr('Ainda não instalou no PC? Veja como')),
                 ),
               ),
-              TextField(
-                controller: _ipController,
-                decoration: InputDecoration(
-                  labelText: tr('IP do Servidor'),
-                  hintText: '192.168.x.x',
+              if (kIsWeb)
+                TextField(
+                  controller: _ipController,
+                  decoration: InputDecoration(
+                    labelText: tr('IP do Servidor'),
+                    hintText: '192.168.x.x',
+                  ),
                 ),
-              ),
               if (_discoveredDevices.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Align(
@@ -609,7 +828,7 @@ class ConfigPageState extends State<ConfigPage> {
                           dense: true,
                           leading: Icon(
                             Icons.computer,
-                            color: StatusTheme.of(context).accent,
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                           title: Text(
                             dev.name,
@@ -658,67 +877,66 @@ class ConfigPageState extends State<ConfigPage> {
               ],
               if (_scanReturnedEmpty && _discoveredDevices.isEmpty) ...[
                 const SizedBox(height: 12),
-                Card(
-                  key: const ValueKey('empty_lan_scan_card'),
-                  color: StatusTheme.of(context).warning.withValues(alpha: 0.1),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: StatusTheme.of(context)
-                          .warning
-                          .withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
+                Builder(
+                  builder: (context) {
+                    final cmdColors = CommandColors.of(context);
+                    return Card(
+                      key: const ValueKey('empty_lan_scan_card'),
+                      color: cmdColors.warning.withValues(alpha: 0.1),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: cmdColors.warning.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Icon(
-                              Icons.wifi_find,
-                              color: StatusTheme.onTintedSurface(
-                                StatusTheme.of(context).warning,
-                                Theme.of(context).colorScheme.surface,
-                                tintAlpha: 0.1,
-                              ),
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                tr('Nenhum PC encontrado na rede local'),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.wifi_find,
+                                  color: cmdColors.warning,
+                                  size: 20,
                                 ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    tr('Nenhum PC encontrado na rede local'),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tr(
+                                'Execute o diagnóstico guiado para verificar Wi-Fi, sub-rede, mDNS (UDP 5353) e portas da Bridge.',
+                              ),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: FilledButton.tonalIcon(
+                                key: const ValueKey(
+                                  'run_diagnostics_empty_scan_button',
+                                ),
+                                onPressed: _openTroubleshooter,
+                                icon: const Icon(Icons.troubleshoot, size: 16),
+                                label: Text(tr('Executar Diagnóstico')),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          tr(
-                            'Execute o diagnóstico guiado para verificar Wi-Fi, sub-rede, mDNS (UDP 5353) e portas da Bridge.',
-                          ),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton.tonalIcon(
-                            key: const ValueKey(
-                              'run_diagnostics_empty_scan_button',
-                            ),
-                            onPressed: _openTroubleshooter,
-                            icon: const Icon(Icons.troubleshoot, size: 16),
-                            label: Text(tr('Executar Diagnóstico')),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                      ),
+                    );
+                  },
                 ),
               ],
               const SizedBox(height: 16),
@@ -735,11 +953,13 @@ class ConfigPageState extends State<ConfigPage> {
                 icon: const Icon(Icons.qr_code_scanner),
                 label: Text(tr('Parear (QR)')),
               ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: _saveAndGoBack,
-                child: Text(tr('Salvar')),
-              ),
+              if (kIsWeb) ...[
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: _saveAndGoBack,
+                  child: Text(tr('Salvar')),
+                ),
+              ],
               const Divider(height: 32),
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -765,17 +985,30 @@ class ConfigPageState extends State<ConfigPage> {
                 key: const Key('config_encrypted_backup_tile'),
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.lock_outline),
-                title: Text(tr('Backup Criptografado (AES-256)')),
+                title: Text(tr('Backup Protegido por Senha')),
                 subtitle: Text(
                   tr('Perfis, ícones, rotinas e permissões em um arquivo protegido por senha'),
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => EncryptedBackupSheet.show(
-                  context,
-                  Injector.get<CommandClient>(),
-                ),
+                onTap: _openEncryptedBackup,
               ),
-              const BackupButtons(dense: false),
+              ExpansionTile(
+                key: const Key('config_unencrypted_backup_disclosure'),
+                initiallyExpanded: false,
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: EdgeInsets.zero,
+                shape: const Border(),
+                collapsedShape: const Border(),
+                title: Text(
+                  tr('Backup sem senha (.command)'),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                children: const [
+                  BackupButtons(dense: false),
+                ],
+              ),
               const Divider(height: 32),
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -805,6 +1038,22 @@ class ConfigPageState extends State<ConfigPage> {
                   ),
                 ),
               ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                ListTile(
+                  key: const Key('config_notification_mirroring_tile'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_paused_outlined),
+                  title: Text(tr('Espelhamento de Notificações')),
+                  subtitle: Text(
+                    tr('Enviar notificações de apps escolhidos para o Windows'),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const NotificationMirroringSettingsPage(),
+                    ),
+                  ),
+                ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                 ListTile(
                   contentPadding: EdgeInsets.zero,

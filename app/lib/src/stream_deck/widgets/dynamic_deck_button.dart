@@ -109,7 +109,7 @@ class DynamicDeckButton extends StatelessWidget {
       case 'gpu_monitor':
         return _buildGpuMonitor(stats);
       case 'network_monitor':
-        return _buildNetworkMonitor(stats);
+        return _buildNetworkMonitor(context, stats);
       case 'temp_monitor':
         return _buildTempMonitor(stats);
       default:
@@ -153,7 +153,8 @@ class DynamicDeckButton extends StatelessWidget {
     );
   }
 
-  Widget _buildNetworkMonitor(SystemStats stats) {
+  Widget _buildNetworkMonitor(BuildContext context, SystemStats stats) {
+    final colors = CommandColors.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -161,23 +162,23 @@ class DynamicDeckButton extends StatelessWidget {
           const Icon(Icons.swap_vert, size: 18),
           Text(
             '↓ ${_fmtRate(stats.netDown)}',
-            style: const TextStyle(
-              color: Colors.greenAccent,
+            style: TextStyle(
+              color: colors.success,
               fontWeight: FontWeight.bold,
               fontSize: 12,
             ),
           ),
           Text(
             '↑ ${_fmtRate(stats.netUp)}',
-            style: const TextStyle(
-              color: Colors.lightBlueAccent,
+            style: TextStyle(
+              color: colors.info,
               fontWeight: FontWeight.bold,
               fontSize: 12,
             ),
           ),
           const Opacity(
             opacity: 0.7,
-            child: Text('NET', style: TextStyle(fontSize: 9)),
+            child: Text('NET', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),
@@ -206,16 +207,17 @@ class DynamicDeckButton extends StatelessWidget {
     return '${kbps.toStringAsFixed(0)}K';
   }
 
-  Color _usageColor(double pct, StatusTheme status, {bool heat = false}) {
+  Color _usageColor(BuildContext context, double pct, {bool heat = false}) {
+    final colors = CommandColors.of(context);
     if (heat) {
-      if (pct > 80) return status.error;
-      if (pct > 75) return status.warning;
-      if (pct <= 60) return status.success;
-      return status.warning;
+      if (pct > 80) return colors.danger;
+      if (pct > 75) return colors.warning;
+      if (pct <= 60) return colors.success;
+      return colors.warning;
     }
-    if (pct > 85) return status.error;
-    if (pct > 60) return status.warning;
-    return status.success;
+    if (pct > 85) return colors.danger;
+    if (pct > 60) return colors.warning;
+    return colors.success;
   }
 
   /// Medidor circular: anel colorido pela faixa de uso + ícone/valor/label no centro.
@@ -229,7 +231,7 @@ class DynamicDeckButton extends StatelessWidget {
     final p = (percent / 100).clamp(0.0, 1.0);
     return LayoutBuilder(
       builder: (context, c) {
-        final color = _usageColor(percent, StatusTheme.of(context), heat: heat);
+        final color = _usageColor(context, percent, heat: heat);
         final fg = DeckTile.foregroundOf(context);
         final side = math.min(c.maxWidth, c.maxHeight);
         final small = side < 70;

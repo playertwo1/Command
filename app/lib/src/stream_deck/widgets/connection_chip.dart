@@ -2,15 +2,24 @@ import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Status claro da conexão no configurador, sem expor detalhes técnicos do SignalR.
+/// Status claro da conexão no configurador e no deck, combinando cor, ícone
+/// distinto e rótulo localizado para acessibilidade.
 class ConnectionChip extends StatelessWidget {
-  const ConnectionChip({super.key});
+  const ConnectionChip({
+    super.key,
+    this.onTap,
+    this.compact = false,
+    this.signalRService,
+  });
+
+  final VoidCallback? onTap;
+  final bool compact;
+  final SignalRService? signalRService;
 
   @override
   Widget build(BuildContext context) {
-    final status = Injector.get<SignalRService>().connectionStatus.watch(
-      context,
-    );
+    final service = signalRService ?? Injector.get<SignalRService>();
+    final status = service.connectionStatus.watch(context);
     final connected = status == 'Connected';
     final connecting =
         status == 'Connecting...' || status.startsWith('Reconnecting');
@@ -26,14 +35,24 @@ class ConnectionChip extends StatelessWidget {
       'Suspended' => tr('Conexão suspensa'),
       _ => tr('Sem conexão com o PC'),
     };
-    final statusTheme = StatusTheme.of(context);
+    final colors = CommandColors.of(context);
+    final visibleLabel = !compact
+        ? label
+        : switch (status) {
+            'Connected' => tr('Online'),
+            'Connecting...' => tr('Conectando…'),
+            _ when status.startsWith('Reconnecting') => tr('Reconectando…'),
+            'Build Error' => tr('Erro'),
+            _ when status.startsWith('Conn Error') => tr('Erro'),
+            _ => tr('Offline'),
+          };
     final color = connected
-        ? statusTheme.success
+        ? colors.success
         : connecting
-        ? statusTheme.warning
+        ? colors.warning
         : failed
-        ? statusTheme.error
-        : statusTheme.mutedText;
+        ? colors.danger
+        : colors.muted;
     final fgColor = StatusTheme.onTintedSurface(
       color,
       Theme.of(context).colorScheme.surface,
@@ -46,37 +65,67 @@ class ConnectionChip extends StatelessWidget {
         ? Icons.sync
         : Icons.link_off;
 
+    final pill = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: 6,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        border: Border.all(
+          color: ensureMinContrast(
+            color.withValues(alpha: 0.35),
+            Theme.of(context).colorScheme.surface,
+            minRatio: kWcagMinNonTextContrast,
+          ),
+        ),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: fgColor),
+          const SizedBox(width: 6),
+          Text(
+            visibleLabel,
+            style: (Theme.of(context).textTheme.labelMedium ??
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))
+                .copyWith(color: fgColor),
+          ),
+        ],
+      ),
+    );
+
+    if (onTap == null) {
+      return Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: Tooltip(
+          message: label,
+          child: pill,
+        ),
+      );
+    }
+
     return Semantics(
+      button: true,
       label: label,
+      excludeSemantics: true,
       child: Tooltip(
         message: label,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            border: Border.all(
-              color: ensureMinContrast(
-                color.withValues(alpha: 0.35),
-                Theme.of(context).colorScheme.surface,
-                minRatio: kWcagMinNonTextContrast,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: pill,
               ),
             ),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: fgColor),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  color: fgColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
           ),
         ),
       ),

@@ -13,19 +13,13 @@ class StatusDiagnosticsExportCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = StatusTheme.of(context);
-    final tintedAccentFg = StatusTheme.onTintedSurface(
-      status.accent,
-      theme.colorScheme.surface,
-      tintAlpha: 0.15,
-    );
     return Card(
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: status.accent.withValues(alpha: 0.25),
+          color: theme.colorScheme.primary.withValues(alpha: 0.25),
         ),
       ),
       child: Padding(
@@ -38,12 +32,12 @@ class StatusDiagnosticsExportCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: status.accent.withValues(alpha: 0.15),
+                    color: theme.colorScheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
                     Icons.health_and_safety_outlined,
-                    color: tintedAccentFg,
+                    color: theme.colorScheme.primary,
                     size: 20,
                   ),
                 ),
@@ -79,8 +73,10 @@ class StatusDiagnosticsExportCard extends StatelessWidget {
                     key: const ValueKey('export_diagnostics_card_button'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      backgroundColor: status.accent.withValues(alpha: 0.15),
-                      foregroundColor: tintedAccentFg,
+                      backgroundColor: theme.colorScheme.primary.withValues(
+                        alpha: 0.15,
+                      ),
+                      foregroundColor: theme.colorScheme.primary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),

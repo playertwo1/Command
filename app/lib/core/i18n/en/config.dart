@@ -343,4 +343,48 @@ const Map<String, String> enConfig = {
   'Escaneie o novo QR no PC para ativar HTTPS':
       'Scan the new QR on the PC to enable HTTPS',
   'Re-parear com QR': 'Re-pair with QR',
+  'Espelhamento de Notificações': 'Notification Mirroring',
+  'Enviar notificações de apps escolhidos para o Windows':
+      'Send notifications from selected apps to Windows',
+  'Atualizar status': 'Refresh status',
+  'O espelhamento é opcional (opt-in) e envia notificações apenas dos apps permitidos diretamente pela rede local (HTTPS autenticado). O conteúdo nunca é salvo em disco ou logs.':
+      'Mirroring is strictly opt-in and sends notifications only from allowed apps directly over your local network (authenticated HTTPS). Content is never saved to disk or logs.',
+  'Acesso às notificações concedido': 'Notification access granted',
+  'Acesso às notificações desativado': 'Notification access disabled',
+  'O Android permite que o Command leia alertas dos apps que você escolher abaixo.':
+      'Android allows Command to read alerts from the apps you choose below.',
+  'Conceda permissão de acesso às notificações nas configurações do Android para espelhar alertas no Windows.':
+      'Grant notification access in Android settings to mirror alerts to Windows.',
+  'Gerenciar acesso no Android': 'Manage access in Android',
+  'Conceder acesso às notificações': 'Grant notification access',
+  'Não foi possível abrir as configurações de acesso a notificações do Android.':
+      'Could not open Android notification access settings.',
+  'Conceda o acesso às notificações do Android para ativar o espelhamento.':
+      'Grant Android notification access to enable mirroring.',
+  'Espelhar notificações para o Windows': 'Mirror notifications to Windows',
+  'Pausado até conceder novamente o acesso às notificações no Android.':
+      'Paused until Android notification access is granted again.',
+  'Envia alertas dos apps selecionados para o PC pareado na rede local.':
+      'Sends alerts from selected apps to your paired PC on the local network.',
+  'Apps permitidos': 'Allowed apps',
+  '{count} permitido(s)': '{count} allowed',
+  'Todos os apps começam bloqueados por privacidade. Ative apenas os que deseja ver no Windows.':
+      'All apps start blocked for privacy. Enable only the ones you want to see on Windows.',
+  'Buscar app': 'Search app',
+  'Ex.: WhatsApp, Mensagens…': 'E.g. WhatsApp, Messages…',
+  'Nenhum aplicativo elegível encontrado neste dispositivo.':
+      'No eligible apps found on this device.',
+  'Nenhum aplicativo corresponde à busca.': 'No apps match your search.',
+  'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.':
+      'To add another PC, pair with the QR code shown in the Windows tray.',
+  'Atualizar IP': 'Update IP',
+  'Informe o novo IP local ou Tailscale de "{pcName}". O app validará o certificado fixado antes de salvar.':
+      'Enter the new local or Tailscale IP for "{pcName}". The app will verify the pinned certificate before saving.',
+  'Novo IP do PC': 'New PC IP',
+  'Verificar e salvar': 'Verify and save',
+  'Não foi possível verificar o certificado em {ip}. O perfil não foi alterado. Se o PC foi reinstalado, pareie novamente pelo QR.':
+      'Could not verify the certificate at {ip}. The profile was not changed. If the PC was reinstalled, pair again via QR.',
+  'Não foi possível atualizar o IP deste PC. Pareie novamente pelo QR.':
+      'Could not update this PC\'s IP. Pair again via QR.',
+  'IP atualizado para {ip} com sucesso.': 'IP updated to {ip} successfully.',
 };

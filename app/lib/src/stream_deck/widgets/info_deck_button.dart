@@ -96,7 +96,7 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 10,
+            fontSize: 12,
             color: DeckTile.foregroundOf(context).withValues(alpha: alpha),
           ),
         ),
@@ -176,7 +176,7 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
         children: [
           if (_label != null) _small(_label!),
           if (error) ...[
-            const Icon(Icons.error_outline, size: 22, color: Colors.amber),
+            Icon(Icons.error_outline, size: 22, color: CommandColors.of(context).warning),
             if (sub != null) _small(sub),
           ] else
             Flexible(
@@ -238,8 +238,8 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
                     cover ?? const Icon(Icons.music_note, size: 28),
                     if (np['playing'] != true)
                       Container(
-                        color: Colors.black45,
-                        child: const Icon(Icons.pause, color: Colors.white),
+                        color: CommandColors.of(context).scrim,
+                        child: Icon(Icons.pause, color: CommandColors.of(context).onScrim),
                       ),
                   ]),
                 ),
@@ -251,7 +251,7 @@ class _InfoDeckButtonState extends State<InfoDeckButton> {
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
           if (artist != null && artist.isNotEmpty) _small(artist),
           const SizedBox(height: 2),
           Row(

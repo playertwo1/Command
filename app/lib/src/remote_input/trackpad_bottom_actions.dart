@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:command/core/core.dart';
-import 'package:command/src/remote_input/trackpad_header_widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class TrackpadBottomActions extends StatefulWidget {
@@ -8,7 +8,10 @@ class TrackpadBottomActions extends StatefulWidget {
   static const Duration _scrollRepeatInterval = Duration(milliseconds: 120);
 
   final bool showKeyboardPanel;
+  final bool isDragLocked;
   final VoidCallback onLeftClick;
+  final VoidCallback onToggleDragLock;
+  final VoidCallback onMiddleClick;
   final VoidCallback onRightClick;
   final VoidCallback onToggleKeyboard;
   final void Function(int deltaX, int deltaY) onScroll;
@@ -16,7 +19,10 @@ class TrackpadBottomActions extends StatefulWidget {
   const TrackpadBottomActions({
     super.key,
     required this.showKeyboardPanel,
+    required this.isDragLocked,
     required this.onLeftClick,
+    required this.onToggleDragLock,
+    required this.onMiddleClick,
     required this.onRightClick,
     required this.onToggleKeyboard,
     required this.onScroll,
@@ -56,11 +62,13 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
   }
 
   Widget _buildScrollActionButton({
+    required BuildContext context,
     required Key buttonKey,
     required IconData icon,
     required String tooltip,
     required int deltaY,
   }) {
+    final colors = CommandColors.of(context);
     return GestureDetector(
       onLongPressStart: (_) => _startContinuousScroll(deltaY),
       onLongPressEnd: (_) => _stopContinuousScroll(),
@@ -68,12 +76,13 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
       child: IconButton.filled(
         key: buttonKey,
         style: IconButton.styleFrom(
-          backgroundColor: TrackpadPalette.buttonBg,
-          foregroundColor: Colors.white,
+          backgroundColor: colors.elevated,
+          foregroundColor: colors.foreground,
           minimumSize: const Size(44, 44),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
-            side: const BorderSide(color: TrackpadPalette.borderColor),
+            side: BorderSide(color: colors.border),
           ),
           padding: const EdgeInsets.all(10),
         ),
@@ -86,83 +95,146 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = TrackpadPalette.accentOn(
-      context,
-      TrackpadPalette.background,
-    );
+    final scheme = Theme.of(context).colorScheme;
+    final colors = CommandColors.of(context);
+    final leftFg = widget.isDragLocked
+        ? scheme.onPrimary
+        : colors.foreground;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      color: TrackpadPalette.background,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      color: colors.canvas,
       child: Row(
         children: [
           Expanded(
-            child: ElevatedButton(
-              key: const Key('left-click-button'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: TrackpadPalette.buttonBg,
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: TrackpadPalette.borderColor),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+            child: Semantics(
+              toggled: widget.isDragLocked,
+              child: ElevatedButton(
+                key: const Key('left-click-button'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: widget.isDragLocked
+                      ? scheme.primary
+                      : colors.elevated,
+                  foregroundColor: leftFg,
+                  minimumSize: const Size(0, 44),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  side: BorderSide(
+                    color: widget.isDragLocked
+                        ? scheme.primary
+                        : colors.border,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
-              ),
-              onPressed: widget.onLeftClick,
-              child: Text(
-                tr('Clique Esquerdo'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                onPressed: widget.onLeftClick,
+                onLongPress: () {
+                  HapticFeedback.mediumImpact();
+                  widget.onToggleDragLock();
+                },
+                child: widget.isDragLocked
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.lock, size: 14, color: leftFg),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              tr('Arrastando'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        tr('Clique Esquerdo'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
               ),
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
+          IconButton.filled(
+            key: const Key('middle-click-button'),
+            style: IconButton.styleFrom(
+              backgroundColor: colors.elevated,
+              foregroundColor: colors.foreground,
+              minimumSize: const Size(44, 44),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(color: colors.border),
+              ),
+              padding: const EdgeInsets.all(10),
+            ),
+            tooltip: tr('Clique do Meio'),
+            icon: const Icon(Icons.adjust, size: 20),
+            onPressed: widget.onMiddleClick,
+          ),
+          const SizedBox(width: 4),
           _buildScrollActionButton(
+            context: context,
             buttonKey: const Key('scroll-up-button'),
             icon: Icons.keyboard_arrow_up,
             tooltip: tr('Rolar para cima'),
             deltaY: TrackpadBottomActions.scrollStepDelta,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           IconButton.filled(
             key: const Key('toggle-keyboard-button'),
             style: IconButton.styleFrom(
               backgroundColor: widget.showKeyboardPanel
-                  ? accent
-                  : TrackpadPalette.buttonBg,
+                  ? scheme.primary
+                  : colors.elevated,
               foregroundColor: widget.showKeyboardPanel
-                  ? bestForegroundColor(accent)
-                  : Colors.white,
+                  ? scheme.onPrimary
+                  : colors.foreground,
               minimumSize: const Size(44, 44),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                side: const BorderSide(color: TrackpadPalette.borderColor),
+                side: BorderSide(color: colors.border),
               ),
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(10),
             ),
             tooltip: tr('Alternar Teclado'),
             icon: const Icon(Icons.keyboard, size: 20),
             onPressed: widget.onToggleKeyboard,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           _buildScrollActionButton(
+            context: context,
             buttonKey: const Key('scroll-down-button'),
             icon: Icons.keyboard_arrow_down,
             tooltip: tr('Rolar para baixo'),
             deltaY: -TrackpadBottomActions.scrollStepDelta,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           Expanded(
             child: ElevatedButton(
               key: const Key('right-click-button'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: TrackpadPalette.buttonBg,
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: TrackpadPalette.borderColor),
+                backgroundColor: colors.elevated,
+                foregroundColor: colors.foreground,
+                minimumSize: const Size(0, 44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                side: BorderSide(color: colors.border),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
               ),
               onPressed: widget.onRightClick,
               child: Text(

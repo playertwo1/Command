@@ -4,6 +4,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/home/local_quick_command_bar.dart';
 import 'package:command/src/home/thermal_color.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
+import 'package:command/src/stream_deck/widgets/pairing_qr_dialog.dart';
 import 'package:command/src/transfers/remote_file_manager_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +46,32 @@ class _FakeRemoteInputClient extends CommandClient {
 
   @override
   Future<List<AllowedApp>> getApps() async => const [];
+
+  // 1x1 transparent PNG base64
+  static const _onePixelPngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+  @override
+  Future<PairingSession> createPairingSession() async {
+    return PairingSession(
+      sessionId: 'pair-1',
+      qrPngBase64: _onePixelPngBase64,
+      expiresAtUtc: DateTime.utc(2026, 1, 1, 0, 5),
+      lanIp: '192.168.1.10',
+      httpPort: 4787,
+      httpsPort: 4788,
+    );
+  }
+
+  @override
+  Future<PairingSessionStatus> getPairingSessionStatus(String sessionId) async {
+    return PairingSessionStatus(
+      sessionId: sessionId,
+      status: 'paired',
+      expiresAtUtc: DateTime.utc(2026, 1, 1, 0, 5),
+      deviceId: 'dev-1',
+    );
+  }
 }
 
 void main() {
@@ -144,7 +171,8 @@ void main() {
       }
     }
 
-    for (final accent in kAccentChoices) {
+    for (final choice in kAccentChoices) {
+      final accent = choice.color;
       for (final brightness in [Brightness.dark, Brightness.light]) {
         test('custom accent #${accent.toARGB32().toRadixString(16)} (${brightness.name}) meets >= 4.5:1', () {
           final theme = buildAppTheme(
@@ -216,7 +244,8 @@ void main() {
   });
 
   group('WCAG 2.2 — DeckTile and DeckEmptyTile contrast', () {
-    for (final accent in kAccentChoices) {
+    for (final choice in kAccentChoices) {
+      final accent = choice.color;
       final hex = accent.toARGB32().toRadixString(16).toUpperCase();
 
       testWidgets('DeckTile solid mode with #$hex meets >= 4.5:1 foreground', (
@@ -321,9 +350,12 @@ void main() {
       testWidgets(
         'LocalQuickCommandBar hint text meets >= 4.5:1 (${brightness.name})',
         (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
+          final colors = theme.extension<CommandColors>()!;
+
           await tester.pumpWidget(
             MaterialApp(
-              theme: buildAppTheme(const ThemeSettings(), brightness),
+              theme: theme,
               home: const Scaffold(
                 body: LocalQuickCommandBar(targetPcName: 'Test PC'),
               ),
@@ -334,7 +366,7 @@ void main() {
           final hintColor = textField.decoration?.hintStyle?.color;
           expect(hintColor, isNotNull);
           expect(
-            contrastRatio(hintColor!, const Color(0xFF161424)),
+            contrastRatio(hintColor!, colors.surface),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
         },
@@ -343,11 +375,13 @@ void main() {
       testWidgets(
         'TrackpadPage gesture helper text meets >= 4.5:1 (${brightness.name})',
         (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
+          final colors = theme.extension<CommandColors>()!;
           final client = _FakeRemoteInputClient();
 
           await tester.pumpWidget(
             MaterialApp(
-              theme: buildAppTheme(const ThemeSettings(), brightness),
+              theme: theme,
               home: TrackpadPage(client: client),
             ),
           );
@@ -359,7 +393,7 @@ void main() {
           final helperColor = helperText.style?.color;
           expect(helperColor, isNotNull);
           expect(
-            contrastRatio(helperColor!, const Color(0xFF13101C)),
+            contrastRatio(helperColor!, colors.shell),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
 
@@ -367,7 +401,7 @@ void main() {
           final touchIcon = tester.widget<Icon>(find.byIcon(Icons.touch_app));
           expect(touchIcon.color, isNotNull);
           expect(
-            contrastRatio(touchIcon.color!, const Color(0xFF13101C)),
+            contrastRatio(touchIcon.color!, colors.surface),
             greaterThanOrEqualTo(kWcagMinNonTextContrast),
           );
 
@@ -383,7 +417,7 @@ void main() {
                 expect(
                   contrastRatio(
                     hint,
-                    tf.decoration?.fillColor ?? const Color(0xFF13101C),
+                    tf.decoration?.fillColor ?? colors.surface,
                   ),
                   greaterThanOrEqualTo(kWcagMinNormalTextContrast),
                 );
@@ -391,7 +425,7 @@ void main() {
               final counter = tf.decoration?.counterStyle?.color;
               if (counter != null) {
                 expect(
-                  contrastRatio(counter, const Color(0xFF161424)),
+                  contrastRatio(counter, colors.surface),
                   greaterThanOrEqualTo(kWcagMinNormalTextContrast),
                 );
               }
@@ -599,13 +633,225 @@ void main() {
     }
   });
 
-  group('Static regression — no dark-mode pastel hex literals outside core/theme', () {
+  group('WCAG 2.2 — StatusBanner across all 6 presets, 5 tones (light & dark)', () {
+    for (final preset in kThemePresets) {
+      for (final brightness in [Brightness.dark, Brightness.light]) {
+        testWidgets(
+          '${preset.id} (${brightness.name}) StatusBanner meets >= 4.5:1 text & >= 3.0:1 icon/border',
+          (tester) async {
+            final theme = buildAppTheme(
+              ThemeSettings(presetId: preset.id),
+              brightness,
+            );
+            final surface = theme.colorScheme.surface;
+
+            for (final tone in StatusBannerTone.values) {
+              late StatusBannerColors resolved;
+              await tester.pumpWidget(
+                MaterialApp(
+                  theme: theme,
+                  home: Scaffold(
+                    body: Builder(
+                      builder: (context) {
+                        resolved = StatusBanner.resolveColors(
+                          context,
+                          tone: tone,
+                          surfaceColor: surface,
+                        );
+                        return StatusBanner(
+                          tone: tone,
+                          icon: Icons.info_outline,
+                          surfaceColor: surface,
+                          trailing: TextButton(
+                            onPressed: () {},
+                            child: const Text('Ação'),
+                          ),
+                          child: const Text('Status message'),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              );
+
+              final textRatio = contrastRatio(
+                resolved.text,
+                resolved.background,
+              );
+              expect(
+                textRatio,
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} ${tone.name}: text '
+                    '${resolved.text} on ${resolved.background} had ratio '
+                    '${textRatio.toStringAsFixed(2)}',
+              );
+
+              final iconRatio = contrastRatio(
+                resolved.icon,
+                resolved.background,
+              );
+              expect(
+                iconRatio,
+                greaterThanOrEqualTo(kWcagMinNonTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} ${tone.name}: icon '
+                    '${resolved.icon} on ${resolved.background} had ratio '
+                    '${iconRatio.toStringAsFixed(2)}',
+              );
+
+              final borderOnBg = contrastRatio(
+                resolved.border,
+                resolved.background,
+              );
+              expect(
+                borderOnBg,
+                greaterThanOrEqualTo(kWcagMinNonTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} ${tone.name}: border '
+                    '${resolved.border} on bg ${resolved.background} had ratio '
+                    '${borderOnBg.toStringAsFixed(2)}',
+              );
+
+              final borderOnSurface = contrastRatio(resolved.border, surface);
+              expect(
+                borderOnSurface,
+                greaterThanOrEqualTo(kWcagMinNonTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} ${tone.name}: border '
+                    '${resolved.border} on surface $surface had ratio '
+                    '${borderOnSurface.toStringAsFixed(2)}',
+              );
+
+              // Verify rendered widgets inherit the resolved colors.
+              final iconWidget = tester.widget<Icon>(
+                find.byIcon(Icons.info_outline),
+              );
+              expect(iconWidget.color, resolved.icon);
+
+              final textFinder = find.text('Status message');
+              final inheritedColor =
+                  DefaultTextStyle.of(tester.element(textFinder)).style.color;
+              expect(inheritedColor, resolved.text);
+            }
+          },
+        );
+      }
+    }
+  });
+
+  group('WCAG 2.2 SC 1.4.3 — LocalQuickCommandBar confirmation metadata', () {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      testWidgets(
+        'confirmation dialog action metadata meets >= 4.5:1 (${brightness.name})',
+        (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: const Scaffold(
+                body: LocalQuickCommandBar(targetPcName: 'Test PC'),
+              ),
+            ),
+          );
+
+          await tester.enterText(find.byType(TextField), 'capturar tela');
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+
+          final metadataFinder = find.textContaining('screenshot.capture');
+          expect(metadataFinder, findsOneWidget);
+
+          final metadataText = tester.widget<Text>(metadataFinder);
+          final textColor = metadataText.style?.color;
+          expect(textColor, isNotNull);
+
+          final expectedBg = theme.extension<CommandColors>()!.shell;
+          final ratio = contrastRatio(textColor!, expectedBg);
+          expect(
+            ratio,
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            reason:
+                'LocalQuickCommandBar confirmation metadata ($textColor) '
+                'over $expectedBg had ratio ${ratio.toStringAsFixed(2)}',
+          );
+
+          // Dismiss dialog cleanly.
+          await tester.tap(find.text('Cancelar'));
+          await tester.pumpAndSettle();
+        },
+      );
+    }
+  });
+
+  group('WCAG 2.2 — PairingQrDialog paired StatusBanner (light & dark)', () {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      testWidgets(
+        'paired banner text, icon, and border meet WCAG AA (${brightness.name})',
+        (tester) async {
+          final theme = buildAppTheme(const ThemeSettings(), brightness);
+          final client = _FakeRemoteInputClient();
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: PairingQrDialog(
+                  client: client,
+                  pollInterval: const Duration(milliseconds: 50),
+                  countdownInterval: const Duration(seconds: 30),
+                  nowProvider: () => DateTime.utc(2026, 1, 1, 0, 0),
+                ),
+              ),
+            ),
+          );
+
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 60));
+          await tester.pump();
+
+          final bannerFinder = find.byType(StatusBanner);
+          expect(bannerFinder, findsOneWidget);
+
+          final banner = tester.widget<StatusBanner>(bannerFinder);
+          final resolved = StatusBanner.resolveColors(
+            tester.element(bannerFinder),
+            tone: banner.tone,
+            surfaceColor: banner.surfaceColor,
+            tintAlpha: banner.tintAlpha,
+          );
+
+          expect(
+            contrastRatio(resolved.text, resolved.background),
+            greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+          );
+          expect(
+            contrastRatio(resolved.icon, resolved.background),
+            greaterThanOrEqualTo(kWcagMinNonTextContrast),
+          );
+          expect(
+            contrastRatio(resolved.border, resolved.background),
+            greaterThanOrEqualTo(kWcagMinNonTextContrast),
+          );
+
+          final pairedText = find.text('Dispositivo pareado com sucesso!');
+          expect(pairedText, findsOneWidget);
+          expect(
+            DefaultTextStyle.of(tester.element(pairedText)).style.color,
+            resolved.text,
+          );
+        },
+      );
+    }
+  });
+
+  group('Static regression — no dark-mode pastel hex literals or raw status swatches outside core/theme', () {
     test('lib/ outside lib/core/theme/ contains 0 forbidden pastel hex literals', () {
       final libDir = Directory('lib');
       expect(libDir.existsSync(), isTrue);
 
       final forbidden = RegExp(
-        r'0x[0-9a-fA-F]{2}(34D5A0|F87171|A78BFA|F0B65F|FBBF24|10B981|F59E0B|EF4444)',
+        r'0x[0-9a-fA-F]{2}(34D5A0|F87171|A78BFA|F0B65F|FBBF24|10B981|F59E0B|EF4444|2E9E6B)',
         caseSensitive: false,
       );
 
@@ -627,7 +873,43 @@ void main() {
         violations,
         isEmpty,
         reason:
-            'Found hardcoded dark-mode pastel hex literals outside lib/core/theme/:\n'
+            'Found hardcoded status/pastel hex literals outside lib/core/theme/:\n'
+            '${violations.join('\n')}',
+      );
+    });
+
+    test('lib/ outside lib/core/theme/ and color pickers contains 0 raw Material status swatches', () {
+      final libDir = Directory('lib');
+      expect(libDir.existsSync(), isTrue);
+
+      // Bans raw Material status swatches (including .shadeN), while allowing
+      // indexed user-selectable deck tile swatch palettes like Colors.red[900]!.
+      final rawStatusSwatch = RegExp(
+        r'\bColors\.(green|amber|orange|red|blueGrey|grey)\b(?!\[)',
+      );
+
+      final violations = <String>[];
+      for (final entity in libDir.listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        final normalized = entity.path.replaceAll('\\', '/');
+        if (normalized.contains('lib/core/theme/')) continue;
+
+        final lines = entity.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final line = lines[i];
+          if (line.trimLeft().startsWith('//')) continue;
+          if (rawStatusSwatch.hasMatch(line)) {
+            violations.add('$normalized:${i + 1}: ${line.trim()}');
+          }
+        }
+      }
+
+      expect(
+        violations,
+        isEmpty,
+        reason:
+            'Found raw Material status swatches outside lib/core/theme/ '
+            '(use StatusTheme.of(context) or StatusBanner instead):\n'
             '${violations.join('\n')}',
       );
     });

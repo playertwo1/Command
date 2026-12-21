@@ -62,7 +62,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   late DeckAction? _doubleTap = widget.button.doubleTapAction;
 
   late Color _color = parseHexColor(widget.button.backgroundColor) ?? ColorRow.palette.first;
-  late Color _activeColor = parseHexColor(widget.button.activeColor) ?? Colors.red[900]!;
+  late Color _activeColor = parseHexColor(widget.button.activeColor) ?? CommandColors.darkDefault.danger;
   late String? _icon = widget.button.iconName;
   late String? _iconBase64 = widget.button.iconBase64;
 
@@ -82,8 +82,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   late bool _hideLabel = widget.button.hideLabel;
   late int _radius = widget.button.cornerRadius ?? -1;
   late double _border = (widget.button.borderWidth ?? 0).toDouble();
-  late Color _borderColor =
-      parseHexColor(widget.button.borderColor) ?? kThemePresets.first.accent;
+  late Color _borderColor = parseHexColor(widget.button.borderColor) ?? kAccentChoices.first.color;
   late String _haptic = widget.button.haptic ?? '';
 
   /// Ações que refletem um estado ligado/desligado (e portanto têm "cor de ativo").
@@ -656,7 +655,7 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
           if (widget.button.id.isNotEmpty)
             TextButton(
               onPressed: _delete,
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              style: TextButton.styleFrom(foregroundColor: CommandColors.of(context).danger),
               child: Text(tr('Limpar botão')),
             ),
           const Spacer(),

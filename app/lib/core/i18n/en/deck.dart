@@ -16,6 +16,10 @@ const Map<String, String> enDeck = {
   'Fonte': 'Source',
   'Novo botão': 'New button',
   'Nenhum perfil encontrado': 'No profiles found',
+  'Escolha um modelo pronto, importe um backup ou crie seu primeiro perfil para começar.':
+      'Choose a starter template, import a backup, or create your first profile to get started.',
+  'Criar perfil': 'Create profile',
+  'Carregando deck…': 'Loading deck…',
   'Atualizar': 'Refresh',
   'Voltar': 'Back',
   'Pasta': 'Folder',
@@ -324,13 +328,23 @@ const Map<String, String> enDeck = {
       'Skipped or unsupported actions ({n}):',
   '… e mais {n}.': '… and {n} more.',
   'Modelos prontos': 'Starter templates',
+  'Comece com modelos prontos': 'Start with starter templates',
   'Não foi possível carregar os modelos do PC.':
       'Could not load templates from the PC.',
   'Tentar novamente': 'Try again',
   'Escolha um modelo para criar um perfil pronto com botões já configurados.':
       'Pick a template to create a ready-to-use profile with preconfigured buttons.',
+  'Escolha um ou mais modelos para criar perfis prontos com botões já configurados.':
+      'Pick one or more templates to create ready-to-use profiles with preconfigured buttons.',
+  'Escolha um ou mais modelos para criar perfis prontos no seu PC. Perfis de apps ativam automaticamente quando o app está em foco.':
+      'Pick one or more templates to create ready-to-use profiles on your PC. App profiles switch automatically when the app is in focus.',
   'Prévia dos botões ({n})': 'Button preview ({n})',
   'Aplicar modelo': 'Apply template',
+  'Aplicar {n} modelos': 'Apply {n} templates',
+  'Auto: {apps}': 'Auto: {apps}',
+  'Configurar: {integration}': 'Setup: {integration}',
+  'Este modelo usa {integration}. Se ainda não estiver conectado, configure em Configurações > Integrações.':
+      'This template uses {integration}. If not connected yet, configure it in Settings > Integrations.',
   '{n} botões': '{n} buttons',
   'Configurar perfil': 'Profile settings',
   'Importar perfil': 'Import profile',
