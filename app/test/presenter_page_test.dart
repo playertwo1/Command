@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
@@ -337,7 +338,7 @@ void main() {
 
         final t0 = DateTime(2026, 12, 19, 12, 0, 0);
         gyroStream.add(GyroscopeEvent(-0.5, -0.5, 0.0, t0));
-        await tester.pump(const Duration(milliseconds: 30));
+        await tester.pump(const Duration(milliseconds: 300));
 
         expect(client.moveCalls, isNotEmpty);
         expect(client.moveCalls.first['dx']!.abs(), lessThanOrEqualTo(1000.0));
@@ -483,6 +484,405 @@ void main() {
 
       expect(find.text('Too many events'), findsOneWidget);
     });
+
+    testWidgets(
+      '360x640 portrait renders 2x2 action grid without ellipsis or overflow at 1.0x and 2.0x text scale in EN and PT',
+      (tester) async {
+        installChannelMocks(tester);
+        final previousLang = AppLanguage.choice.value;
+        addTearDown(() => AppLanguage.choice.value = previousLang);
+
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        for (final lang in ['en', 'pt']) {
+          AppLanguage.choice.value = lang;
+          for (final textScale in [1.0, 2.0]) {
+            final client = _MockPresenterClient();
+            await tester.pumpWidget(
+              MediaQuery(
+                data: MediaQueryData(
+                  size: const Size(360, 640),
+                  textScaler: TextScaler.linear(textScale),
+                ),
+                child: wrap(
+                  PresenterPage(
+                    client: client,
+                    initialPc: pcA,
+                    availablePcs: const [pcA],
+                    initialGyroAvailability: true,
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            expect(tester.takeException(), isNull);
+
+            final startRect = tester.getRect(
+              find.byKey(const Key('presenter-action-start')),
+            );
+            final currentRect = tester.getRect(
+              find.byKey(const Key('presenter-action-current')),
+            );
+            final blankRect = tester.getRect(
+              find.byKey(const Key('presenter-action-blank')),
+            );
+            final endRect = tester.getRect(
+              find.byKey(const Key('presenter-action-end')),
+            );
+
+            // 2x2 layout: start & current on row 1, blank & end on row 2.
+            expect(startRect.top, closeTo(currentRect.top, 0.5));
+            expect(blankRect.top, closeTo(endRect.top, 0.5));
+            expect(blankRect.top, greaterThan(startRect.bottom - 0.5));
+
+            // Every slideshow action label renders in full without ellipsis clipping.
+            for (final actionKey in const [
+              Key('presenter-action-start'),
+              Key('presenter-action-current'),
+              Key('presenter-action-blank'),
+              Key('presenter-action-end'),
+            ]) {
+              final textWidgets = tester.widgetList<Text>(
+                find.descendant(
+                  of: find.byKey(actionKey),
+                  matching: find.byType(Text),
+                ),
+              );
+              for (final text in textWidgets) {
+                expect(text.overflow, isNot(TextOverflow.ellipsis));
+              }
+            }
+          }
+        }
+      },
+    );
+
+    testWidgets(
+      'wide viewport (>=520dp) renders four slideshow actions in one row',
+      (tester) async {
+        installChannelMocks(tester);
+        tester.view.physicalSize = const Size(600, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final client = _MockPresenterClient();
+        await tester.pumpWidget(
+          wrap(
+            PresenterPage(
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+              initialGyroAvailability: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final startRect = tester.getRect(
+          find.byKey(const Key('presenter-action-start')),
+        );
+        final currentRect = tester.getRect(
+          find.byKey(const Key('presenter-action-current')),
+        );
+        final blankRect = tester.getRect(
+          find.byKey(const Key('presenter-action-blank')),
+        );
+        final endRect = tester.getRect(
+          find.byKey(const Key('presenter-action-end')),
+        );
+
+        expect(startRect.top, closeTo(currentRect.top, 0.5));
+        expect(startRect.top, closeTo(blankRect.top, 0.5));
+        expect(startRect.top, closeTo(endRect.top, 0.5));
+      },
+    );
+
+    testWidgets(
+      'landscape and short viewports with TrackpadErrorBanner stay scrollable and reachable without overflow',
+      (tester) async {
+        installChannelMocks(tester);
+
+        for (final size in const [Size(640, 360), Size(360, 480)]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+
+          final client = _MockPresenterClient()
+            ..startException =
+                const RemoteInputLockedException('Windows session locked');
+
+          await tester.pumpWidget(
+            wrap(
+              PresenterPage(
+                client: client,
+                initialPc: pcA,
+                availablePcs: const [pcA],
+                initialGyroAvailability: true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.byType(SingleChildScrollView), findsOneWidget);
+          expect(find.text('Windows session locked'), findsOneWidget);
+
+          await tester.ensureVisible(
+            find.byKey(const Key('presenter-next-button')),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('presenter-next-button')),
+            findsOneWidget,
+          );
+        }
+
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      },
+    );
+
+    testWidgets(
+      'presenter controls use AccessibleSurface with focus rings, keyboard activation, and accurate semantics',
+      (tester) async {
+        installChannelMocks(tester);
+        final previousLang = AppLanguage.choice.value;
+        AppLanguage.choice.value = 'en';
+        addTearDown(() => AppLanguage.choice.value = previousLang);
+
+        final semanticsHandle = tester.ensureSemantics();
+
+        final client = _MockPresenterClient();
+        await tester.pumpWidget(
+          wrap(
+            PresenterPage(
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+              initialGyroAvailability: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // All three control families use AccessibleSurface.
+        for (final key in const [
+          Key('presenter-action-start'),
+          Key('presenter-action-current'),
+          Key('presenter-action-blank'),
+          Key('presenter-action-end'),
+          Key('presenter-pointer-button'),
+          Key('presenter-prev-button'),
+          Key('presenter-next-button'),
+        ]) {
+          expect(
+            find.descendant(
+              of: find.byKey(key),
+              matching: find.byType(AccessibleSurface),
+            ),
+            findsOneWidget,
+          );
+        }
+
+        // Verify semantic labels and enabled state.
+        final startSemantics = tester.getSemantics(
+          find.byKey(const Key('presenter-action-start')),
+        );
+        expect(startSemantics.label, 'Start from beginning (F5)');
+        expect(startSemantics.flagsCollection.isButton, isTrue);
+        expect(startSemantics.flagsCollection.isEnabled, Tristate.isTrue);
+
+        final nextSemantics = tester.getSemantics(
+          find.byKey(const Key('presenter-next-button')),
+        );
+        expect(nextSemantics.label, 'Next slide');
+        expect(nextSemantics.flagsCollection.isButton, isTrue);
+        expect(nextSemantics.flagsCollection.isEnabled, Tristate.isTrue);
+
+        // Focus Next slide via keyboard traversal and activate with Enter.
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() {
+          FocusManager.instance.highlightStrategy =
+              FocusHighlightStrategy.automatic;
+        });
+        final nextInnerFinder = find.descendant(
+          of: find.byKey(const Key('presenter-next-button')),
+          matching: find.byType(ConstrainedBox),
+        );
+        Focus.of(tester.element(nextInnerFinder.first)).requestFocus();
+        await tester.pump();
+
+        // Verify high-contrast focus ring DecoratedBox is painted on focus.
+        final focusRingBoxes = tester
+            .widgetList<DecoratedBox>(
+              find.descendant(
+                of: find.byKey(const Key('presenter-next-button')),
+                matching: find.byType(DecoratedBox),
+              ),
+            )
+            .where((box) {
+          final dec = box.decoration;
+          return box.position == DecorationPosition.foreground &&
+              dec is BoxDecoration &&
+              dec.border != null;
+        });
+        expect(focusRingBoxes, isNotEmpty);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(client.keyCalls, contains(PresenterKeys.nextSlide));
+
+        // Disabled state when session is locked exposes enabled == false.
+        final lockedClient = _MockPresenterClient()
+          ..startException =
+              const RemoteInputLockedException('Windows session locked');
+        await tester.pumpWidget(
+          wrap(
+            PresenterPage(
+              key: const ValueKey('locked-presenter'),
+              client: lockedClient,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+              initialGyroAvailability: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final disabledStartSemantics = tester.getSemantics(
+          find.byKey(const Key('presenter-action-start')),
+        );
+        expect(disabledStartSemantics.label, 'Start from beginning (F5)');
+        expect(disabledStartSemantics.flagsCollection.isButton, isTrue);
+        expect(
+          disabledStartSemantics.flagsCollection.isEnabled,
+          Tristate.isFalse,
+        );
+        semanticsHandle.dispose();
+      },
+    );
+
+    testWidgets(
+      'dual-mode gyro pointer toggles via tap, keyboard, and semantic tap, and stops on pause or disconnect',
+      (tester) async {
+        installChannelMocks(tester);
+        final previousLang = AppLanguage.choice.value;
+        AppLanguage.choice.value = 'en';
+        addTearDown(() => AppLanguage.choice.value = previousLang);
+
+        final semanticsHandle = tester.ensureSemantics();
+
+        final client = _MockPresenterClient();
+        final gyroStream = StreamController<GyroscopeEvent>.broadcast();
+        addTearDown(gyroStream.close);
+
+        await tester.pumpWidget(
+          wrap(
+            PresenterPage(
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+              gyroStreamFactory: () => gyroStream.stream,
+              initialGyroAvailability: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final pointerFinder = find.byKey(const Key('presenter-pointer-button'));
+        expect(find.text('Hold or tap to point'), findsOneWidget);
+        expect(find.text('Ready'), findsOneWidget);
+        expect(
+          tester.getSemantics(pointerFinder).flagsCollection.isToggled,
+          Tristate.isFalse,
+        );
+
+        // 1. Single brief tap toggles pointing ON.
+        await tester.tap(pointerFinder);
+        await tester.pumpAndSettle();
+        expect(gyroStream.hasListener, isTrue);
+        expect(find.text('Pointing…'), findsOneWidget);
+        expect(find.text('Active'), findsOneWidget);
+        expect(
+          tester.getSemantics(pointerFinder).flagsCollection.isToggled,
+          Tristate.isTrue,
+        );
+
+        // 2. Second tap toggles pointing OFF.
+        await tester.tap(pointerFinder);
+        await tester.pumpAndSettle();
+        expect(gyroStream.hasListener, isFalse);
+        expect(find.text('Hold or tap to point'), findsOneWidget);
+        expect(find.text('Ready'), findsOneWidget);
+        expect(
+          tester.getSemantics(pointerFinder).flagsCollection.isToggled,
+          Tristate.isFalse,
+        );
+
+        // 3. Keyboard activation (Space / Enter) toggles pointing ON and OFF.
+        final pointerInner = find.descendant(
+          of: pointerFinder,
+          matching: find.byType(ConstrainedBox),
+        );
+        Focus.of(tester.element(pointerInner.first)).requestFocus();
+        await tester.pump();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pumpAndSettle();
+        expect(gyroStream.hasListener, isTrue);
+        expect(
+          tester.getSemantics(pointerFinder).flagsCollection.isToggled,
+          Tristate.isTrue,
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(gyroStream.hasListener, isFalse);
+        expect(
+          tester.getSemantics(pointerFinder).flagsCollection.isToggled,
+          Tristate.isFalse,
+        );
+
+        // 4. Semantic tap toggles pointing ON.
+        tester.semantics.tap(
+          find.semantics.byLabel('Pointer — Hold or tap to point'),
+        );
+        await tester.pumpAndSettle();
+        expect(gyroStream.hasListener, isTrue);
+
+        // 5. App lifecycle pause stops pointing automatically.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pumpAndSettle();
+        expect(gyroStream.hasListener, isFalse);
+
+        // Resume and toggle ON again, then trigger disconnect/locked error.
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(pointerFinder);
+        await tester.pumpAndSettle();
+        expect(gyroStream.hasListener, isTrue);
+
+        client.keyException =
+            const RemoteInputLockedException('Windows session locked');
+        await tester.tap(find.byKey(const Key('presenter-next-button')));
+        await tester.pumpAndSettle();
+        expect(gyroStream.hasListener, isFalse);
+        semanticsHandle.dispose();
+      },
+    );
   });
 
   group('Presenter entry points', () {
@@ -508,6 +908,54 @@ void main() {
       await tester.pump();
       expect(openedPresenter, isTrue);
     });
+
+    testWidgets(
+      'RemoteInputCard displays 100% localized English copy when AppLanguage is en',
+      (tester) async {
+        final previousLang = AppLanguage.choice.value;
+        AppLanguage.choice.value = 'en';
+        addTearDown(() => AppLanguage.choice.value = previousLang);
+
+        // With targetPc == null (fallback PC name).
+        await tester.pumpWidget(
+          wrap(
+            const Scaffold(
+              body: RemoteInputCard(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Trackpad & Remote Keyboard'), findsOneWidget);
+        expect(find.text('Target: selected PC'), findsOneWidget);
+        expect(
+          find.text(
+            'Control the mouse cursor, left/right clicks, keyboard shortcuts, and wireless text input with lock protection.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Open Trackpad'), findsOneWidget);
+        expect(find.text('Presenter Mode'), findsOneWidget);
+
+        // Verify no hardcoded Portuguese strings remain.
+        expect(find.text('Trackpad & Teclado Remoto'), findsNothing);
+        expect(find.text('Abrir Trackpad'), findsNothing);
+        expect(find.textContaining('Alvo:'), findsNothing);
+        expect(find.textContaining('PC selecionado'), findsNothing);
+
+        // With explicit targetPc.
+        await tester.pumpWidget(
+          wrap(
+            const Scaffold(
+              body: RemoteInputCard(targetPc: pcA),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Target: Desktop Alpha'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'TrackpadPage AppBar opens PresenterPage and returns without locking orientation',

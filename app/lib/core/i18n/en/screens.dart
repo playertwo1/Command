@@ -1075,12 +1075,21 @@ const Map<String, String> enScreens = {
   'Tela preta': 'Blank screen',
   'Encerrar': 'End slideshow',
   'Segure para apontar': 'Hold to point',
+  'Segure ou toque para apontar': 'Hold or tap to point',
+  'Pronto': 'Ready',
   'Apontando…': 'Pointing…',
   'Ponteiro': 'Pointer',
   'Slide anterior': 'Previous slide',
   'Próximo slide': 'Next slide',
   'Próximo': 'Next',
   'Botões de volume navegam os slides': 'Volume keys navigate slides',
+
+  // Card de Entrada Remota (Trackpad & Teclado Remoto)
+  'Trackpad & Teclado Remoto': 'Trackpad & Remote Keyboard',
+  'Alvo: {pc}': 'Target: {pc}',
+  'Controle o cursor do mouse, cliques esquerdo/direito, atalhos do teclado e envio de texto sem fios com proteção contra bloqueio.':
+      'Control the mouse cursor, left/right clicks, keyboard shortcuts, and wireless text input with lock protection.',
+  'Abrir Trackpad': 'Open Trackpad',
 
   // Share Push (PC -> Celular)
   'Arquivo recebido de {host}': 'File received from {host}',
