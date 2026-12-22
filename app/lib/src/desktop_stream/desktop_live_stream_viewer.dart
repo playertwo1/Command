@@ -9,6 +9,8 @@ import 'screen_coordinate_mapper.dart';
 import '../home/friendly_pc_error.dart';
 
 class DesktopLiveStreamViewer extends StatelessWidget {
+  static const double compactHeaderBreakpoint = 360;
+
   final DesktopStreamController controller;
   final String baseUrl;
   final String? apiKey;
@@ -83,149 +85,191 @@ class DesktopLiveStreamViewer extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Cabeçalho do Card
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(Icons.videocam_outlined, size: 20, color: primary),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          tr('Tela ao Vivo'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isCompactHeader =
+                    constraints.maxWidth < compactHeaderBreakpoint;
+
+                final titleRow = Row(
+                  children: [
+                    Icon(Icons.videocam_outlined, size: 20, color: primary),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        tr('Tela ao Vivo'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ValueListenableBuilder<DesktopStreamControlState>(
-                      valueListenable: controller.controlStateListenable,
-                      builder: (context, state, _) {
-                        if (!state.isPlaying) return const SizedBox.shrink();
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.success.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: colors.success.withValues(alpha: 0.4),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      color: colors.success,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  ValueListenableBuilder<int>(
-                                    valueListenable: controller.fpsListenable,
-                                    builder: (context, fps, _) => Text(
-                                      '$fps FPS',
-                                      style: TextStyle(
-                                        color: colors.success,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                        );
-                      },
-                    ),
-                    ValueListenableBuilder<DesktopStreamControlState>(
-                      valueListenable: controller.controlStateListenable,
-                      builder: (context, state, _) {
-                        final availableDisplays = _effectiveDisplaysFor(state);
-                        if (availableDisplays.length <= 1) {
-                          return const SizedBox.shrink();
-                        }
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            DisplaySelectorMenu(
-                              key: const Key('live-stream-display-selector'),
-                              displays: availableDisplays,
-                              selectedDisplayId: _effectiveDisplayIdFor(state),
-                              onSelectDisplay: _handleSelectDisplay,
-                              variant: DisplaySelectorVariant.compactPill,
-                            ),
-                            const SizedBox(width: 4),
-                          ],
-                        );
-                      },
-                    ),
-                    ValueListenableBuilder<DesktopStreamControlState>(
-                      valueListenable: controller.controlStateListenable,
-                      builder: (context, state, _) {
-                        return PopupMenuButton<StreamQualityPreset>(
-                          tooltip: tr('Qualidade do Stream'),
-                          icon: const Icon(Icons.tune, size: 20),
-                          onSelected: (preset) {
-                            controller.setPreset(preset);
-                            if (controller.isPlaying) {
-                              controller.start(
-                                baseUrl: baseUrl,
-                                apiKey: apiKey,
-                              );
-                            }
-                          },
-                          itemBuilder: (context) => [
-                            for (final preset in StreamQualityPreset.values)
-                              PopupMenuItem(
-                                value: preset,
-                                child: Row(
-                                  children: [
-                                    if (preset == state.preset)
-                                      Icon(
-                                        Icons.check,
-                                        size: 16,
-                                        color: primary,
-                                      )
-                                    else
-                                      const SizedBox(width: 16),
-                                    const SizedBox(width: 8),
-                                    Text(tr(preset.label)),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.fullscreen, size: 22),
-                      tooltip: tr('Tela Cheia com Toque'),
-                      onPressed: () => _openFullscreen(context),
                     ),
                   ],
-                ),
-              ],
+                );
+
+                final fpsBadge = ValueListenableBuilder<DesktopStreamControlState>(
+                  valueListenable: controller.controlStateListenable,
+                  builder: (context, state, _) {
+                    if (!state.isPlaying) return const SizedBox.shrink();
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.success.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: colors.success.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: colors.success,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              ValueListenableBuilder<int>(
+                                valueListenable: controller.fpsListenable,
+                                builder: (context, fps, _) => Text(
+                                  '$fps FPS',
+                                  style: TextStyle(
+                                    color: colors.success,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    );
+                  },
+                );
+
+                final displaySelector =
+                    ValueListenableBuilder<DesktopStreamControlState>(
+                  valueListenable: controller.controlStateListenable,
+                  builder: (context, state, _) {
+                    final availableDisplays = _effectiveDisplaysFor(state);
+                    if (availableDisplays.length <= 1) {
+                      return const SizedBox.shrink();
+                    }
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        DisplaySelectorMenu(
+                          key: const Key('live-stream-display-selector'),
+                          displays: availableDisplays,
+                          selectedDisplayId: _effectiveDisplayIdFor(state),
+                          onSelectDisplay: _handleSelectDisplay,
+                          variant: DisplaySelectorVariant.compactPill,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                    );
+                  },
+                );
+
+                final qualityMenu =
+                    ValueListenableBuilder<DesktopStreamControlState>(
+                  valueListenable: controller.controlStateListenable,
+                  builder: (context, state, _) {
+                    return PopupMenuButton<StreamQualityPreset>(
+                      tooltip: tr('Qualidade do Stream'),
+                      icon: const Icon(Icons.tune, size: 20),
+                      onSelected: (preset) {
+                        controller.setPreset(preset);
+                        if (controller.isPlaying) {
+                          controller.start(
+                            baseUrl: baseUrl,
+                            apiKey: apiKey,
+                          );
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        for (final preset in StreamQualityPreset.values)
+                          PopupMenuItem(
+                            value: preset,
+                            child: Row(
+                              children: [
+                                if (preset == state.preset)
+                                  Icon(
+                                    Icons.check,
+                                    size: 16,
+                                    color: primary,
+                                  )
+                                else
+                                  const SizedBox(width: 16),
+                                const SizedBox(width: 8),
+                                Text(tr(preset.label)),
+                              ],
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                );
+
+                final fullscreenButton = IconButton(
+                  icon: const Icon(Icons.fullscreen, size: 22),
+                  tooltip: tr('Tela Cheia com Toque'),
+                  onPressed: () => _openFullscreen(context),
+                );
+
+                if (isCompactHeader) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(child: titleRow),
+                          const SizedBox(width: 8),
+                          fullscreenButton,
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          fpsBadge,
+                          displaySelector,
+                          const Spacer(),
+                          qualityMenu,
+                        ],
+                      ),
+                    ],
+                  );
+                }
+
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(child: titleRow),
+                    const SizedBox(width: 8),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        fpsBadge,
+                        displaySelector,
+                        qualityMenu,
+                        fullscreenButton,
+                      ],
+                    ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 6),
             Text(
