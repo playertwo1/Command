@@ -125,6 +125,29 @@ namespace Command.Controllers
         }
 
         /// <summary>
+        /// Pré-visualiza as alterações de um arquivo .command, .droiddeck ou .streamDeckProfile
+        /// sem modificar perfis ativos.
+        /// </summary>
+        [HttpPost("api/backup/preview")]
+        [RequestSizeLimit(BackupService.MaxSize)]
+        public async Task<IActionResult> PreviewImport()
+        {
+            if (!CanEdit) return ViewerForbidden();
+
+            using var ms = new MemoryStream();
+            await Request.Body.CopyToAsync(ms);
+            ms.Position = 0;
+
+            BackupReadResult parsed;
+            try { parsed = BackupService.ReadWithReport(ms); }
+            catch (InvalidDataException ex) { return BadRequest(new { error = L.T(ex.Message) }); }
+
+            var isLocal = ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress);
+            var preview = _backup.PreviewImport(parsed, isLocalRequest: isLocal);
+            return Ok(preview);
+        }
+
+        /// <summary>
         /// Restaura um .command, backup legado .droiddeck ou perfil Elgato .streamDeckProfile
         /// (corpo da requisicao = o arquivo). De fora do PC, recusa se o arquivo criaria ou
         /// mudaria botoes que executam codigo, a menos que stripPrivileged=true remova os
@@ -192,9 +215,21 @@ namespace Command.Controllers
             }
 
             var convertedButtons = parsed.Profiles.Sum(p => p.Buttons?.Count ?? 0);
-            var count = _backup.Import(parsed.Profiles);
-            _logger.LogInformation("Backup importado ({Format}): {Count} perfis, {Buttons} botões, {Stripped} privilegiados removidos, {Skipped} ignorados",
-                parsed.Format, count, convertedButtons, strippedPrivileged, parsed.SkippedActions.Count);
+            var staged = _backup.ImportWithResult(parsed.Profiles, isLocalRequest: isLocal, stripPrivileged: stripPrivileged);
+            if (!staged.Success)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new
+                {
+                    error = staged.ErrorMessage ?? L.T("Falha ao importar backup; alterações revertidas."),
+                    errorCode = staged.ErrorCode,
+                    rolledBack = staged.RolledBack,
+                    safetySnapshotId = staged.SafetySnapshotId,
+                });
+            }
+
+            var count = staged.RestoredProfilesCount;
+            _logger.LogInformation("Backup importado ({Format}): {Count} perfis, {Buttons} botões, {Stripped} privilegiados removidos, {Skipped} ignorados, safety={SafetySnapshotId}",
+                parsed.Format, count, convertedButtons, strippedPrivileged, parsed.SkippedActions.Count, staged.SafetySnapshotId);
             await _hub.Clients.All.SendAsync("ReceiveDeckUpdate", new { profileId = (string?)null });
             return Ok(new
             {
@@ -203,6 +238,7 @@ namespace Command.Controllers
                 convertedButtons,
                 strippedPrivileged,
                 skippedActions = parsed.SkippedActions,
+                safetySnapshotId = staged.SafetySnapshotId,
             });
         }
     }

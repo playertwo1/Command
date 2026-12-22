@@ -1147,4 +1147,59 @@ const Map<String, String> enScreens = {
   'Somente leitura': 'Viewer only',
   'Revogar um dispositivo invalida sua credencial e encerra sua sessão ativa sem desconectar outros aparelhos pareados.':
       'Revoking a device invalidates its credential and ends its active session without disconnecting other paired devices.',
+
+  // Backups locais, prévia de restauração e reversão
+  'Locais': 'Local',
+  'Confirmar restauração?': 'Confirm restore?',
+  'Um ponto de segurança automático será salvo no PC antes de aplicar estas alterações.':
+      'An automatic safety snapshot will be saved on the PC before applying these changes.',
+  'Perfis: {added} novo(s), {replaced} substituído(s)':
+      'Profiles: {added} new, {replaced} replaced',
+  'Rotinas: {added} nova(s), {replaced} substituída(s)':
+      'Routines: {added} new, {replaced} replaced',
+  'Permissões: {added} nova(s), {replaced} atualizada(s)':
+      'Permissions: {added} new, {replaced} updated',
+  'Perfis que serão substituídos:': 'Profiles to be replaced:',
+  '{n} botão(ões) privilegiado(s) exigirão confirmação segura ou uso no PC.':
+      '{n} privileged button(s) will require safe confirmation or PC usage.',
+  'Prévia: {added} perfil(is) novo(s), {replaced} substituído(s).':
+      'Preview: {added} new profile(s), {replaced} replaced.',
+  'Reverter': 'Rollback',
+  'Reverter restauração': 'Rollback restore',
+  'Configuração revertida para o ponto de segurança.':
+      'Configuration rolled back to the safety snapshot.',
+  'Falha ao reverter para o ponto de segurança.':
+      'Failed to roll back to the safety snapshot.',
+  'Configurações de backup local salvas.':
+      'Local backup settings saved.',
+  'Backup local criado com sucesso.': 'Local backup created successfully.',
+  'Não foi possível pré-visualizar o snapshot.':
+      'Could not preview the snapshot.',
+  'Restaurar backup local?': 'Restore local backup?',
+  'Snapshot restaurado com sucesso.': 'Snapshot restored successfully.',
+  'Falha ao restaurar snapshot.': 'Failed to restore snapshot.',
+  'Agendado': 'Scheduled',
+  'Inicialização': 'Startup',
+  'Segurança': 'Safety',
+  'Manual': 'Manual',
+  'Agende backups automáticos no PC, controle quantos snapshots manter e reverta restaurações com segurança.':
+      'Schedule automatic backups on the PC, control how many snapshots to keep, and safely roll back restores.',
+  'Agendamento e retenção': 'Schedule and retention',
+  'Desativado': 'Disabled',
+  'Diário': 'Daily',
+  'Semanal': 'Weekly',
+  'Manter últimos snapshots: {n}': 'Keep latest snapshots: {n}',
+  'Diminuir retenção': 'Decrease retention',
+  'Aumentar retenção': 'Increase retention',
+  'Backup ao iniciar o PC': 'Backup on PC startup',
+  'Salvar agenda': 'Save schedule',
+  'Backup agora': 'Backup now',
+  'Último ponto de segurança disponível': 'Latest safety snapshot available',
+  'Histórico de snapshots ({n})': 'Snapshot history ({n})',
+  'Nenhum backup local salvo ainda.': 'No local backups saved yet.',
+  '{p} perfis · {r} rotinas · {d} permissões':
+      '{p} profiles · {r} routines · {d} permissions',
+  'Desafixar snapshot': 'Unpin snapshot',
+  'Fixar snapshot': 'Pin snapshot',
+  'Excluir snapshot': 'Delete snapshot',
 };

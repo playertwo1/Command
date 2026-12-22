@@ -53,6 +53,9 @@ namespace Command
                 return power;
             });
             services.AddSingleton<ISecurityPolicyService, SecurityPolicyService>();
+            services.AddSingleton<LocalBackupCatalogService>();
+            services.AddSingleton<StagedRestoreCoordinator>();
+            services.AddHostedSingleton<BackupScheduleBackgroundService>();
             services.AddSingleton<IEncryptedBackupService, EncryptedBackupService>();
             services.AddSingleton<IUpdateVerificationService, UpdateVerificationService>();
             services.AddSingleton<ISystemStabilityMonitor, SystemStabilityMonitor>();

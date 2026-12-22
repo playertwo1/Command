@@ -29,8 +29,13 @@ namespace Command.Services
         };
 
         private readonly StreamDeckConfigService _config;
+        private readonly StagedRestoreCoordinator? _stagedRestore;
 
-        public BackupService(StreamDeckConfigService config) => _config = config;
+        public BackupService(StreamDeckConfigService config, StagedRestoreCoordinator? stagedRestore = null)
+        {
+            _config = config;
+            _stagedRestore = stagedRestore;
+        }
 
         public byte[] Export()
         {
@@ -276,15 +281,100 @@ namespace Command.Services
             });
         }
 
-        public int Import(IEnumerable<DeckProfile> profiles)
+        public BackupRestorePreviewDto PreviewImport(
+            BackupReadResult parsed,
+            bool isLocalRequest)
         {
+            if (_stagedRestore != null)
+            {
+                return _stagedRestore.BuildPreview(
+                    parsed.Profiles,
+                    incomingRoutines: null,
+                    incomingPermissions: null,
+                    isLocalRequest: isLocalRequest,
+                    format: parsed.Format,
+                    convertedButtons: parsed.ConvertedButtons);
+            }
+
+            var added = new List<string>();
+            var replaced = new List<string>();
+            foreach (var profile in parsed.Profiles)
+            {
+                var label = string.IsNullOrWhiteSpace(profile.Name) ? profile.Id : profile.Name;
+                if (_config.TryGetProfile(profile.Id, out _)) replaced.Add(label);
+                else added.Add(label);
+            }
+
+            int privilegedCount = 0;
+            int safeButtonCount = 0;
+            List<string>? privilegedButtons = null;
+            bool canStripPrivileged = false;
+            if (!isLocalRequest && parsed.Profiles.Count > 0)
+            {
+                var (priv, safe, labels) = InspectRemoteViolations(
+                    parsed.Profiles,
+                    id => _config.TryGetProfile(id, out var existing) ? existing : null);
+                privilegedCount = priv;
+                safeButtonCount = safe;
+                if (priv > 0)
+                {
+                    canStripPrivileged = true;
+                    privilegedButtons = labels.Take(20).ToList();
+                }
+            }
+
+            return new BackupRestorePreviewDto(
+                Success: true,
+                ProfilesAdded: added.Count,
+                ProfilesReplaced: replaced.Count,
+                AddedProfileNames: added,
+                ReplacedProfileNames: replaced,
+                Format: parsed.Format,
+                ConvertedButtons: parsed.ConvertedButtons,
+                CanStripPrivileged: canStripPrivileged,
+                PrivilegedCount: privilegedCount,
+                SafeButtonCount: safeButtonCount,
+                PrivilegedButtons: privilegedButtons);
+        }
+
+        public StagedRestoreResult ImportWithResult(
+            IEnumerable<DeckProfile> profiles,
+            bool isLocalRequest = true,
+            bool stripPrivileged = false)
+        {
+            if (_stagedRestore != null)
+            {
+                return _stagedRestore.ApplyRestore(
+                    profiles,
+                    incomingRoutines: null,
+                    incomingPermissions: null,
+                    isLocalRequest: isLocalRequest,
+                    stripPrivileged: stripPrivileged,
+                    createSafetySnapshot: true,
+                    safetyNote: "Pre-import safety snapshot");
+            }
+
             var count = 0;
             foreach (var p in profiles)
             {
                 _config.SaveProfile(p);
                 count++;
             }
-            return count;
+            return new StagedRestoreResult(
+                Success: true,
+                RestoredProfilesCount: count,
+                RestoredRoutinesCount: 0,
+                RestoredPermissionsCount: 0);
+        }
+
+        public int Import(IEnumerable<DeckProfile> profiles)
+        {
+            var result = ImportWithResult(profiles, isLocalRequest: true, stripPrivileged: false);
+            if (!result.Success)
+            {
+                throw new InvalidOperationException(result.ErrorMessage ?? "Backup import failed and was rolled back.");
+            }
+            return result.RestoredProfilesCount;
         }
 
         private static void Write(ZipArchive zip, string name, object value)

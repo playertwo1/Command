@@ -15,6 +15,7 @@ namespace Command.Services
         private readonly IRoutineService _routineService;
         private readonly ISecurityPolicyService _securityPolicyService;
         private readonly StreamDeckConfigService? _deckConfigService;
+        private readonly StagedRestoreCoordinator? _stagedRestore;
 
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
@@ -24,11 +25,13 @@ namespace Command.Services
         public EncryptedBackupService(
             IRoutineService routineService,
             ISecurityPolicyService securityPolicyService,
-            StreamDeckConfigService? deckConfigService = null)
+            StreamDeckConfigService? deckConfigService = null,
+            StagedRestoreCoordinator? stagedRestore = null)
         {
             _routineService = routineService ?? throw new ArgumentNullException(nameof(routineService));
             _securityPolicyService = securityPolicyService ?? throw new ArgumentNullException(nameof(securityPolicyService));
             _deckConfigService = deckConfigService;
+            _stagedRestore = stagedRestore;
         }
 
         public EncryptedBackupEnvelopeDto ExportEncrypted(string passphrase)
@@ -78,11 +81,9 @@ namespace Command.Services
             );
         }
 
-        public EncryptedBackupRestoreResponse RestoreEncrypted(
+        private (BackupPayload? Payload, string? ErrorCode, string? ErrorMessage) DecryptPayload(
             EncryptedBackupEnvelopeDto envelope,
-            string passphrase,
-            bool isLocalRequest = true,
-            bool stripPrivileged = false)
+            string passphrase)
         {
             if (envelope == null ||
                 string.IsNullOrEmpty(passphrase) ||
@@ -93,12 +94,12 @@ namespace Command.Services
                 string.IsNullOrWhiteSpace(envelope.CiphertextBase64) ||
                 string.IsNullOrWhiteSpace(envelope.PlaintextSha256))
             {
-                return new EncryptedBackupRestoreResponse(false, 0, 0, "INVALID_PAYLOAD", "Invalid or missing backup envelope or passphrase.");
+                return (null, "INVALID_PAYLOAD", "Invalid or missing backup envelope or passphrase.");
             }
 
             if (envelope.FormatVersion > CurrentFormatVersion)
             {
-                return new EncryptedBackupRestoreResponse(false, 0, 0, "UNSUPPORTED_VERSION", "Backup format version is newer than this Command version.");
+                return (null, "UNSUPPORTED_VERSION", "Backup format version is newer than this Command version.");
             }
 
             byte[] salt;
@@ -115,7 +116,7 @@ namespace Command.Services
             }
             catch (FormatException)
             {
-                return new EncryptedBackupRestoreResponse(false, 0, 0, "INVALID_PAYLOAD", "Envelope contains malformed base64 fields.");
+                return (null, "INVALID_PAYLOAD", "Envelope contains malformed base64 fields.");
             }
 
             byte[] key = Rfc2898DeriveBytes.Pbkdf2(passphrase, salt, 100_000, HashAlgorithmName.SHA256, 32);
@@ -128,36 +129,160 @@ namespace Command.Services
             }
             catch (CryptographicException)
             {
-                return new EncryptedBackupRestoreResponse(false, 0, 0, "DECRYPTION_FAILED", "Invalid passphrase or corrupted payload.");
+                return (null, "DECRYPTION_FAILED", "Invalid passphrase or corrupted payload.");
             }
 #pragma warning disable CA1031 // Decryption boundary returns structured error response
             catch (Exception ex)
             {
-                return new EncryptedBackupRestoreResponse(false, 0, 0, "DECRYPTION_FAILED", ex.Message);
+                return (null, "DECRYPTION_FAILED", ex.Message);
             }
 #pragma warning restore CA1031
 
             string computedSha256 = Convert.ToHexString(SHA256.HashData(plaintext)).ToLowerInvariant();
             if (!string.Equals(computedSha256, envelope.PlaintextSha256, StringComparison.OrdinalIgnoreCase))
             {
-                return new EncryptedBackupRestoreResponse(false, 0, 0, "INTEGRITY_CHECK_FAILED", "Checksum mismatch.");
+                return (null, "INTEGRITY_CHECK_FAILED", "Checksum mismatch.");
             }
 
-            BackupPayload? payload;
             try
             {
-                payload = JsonSerializer.Deserialize<BackupPayload>(plaintext, JsonOptions);
+                var payload = JsonSerializer.Deserialize<BackupPayload>(plaintext, JsonOptions);
+                return (payload, null, null);
             }
 #pragma warning disable CA1031 // Deserialization boundary returns structured error response
             catch (Exception ex)
             {
-                return new EncryptedBackupRestoreResponse(false, 0, 0, "DESERIALIZATION_FAILED", ex.Message);
+                return (null, "DESERIALIZATION_FAILED", ex.Message);
             }
 #pragma warning restore CA1031
+        }
+
+        public BackupRestorePreviewDto PreviewRestoreEncrypted(
+            EncryptedBackupEnvelopeDto envelope,
+            string passphrase,
+            bool isLocalRequest = true)
+        {
+            var (payload, errorCode, errorMessage) = DecryptPayload(envelope, passphrase);
+            if (errorCode != null)
+            {
+                return new BackupRestorePreviewDto(
+                    Success: false,
+                    Format: "encrypted",
+                    ErrorCode: errorCode,
+                    ErrorMessage: errorMessage);
+            }
 
             var profiles = payload?.Profiles?
                 .Where(p => p != null && StreamDeckConfigService.IsValidProfileId(p.Id))
                 .ToList() ?? new List<DeckProfile>();
+            var routines = payload?.Routines?.Where(r => r != null).ToList() ?? new List<RoutineDefinitionDto>();
+            var permissions = payload?.Permissions?
+                .Where(p => p != null && !string.IsNullOrWhiteSpace(p.DeviceId) && !string.IsNullOrWhiteSpace(p.Role))
+                .ToList() ?? new List<DevicePermissionDto>();
+
+            if (_stagedRestore != null)
+            {
+                return _stagedRestore.BuildPreview(
+                    profiles,
+                    routines,
+                    permissions,
+                    isLocalRequest: isLocalRequest,
+                    format: "encrypted");
+            }
+
+            var addedProfiles = new List<string>();
+            var replacedProfiles = new List<string>();
+            foreach (var profile in profiles)
+            {
+                var label = string.IsNullOrWhiteSpace(profile.Name) ? profile.Id : profile.Name;
+                if (_deckConfigService != null && _deckConfigService.TryGetProfile(profile.Id, out _))
+                    replacedProfiles.Add(label);
+                else
+                    addedProfiles.Add(label);
+            }
+
+            var existingRoutines = _routineService.GetCustomRoutines().Select(r => r.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var existingPermissions = _securityPolicyService.GetDevicePermissions().Select(p => p.DeviceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            int privilegedCount = 0;
+            int safeButtonCount = 0;
+            List<string>? privilegedButtons = null;
+            bool canStripPrivileged = false;
+            if (!isLocalRequest && profiles.Count > 0)
+            {
+                var (priv, safe, labels) = BackupService.InspectRemoteViolations(
+                    profiles,
+                    id => _deckConfigService != null && _deckConfigService.TryGetProfile(id, out var existing) ? existing : null);
+                privilegedCount = priv;
+                safeButtonCount = safe;
+                if (priv > 0)
+                {
+                    canStripPrivileged = true;
+                    privilegedButtons = labels.Take(20).ToList();
+                }
+            }
+
+            return new BackupRestorePreviewDto(
+                Success: true,
+                ProfilesAdded: addedProfiles.Count,
+                ProfilesReplaced: replacedProfiles.Count,
+                RoutinesAdded: routines.Count(r => !existingRoutines.Contains(r.Id)),
+                RoutinesReplaced: routines.Count(r => existingRoutines.Contains(r.Id)),
+                PermissionsAdded: permissions.Count(p => !existingPermissions.Contains(p.DeviceId)),
+                PermissionsReplaced: permissions.Count(p => existingPermissions.Contains(p.DeviceId)),
+                AddedProfileNames: addedProfiles,
+                ReplacedProfileNames: replacedProfiles,
+                Format: "encrypted",
+                ConvertedButtons: profiles.Sum(p => p.Buttons?.Count ?? 0),
+                CanStripPrivileged: canStripPrivileged,
+                PrivilegedCount: privilegedCount,
+                SafeButtonCount: safeButtonCount,
+                PrivilegedButtons: privilegedButtons);
+        }
+
+        public EncryptedBackupRestoreResponse RestoreEncrypted(
+            EncryptedBackupEnvelopeDto envelope,
+            string passphrase,
+            bool isLocalRequest = true,
+            bool stripPrivileged = false)
+        {
+            var (payload, errorCode, errorMessage) = DecryptPayload(envelope, passphrase);
+            if (errorCode != null)
+            {
+                return new EncryptedBackupRestoreResponse(false, 0, 0, errorCode, errorMessage);
+            }
+
+            var profiles = payload?.Profiles?
+                .Where(p => p != null && StreamDeckConfigService.IsValidProfileId(p.Id))
+                .ToList() ?? new List<DeckProfile>();
+
+            if (_stagedRestore != null)
+            {
+                var staged = _stagedRestore.ApplyRestore(
+                    profiles,
+                    payload?.Routines,
+                    payload?.Permissions,
+                    isLocalRequest: isLocalRequest,
+                    stripPrivileged: stripPrivileged,
+                    createSafetySnapshot: true,
+                    safetyNote: "Pre-encrypted-restore safety snapshot");
+
+                return new EncryptedBackupRestoreResponse(
+                    Success: staged.Success,
+                    RestoredRoutinesCount: staged.RestoredRoutinesCount,
+                    RestoredPermissionsCount: staged.RestoredPermissionsCount,
+                    ErrorCode: staged.ErrorCode,
+                    ErrorMessage: staged.ErrorMessage,
+                    RestoredProfilesCount: staged.RestoredProfilesCount,
+                    StrippedPrivilegedCount: staged.StrippedPrivilegedCount,
+                    CanStripPrivileged: staged.CanStripPrivileged,
+                    PrivilegedCount: staged.PrivilegedCount,
+                    SafeButtonCount: staged.SafeButtonCount,
+                    PrivilegedButtons: staged.PrivilegedButtons,
+                    SkippedActions: staged.SkippedActions,
+                    SafetySnapshotId: staged.SafetySnapshotId,
+                    RolledBack: staged.RolledBack);
+            }
 
             int strippedPrivileged = 0;
             var skippedActions = new List<SkippedImportItem>();
