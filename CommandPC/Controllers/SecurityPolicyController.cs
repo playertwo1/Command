@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using Command.Auth;
 using Command.Models;
 using Command.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Command.Controllers
@@ -25,6 +27,7 @@ namespace Command.Controllers
         }
 
         [HttpPost("devices/role")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
         public ActionResult<DevicePermissionDto> SetDeviceRole([FromBody] UpdateDeviceRoleRequest request)
         {
             if (request == null)
