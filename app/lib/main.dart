@@ -1,6 +1,7 @@
 import 'package:command/src/binding/app_binding.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
+import 'package:command/src/services/call_audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -26,6 +27,7 @@ Future<void> main() async {
   await ThemeController.instance.load();
   await AppLanguage.load();
   await BiometricGuardService.instance.load();
+  await CallAudioService.instance.load();
   runApp(const MyApp());
 }
 

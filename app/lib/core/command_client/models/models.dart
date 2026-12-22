@@ -24,3 +24,4 @@ export 'starter_template_models.dart';
 export 'pairing_models.dart';
 export 'display_models.dart';
 export 'notification_mirror_models.dart';
+export 'call_audio_models.dart';

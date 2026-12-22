@@ -22,6 +22,7 @@ class LabeledTextField extends StatelessWidget {
   final int? maxLines;
   final int? minLines;
   final TextAlign textAlign;
+  final TextCapitalization textCapitalization;
   final TextStyle? style;
   final bool? enabled;
   final bool readOnly;
@@ -50,6 +51,7 @@ class LabeledTextField extends StatelessWidget {
     this.maxLines = 1,
     this.minLines,
     this.textAlign = TextAlign.start,
+    this.textCapitalization = TextCapitalization.none,
     this.style,
     this.enabled,
     this.readOnly = false,
@@ -92,6 +94,7 @@ class LabeledTextField extends StatelessWidget {
       maxLines: maxLines,
       minLines: minLines,
       textAlign: textAlign,
+      textCapitalization: textCapitalization,
       style: style,
       enabled: enabled,
       readOnly: readOnly,
