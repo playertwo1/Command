@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/connection_troubleshooter_sheet.dart';
 import 'package:command/src/security/pin_guard_prompts.dart';
+import 'package:command/src/services/android_shortcut_service.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/layout/desktop_layout.dart';
@@ -30,12 +31,14 @@ class StreamDeckPage extends StatefulWidget {
   final VoidCallback onToggleFullscreen;
   final bool isFullscreen;
   final BiometricGuardService? guardService;
+  final ValueNotifier<AndroidShortcutRequest?>? shortcutRequestNotifier;
 
   const StreamDeckPage({
     super.key,
     required this.onToggleFullscreen,
     required this.isFullscreen,
     this.guardService,
+    this.shortcutRequestNotifier,
   });
 
   @override
@@ -126,6 +129,112 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       if (connected && !wasConnected) untracked(controller.loadProfiles);
       wasConnected = connected;
     });
+
+    widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _consumePendingShortcutRequest();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant StreamDeckPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shortcutRequestNotifier != widget.shortcutRequestNotifier) {
+      oldWidget.shortcutRequestNotifier
+          ?.removeListener(_onShortcutRequestChanged);
+      widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
+      _consumePendingShortcutRequest();
+    }
+  }
+
+  void _onShortcutRequestChanged() {
+    _consumePendingShortcutRequest();
+  }
+
+  void _consumePendingShortcutRequest() {
+    final notifier = widget.shortcutRequestNotifier;
+    final request = notifier?.value;
+    if (request == null ||
+        !mounted ||
+        request.action != AndroidShortcutAction.deckButton) {
+      return;
+    }
+    notifier!.value = null;
+    unawaited(_handleDeckButtonShortcut(request));
+  }
+
+  Future<void> _handleDeckButtonShortcut(AndroidShortcutRequest request) async {
+    final profileId = request.profileId?.trim();
+    final buttonId = request.buttonId?.trim();
+    if (profileId == null ||
+        profileId.isEmpty ||
+        buttonId == null ||
+        buttonId.isEmpty) {
+      return;
+    }
+    if (controller.profiles.value.isEmpty) {
+      await controller.loadProfiles();
+    }
+    if (!mounted) return;
+    final profile = controller.profiles.value
+        .where((p) => p.id == profileId)
+        .firstOrNull;
+    final button =
+        profile?.buttons.where((b) => b.id == buttonId).firstOrNull;
+    if (profile == null || button == null) {
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Botão do Deck não encontrado. Atualize o Deck para sincronizar.'),
+          ),
+        ),
+      );
+      return;
+    }
+
+    controller.currentProfile.value = profile;
+    final label = (button.label?.trim().isNotEmpty == true)
+        ? button.label!.trim()
+        : button.id;
+    final authorized = await _guard.confirmAndAuthorizeCriticalAction(
+      context,
+      actionTitle: label,
+      confirmDialog: (_) => _confirmDeckButton(label),
+    );
+    if (!authorized || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (controller.offline.value) {
+      _offlineNotice(messenger);
+      return;
+    }
+    final ok = await controller.executeButtonAction(button, confirmed: true);
+    if (!ok && mounted) {
+      _actionFailureNotice(messenger);
+    }
+  }
+
+  Future<bool> _confirmDeckButton(String buttonLabel) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Confirmar botão do Deck')),
+        content: Text(
+          tr('Executar "{label}" no PC agora?', {'label': buttonLabel}),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('Confirmar')),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   void _jumpToPage(int index) {
@@ -174,6 +283,7 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
 
   @override
   void dispose() {
+    widget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
     controller.dispose();
     _pageSyncCleanup?.call();
     _autoProfileCleanup?.call();

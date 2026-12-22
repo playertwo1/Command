@@ -27,20 +27,36 @@ namespace Command.Lib
         public static PairingSessionData BuildControlSession(ControlPairingTicketStore? ticketStore = null)
         {
             var ip = NetworkInfo.GetLanIp();
+            var tailscaleIp = NetworkInfo.GetTailscaleIp();
             var issued = (ticketStore ?? ControlPairingTicketStore.Shared).IssueSession();
             var pin = BridgeCertificateProvider.GetSha256Pin();
-            var uri = BuildControlUri(ip, issued.Ticket, pin, Port, ControlPort);
+            var uri = BuildControlUri(ip, issued.Ticket, pin, Port, ControlPort, tailscaleIp);
             return new PairingSessionData(
                 issued.SessionId,
                 uri,
                 issued.ExpiresAtUtc,
                 ip,
                 Port,
-                ControlPort);
+                ControlPort,
+                tailscaleIp);
         }
 
-        internal static string BuildControlUri(string ip, string ticket, string pin, int httpPort = Port, int controlPort = ControlPort) =>
-            $"command://control-pair?ip={Uri.EscapeDataString(ip)}&httpPort={httpPort}&port={controlPort}&ticket={Uri.EscapeDataString(ticket)}&pin={Uri.EscapeDataString(pin)}";
+        internal static string BuildControlUri(
+            string ip,
+            string ticket,
+            string pin,
+            int httpPort = Port,
+            int controlPort = ControlPort,
+            string? tailscaleIp = null)
+        {
+            var baseUri =
+                $"command://control-pair?ip={Uri.EscapeDataString(ip)}&httpPort={httpPort}&port={controlPort}&ticket={Uri.EscapeDataString(ticket)}&pin={Uri.EscapeDataString(pin)}";
+            if (!string.IsNullOrWhiteSpace(tailscaleIp))
+            {
+                return $"{baseUri}&tsIp={Uri.EscapeDataString(tailscaleIp.Trim())}";
+            }
+            return baseUri;
+        }
 
         public static byte[] BuildQrPng(string uri, int pixelsPerModule = 10)
         {
@@ -56,5 +72,6 @@ namespace Command.Lib
         DateTimeOffset ExpiresAtUtc,
         string LanIp,
         int HttpPort,
-        int HttpsPort);
+        int HttpsPort,
+        string? TailscaleIp = null);
 }
