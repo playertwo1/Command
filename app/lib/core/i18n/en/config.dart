@@ -25,6 +25,7 @@ const Map<String, String> enConfig = {
   'Continue o login no navegador do PC.':
       'Finish signing in in the browser on the PC.',
   'Não foi possível falar com o PC.': 'Could not reach the PC.',
+  'Não foi possível carregar a integração': 'Could not load integration',
   'Como configurar': 'How to set up',
   'Endereço de retorno (Redirect URI)': 'Redirect URI',
   'Copiar': 'Copy',

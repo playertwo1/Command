@@ -25,7 +25,8 @@ class _FakeIntegrationsClient extends IntegrationsClient {
   }
 
   @override
-  Future<ObsState?> getObsState() async => const ObsState(connected: false);
+  Future<ObsState?> getObsState({bool throwOnError = false}) async =>
+      const ObsState(connected: false);
 }
 
 class _FakeStarterTemplatesClient extends CommandClient {
