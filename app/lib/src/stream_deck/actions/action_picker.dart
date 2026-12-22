@@ -222,22 +222,19 @@ class _ActionPickerState extends State<ActionPicker> {
       );
     }
 
-    return Semantics(
-      button: true,
-      enabled: !_locked,
-      child: InkWell(
-        key: ActionPicker.typePickerKey,
-        borderRadius: BorderRadius.circular(4),
-        onTap: _locked ? null : () => _openTypePicker(context),
-        child: InputDecorator(
-          decoration: InputDecoration(
-            labelText: widget.label ?? tr('Ação'),
-            border: const OutlineInputBorder(),
-            enabled: !_locked,
-            suffixIcon: const Icon(Icons.arrow_drop_down),
-          ),
-          child: valueChild,
+    return AccessibleSurface(
+      key: ActionPicker.typePickerKey,
+      enableInkSplash: true,
+      borderRadius: BorderRadius.circular(4),
+      onTap: _locked ? null : () => _openTypePicker(context),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: widget.label ?? tr('Ação'),
+          border: const OutlineInputBorder(),
+          enabled: !_locked,
+          suffixIcon: const Icon(Icons.arrow_drop_down),
         ),
+        child: valueChild,
       ),
     );
   }
