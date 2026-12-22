@@ -198,6 +198,122 @@ void main() {
       );
       expect(result, isNull);
     });
+
+    test('mapContainerToNormalized inverts identity, zoomed, and panned transforms', () {
+      const container = Size(400, 200);
+      const aspect = 2.0; // exact fit
+
+      // Identity transform matches unzoomed mapping.
+      final identityResult = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: const Offset(100, 50),
+        containerSize: container,
+        imageAspectRatio: aspect,
+        viewportTransform: Matrix4.identity(),
+      );
+      expect(identityResult, isNotNull);
+      expect(identityResult!.dx, closeTo(0.25, 0.001));
+      expect(identityResult.dy, closeTo(0.25, 0.001));
+
+      // 2x zoom centered at (200, 100) -> tx = -200, ty = -100.
+      // Screen (0, 0) corresponds to unzoomed (100, 50) -> normalized (0.25, 0.25).
+      final zoomed = Matrix4.identity()
+        ..storage[0] = 2.0
+        ..storage[5] = 2.0
+        ..storage[12] = -200.0
+        ..storage[13] = -100.0;
+      final zoomedOrigin = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: Offset.zero,
+        containerSize: container,
+        imageAspectRatio: aspect,
+        viewportTransform: zoomed,
+      );
+      expect(zoomedOrigin, isNotNull);
+      expect(zoomedOrigin!.dx, closeTo(0.25, 0.001));
+      expect(zoomedOrigin.dy, closeTo(0.25, 0.001));
+
+      // Panned 2x zoom: tx = -300, ty = -50.
+      // Screen (100, 150) -> unzoomed ((100 + 300)/2, (150 + 50)/2) = (200, 100) -> (0.5, 0.5).
+      final panned = Matrix4.identity()
+        ..storage[0] = 2.0
+        ..storage[5] = 2.0
+        ..storage[12] = -300.0
+        ..storage[13] = -50.0;
+      final pannedCenter = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: const Offset(100, 150),
+        containerSize: container,
+        imageAspectRatio: aspect,
+        viewportTransform: panned,
+      );
+      expect(pannedCenter, isNotNull);
+      expect(pannedCenter!.dx, closeTo(0.5, 0.001));
+      expect(pannedCenter.dy, closeTo(0.5, 0.001));
+    });
+
+    test('mapContainerToNormalized rejects black margins after inversion in pillarbox and letterbox', () {
+      // Pillarbox: 400x200 container, 1:1 image -> unzoomed frame is [100..300] x [0..200].
+      // 1.5x zoom centered at (200, 100) -> tx = -100, ty = -50.
+      // Rendered image occupies screen [50..350]. Tap at x=20 is still in left black bar.
+      final pillarZoom = Matrix4.identity()
+        ..storage[0] = 1.5
+        ..storage[5] = 1.5
+        ..storage[12] = -100.0
+        ..storage[13] = -50.0;
+      expect(
+        ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(20, 100),
+          containerSize: const Size(400, 200),
+          imageAspectRatio: 1.0,
+          viewportTransform: pillarZoom,
+        ),
+        isNull,
+      );
+      final pillarInside = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: const Offset(50, 100),
+        containerSize: const Size(400, 200),
+        imageAspectRatio: 1.0,
+        viewportTransform: pillarZoom,
+      );
+      expect(pillarInside, isNotNull);
+      expect(pillarInside!.dx, closeTo(0.0, 0.001));
+      expect(pillarInside.dy, closeTo(0.5, 0.001));
+
+      // Letterbox: 200x400 container, 1:1 image -> unzoomed frame is [0..200] x [100..300].
+      // 1.5x zoom centered at (100, 200) -> tx = -50, ty = -100.
+      // Rendered image occupies screen y in [50..350]. Tap at y=20 is in top black bar.
+      final letterZoom = Matrix4.identity()
+        ..storage[0] = 1.5
+        ..storage[5] = 1.5
+        ..storage[12] = -50.0
+        ..storage[13] = -100.0;
+      expect(
+        ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(100, 20),
+          containerSize: const Size(200, 400),
+          imageAspectRatio: 1.0,
+          viewportTransform: letterZoom,
+        ),
+        isNull,
+      );
+      final letterInside = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: const Offset(100, 350),
+        containerSize: const Size(200, 400),
+        imageAspectRatio: 1.0,
+        viewportTransform: letterZoom,
+      );
+      expect(letterInside, isNotNull);
+      expect(letterInside!.dx, closeTo(0.5, 0.001));
+      expect(letterInside.dy, closeTo(1.0, 0.001));
+    });
+
+    test('mapContainerToNormalized safely returns null for singular matrices', () {
+      final result = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: const Offset(100, 100),
+        containerSize: const Size(400, 200),
+        imageAspectRatio: 2.0,
+        viewportTransform: Matrix4.zero(),
+      );
+      expect(result, isNull);
+    });
   });
 
   group('DesktopStreamController Tests', () {
@@ -861,7 +977,7 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('Toggling mode switches between touch-to-click and zoom', (tester) async {
+    testWidgets('Toggling mode switches between touch-to-click and zoom/pan without swapping viewer', (tester) async {
       final controller = DesktopStreamController();
       final mockClient = MockRemoteInputClient();
 
@@ -883,15 +999,174 @@ void main() {
       );
 
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('desktop_preview_gesture_detector')), findsOneWidget);
+      final detector = find.byKey(const ValueKey('desktop_preview_gesture_detector'));
+      expect(detector, findsOneWidget);
       expect(find.byType(InteractiveViewer), findsNothing);
 
-      // Alterna para modo Zoom/Navegação
+      // Alterna para modo Zoom/Navegação mantendo o mesmo viewer unificado
       await tester.tap(find.byKey(const ValueKey('desktop_mode_toggle_button')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(detector, findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsNothing);
       expect(find.byIcon(Icons.pan_tool_outlined), findsOneWidget);
+
+      // Toques no modo Zoom/Navegação não disparam cliques remotos
+      await tester.tapAt(tester.getCenter(detector));
+      await tester.pump();
+      expect(mockClient.clickCalls, isEmpty);
+
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    });
+
+    testWidgets('Pinch zoom in Direct Touch maps inverted tap coordinates and resets via 100% chip', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = DesktopStreamController();
+      final mockClient = MockRemoteInputClient();
+      controller.setStreamStateForTesting(
+        isPlaying: true,
+        frame: dummyJpeg,
+        fps: 10,
+        aspectRatio: 1.0,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DesktopFullScreenViewerPage(
+            controller: controller,
+            baseUrl: 'http://192.168.1.100:5000',
+            client: mockClient,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final detector = find.byKey(const ValueKey('desktop_preview_gesture_detector'));
+      final rect = tester.getRect(detector);
+      final center = rect.center;
+
+      // Two-finger pinch out around center (two steps so scale exceeds 1.5x after breaking touch slop).
+      final f1 = await tester.startGesture(center - const Offset(30, 0), pointer: 1);
+      final f2 = await tester.startGesture(center + const Offset(30, 0), pointer: 2);
+      await tester.pump();
+      await f1.moveBy(const Offset(-30, 0));
+      await f2.moveBy(const Offset(30, 0));
+      await tester.pump();
+      await f1.moveBy(const Offset(-30, 0));
+      await f2.moveBy(const Offset(30, 0));
+      await tester.pump();
+      await f1.up();
+      await f2.up();
+      await tester.pumpAndSettle();
+
+      // Pinch must not emit clicks, and zoom reset chip appears.
+      expect(mockClient.clickCalls, isEmpty);
+      final resetChip = find.byKey(const ValueKey('desktop_zoom_reset_chip'));
+      expect(resetChip, findsOneWidget);
+
+      final transformWidget = tester.widget<Transform>(
+        find.byKey(const ValueKey('desktop_viewport_transform')),
+      );
+      final scale = transformWidget.transform.storage[0];
+      expect(scale, greaterThan(1.5));
+
+      // Tapping at top-left quadrant while zoomed around center maps closer to (0.5, 0.5)
+      // than an unzoomed tap at the same screen offset.
+      final tapPoint = Offset(rect.left + rect.width * 0.25, rect.top + rect.height * 0.25);
+      await tester.tapAt(tapPoint);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(mockClient.clickCalls, hasLength(1));
+      expect(mockClient.clickCalls.last['normalizedX'], greaterThan(0.32));
+      expect(mockClient.clickCalls.last['normalizedX'], lessThan(0.45));
+      expect(mockClient.clickCalls.last['normalizedY'], greaterThan(0.32));
+      expect(mockClient.clickCalls.last['normalizedY'], lessThan(0.45));
+
+      // Tapping 100% chip resets transform to identity and hides the chip.
+      await tester.tap(resetChip);
+      await tester.pumpAndSettle();
+      expect(resetChip, findsNothing);
+
+      final resetTransform = tester.widget<Transform>(
+        find.byKey(const ValueKey('desktop_viewport_transform')),
+      );
+      expect(resetTransform.transform.storage[0], closeTo(1.0, 0.001));
+
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    });
+
+    testWidgets('Container resize and aspectRatio change reset zoom to 1.0', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = DesktopStreamController();
+      final mockClient = MockRemoteInputClient();
+      controller.setStreamStateForTesting(
+        isPlaying: true,
+        frame: dummyJpeg,
+        fps: 10,
+        aspectRatio: 1.0,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DesktopFullScreenViewerPage(
+            controller: controller,
+            baseUrl: 'http://192.168.1.100:5000',
+            client: mockClient,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> pinchZoomIn() async {
+        final center = tester.getCenter(
+          find.byKey(const ValueKey('desktop_preview_gesture_detector')),
+        );
+        final f1 = await tester.startGesture(center - const Offset(30, 0), pointer: 10);
+        final f2 = await tester.startGesture(center + const Offset(30, 0), pointer: 11);
+        await tester.pump();
+        await f1.moveBy(const Offset(-30, 0));
+        await f2.moveBy(const Offset(30, 0));
+        await tester.pump();
+        await f1.up();
+        await f2.up();
+        await tester.pumpAndSettle();
+      }
+
+      await pinchZoomIn();
+      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsOneWidget);
+
+      // Resize container -> resets zoom to 1.0.
+      await tester.binding.setSurfaceSize(const Size(600, 300));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsNothing);
+      expect(
+        tester
+            .widget<Transform>(find.byKey(const ValueKey('desktop_viewport_transform')))
+            .transform
+            .storage[0],
+        closeTo(1.0, 0.001),
+      );
+
+      // Zoom again, then change stream aspectRatio -> resets zoom to 1.0.
+      await pinchZoomIn();
+      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsOneWidget);
+
+      controller.setStreamStateForTesting(aspectRatio: 16 / 9);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsNothing);
+      expect(
+        tester
+            .widget<Transform>(find.byKey(const ValueKey('desktop_viewport_transform')))
+            .transform
+            .storage[0],
+        closeTo(1.0, 0.001),
+      );
 
       await tester.pumpWidget(const SizedBox());
       controller.dispose();

@@ -16,6 +16,7 @@ const Map<String, String> enScreens = {
   'Zoom/Navegação ativo': 'Zoom/Pan on',
   'Qualidade': 'Quality',
   'Toque: Clique esquerdo | Toque longo: Direito': 'Tap: Left click | Long press: Right click',
+  'Redefinir zoom para 100%': 'Reset zoom to 100%',
   'Nunca nesta sessão': 'Never this session',
   'Visto': 'Seen',
   'Online': 'Online',

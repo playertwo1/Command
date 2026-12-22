@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/desktop_stream/screen_coordinate_mapper.dart';
 import 'package:command/src/remote_input/pointer_input_queue.dart';
 import 'package:command/src/remote_input/remote_input_card.dart';
 import 'package:command/src/remote_input/trackpad_bottom_actions.dart';
@@ -1567,13 +1569,14 @@ void main() {
       final gestureDetector = tester.widget<GestureDetector>(
         find.byKey(const Key('trackpad-gesture-area')),
       );
-      expect(gestureDetector.onPanUpdate, isNotNull);
+      expect(gestureDetector.onScaleUpdate, isNotNull);
 
       for (var i = 0; i < 120; i++) {
-        gestureDetector.onPanUpdate!(
-          DragUpdateDetails(
-            globalPosition: Offset(100.0 + i, 100.0),
-            delta: const Offset(1.5, -0.25),
+        gestureDetector.onScaleUpdate!(
+          ScaleUpdateDetails(
+            focalPoint: Offset(100.0 + i, 100.0),
+            focalPointDelta: const Offset(1.5, -0.25),
+            pointerCount: 1,
           ),
         );
       }
@@ -1676,15 +1679,15 @@ void main() {
       );
 
       // First move holds queue open.
-      gestureDetector.onPanUpdate!(
-        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      gestureDetector.onScaleUpdate!(
+        ScaleUpdateDetails(focalPoint: Offset.zero, focalPointDelta: const Offset(10, 0), pointerCount: 1),
       );
       await tester.pump();
 
       // Accumulate 2500px on X and -1250px on Y while first request is pending.
       for (var i = 0; i < 5; i++) {
-        gestureDetector.onPanUpdate!(
-          DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(500, -250)),
+        gestureDetector.onScaleUpdate!(
+          ScaleUpdateDetails(focalPoint: Offset.zero, focalPointDelta: const Offset(500, -250), pointerCount: 1),
         );
       }
 
@@ -1731,11 +1734,11 @@ void main() {
         find.byKey(const Key('trackpad-gesture-area')),
       );
 
-      gestureDetector.onPanUpdate!(
-        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      gestureDetector.onScaleUpdate!(
+        ScaleUpdateDetails(focalPoint: Offset.zero, focalPointDelta: const Offset(10, 0), pointerCount: 1),
       );
-      gestureDetector.onPanUpdate!(
-        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(30, 15)),
+      gestureDetector.onScaleUpdate!(
+        ScaleUpdateDetails(focalPoint: Offset.zero, focalPointDelta: const Offset(30, 15), pointerCount: 1),
       );
       await tester.pump();
 
@@ -1783,11 +1786,11 @@ void main() {
       final gestureDetector = tester.widget<GestureDetector>(
         find.byKey(const Key('trackpad-gesture-area')),
       );
-      gestureDetector.onPanUpdate!(
-        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      gestureDetector.onScaleUpdate!(
+        ScaleUpdateDetails(focalPoint: Offset.zero, focalPointDelta: const Offset(10, 0), pointerCount: 1),
       );
-      gestureDetector.onPanUpdate!(
-        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(99, 99)),
+      gestureDetector.onScaleUpdate!(
+        ScaleUpdateDetails(focalPoint: Offset.zero, focalPointDelta: const Offset(99, 99), pointerCount: 1),
       );
       await tester.pump();
       expect(clientA.moveCalls, hasLength(1));
@@ -1831,11 +1834,11 @@ void main() {
       final gestureDetector = tester.widget<GestureDetector>(
         find.byKey(const Key('trackpad-gesture-area')),
       );
-      gestureDetector.onPanUpdate!(
-        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      gestureDetector.onScaleUpdate!(
+        ScaleUpdateDetails(focalPoint: Offset.zero, focalPointDelta: const Offset(10, 0), pointerCount: 1),
       );
-      gestureDetector.onPanUpdate!(
-        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(80, 40)),
+      gestureDetector.onScaleUpdate!(
+        ScaleUpdateDetails(focalPoint: Offset.zero, focalPointDelta: const Offset(80, 40), pointerCount: 1),
       );
       await tester.pump();
       expect(client.moveCalls, hasLength(1));
@@ -1874,8 +1877,8 @@ void main() {
 
       // Trigger 3 rate-limited dispatches within the cooldown window.
       for (var i = 0; i < 3; i++) {
-        gestureDetector.onPanUpdate!(
-          DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+        gestureDetector.onScaleUpdate!(
+          ScaleUpdateDetails(focalPoint: Offset.zero, focalPointDelta: const Offset(10, 0), pointerCount: 1),
         );
         await tester.pump(PointerInputQueue.defaultMinDispatchInterval);
       }
@@ -1888,8 +1891,8 @@ void main() {
 
       // Advance past SnackBar cooldown so next error displays a new SnackBar.
       await tester.pump(const Duration(seconds: 5));
-      gestureDetector.onPanUpdate!(
-        DragUpdateDetails(globalPosition: Offset.zero, delta: const Offset(10, 0)),
+      gestureDetector.onScaleUpdate!(
+        ScaleUpdateDetails(focalPoint: Offset.zero, focalPointDelta: const Offset(10, 0), pointerCount: 1),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -2007,6 +2010,182 @@ void main() {
         expect(client.scrollCalls.last['deltaY'], lessThan(0));
       },
     );
+
+    testWidgets('pinching TrackpadSurface zooms, maps zoomed direct taps accurately, and resets via 100% chip', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(600, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final dummyJpeg = base64Decode(
+        '/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD8qqKKKAP/2Q==',
+      );
+      final client = MockRemoteInputClient();
+      final streamCtrl = DesktopStreamController();
+      addTearDown(streamCtrl.dispose);
+
+      await tester.pumpWidget(buildTestableWidget(
+        TrackpadPage(
+          client: client,
+          initialPc: pcA,
+          availablePcs: const [pcA, pcB],
+          streamController: streamCtrl,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      streamCtrl.setStreamStateForTesting(
+        isPlaying: true,
+        frame: dummyJpeg,
+        fps: 15,
+        aspectRatio: 1.0,
+      );
+      await tester.pumpAndSettle();
+
+      // Switch to Direct Touch mode.
+      await tester.tap(find.byKey(const Key('toggle-input-mode-button')));
+      await tester.pumpAndSettle();
+
+      final area = find.byKey(const Key('trackpad-gesture-area'));
+      final rect = tester.getRect(area);
+      final center = rect.center;
+
+      // Pinch out around center (two steps so scale exceeds 1.5x after breaking touch slop).
+      final f1 = await tester.startGesture(center - const Offset(30, 0), pointer: 1);
+      final f2 = await tester.startGesture(center + const Offset(30, 0), pointer: 2);
+      await tester.pump();
+      await f1.moveBy(const Offset(-30, 0));
+      await f2.moveBy(const Offset(30, 0));
+      await tester.pump();
+      await f1.moveBy(const Offset(-30, 0));
+      await f2.moveBy(const Offset(30, 0));
+      await tester.pump();
+      await f1.up();
+      await f2.up();
+      await tester.pumpAndSettle();
+
+      // Pinch must not emit clicks or scroll events, and 100% reset chip appears.
+      expect(client.clickCalls, isEmpty);
+      expect(client.scrollCalls, isEmpty);
+      final resetChip = find.byKey(const Key('trackpad-zoom-reset-chip'));
+      expect(resetChip, findsOneWidget);
+
+      final transformWidget = tester.widget<Transform>(
+        find.byKey(const Key('trackpad-viewport-transform')),
+      );
+      expect(transformWidget.transform.storage[0], greaterThan(1.5));
+
+      // Tap at top-left quadrant while zoomed -> matches exact inverted coordinate
+      // and is pulled closer to center (0.5, 0.5) than an unzoomed tap at the same screen offset.
+      final tapPoint = Offset(rect.left + rect.width * 0.25, rect.top + rect.height * 0.25);
+      final localTap = tapPoint - rect.topLeft;
+      final expectedZoomed = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: localTap,
+        containerSize: rect.size,
+        imageAspectRatio: 1.0,
+        viewportTransform: transformWidget.transform,
+      )!;
+      final unzoomed = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: localTap,
+        containerSize: rect.size,
+        imageAspectRatio: 1.0,
+      )!;
+
+      await tester.tapAt(tapPoint);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(client.clickCalls, hasLength(1));
+      expect(client.clickCalls.last['normalizedX'], closeTo(expectedZoomed.dx, 0.005));
+      expect(client.clickCalls.last['normalizedY'], closeTo(expectedZoomed.dy, 0.005));
+      expect(client.clickCalls.last['normalizedX'], greaterThan(unzoomed.dx + 0.08));
+      expect(client.clickCalls.last['normalizedY'], greaterThan(unzoomed.dy + 0.08));
+
+      // Tapping 100% chip resets transform to identity and hides the chip.
+      await tester.tap(resetChip);
+      await tester.pumpAndSettle();
+      expect(resetChip, findsNothing);
+
+      final resetTransform = tester.widget<Transform>(
+        find.byKey(const Key('trackpad-viewport-transform')),
+      );
+      expect(resetTransform.transform.storage[0], closeTo(1.0, 0.001));
+    });
+
+    testWidgets('resizing container, changing aspectRatio, or switching PC resets TrackpadSurface zoom to 1.0', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(600, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final dummyJpeg = base64Decode(
+        '/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD8qqKKKAP/2Q==',
+      );
+      final clientA = MockRemoteInputClient(baseUrl: 'https://pc-a.local');
+      final clientB = MockRemoteInputClient(baseUrl: 'https://pc-b.local');
+      final streamCtrl = DesktopStreamController();
+      addTearDown(streamCtrl.dispose);
+
+      await tester.pumpWidget(buildTestableWidget(
+        TrackpadPage(
+          initialPc: pcA,
+          availablePcs: const [pcA, pcB],
+          clientForPc: (pc) => pc.id == 'pc-1' ? clientA : clientB,
+          streamController: streamCtrl,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      streamCtrl.setStreamStateForTesting(
+        isPlaying: true,
+        frame: dummyJpeg,
+        fps: 15,
+        aspectRatio: 1.0,
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> pinchZoomIn() async {
+        final center = tester.getCenter(find.byKey(const Key('trackpad-gesture-area')));
+        final f1 = await tester.startGesture(center - const Offset(30, 0), pointer: 20);
+        final f2 = await tester.startGesture(center + const Offset(30, 0), pointer: 21);
+        await tester.pump();
+        await f1.moveBy(const Offset(-30, 0));
+        await f2.moveBy(const Offset(30, 0));
+        await tester.pump();
+        await f1.up();
+        await f2.up();
+        await tester.pumpAndSettle();
+      }
+
+      // 1) Pinch in Trackpad mode -> zoomed, then resize container -> resets to 1.0.
+      await pinchZoomIn();
+      expect(find.byKey(const Key('trackpad-zoom-reset-chip')), findsOneWidget);
+      expect(clientA.scrollCalls, isEmpty);
+      expect(clientA.clickCalls, isEmpty);
+
+      await tester.binding.setSurfaceSize(const Size(900, 420));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('trackpad-zoom-reset-chip')), findsNothing);
+      expect(
+        tester
+            .widget<Transform>(find.byKey(const Key('trackpad-viewport-transform')))
+            .transform
+            .storage[0],
+        closeTo(1.0, 0.001),
+      );
+
+      // 2) Zoom again, then change stream aspectRatio -> resets to 1.0.
+      await pinchZoomIn();
+      expect(find.byKey(const Key('trackpad-zoom-reset-chip')), findsOneWidget);
+      streamCtrl.setStreamStateForTesting(aspectRatio: 16 / 9);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('trackpad-zoom-reset-chip')), findsNothing);
+
+      // 3) Zoom again, then switch active PC -> resets to 1.0.
+      await pinchZoomIn();
+      expect(find.byKey(const Key('trackpad-zoom-reset-chip')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('pc-selector-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Laptop Beta').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('trackpad-zoom-reset-chip')), findsNothing);
+    });
 
     testWidgets(
       'live-text-input and remote-text-input expose persistent semantic labels and exclude liveSentinel overlay',

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:command/core/core.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/desktop_stream/live_screen_viewport_controller.dart';
+import 'package:command/src/desktop_stream/live_screen_zoom_reset_chip.dart';
 import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -23,7 +25,9 @@ class TrackpadSurface extends StatefulWidget {
 
   final DesktopStreamController streamController;
   final TrackpadGestureController gestureController;
+  final LiveScreenViewportController viewportController;
   final bool streamEnabled;
+  final String? targetId;
   final bool Function() canMarkRendered;
   final void Function(int deltaX, int deltaY) onPointerScroll;
   final void Function(String button, {String action}) onMouseClick;
@@ -32,7 +36,9 @@ class TrackpadSurface extends StatefulWidget {
     super.key,
     required this.streamController,
     required this.gestureController,
+    required this.viewportController,
     required this.streamEnabled,
+    this.targetId,
     required this.canMarkRendered,
     required this.onPointerScroll,
     required this.onMouseClick,
@@ -45,6 +51,28 @@ class TrackpadSurface extends StatefulWidget {
 class _TrackpadSurfaceState extends State<TrackpadSurface> {
   final FocusNode _trackpadFocusNode = FocusNode();
   bool _trackpadFocused = false;
+  late Listenable _surfaceListenable;
+
+  @override
+  void initState() {
+    super.initState();
+    _surfaceListenable = Listenable.merge([
+      widget.streamController,
+      widget.viewportController,
+    ]);
+  }
+
+  @override
+  void didUpdateWidget(covariant TrackpadSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.streamController != widget.streamController ||
+        oldWidget.viewportController != widget.viewportController) {
+      _surfaceListenable = Listenable.merge([
+        widget.streamController,
+        widget.viewportController,
+      ]);
+    }
+  }
 
   @override
   void dispose() {
@@ -65,6 +93,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
     final directTouchMode = widget.gestureController.directTouchMode;
     final isDragLocked = widget.gestureController.isDragLocked;
     final tapRipplePosition = widget.gestureController.tapRipplePosition;
+    final orientation = MediaQuery.maybeOrientationOf(context);
     final colors = CommandColors.of(context);
     final warningOnOverlay = ensureMinContrast(
       cmd.warning,
@@ -75,7 +104,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
       child: ListenableBuilder(
-        listenable: widget.streamController,
+        listenable: _surfaceListenable,
         builder: (context, _) {
           final preview = widget.streamController.previewImage;
           final hasFrame = widget.streamEnabled &&
@@ -93,6 +122,13 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
           return LayoutBuilder(
             builder: (context, constraints) {
               final containerSize = Size(constraints.maxWidth, constraints.maxHeight);
+              widget.viewportController.syncLayout(
+                viewportSize: containerSize,
+                aspectRatio: widget.streamController.aspectRatio,
+                orientation: orientation,
+                targetId: widget.targetId,
+                notify: false,
+              );
               final focusRingColor = AccessibleSurface.resolveFocusColor(
                 context,
                 backgroundColor: theme.scaffoldBackgroundColor,
@@ -158,9 +194,9 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                           child: GestureDetector(
                             key: const Key('trackpad-gesture-area'),
                             behavior: HitTestBehavior.opaque,
-                            onPanUpdate: directTouchMode
-                                ? null
-                                : (details) => widget.gestureController.handlePanUpdate(details.delta),
+                            onScaleStart: widget.gestureController.handleScaleStart,
+                            onScaleUpdate: widget.gestureController.handleScaleUpdate,
+                            onScaleEnd: widget.gestureController.handleScaleEnd,
                             onTapUp: directTouchMode
                                 ? (details) => widget.gestureController.handleDirectTapAt(
                                       details.localPosition,
@@ -189,8 +225,10 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                             onSecondaryTap: directTouchMode ? null : () => widget.onMouseClick('right'),
                             onDoubleTap: directTouchMode
                                 ? null
-                                : () => widget.onMouseClick('left', action: 'double_click'),
-                            onLongPress: directTouchMode ? null : () => widget.onMouseClick('right'),
+                                : widget.gestureController.handleTrackpadDoubleTap,
+                            onLongPress: directTouchMode
+                                ? null
+                                : widget.gestureController.handleTrackpadLongPress,
                             child: Container(
                               clipBehavior: Clip.antiAlias,
                               decoration: BoxDecoration(
@@ -202,16 +240,21 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                 fit: StackFit.expand,
                                 children: [
                                   if (hasFrame) ...[
-                                    if (preview != null)
-                                      RawImage(image: preview, fit: BoxFit.contain)
-                                    else
-                                      AccessibleImage.memory(
-                                        widget.streamController.latestFrame!,
-                                        semanticLabel:
-                                            tr('Transmissão ao vivo da tela do PC'),
-                                        fit: BoxFit.contain,
-                                        gaplessPlayback: true,
+                                    ClipRect(
+                                      child: Transform(
+                                        key: const Key('trackpad-viewport-transform'),
+                                        transform: widget.viewportController.transform,
+                                        child: preview != null
+                                            ? RawImage(image: preview, fit: BoxFit.contain)
+                                            : AccessibleImage.memory(
+                                                widget.streamController.latestFrame!,
+                                                semanticLabel:
+                                                    tr('Transmissão ao vivo da tela do PC'),
+                                                fit: BoxFit.contain,
+                                                gaplessPlayback: true,
+                                              ),
                                       ),
+                                    ),
                                     if (tapRipplePosition != null)
                                       Positioned(
                                         left: tapRipplePosition.dx - 18,
@@ -307,6 +350,7 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                       ),
                     ),
                   ),
+                  // Indicador de arraste travado, zoom, modo e FPS na barra superior
                   Positioned(
                     top: 8,
                     left: 8,
@@ -372,6 +416,12 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                           runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
+                            if (widget.viewportController.isZoomed)
+                              LiveScreenZoomResetChip(
+                                key: const Key('trackpad-zoom-reset-chip'),
+                                scale: widget.viewportController.scale,
+                                onReset: widget.viewportController.reset,
+                              ),
                             if (hasFrame && widget.streamController.fps > 0)
                               Container(
                                 key: const Key('stream-fps-pill'),
