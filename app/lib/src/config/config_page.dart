@@ -27,6 +27,7 @@ import 'pairing_flow.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
+import 'call_audio_settings_page.dart';
 import 'notification_mirroring_settings_page.dart';
 import '../home/friendly_pc_error.dart';
 import '../welcome/welcome_page.dart';
@@ -1095,6 +1096,22 @@ class ConfigPageState extends State<ConfigPage> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => const NotificationMirroringSettingsPage(),
+                    ),
+                  ),
+                ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                ListTile(
+                  key: const Key('config_call_audio_tile'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.phone_in_talk_outlined),
+                  title: Text(tr('Pausar áudio do PC em ligações')),
+                  subtitle: Text(
+                    tr('Pausar mídia ou mutar o PC automaticamente ao receber ligações'),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const CallAudioSettingsPage(),
                     ),
                   ),
                 ),
