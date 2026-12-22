@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/color_contrast.dart';
 import '../../theme/status_theme.dart';
+import '../atoms/accessible_status_region.dart';
 
 /// Semantic tone categories supported by [StatusBanner].
 enum StatusBannerTone { success, warning, error, info, neutral }
@@ -53,6 +54,10 @@ class StatusBanner extends StatelessWidget {
     this.borderRadius = 10,
     this.crossAxisAlignment = CrossAxisAlignment.center,
     this.centerContent = false,
+    this.liveRegion = false,
+    this.announcement,
+    this.assertiveness,
+    this.announceOnMount = true,
   });
 
   final StatusBannerTone tone;
@@ -76,6 +81,30 @@ class StatusBanner extends StatelessWidget {
   /// When `true`, centers the icon and body horizontally (used by compact
   /// confirmation banners such as pairing dialogs).
   final bool centerContent;
+
+  /// When `true`, wraps the banner in an [AccessibleStatusRegion] so dynamic
+  /// status updates are announced to assistive technologies (WCAG 2.2 SC 4.1.3).
+  /// Defaults to `false` so static notices remain quiet.
+  final bool liveRegion;
+
+  /// Message announced to screen readers when [liveRegion] is `true`.
+  final String? announcement;
+
+  /// Optional politeness level override when [liveRegion] is `true`.
+  /// Defaults to [Assertiveness.assertive] for [StatusBannerTone.error] and
+  /// [Assertiveness.polite] for all other tones.
+  final Assertiveness? assertiveness;
+
+  /// Whether to announce [announcement] on initial mount when [liveRegion] is
+  /// `true`. Set to `false` for persistent status banners that should only
+  /// announce subsequent state transitions.
+  final bool announceOnMount;
+
+  Assertiveness get _resolvedAssertiveness =>
+      assertiveness ??
+      (tone == StatusBannerTone.error
+          ? Assertiveness.assertive
+          : Assertiveness.polite);
 
   /// Resolves the WCAG 2.2 AA compliant banner colors for [tone] in [context].
   static StatusBannerColors resolveColors(
@@ -152,7 +181,7 @@ class StatusBanner extends StatelessWidget {
             ),
           );
 
-    return Container(
+    final banner = Container(
       margin: margin,
       padding: padding,
       decoration: BoxDecoration(
@@ -175,6 +204,14 @@ class StatusBanner extends StatelessWidget {
           ],
         ],
       ),
+    );
+
+    if (!liveRegion) return banner;
+    return AccessibleStatusRegion(
+      announcement: announcement,
+      assertiveness: _resolvedAssertiveness,
+      announceOnMount: announceOnMount,
+      child: banner,
     );
   }
 }

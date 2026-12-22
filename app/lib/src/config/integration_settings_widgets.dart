@@ -181,6 +181,9 @@ class IntegrationStatusCard extends StatelessWidget {
       icon: icon,
       iconSize: 24,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      liveRegion: true,
+      announcement: text,
+      announceOnMount: false,
       child: Text(text),
     );
   }
