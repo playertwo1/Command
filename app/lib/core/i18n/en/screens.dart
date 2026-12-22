@@ -289,6 +289,7 @@ const Map<String, String> enScreens = {
   'Arraste travado. Toque para soltar o botão esquerdo': 'Drag locked. Tap to release left mouse button',
   'Clique do Meio': 'Middle Click',
   'Alternar Teclado': 'Toggle Keyboard',
+  'Falha ao enviar entrada de teclado': 'Failed to send keyboard input',
   'Clique Direito': 'Right Click',
   'Digite o texto para enviar ao PC...': 'Type text to send to the PC...',
   'Digite aqui — enviado em tempo real ao PC...': 'Type here — sent live to the PC...',
