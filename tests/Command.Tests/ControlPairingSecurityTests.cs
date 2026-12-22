@@ -822,6 +822,198 @@ namespace Command.Tests
             Assert.Null(payload.TailscaleIp);
         }
 
+        [Fact]
+        public void Pin_ExpiraEmDoisMinutos_UsoUnico_EInvalidaTicketQr()
+        {
+            var clock = new TestClock(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+            var tickets = new ControlPairingTicketStore(clock);
+
+            var issued = tickets.IssueSession();
+            Assert.Matches("^[0-9]{6}$", issued.Pin);
+
+            // PIN com espaco ou hifen e aceito e invalida o ticket QR da mesma sessao.
+            var formatted = PairingInfo.FormatPin(issued.Pin);
+            Assert.True(tickets.TryConsumePin(formatted, out var sessionId));
+            Assert.Equal(issued.SessionId, sessionId);
+            Assert.False(tickets.TryConsumePin(issued.Pin, out _));
+            Assert.False(tickets.TryConsume(issued.Ticket, out _));
+
+            // Consumir o ticket QR tambem invalida o PIN da mesma sessao.
+            var second = tickets.IssueSession();
+            Assert.True(tickets.TryConsume(second.Ticket, out var secondSessionId));
+            Assert.Equal(second.SessionId, secondSessionId);
+            Assert.False(tickets.TryConsumePin(second.Pin, out _));
+
+            // PIN expira apos 2 minutos.
+            var third = tickets.IssueSession();
+            clock.Advance(TimeSpan.FromMinutes(2));
+            Assert.False(tickets.TryConsumePin(third.Pin, out _));
+            Assert.Equal(PairingSessionStatus.Expired, tickets.GetSession(third.SessionId)!.Status);
+        }
+
+        [Fact]
+        public void Pin_CincoTentativasInvalidasExpiramSessaoERetornam401()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"command-devices-pin-lockout-{Guid.NewGuid():N}");
+            try
+            {
+                var clock = new TestClock(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+                var tickets = new ControlPairingTicketStore(clock);
+                var credentials = new PairedDeviceCredentialStore(path);
+                var rateLimiter = new PinExchangeRateLimiter(clock);
+                var issued = tickets.IssueSession();
+                var wrongPin = issued.Pin == "000000" ? "999999" : "000000";
+
+                var controller = CreatePairingController(
+                    tickets,
+                    credentials,
+                    remoteIp: IPAddress.Parse("192.168.1.80"),
+                    scheme: "https",
+                    pinRateLimiter: rateLimiter);
+
+                for (var i = 0; i < ControlPairingTicketStore.MaxFailedPinAttempts; i++)
+                {
+                    var invalidResult = controller.ExchangePin(new ExchangeControlPinRequest(wrongPin, "Pixel", "Android"));
+                    Assert.IsType<UnauthorizedResult>(invalidResult.Result);
+                }
+
+                // Apos 5 tentativas invalidas consecutivas, a sessao e marcada como expirada.
+                var snapshot = tickets.GetSession(issued.SessionId);
+                Assert.NotNull(snapshot);
+                Assert.Equal(PairingSessionStatus.Expired, snapshot!.Status);
+
+                // Mesmo com o PIN correto ou ticket QR original, agora retorna 401.
+                var afterLockout = controller.ExchangePin(new ExchangeControlPinRequest(issued.Pin, "Pixel", "Android"));
+                Assert.IsType<UnauthorizedResult>(afterLockout.Result);
+                Assert.False(tickets.TryConsume(issued.Ticket, out _));
+                Assert.False(credentials.HasPairedDevices());
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void PairingController_CreateSessionIncluiPinCheckCodeEUri_EExchangePinSobreHttpsFunciona()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"command-devices-pin-ok-{Guid.NewGuid():N}");
+            try
+            {
+                var clock = new TestClock(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+                var tickets = new ControlPairingTicketStore(clock);
+                var credentials = new PairedDeviceCredentialStore(path);
+                var rateLimiter = new PinExchangeRateLimiter(clock);
+                var certPin = "a1b2c3d4" + new string('0', 56);
+
+                PairingCompletedEvent? completed = null;
+                tickets.PairingCompleted += evt => completed = evt;
+
+                var loopbackController = CreatePairingController(
+                    tickets,
+                    credentials,
+                    remoteIp: IPAddress.Loopback,
+                    scheme: "http",
+                    lanIp: "192.168.1.77",
+                    pin: certPin,
+                    tailscaleIp: "100.77.88.99",
+                    pinRateLimiter: rateLimiter);
+
+                var createOk = Assert.IsType<OkObjectResult>(loopbackController.CreateSession().Result);
+                var session = Assert.IsType<CreatePairingSessionResponse>(createOk.Value);
+                Assert.Matches("^[0-9]{6}$", session.Pin);
+                Assert.Equal("A1B2-C3D4", session.CertificateCheckCode);
+                Assert.StartsWith("command://control-pair?", session.PairingUri);
+                Assert.Contains($"pin={certPin}", session.PairingUri);
+
+                // HTTP puro e rejeitado com 403.
+                var httpController = CreatePairingController(
+                    tickets,
+                    credentials,
+                    remoteIp: IPAddress.Parse("192.168.1.90"),
+                    scheme: "http",
+                    pin: certPin,
+                    pinRateLimiter: rateLimiter);
+                var httpResult = httpController.ExchangePin(new ExchangeControlPinRequest(session.Pin, "Tablet", "Android"));
+                Assert.Equal(403, Assert.IsType<StatusCodeResult>(httpResult.Result).StatusCode);
+
+                // HTTPS troca o PIN por credenciais + certificatePin e dispara PairingCompleted.
+                var httpsController = CreatePairingController(
+                    tickets,
+                    credentials,
+                    remoteIp: IPAddress.Parse("192.168.1.90"),
+                    scheme: "https",
+                    pin: certPin,
+                    pinRateLimiter: rateLimiter);
+                var ok = Assert.IsType<OkObjectResult>(
+                    httpsController.ExchangePin(new ExchangeControlPinRequest(session.Pin, "Tablet", "Android")).Result);
+                var payload = Assert.IsType<ExchangeControlPinResponse>(ok.Value);
+                Assert.False(string.IsNullOrWhiteSpace(payload.DeviceId));
+                Assert.False(string.IsNullOrWhiteSpace(payload.Credential));
+                Assert.Equal("expected-api-key-123", payload.ApiKey);
+                Assert.Equal(certPin, payload.CertificatePin);
+
+                Assert.NotNull(completed);
+                Assert.Equal(session.SessionId, completed!.SessionId);
+                Assert.Equal(payload.DeviceId, completed.DeviceId);
+                Assert.Equal(PairingSessionStatus.Paired, tickets.GetSession(session.SessionId)!.Status);
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void PairingController_ExchangePin_AplicaRateLimitPorIp()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"command-devices-pin-rl-{Guid.NewGuid():N}");
+            try
+            {
+                var clock = new TestClock(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+                var tickets = new ControlPairingTicketStore(clock);
+                var credentials = new PairedDeviceCredentialStore(path);
+                var rateLimiter = new PinExchangeRateLimiter(clock, TimeSpan.FromMinutes(1), maxRequests: 6);
+
+                var attackerController = CreatePairingController(
+                    tickets,
+                    credentials,
+                    remoteIp: IPAddress.Parse("192.168.1.200"),
+                    scheme: "https",
+                    pinRateLimiter: rateLimiter);
+
+                for (var i = 0; i < 6; i++)
+                {
+                    Assert.IsType<UnauthorizedResult>(
+                        attackerController.ExchangePin(new ExchangeControlPinRequest("111111")).Result);
+                }
+
+                // 7a requisicao do mesmo IP dentro da janela retorna 429.
+                var limited = Assert.IsType<ObjectResult>(
+                    attackerController.ExchangePin(new ExchangeControlPinRequest("111111")).Result);
+                Assert.Equal(429, limited.StatusCode);
+
+                // Outro IP nao e afetado pelo rate limit do primeiro IP.
+                var otherIpController = CreatePairingController(
+                    tickets,
+                    credentials,
+                    remoteIp: IPAddress.Parse("192.168.1.201"),
+                    scheme: "https",
+                    pinRateLimiter: rateLimiter);
+                Assert.IsType<UnauthorizedResult>(
+                    otherIpController.ExchangePin(new ExchangeControlPinRequest("111111")).Result);
+
+                // Apos a janela expirar, o primeiro IP volta a poder tentar.
+                clock.Advance(TimeSpan.FromMinutes(1));
+                Assert.IsType<UnauthorizedResult>(
+                    attackerController.ExchangePin(new ExchangeControlPinRequest("111111")).Result);
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
         private static PairingController CreatePairingController(
             ControlPairingTicketStore tickets,
             PairedDeviceCredentialStore credentials,
@@ -831,7 +1023,8 @@ namespace Command.Tests
             string? origin = null,
             string lanIp = "192.168.1.42",
             string? pin = null,
-            string? tailscaleIp = null)
+            string? tailscaleIp = null,
+            PinExchangeRateLimiter? pinRateLimiter = null)
         {
             var httpContext = new DefaultHttpContext
             {
@@ -853,7 +1046,8 @@ namespace Command.Tests
                 () => "expected-api-key-123",
                 lanIpProvider: () => lanIp,
                 pinProvider: () => pin ?? new string('a', 64),
-                tailscaleIpProvider: () => tailscaleIp)
+                tailscaleIpProvider: () => tailscaleIp,
+                pinRateLimiter: pinRateLimiter)
             {
                 ControllerContext = new ControllerContext
                 {

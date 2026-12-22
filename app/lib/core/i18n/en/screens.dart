@@ -289,6 +289,7 @@ const Map<String, String> enScreens = {
   'Arraste travado. Toque para soltar o botão esquerdo': 'Drag locked. Tap to release left mouse button',
   'Clique do Meio': 'Middle Click',
   'Alternar Teclado': 'Toggle Keyboard',
+  'Falha ao enviar entrada de teclado': 'Failed to send keyboard input',
   'Clique Direito': 'Right Click',
   'Digite o texto para enviar ao PC...': 'Type text to send to the PC...',
   'Digite aqui — enviado em tempo real ao PC...': 'Type here — sent live to the PC...',
@@ -555,6 +556,9 @@ const Map<String, String> enScreens = {
   'Copiar para a área de transferência do PC': 'Copy to PC clipboard',
   'Pareie um PC e compartilhe o texto novamente.': 'Pair a PC and share the text again.',
   'Área de Transferência': 'Clipboard',
+  'Sincronização automática do PC': 'Automatic PC clipboard sync',
+  'Copia textos do PC automaticamente (senhas e textos > 64 KiB são ignorados)':
+      'Automatically copies PC text to this phone (passwords and text > 64 KiB are skipped)',
   'Envie ou traga texto sob demanda (até 64 KiB)': 'Send or pull text on demand (up to 64 KiB)',
   'Enviar área de transferência': 'Send clipboard',
   'Trazer do PC': 'Pull PC clipboard',
@@ -1075,12 +1079,35 @@ const Map<String, String> enScreens = {
   'Tela preta': 'Blank screen',
   'Encerrar': 'End slideshow',
   'Segure para apontar': 'Hold to point',
+  'Segure ou toque para apontar': 'Hold or tap to point',
+  'Pronto': 'Ready',
   'Apontando…': 'Pointing…',
   'Ponteiro': 'Pointer',
   'Slide anterior': 'Previous slide',
   'Próximo slide': 'Next slide',
   'Próximo': 'Next',
   'Botões de volume navegam os slides': 'Volume keys navigate slides',
+  'Opções do apresentador': 'Presenter options',
+  'Fechar opções do apresentador': 'Close presenter options',
+  'Ponteiro por movimento (giroscópio)': 'Motion pointer (gyroscope)',
+  'Permite apontar movendo o celular. Desative para usar apenas os botões direcionais.':
+      'Lets you point by moving your phone. Turn off to use directional buttons only.',
+  'Desative para usar as teclas de volume no volume do sistema e do TalkBack.':
+      'Turn off to use hardware volume keys for system and TalkBack volume.',
+  'Mostrar controle direcional do ponteiro': 'Show directional pointer pad',
+  'Ocultar controle direcional do ponteiro': 'Hide directional pointer pad',
+  'Mover ponteiro': 'Move pointer',
+  'Mover ponteiro para cima': 'Move pointer up',
+  'Mover ponteiro para baixo': 'Move pointer down',
+  'Mover ponteiro para a esquerda': 'Move pointer left',
+  'Mover ponteiro para a direita': 'Move pointer right',
+
+  // Card de Entrada Remota (Trackpad & Teclado Remoto)
+  'Trackpad & Teclado Remoto': 'Trackpad & Remote Keyboard',
+  'Alvo: {pc}': 'Target: {pc}',
+  'Controle o cursor do mouse, cliques esquerdo/direito, atalhos do teclado e envio de texto sem fios com proteção contra bloqueio.':
+      'Control the mouse cursor, left/right clicks, keyboard shortcuts, and wireless text input with lock protection.',
+  'Abrir Trackpad': 'Open Trackpad',
 
   // Share Push (PC -> Celular)
   'Arquivo recebido de {host}': 'File received from {host}',
@@ -1100,21 +1127,37 @@ const Map<String, String> enScreens = {
   '{name} baixado e verificado com sucesso.': '{name} downloaded and verified successfully.',
   'Não foi possível baixar o arquivo do PC. O link pode ter expirado.': 'Could not download the file from the PC. The link may have expired.',
   'Enviar para o celular': 'Send to phone',
+  'Link': 'Link',
   'Link (URL)': 'Link (URL)',
   'Arquivo local': 'Local file',
   'Endereço (http ou https)': 'Address (http or https)',
   'Caminho local do arquivo no PC': 'Local file path on PC',
-  'Validado com SHA-256 e token temporário de 10 minutos.': 'Verified with SHA-256 and a 10-minute temporary token.',
-  'ID do dispositivo (opcional)': 'Device ID (optional)',
-  'Deixe vazio para todos os celulares conectados': 'Leave empty for all connected phones',
-  'Requer o navegador aberto localmente neste PC (loopback).': 'Requires the browser to be opened locally on this PC (loopback).',
+  'Para arquivos fora das pastas compartilhadas.': 'For files outside shared folders.',
+  'Informar caminho manualmente': 'Enter a file path manually',
+  'Pasta de saída': 'Shared Outbound',
+  'Pasta de entrada': 'Shared Inbound',
+  'Esta pasta está vazia.': 'This folder is empty.',
+  'Não foi possível listar esta pasta.': 'Could not load this folder.',
+  'Tentar novamente': 'Try again',
+  'Remover arquivo selecionado': 'Remove selected file',
+  'Todos os celulares conectados': 'All connected phones',
+  'Conectado': 'Connected',
+  'Nenhum celular pareado ainda. Pareie um celular pelo QR code para enviar links e arquivos.':
+      'No phones paired yet. Pair a phone via QR code to send links and files.',
+  'Disponível quando aberto localmente neste PC. Arquivos ficam disponíveis por 10 minutos.':
+      'Available when opened locally on this PC. Files stay available for 10 minutes.',
   'Enviar agora': 'Send now',
   'Informe uma URL válida iniciada com http:// ou https://.': 'Enter a valid URL starting with http:// or https://.',
+  'Selecione um arquivo ou informe o caminho completo no PC.': 'Select a file or enter its full path on this PC.',
   'Informe o caminho completo de um arquivo neste PC.': 'Enter the full path of a file on this PC.',
+  'Arquivo "{name}" enviado para o celular (disponível por 10 min).': 'File "{name}" sent to phone (available for 10 min).',
   'Arquivo "{name}" enviado para o celular (válido por 10 min).': 'File "{name}" sent to phone (valid for 10 min).',
   'Link enviado para o celular.': 'Link sent to phone.',
   'Não foi possível enviar para o celular.': 'Could not send to phone.',
   'O envio para o celular só pode ser iniciado localmente neste PC.': 'Send to phone can only be started locally on this PC.',
+  'Abrir links recebidos automaticamente': 'Auto-open received links',
+  'Abre no navegador do celular assim que um link for enviado pelo PC':
+      'Opens in your phone browser as soon as a link is sent from the PC',
 
 
   // Multi-monitor display switcher
@@ -1147,4 +1190,19 @@ const Map<String, String> enScreens = {
   'Somente leitura': 'Viewer only',
   'Revogar um dispositivo invalida sua credencial e encerra sua sessão ativa sem desconectar outros aparelhos pareados.':
       'Revoking a device invalidates its credential and ends its active session without disconnecting other paired devices.',
+
+  // Configurações do trackpad
+  'Configurações do trackpad': 'Trackpad settings',
+  'Sensibilidade do cursor': 'Pointer sensitivity',
+  'Velocidade da rolagem': 'Scroll speed',
+  'Inverter direção da rolagem': 'Invert scroll direction',
+  'Inverte o sentido da rolagem com dois dedos (rolagem natural)':
+      'Reverses two-finger scroll direction (natural scrolling)',
+
+  // Reachability & inline Wake-on-LAN
+  'Verificando': 'Checking',
+  'Acordar': 'Wake',
+  'Acordar (WoL)': 'Wake (WoL)',
+  'Acordando...': 'Waking...',
+  'Configurar WoL': 'Configure WoL',
 };

@@ -22,6 +22,7 @@ class PresenterGyroController extends ChangeNotifier {
   StreamSubscription<GyroscopeEvent>? _subscription;
   DateTime? _lastTimestamp;
   bool _isAvailable;
+  bool _motionEnabled;
   bool _isPointing = false;
   bool _disposed = false;
 
@@ -31,6 +32,7 @@ class PresenterGyroController extends ChangeNotifier {
     Stream<GyroscopeEvent> Function()? gyroStreamFactory,
     Future<bool?> Function()? checkHardwareGyroscope,
     bool? initialAvailability,
+    bool initialMotionEnabled = true,
     this.deadbandRadPerSec = defaultDeadbandRadPerSec,
     this.sensitivity = defaultSensitivity,
   })  : _onMove = onMove,
@@ -40,7 +42,8 @@ class PresenterGyroController extends ChangeNotifier {
                   samplingPeriod: SensorInterval.gameInterval,
                 )),
         _checkHardwareGyroscope = checkHardwareGyroscope,
-        _isAvailable = initialAvailability ?? _defaultPlatformHasGyroSupport();
+        _isAvailable = initialAvailability ?? _defaultPlatformHasGyroSupport(),
+        _motionEnabled = initialMotionEnabled;
 
   static bool _defaultPlatformHasGyroSupport() {
     if (kIsWeb) return false;
@@ -49,7 +52,26 @@ class PresenterGyroController extends ChangeNotifier {
   }
 
   bool get isAvailable => _isAvailable;
+  bool get isMotionEnabled => _motionEnabled;
   bool get isPointing => _isPointing;
+
+  /// Enables or disables motion-based gyroscope pointing. When disabled, any
+  /// active stream is stopped immediately and future [startPointing] calls are
+  /// ignored until re-enabled (WCAG 2.2 SC 2.5.4).
+  void setMotionEnabled(bool enabled) {
+    if (_disposed || _motionEnabled == enabled) return;
+    _motionEnabled = enabled;
+    if (!_motionEnabled) {
+      final sub = _subscription;
+      _subscription = null;
+      _lastTimestamp = null;
+      _isPointing = false;
+      if (sub != null) {
+        unawaited(sub.cancel());
+      }
+    }
+    notifyListeners();
+  }
 
   /// Probes hardware gyroscope availability at runtime so devices without a
   /// gyroscope hide the Pointer button cleanly.
@@ -74,7 +96,13 @@ class PresenterGyroController extends ChangeNotifier {
 
   /// Starts streaming gyroscope events while the user holds the Pointer button.
   void startPointing() {
-    if (_disposed || !_isAvailable || _isPointing || _isInputBlocked()) return;
+    if (_disposed ||
+        !_isAvailable ||
+        !_motionEnabled ||
+        _isPointing ||
+        _isInputBlocked()) {
+      return;
+    }
     _lastTimestamp = null;
 
     try {
@@ -142,7 +170,7 @@ class PresenterGyroController extends ChangeNotifier {
   }
 
   void _handleEvent(GyroscopeEvent event) {
-    if (_disposed || !_isPointing) return;
+    if (_disposed || !_isPointing || !_motionEnabled) return;
     if (_isInputBlocked()) {
       stopPointing();
       return;

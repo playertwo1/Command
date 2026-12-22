@@ -84,7 +84,9 @@ namespace Command.Models
         string? Kind = null,
         string? FilePath = null,
         string? Url = null,
-        string? DeviceId = null);
+        string? DeviceId = null,
+        string? RootId = null,
+        string? RelativePath = null);
 
     public sealed class SharePushPayloadDto
     {

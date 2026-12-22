@@ -9,10 +9,12 @@ import 'package:command/src/remote_input/remote_input_card.dart';
 import 'package:command/src/remote_input/trackpad_bottom_actions.dart';
 import 'package:command/src/remote_input/trackpad_header_widgets.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
+import 'package:command/src/remote_input/trackpad_settings.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class MockRemoteInputClient extends CommandClient {
   MockRemoteInputClient({super.baseUrl = 'https://test.deck'});
@@ -2012,7 +2014,7 @@ void main() {
     );
 
     testWidgets('pinching TrackpadSurface zooms, maps zoomed direct taps accurately, and resets via 100% chip', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(600, 600));
+      await tester.binding.setSurfaceSize(const Size(640, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final dummyJpeg = base64Decode(
@@ -2803,5 +2805,298 @@ void main() {
 
       expect(opened, isTrue);
     });
+  });
+
+  group('TrackpadPage Settings Sheet & Persistence', () {
+    testWidgets('wide TrackpadAppBar opens settings sheet, persists changes, and resets to defaults', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({});
+
+      final client = MockRemoteInputClient();
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Wide toolbar displays the trackpad settings icon button.
+      final settingsBtn = find.byKey(const Key('open-trackpad-settings-appbar-button'));
+      expect(settingsBtn, findsOneWidget);
+
+      await tester.tap(settingsBtn);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final pointerSlider = find.byKey(const Key('trackpad-pointer-sensitivity-slider'));
+      final scrollSlider = find.byKey(const Key('trackpad-scroll-speed-slider'));
+      final invertSwitch = find.byKey(const Key('trackpad-invert-scroll-switch'));
+      final resetButton = find.byKey(const Key('trackpad-settings-reset-button'));
+
+      expect(pointerSlider, findsOneWidget);
+      expect(scrollSlider, findsOneWidget);
+      expect(invertSwitch, findsOneWidget);
+      expect(resetButton, findsOneWidget);
+
+      // Adjust pointer sensitivity slider towards max.
+      await tester.drag(pointerSlider, const Offset(200, 0));
+      await tester.pumpAndSettle();
+
+      // Adjust scroll speed slider towards min.
+      await tester.drag(scrollSlider, const Offset(-150, 0));
+      await tester.pumpAndSettle();
+
+      // Toggle invert scroll switch.
+      await tester.tap(invertSwitch);
+      await tester.pumpAndSettle();
+
+      const store = TrackpadSettingsStore();
+      final saved = await store.load();
+      expect(saved.pointerSensitivity, greaterThan(1.0));
+      expect(saved.scrollSpeed, lessThan(1.0));
+      expect(saved.invertScroll, isTrue);
+
+      // Reset to defaults.
+      await tester.tap(resetButton);
+      await tester.pumpAndSettle();
+
+      expect(await store.load(), TrackpadSettings.defaults);
+      expect(
+        tester.widget<Slider>(pointerSlider).value,
+        TrackpadSettings.defaultPointerSensitivity,
+      );
+      expect(
+        tester.widget<Slider>(scrollSlider).value,
+        TrackpadSettings.defaultScrollSpeed,
+      );
+      expect(tester.widget<SwitchListTile>(invertSwitch).value, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('compact TrackpadAppBar exposes settings in overflow menu and loads persisted settings', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({
+        TrackpadSettingsStore.pointerSensitivityKey: 2.0,
+        TrackpadSettingsStore.scrollSpeedKey: 1.5,
+        TrackpadSettingsStore.invertScrollKey: true,
+      });
+
+      final client = MockRemoteInputClient();
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Single-finger drag should be scaled by persisted pointerSensitivity (2.0).
+      final surface = find.byKey(const Key('trackpad-gesture-area'));
+      final center = tester.getCenter(surface);
+      final gesture = await tester.startGesture(center);
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      final totalDx = client.moveCalls.fold<double>(
+        0.0,
+        (sum, call) => sum + (call['dx'] as double),
+      );
+      expect(totalDx, greaterThanOrEqualTo(40.0));
+
+      // Open compact overflow menu and tap trackpad settings item.
+      await tester.tap(find.byKey(const Key('trackpad-overflow-menu-button')));
+      await tester.pumpAndSettle();
+
+      final overflowItem = find.byKey(const Key('open-trackpad-settings-overflow-item'));
+      expect(overflowItem, findsOneWidget);
+
+      await tester.tap(overflowItem);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      expect(
+        tester
+            .widget<Slider>(
+              find.byKey(const Key('trackpad-pointer-sensitivity-slider')),
+            )
+            .value,
+        2.0,
+      );
+      expect(
+        tester
+            .widget<Slider>(
+              find.byKey(const Key('trackpad-scroll-speed-slider')),
+            )
+            .value,
+        1.5,
+      );
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.byKey(const Key('trackpad-invert-scroll-switch')),
+            )
+            .value,
+        isTrue,
+      );
+    });
+  });
+
+  group('TrackpadAppBar Responsive Breakpoint & 48dp Touch Targets', () {
+    const multiDisplays = [
+      DisplayInfo(
+        id: 'DISPLAY1',
+        name: 'Monitor 1',
+        index: 1,
+        isPrimary: true,
+        width: 1920,
+        height: 1080,
+      ),
+      DisplayInfo(
+        id: 'DISPLAY2',
+        name: 'Monitor 2',
+        index: 2,
+        isPrimary: false,
+        width: 2560,
+        height: 1440,
+      ),
+    ];
+
+    testWidgets(
+      'wide TrackpadAppBar actions all measure at least 48x48dp without overflow at 640dp breakpoint',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(
+          const Size(TrackpadAppBar.compactWidthBreakpoint, 800),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              appBar: TrackpadAppBar(
+                streamEnabled: true,
+                directTouchMode: false,
+                streamPreset: StreamQualityPreset.medium,
+                activePc: pcA,
+                availablePcs: const [pcA, pcB],
+                displays: multiDisplays,
+                selectedDisplayId: 'DISPLAY1',
+                status: RemoteInputStatus.connected,
+                onSelectPreset: (_) {},
+                onToggleStream: () {},
+                onToggleInputMode: () {},
+                onOpenPresenter: () {},
+                onOpenTrackpadSettings: () {},
+                onSelectPc: (_) {},
+                onSelectDisplay: (_) {},
+              ),
+              body: const SizedBox.shrink(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const Key('trackpad-overflow-menu-button')),
+          findsNothing,
+        );
+
+        final qualityFinder =
+            find.byType(PopupMenuButton<StreamQualityPreset>);
+        final toggleStreamFinder = find.byKey(const Key('toggle-stream-button'));
+        final toggleInputFinder =
+            find.byKey(const Key('toggle-input-mode-button'));
+        final presenterFinder =
+            find.byKey(const Key('open-presenter-appbar-button'));
+        final settingsFinder =
+            find.byKey(const Key('open-trackpad-settings-appbar-button'));
+
+        for (final entry in [
+          ('quality', qualityFinder),
+          ('toggle-stream-button', toggleStreamFinder),
+          ('toggle-input-mode-button', toggleInputFinder),
+          ('open-presenter-appbar-button', presenterFinder),
+          ('open-trackpad-settings-appbar-button', settingsFinder),
+        ]) {
+          expect(entry.$2, findsOneWidget, reason: '${entry.$1} visible');
+          final size = tester.getSize(entry.$2);
+          expect(
+            size.width,
+            greaterThanOrEqualTo(kMinInteractiveDimension),
+            reason: '${entry.$1} width >= 48dp',
+          );
+          expect(
+            size.height,
+            greaterThanOrEqualTo(kMinInteractiveDimension),
+            reason: '${entry.$1} height >= 48dp',
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'TrackpadAppBar switches to overflow menu below 640dp breakpoint with zero clipping',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        for (final width in [560.0, 639.0]) {
+          await tester.binding.setSurfaceSize(Size(width, 800));
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                appBar: TrackpadAppBar(
+                  streamEnabled: true,
+                  directTouchMode: false,
+                  streamPreset: StreamQualityPreset.medium,
+                  activePc: pcA,
+                  availablePcs: const [pcA, pcB],
+                  displays: multiDisplays,
+                  selectedDisplayId: 'DISPLAY1',
+                  status: RemoteInputStatus.connected,
+                  onSelectPreset: (_) {},
+                  onToggleStream: () {},
+                  onToggleInputMode: () {},
+                  onOpenPresenter: () {},
+                  onSelectPc: (_) {},
+                  onSelectDisplay: (_) {},
+                ),
+                body: const SizedBox.shrink(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull, reason: 'width $width');
+          expect(
+            find.byKey(const Key('trackpad-overflow-menu-button')),
+            findsOneWidget,
+            reason: 'overflow menu at width $width',
+          );
+          expect(find.byKey(const Key('toggle-stream-button')), findsNothing);
+          expect(
+            find.byKey(const Key('toggle-input-mode-button')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('open-presenter-appbar-button')),
+            findsNothing,
+          );
+        }
+      },
+    );
   });
 }

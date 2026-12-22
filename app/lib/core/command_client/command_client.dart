@@ -177,8 +177,22 @@ class CommandClient {
       transfers.downloadNestedFile(relativePath, deviceId: deviceId, offset: offset, length: length);
   Future<FileDownloadData> downloadOutboundFile(String fileName, {String? deviceId, int? offset, int? length}) =>
       transfers.downloadOutboundFile(fileName, deviceId: deviceId, offset: offset, length: length);
-  Future<SharePushPayload> pushShareToPhone({required String kind, String? filePath, String? url, String? deviceId}) =>
-      transfers.pushShareToPhone(kind: kind, filePath: filePath, url: url, deviceId: deviceId);
+  Future<SharePushPayload> pushShareToPhone({
+    required String kind,
+    String? filePath,
+    String? rootId,
+    String? relativePath,
+    String? url,
+    String? deviceId,
+  }) =>
+      transfers.pushShareToPhone(
+        kind: kind,
+        filePath: filePath,
+        rootId: rootId,
+        relativePath: relativePath,
+        url: url,
+        deviceId: deviceId,
+      );
   Future<FileDownloadData> downloadPushedFile(String token, {String? fileName, String? deviceId}) =>
       transfers.downloadPushedFile(token, fileName: fileName, deviceId: deviceId);
   Future<List<DestinationFolder>> listDestinations() => transfers.listDestinations();

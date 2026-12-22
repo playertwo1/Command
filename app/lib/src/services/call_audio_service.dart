@@ -102,6 +102,30 @@ class MethodChannelCallAudioAdapter implements CallAudioPlatformAdapter {
   }
 }
 
+/// Resultado tipado da verificação de suporte a `/api/v1/call-state` no PC pareado.
+enum CallAudioPcSupportStatus {
+  supported,
+  updateRequired,
+  noPairedPc,
+  unreachable,
+}
+
+class CallAudioPcSupportProbeResult {
+  const CallAudioPcSupportProbeResult({
+    required this.status,
+    this.error,
+  });
+
+  final CallAudioPcSupportStatus status;
+  final Object? error;
+
+  bool get isSupported => status == CallAudioPcSupportStatus.supported;
+  bool get isUpdateRequired =>
+      status == CallAudioPcSupportStatus.updateRequired;
+  bool get isNoPairedPc => status == CallAudioPcSupportStatus.noPairedPc;
+  bool get isUnreachable => status == CallAudioPcSupportStatus.unreachable;
+}
+
 /// Gerencia preferências opt-in de pausa de áudio do PC durante ligações no Android,
 /// permissão `READ_PHONE_STATE`, encaminhamento em primeiro plano e detecção de PC desatualizado.
 class CallAudioService {
@@ -195,28 +219,51 @@ class CallAudioService {
     await _persistAndSync();
   }
 
-  /// Verifica se o PC pareado atual suporta `/api/v1/call-state`.
-  /// Em caso de 404/405/501, marca `pcUpdateRequired = true` para orientar o usuário nas Configurações.
-  Future<bool> checkPcSupport() async {
+  /// Verifica se o PC pareado atual suporta `/api/v1/call-state` e distingue
+  /// suporte confirmado, PC desatualizado, ausência de PC pareado e falha de rede.
+  Future<CallAudioPcSupportProbeResult> probePcSupport() async {
     final pc = await _loadCurrentPc();
     if (pc == null) {
-      return !_pcUpdateRequired;
+      return const CallAudioPcSupportProbeResult(
+        status: CallAudioPcSupportStatus.noPairedPc,
+      );
     }
 
     final client = _clientFactory(pc);
     try {
       await client.getCallAudioState();
       await _setPcUpdateRequired(false);
-      return true;
-    } on CallAudioUnsupportedException {
+      return const CallAudioPcSupportProbeResult(
+        status: CallAudioPcSupportStatus.supported,
+      );
+    } on CallAudioUnsupportedException catch (e) {
       await _setPcUpdateRequired(true);
-      return false;
-    } catch (_) {
+      return CallAudioPcSupportProbeResult(
+        status: CallAudioPcSupportStatus.updateRequired,
+        error: e,
+      );
+    } catch (e) {
       // PC offline ou erro transitório de rede: não marca como desatualizado.
-      return !_pcUpdateRequired;
+      return CallAudioPcSupportProbeResult(
+        status: CallAudioPcSupportStatus.unreachable,
+        error: e,
+      );
     } finally {
       client.close();
     }
+  }
+
+  /// Verifica se o PC pareado atual suporta `/api/v1/call-state`.
+  /// Em caso de 404/405/501, marca `pcUpdateRequired = true` para orientar o usuário nas Configurações.
+  Future<bool> checkPcSupport() async {
+    final result = await probePcSupport();
+    return switch (result.status) {
+      CallAudioPcSupportStatus.supported => true,
+      CallAudioPcSupportStatus.updateRequired => false,
+      CallAudioPcSupportStatus.noPairedPc ||
+      CallAudioPcSupportStatus.unreachable =>
+        !_pcUpdateRequired,
+    };
   }
 
   /// Encaminha um evento sanitizado de estado de ligação ao PC pareado.

@@ -29,8 +29,8 @@ namespace Command.Lib
             var ip = NetworkInfo.GetLanIp();
             var tailscaleIp = NetworkInfo.GetTailscaleIp();
             var issued = (ticketStore ?? ControlPairingTicketStore.Shared).IssueSession();
-            var pin = BridgeCertificateProvider.GetSha256Pin();
-            var uri = BuildControlUri(ip, issued.Ticket, pin, Port, ControlPort, tailscaleIp);
+            var certPin = BridgeCertificateProvider.GetSha256Pin();
+            var uri = BuildControlUri(ip, issued.Ticket, certPin, Port, ControlPort, tailscaleIp);
             return new PairingSessionData(
                 issued.SessionId,
                 uri,
@@ -38,7 +38,26 @@ namespace Command.Lib
                 ip,
                 Port,
                 ControlPort,
-                tailscaleIp);
+                tailscaleIp,
+                issued.Pin,
+                FormatShortCertificateCode(certPin));
+        }
+
+        /// <summary>Formata o PIN de 6 dígitos em dois blocos legíveis (ex.: "123 456").</summary>
+        public static string FormatPin(string? pin)
+        {
+            var normalized = ControlPairingTicketStore.NormalizePin(pin);
+            if (normalized is null) return string.Empty;
+            return $"{normalized[..3]} {normalized[3..]}";
+        }
+
+        /// <summary>Prefixo curto do SHA-256 do certificado TLS para conferência visual (ex.: "A1B2-C3D4").</summary>
+        public static string FormatShortCertificateCode(string? sha256Pin)
+        {
+            if (string.IsNullOrWhiteSpace(sha256Pin)) return string.Empty;
+            var cleaned = sha256Pin.Trim().ToUpperInvariant();
+            if (cleaned.Length < 8) return cleaned;
+            return $"{cleaned[..4]}-{cleaned[4..8]}";
         }
 
         internal static string BuildControlUri(
@@ -73,5 +92,7 @@ namespace Command.Lib
         string LanIp,
         int HttpPort,
         int HttpsPort,
-        string? TailscaleIp = null);
+        string? TailscaleIp = null,
+        string Pin = "",
+        string CertificateCheckCode = "");
 }
