@@ -174,6 +174,20 @@ namespace Command.Hubs
                 }
 #pragma warning restore CA1031
             }
+            // Estado de política de áudio durante ligação ativa, para exibir o banner na reconexão.
+            if (_services.GetService(typeof(Services.ICallAudioPolicyService)) is Services.ICallAudioPolicyService callAudio)
+            {
+                try
+                {
+                    await Clients.Caller.SendAsync(Services.CallAudioPolicyService.StateEvent, callAudio.GetState());
+                }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco para nao abortar OnConnectedAsync
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao enviar estado inicial de call-audio ({Event}) para cliente {ConnectionId}", Services.CallAudioPolicyService.StateEvent, connectionId);
+                }
+#pragma warning restore CA1031
+            }
             // Replay de envios PC-para-celular ainda nao expirados e nao confirmados por este dispositivo.
             if (!IsWebConfiguratorClient() &&
                 _services.GetService(typeof(Services.ISharePushService)) is Services.ISharePushService sharePush)

@@ -15,6 +15,7 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
 import 'package:command/src/connection/reconnection_fallback_service.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
+import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart'
@@ -27,6 +28,7 @@ import 'pairing_flow.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
+import 'call_audio_settings_page.dart';
 import 'notification_mirroring_settings_page.dart';
 import '../home/friendly_pc_error.dart';
 import '../welcome/welcome_page.dart';
@@ -38,6 +40,7 @@ class ConfigPage extends StatefulWidget {
   final PairingFlow pairingFlow;
   final ConnectionTroubleshooterService? troubleshooterService;
   final BiometricGuardService? guardService;
+  final CommandClient? client;
   final ReconnectionFallbackService? reconnectionService;
 
   const ConfigPage({
@@ -47,6 +50,7 @@ class ConfigPage extends StatefulWidget {
     this.pairingFlow = const PairingFlow(),
     this.troubleshooterService,
     this.guardService,
+    this.client,
     this.reconnectionService,
   });
 
@@ -64,6 +68,15 @@ class ConfigPageState extends State<ConfigPage> {
 
   BiometricGuardService get _guard =>
       widget.guardService ?? BiometricGuardService.instance;
+
+  CommandClient? _resolveCommandClient() {
+    if (widget.client != null) return widget.client;
+    try {
+      return Injector.get<CommandClient>();
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void initState() {
@@ -330,9 +343,14 @@ class ConfigPageState extends State<ConfigPage> {
     }
 
     final pcs = await PcStore.load();
+    final isTailscale = ReconnectionFallbackService.isTailscaleIp(candidateIp);
     final updatedPc =
         pcs.where((p) => p.id == pc.id).firstOrNull ??
-        pc.copyWith(ip: candidateIp);
+        pc.copyWith(
+          ip: candidateIp,
+          lanIp: isTailscale ? pc.lanIp : candidateIp,
+          tailscaleIp: isTailscale ? candidateIp : pc.tailscaleIp,
+        );
 
     if (pc.id == PcStore.currentId) {
       final client = Injector.get<CommandClient>();
@@ -414,10 +432,9 @@ class ConfigPageState extends State<ConfigPage> {
       actionTitle: tr('Acessar Backup Criptografado'),
     );
     if (!authorized || !mounted) return;
-    await EncryptedBackupSheet.show(
-      context,
-      Injector.get<CommandClient>(),
-    );
+    final client = _resolveCommandClient();
+    if (client == null) return;
+    await EncryptedBackupSheet.show(context, client);
   }
 
   Future<void> _findServer() async {
@@ -477,7 +494,9 @@ class ConfigPageState extends State<ConfigPage> {
 
   SavedPc? _findPairedPcForDevice(DiscoveredCommandDevice dev) {
     for (final pc in _pcs) {
-      if (pc.ip == dev.ip && pc.apiKey != null && pc.apiKey!.isNotEmpty) {
+      if ((pc.ip == dev.ip || pc.lanIp == dev.ip) &&
+          pc.apiKey != null &&
+          pc.apiKey!.isNotEmpty) {
         return pc;
       }
     }
@@ -631,7 +650,7 @@ class ConfigPageState extends State<ConfigPage> {
       final matched = existing
           .where(
             (p) =>
-                p.ip == host &&
+                (p.ip == host || p.lanIp == host || p.tailscaleIp == host) &&
                 (p.port == port || p.controlPort == port) &&
                 p.hasPinnedControl,
           )
@@ -784,6 +803,7 @@ class ConfigPageState extends State<ConfigPage> {
   Widget build(BuildContext context) {
     final hasLegacyProfile =
         !kIsWeb && _pcs.any((pc) => !pc.hasPinnedControl);
+    final activePc = _pcs.where((p) => p.id == PcStore.currentId).firstOrNull;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Configuração'))),
       body: Padding(
@@ -1093,6 +1113,43 @@ class ConfigPageState extends State<ConfigPage> {
                 ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                 ListTile(
+                  key: const Key('config_call_audio_tile'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.phone_in_talk_outlined),
+                  title: Text(tr('Pausar áudio do PC em ligações')),
+                  subtitle: Text(
+                    tr('Pausar mídia ou mutar o PC automaticamente ao receber ligações'),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const CallAudioSettingsPage(),
+                    ),
+                  ),
+                ),
+              const Divider(height: 32),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    tr('Segurança e Integridade'),
+                    key: const Key('config_security_integrity_header'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SecurityCenterCard(
+                client: _resolveCommandClient(),
+                guardService: widget.guardService,
+                currentDeviceId: activePc?.controlDeviceId,
+                showEncryptedBackupButton: false,
+              ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                const SizedBox(height: 12),
+                ListTile(
+                  key: const Key('config_app_updates_tile'),
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.system_update_alt),
                   title: Text(tr('Atualizações do aplicativo')),
@@ -1114,6 +1171,7 @@ class ConfigPageState extends State<ConfigPage> {
                         ),
                   onTap: _isCheckingAppUpdate ? null : _checkAppUpdate,
                 ),
+              ],
             ],
           ),
         ),
