@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:command/core/core.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/desktop_stream/desktop_live_stream_viewer.dart';
+import 'package:command/src/desktop_stream/live_screen_zoom_reset_chip.dart';
 import 'package:command/src/desktop_stream/screen_coordinate_mapper.dart';
 import 'package:command/src/home/pc_overview_controller.dart';
 import 'package:command/src/remote_input/trackpad_keyboard_panel.dart';
@@ -2254,6 +2255,186 @@ void main() {
 
         await tester.pumpWidget(const SizedBox());
         controller.dispose();
+      },
+    );
+  });
+
+  group('Responsive Live Screen Header & Zoom Reset Chip Touch Targets', () {
+    const twoDisplays = [
+      DisplayInfo(
+        id: 'DISPLAY1',
+        name: 'Monitor 1',
+        index: 1,
+        isPrimary: true,
+        width: 1920,
+        height: 1080,
+      ),
+      DisplayInfo(
+        id: 'DISPLAY2',
+        name: 'Monitor 2',
+        index: 2,
+        isPrimary: false,
+        width: 2560,
+        height: 1440,
+      ),
+    ];
+
+    for (final width in [320.0, 360.0]) {
+      testWidgets(
+        'DesktopLiveStreamViewer uses two-row header with zero overflow at ${width.toInt()}px during multi-monitor streaming',
+        (tester) async {
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.binding.setSurfaceSize(Size(width, 800));
+
+          final controller = DesktopStreamController();
+          addTearDown(controller.dispose);
+          controller.setDisplays(twoDisplays);
+          controller.setStreamStateForTesting(
+            isPlaying: true,
+            fps: 30,
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    DesktopLiveStreamViewer(
+                      controller: controller,
+                      baseUrl: 'http://192.168.1.100:5000',
+                      displays: twoDisplays,
+                      selectedDisplayId: 'DISPLAY1',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          expect(tester.takeException(), isNull);
+
+          final titleRect = tester.getRect(find.text('Tela ao Vivo'));
+          final fullscreenRect =
+              tester.getRect(find.byTooltip('Tela Cheia com Toque'));
+          final fpsRect = tester.getRect(find.text('30 FPS'));
+          final displaySelectorRect = tester
+              .getRect(find.byKey(const Key('live-stream-display-selector')));
+          final qualityRect =
+              tester.getRect(find.byTooltip('Qualidade do Stream'));
+
+          // Row 1 holds title and fullscreen button on the same horizontal band.
+          expect(
+            (titleRect.center.dy - fullscreenRect.center.dy).abs(),
+            lessThan(20),
+          );
+          // Row 2 holds FPS badge, display selector, and quality menu below Row 1.
+          expect(fpsRect.top, greaterThanOrEqualTo(titleRect.bottom));
+          expect(
+            displaySelectorRect.top,
+            greaterThanOrEqualTo(titleRect.bottom),
+          );
+          expect(qualityRect.top, greaterThanOrEqualTo(titleRect.bottom));
+          expect(
+            (fpsRect.center.dy - qualityRect.center.dy).abs(),
+            lessThan(20),
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'DesktopLiveStreamViewer preserves single-row header when available card width >= 360dp',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(const Size(500, 800));
+
+        final controller = DesktopStreamController();
+        addTearDown(controller.dispose);
+        controller.setDisplays(twoDisplays);
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          fps: 30,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  DesktopLiveStreamViewer(
+                    controller: controller,
+                    baseUrl: 'http://192.168.1.100:5000',
+                    displays: twoDisplays,
+                    selectedDisplayId: 'DISPLAY1',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+
+        final titleRect = tester.getRect(find.text('Tela ao Vivo'));
+        final fpsRect = tester.getRect(find.text('30 FPS'));
+        final qualityRect =
+            tester.getRect(find.byTooltip('Qualidade do Stream'));
+        final fullscreenRect =
+            tester.getRect(find.byTooltip('Tela Cheia com Toque'));
+
+        expect((titleRect.center.dy - fpsRect.center.dy).abs(), lessThan(20));
+        expect(
+          (titleRect.center.dy - qualityRect.center.dy).abs(),
+          lessThan(20),
+        );
+        expect(
+          (titleRect.center.dy - fullscreenRect.center.dy).abs(),
+          lessThan(20),
+        );
+      },
+    );
+
+    testWidgets(
+      'LiveScreenZoomResetChip exposes a 48dp touch target while keeping the visible pill compact',
+      (tester) async {
+        var resetCount = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: LiveScreenZoomResetChip(
+                  key: const ValueKey('zoom-reset-chip-test'),
+                  scale: 2.0,
+                  onReset: () => resetCount++,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final chipFinder = find.byKey(const ValueKey('zoom-reset-chip-test'));
+        final chipSize = tester.getSize(chipFinder);
+        expect(chipSize.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+        expect(chipSize.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+
+        // Inner visual pill Container stays compact (~28dp height) and centered.
+        final pillFinder = find.descendant(
+          of: chipFinder,
+          matching: find.byType(Container),
+        );
+        final pillSize = tester.getSize(pillFinder.first);
+        expect(pillSize.height, greaterThanOrEqualTo(28));
+        expect(pillSize.height, lessThanOrEqualTo(34));
+
+        await tester.tap(chipFinder);
+        await tester.pump();
+        expect(resetCount, 1);
       },
     );
   });
