@@ -547,8 +547,12 @@ void main() {
         await tester.tap(find.text('Atualizar IP'));
         await tester.pumpAndSettle();
 
+        // Clear the active LAN slot and enter a new Tailscale address so the
+        // Tailscale route is probed over pinned HTTPS and promoted to active.
+        await tester.tap(find.byKey(const Key('btn_clear_lan_ip')));
+        await tester.pump();
         await tester.enterText(
-          find.byKey(const Key('update_pc_ip_field')),
+          find.byKey(const Key('update_pc_tailscale_ip_field')),
           '100.64.12.34',
         );
         await tester.tap(find.byKey(const Key('btn_confirm_update_pc_ip')));
@@ -568,7 +572,7 @@ void main() {
         final pcs = await PcStore.load();
         expect(pcs, hasLength(1));
         expect(pcs.single.ip, equals('100.64.12.34'));
-        expect(pcs.single.lanIp, equals('192.168.1.50'));
+        expect(pcs.single.lanIp, isNull);
         expect(pcs.single.tailscaleIp, equals('100.64.12.34'));
         expect(pcs.single.hasPinnedControl, isTrue);
         expect(client.currentBaseUrl, equals('https://100.64.12.34:4788'));
@@ -634,7 +638,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.enterText(
-          find.byKey(const Key('update_pc_ip_field')),
+          find.byKey(const Key('update_pc_lan_ip_field')),
           '192.168.1.99',
         );
         await tester.tap(find.byKey(const Key('btn_confirm_update_pc_ip')));
