@@ -128,19 +128,8 @@ namespace Command.Services
             return new IPAddress(broadcastBytes).ToString();
         }
 
-        public static bool IsTailscaleOrCgnatIp(string? ipv4Address)
-        {
-            if (string.IsNullOrWhiteSpace(ipv4Address) ||
-                !IPAddress.TryParse(ipv4Address, out var ip) ||
-                ip.AddressFamily != AddressFamily.InterNetwork)
-            {
-                return false;
-            }
-
-            var bytes = ip.GetAddressBytes();
-            // 100.64.0.0/10 (Tailscale / CGNAT)
-            return bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127;
-        }
+        public static bool IsTailscaleOrCgnatIp(string? ipv4Address) =>
+            NetworkInfo.IsTailscaleIp(ipv4Address);
 
         private static bool ContainsAnyHint(string text, string[] hints)
         {

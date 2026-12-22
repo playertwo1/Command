@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:command/core/command_client/models/power_models.dart';
 import 'package:command/src/connection/constants.dart';
+import 'package:command/src/connection/reconnection_fallback_service.dart';
 import 'package:command/src/services/notification_mirroring_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +13,8 @@ class SavedPc {
   final String name;
   final String ip;
   final String port;
+  final String? lanIp;
+  final String? tailscaleIp;
   final String controlPort;
   final String? apiKey;
   final String? controlDeviceId;
@@ -25,6 +28,8 @@ class SavedPc {
     required this.name,
     required this.ip,
     required this.port,
+    this.lanIp,
+    this.tailscaleIp,
     this.controlPort = Constants.defaultControlPort,
     this.apiKey,
     this.controlDeviceId,
@@ -47,6 +52,10 @@ class SavedPc {
     String? name,
     String? ip,
     String? port,
+    String? lanIp,
+    String? tailscaleIp,
+    bool clearLanIp = false,
+    bool clearTailscaleIp = false,
     String? controlPort,
     String? apiKey,
     String? controlDeviceId,
@@ -60,6 +69,8 @@ class SavedPc {
     name: name ?? this.name,
     ip: ip ?? this.ip,
     port: port ?? this.port,
+    lanIp: clearLanIp ? null : (lanIp ?? this.lanIp),
+    tailscaleIp: clearTailscaleIp ? null : (tailscaleIp ?? this.tailscaleIp),
     controlPort: controlPort ?? this.controlPort,
     apiKey: apiKey ?? this.apiKey,
     controlDeviceId: controlDeviceId ?? this.controlDeviceId,
@@ -74,6 +85,9 @@ class SavedPc {
     'name': name,
     'ip': ip,
     'port': port,
+    if (lanIp != null && lanIp!.isNotEmpty) 'lanIp': lanIp,
+    if (tailscaleIp != null && tailscaleIp!.isNotEmpty)
+      'tailscaleIp': tailscaleIp,
     'controlPort': controlPort,
     'apiKey': apiKey,
     if (controlDeviceId != null) 'controlDeviceId': controlDeviceId,
@@ -84,24 +98,45 @@ class SavedPc {
     if (wolConfig != null) 'wolConfig': wolConfig!.toJson(),
   };
 
-  factory SavedPc.fromJson(Map<String, dynamic> j) => SavedPc(
-    id: '${j['id']}',
-    name: '${j['name'] ?? 'PC'}',
-    ip: '${j['ip']}',
-    port: '${j['port'] ?? Constants.defaultPort}',
-    controlPort: '${j['controlPort'] ?? Constants.defaultControlPort}',
-    apiKey: j['apiKey'] as String?,
-    controlDeviceId: j['controlDeviceId'] as String?,
-    controlCertificatePin: j['controlCertificatePin'] as String?,
-    lastConnectedAt: j['lastConnectedAt'] != null
-        ? DateTime.tryParse('${j['lastConnectedAt']}')
-        : null,
-    wolConfig: j['wolConfig'] is Map
-        ? WakeOnLanConfig.fromJson(
-            Map<String, dynamic>.from(j['wolConfig'] as Map),
-          )
-        : null,
-  );
+  factory SavedPc.fromJson(Map<String, dynamic> j) {
+    final ip = '${j['ip']}'.trim();
+    final rawLanIp = (j['lanIp'] as String?)?.trim();
+    final rawTailscaleIp = (j['tailscaleIp'] as String?)?.trim();
+    String? lanIp = (rawLanIp != null && rawLanIp.isNotEmpty) ? rawLanIp : null;
+    String? tailscaleIp =
+        (rawTailscaleIp != null && rawTailscaleIp.isNotEmpty)
+            ? rawTailscaleIp
+            : null;
+
+    if (ip.isNotEmpty) {
+      if (ReconnectionFallbackService.isTailscaleIp(ip)) {
+        tailscaleIp ??= ip;
+      } else {
+        lanIp ??= ip;
+      }
+    }
+
+    return SavedPc(
+      id: '${j['id']}',
+      name: '${j['name'] ?? 'PC'}',
+      ip: ip,
+      port: '${j['port'] ?? Constants.defaultPort}',
+      lanIp: lanIp,
+      tailscaleIp: tailscaleIp,
+      controlPort: '${j['controlPort'] ?? Constants.defaultControlPort}',
+      apiKey: j['apiKey'] as String?,
+      controlDeviceId: j['controlDeviceId'] as String?,
+      controlCertificatePin: j['controlCertificatePin'] as String?,
+      lastConnectedAt: j['lastConnectedAt'] != null
+          ? DateTime.tryParse('${j['lastConnectedAt']}')
+          : null,
+      wolConfig: j['wolConfig'] is Map
+          ? WakeOnLanConfig.fromJson(
+              Map<String, dynamic>.from(j['wolConfig'] as Map),
+            )
+          : null,
+    );
+  }
 }
 
 /// Alias oficial de Perfil de PC (Command v0.2 - S7).
@@ -126,11 +161,15 @@ class PcStore {
       // Versões antigas guardavam um PC só, direto nas chaves de conexão.
       final ip = prefs.getString(Constants.ipAddrKey);
       if (ip != null && ip.isNotEmpty) {
+        final cleanIp = ip.contains(':') ? ip.substring(0, ip.indexOf(':')) : ip;
+        final isTs = ReconnectionFallbackService.isTailscaleIp(cleanIp);
         final pc = SavedPc(
           id: _newId(),
           name: 'PC',
-          ip: ip.contains(':') ? ip.substring(0, ip.indexOf(':')) : ip,
+          ip: cleanIp,
           port: prefs.getString(Constants.portKey) ?? Constants.defaultPort,
+          lanIp: isTs ? null : cleanIp,
+          tailscaleIp: isTs ? cleanIp : null,
           apiKey: prefs.getString(Constants.apiKeyKey),
           lastConnectedAt: DateTime.now(),
         );
@@ -176,19 +215,42 @@ class PcStore {
   static Future<SavedPc> upsert({
     required String ip,
     required String port,
+    String? lanIp,
+    String? tailscaleIp,
     String? controlPort,
     String? apiKey,
     String? name,
   }) async {
+    final normalizedIp = ip.trim();
+    final isTailscale = ReconnectionFallbackService.isTailscaleIp(normalizedIp);
+    final explicitLan = _normalizeOptionalIp(lanIp);
+    final explicitTailscale = _normalizeOptionalIp(tailscaleIp);
+    final resolvedLanIp = (explicitLan != null &&
+            !ReconnectionFallbackService.isTailscaleIp(explicitLan))
+        ? explicitLan
+        : (isTailscale ? null : normalizedIp);
+    final resolvedTailscaleIp = (explicitTailscale != null &&
+            ReconnectionFallbackService.isTailscaleIp(explicitTailscale))
+        ? explicitTailscale
+        : (isTailscale ? normalizedIp : null);
+
     final list = await load();
-    final index = list.indexWhere((p) => p.ip == ip && p.port == port);
+    final index = list.indexWhere(
+      (p) =>
+          (p.ip == normalizedIp ||
+              p.lanIp == normalizedIp ||
+              p.tailscaleIp == normalizedIp) &&
+          p.port == port,
+    );
     final SavedPc pc;
     if (index >= 0) {
       pc = SavedPc(
         id: list[index].id,
         name: name ?? list[index].name,
-        ip: ip,
+        ip: normalizedIp,
         port: port,
+        lanIp: resolvedLanIp ?? list[index].lanIp,
+        tailscaleIp: resolvedTailscaleIp ?? list[index].tailscaleIp,
         controlPort: controlPort ?? list[index].controlPort,
         apiKey: apiKey ?? list[index].apiKey,
         controlDeviceId: list[index].controlDeviceId,
@@ -201,9 +263,11 @@ class PcStore {
     } else {
       pc = SavedPc(
         id: _newId(),
-        name: name ?? ip,
-        ip: ip,
+        name: name ?? normalizedIp,
+        ip: normalizedIp,
         port: port,
+        lanIp: resolvedLanIp,
+        tailscaleIp: resolvedTailscaleIp,
         controlPort: controlPort ?? Constants.defaultControlPort,
         apiKey: apiKey,
         lastConnectedAt: DateTime.now(),
@@ -309,8 +373,9 @@ class PcStore {
     return true;
   }
 
-  /// Atualiza o endereço IP de um PC pareado quando o DHCP altera o IP na rede local (D0.2).
-  /// Exige validação estrita de identidade: o [certPin] do anúncio deve coincidir com
+  /// Atualiza o endereço IP ativo de um PC pareado (LAN ou Tailscale) preservando o
+  /// slot complementar ([lanIp] / [tailscaleIp]).
+  /// Exige validação estrita de identidade: o [certPin] deve coincidir com
   /// [controlCertificatePin] do perfil salvo; se o perfil não tiver pin (pareamento antigo)
   /// ou o pin divergir, a alteração é sumariamente rejeitada para impedir sequestro de perfil.
   static Future<bool> updateIpIfIdentityMatches({
@@ -318,7 +383,8 @@ class PcStore {
     required String newIp,
     required String? certPin,
   }) async {
-    if (newIp.isEmpty || certPin == null || certPin.isEmpty) return false;
+    final cleanIp = newIp.trim();
+    if (cleanIp.isEmpty || certPin == null || certPin.isEmpty) return false;
 
     final list = await load();
     final index = list.indexWhere((pc) => pc.id == pcId);
@@ -332,18 +398,83 @@ class PcStore {
       return false;
     }
 
-    if (targetPc.ip == newIp) return true; // já está atualizado
+    final isTailscale = ReconnectionFallbackService.isTailscaleIp(cleanIp);
+    final nextLanIp = isTailscale ? targetPc.lanIp : cleanIp;
+    final nextTailscaleIp = isTailscale ? cleanIp : targetPc.tailscaleIp;
 
-    list[index] = targetPc.copyWith(ip: newIp);
+    if (targetPc.ip == cleanIp &&
+        targetPc.lanIp == nextLanIp &&
+        targetPc.tailscaleIp == nextTailscaleIp) {
+      return true; // já está atualizado
+    }
+
+    list[index] = targetPc.copyWith(
+      ip: cleanIp,
+      lanIp: nextLanIp,
+      tailscaleIp: nextTailscaleIp,
+    );
     await _save(list);
 
     final prefs = await SharedPreferences.getInstance();
     if (currentId == pcId) {
-      await prefs.setString(Constants.ipAddrKey, newIp);
+      await prefs.setString(Constants.ipAddrKey, cleanIp);
       await NotificationMirroringService.syncActivePcTarget(list[index]);
     }
 
     return true;
+  }
+
+  /// Atualiza os endereços conhecidos ([lanIp] e/ou [tailscaleIp]) de um PC pareado
+  /// sem alterar o endereço ativo [SavedPc.ip] nem limpar o slot complementar.
+  /// Exige validação estrita de identidade via [certPin].
+  static Future<bool> refreshAddressesIfIdentityMatches({
+    required String pcId,
+    required String? certPin,
+    String? lanIp,
+    String? tailscaleIp,
+  }) async {
+    final cleanLan = _normalizeOptionalIp(lanIp);
+    final cleanTailscale = _normalizeOptionalIp(tailscaleIp);
+    final validLan =
+        cleanLan != null && !ReconnectionFallbackService.isTailscaleIp(cleanLan)
+            ? cleanLan
+            : null;
+    final validTailscale = cleanTailscale != null &&
+            ReconnectionFallbackService.isTailscaleIp(cleanTailscale)
+        ? cleanTailscale
+        : null;
+    if (validLan == null && validTailscale == null) return false;
+    if (certPin == null || certPin.isEmpty) return false;
+
+    final list = await load();
+    final index = list.indexWhere((pc) => pc.id == pcId);
+    if (index < 0) return false;
+
+    final targetPc = list[index];
+    if (targetPc.controlCertificatePin == null ||
+        targetPc.controlCertificatePin!.toLowerCase() !=
+            certPin.toLowerCase()) {
+      return false;
+    }
+
+    final nextLanIp = validLan ?? targetPc.lanIp;
+    final nextTailscaleIp = validTailscale ?? targetPc.tailscaleIp;
+    if (nextLanIp == targetPc.lanIp && nextTailscaleIp == targetPc.tailscaleIp) {
+      return true;
+    }
+
+    list[index] = targetPc.copyWith(
+      lanIp: nextLanIp,
+      tailscaleIp: nextTailscaleIp,
+    );
+    await _save(list);
+    return true;
+  }
+
+  static String? _normalizeOptionalIp(String? ip) {
+    final clean = ip?.trim();
+    if (clean == null || clean.isEmpty) return null;
+    return clean;
   }
 
   /// Passa a usar este PC: grava nas chaves de conexão que o app lê ao abrir.
