@@ -132,10 +132,12 @@ class HomeController {
     try {
       final result = await _client.resumeCallAudio();
       callAudioState.value = result.state;
+      commandError.value = null;
       unawaited(fetchMediaSessions());
       unawaited(fetchOutputs());
       return true;
     } catch (e) {
+      commandError.value = friendlyPcError(e);
       debugPrint('DEBUG ERROR (resume call audio): $e');
       return false;
     } finally {
@@ -149,8 +151,10 @@ class HomeController {
     try {
       final result = await _client.dismissCallAudio();
       callAudioState.value = result.state;
+      commandError.value = null;
       return true;
     } catch (e) {
+      commandError.value = friendlyPcError(e);
       debugPrint('DEBUG ERROR (dismiss call audio): $e');
       return false;
     } finally {

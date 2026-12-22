@@ -4,8 +4,46 @@ import 'dart:io';
 import 'package:command/core/core.dart';
 import 'package:http/http.dart' as http;
 
+/// Retorna `true` quando [error] indica divergência de certificado TLS fixado
+/// ou falha de handshake TLS (direto, embrulhado em [DioException], ou em texto).
+bool isTlsCertificateMismatchError(Object? error) {
+  if (error == null) return false;
+  if (error is HandshakeException || error is TlsException) return true;
+  if (error is DioException) {
+    if (error.type == DioExceptionType.badCertificate) return true;
+    final inner = error.error;
+    if (inner != null && !identical(inner, error)) {
+      if (isTlsCertificateMismatchError(inner)) return true;
+    }
+    final msg = error.message;
+    if (msg != null && _matchesTlsMismatchText(msg)) return true;
+  }
+  return _matchesTlsMismatchText(error.toString());
+}
+
+bool _matchesTlsMismatchText(String text) {
+  if (text.isEmpty) return false;
+  final lower = text.toLowerCase();
+  return lower.contains('tlsexception') ||
+      lower.contains('handshakeexception') ||
+      lower.contains('handshake error') ||
+      lower.contains('tls handshake') ||
+      lower.contains('ssl handshake') ||
+      lower.contains('certificate_verify_failed') ||
+      lower.contains('bad_certificate') ||
+      lower.contains('bad certificate') ||
+      lower.contains('certificate mismatch') ||
+      lower.contains('certificado tls') ||
+      lower.contains('certificado do pc');
+}
+
 /// Erro de rede em texto que diz o que fazer, sem despejar a exceção do Dio (ref. Command b4647a6).
 String friendlyPcError(Object e) {
+  if (isTlsCertificateMismatchError(e)) {
+    return tr(
+      'O certificado TLS do PC mudou e não corresponde ao pareamento salvo.\nRefaça o pareamento pelo QR.',
+    );
+  }
   if (e is DioException) {
     final status = e.response?.statusCode;
     if (status == 401) {
