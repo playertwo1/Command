@@ -227,14 +227,19 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
     final mutedText = preset.id == 'ametista'
         ? const Color(0xFFA99FB8)
         : scheme.onSurfaceVariant;
+    final elevated = CommandColors.elevatedForPreset(preset);
     final darkReferenceSurface = [
       preset.background,
       preset.surface,
       preset.tile,
       preset.elevated,
+      elevated,
     ].reduce((a, b) => a.computeLuminance() >= b.computeLuminance() ? a : b);
     final outlineStroke = ensureMinContrast(
-      preset.outline.withValues(alpha: 0.45),
+      Color.alphaBlend(
+        preset.outline.withValues(alpha: 0.45),
+        darkReferenceSurface,
+      ),
       darkReferenceSurface,
       minRatio: kWcagMinNonTextContrast,
     );
