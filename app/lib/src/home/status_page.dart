@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../config/pairing_flow.dart';
 import '../config/qr_scan_page.dart';
 import '../connection/connection_troubleshooter_sheet.dart';
+import '../connection/pc_reachability_widgets.dart';
 import '../connection/pc_store.dart';
 import '../connection/reconnection_fallback_service.dart';
 import '../routines/routine_execution_sheet.dart';
@@ -151,6 +152,9 @@ class _StatusPageState extends State<StatusPage>
 
   Future<void> _initialize() async {
     await overviewController.initialize();
+    unawaited(
+      tryResolvePcReachabilityController()?.refresh(overviewController.savedPcs),
+    );
     _shareReady = true;
     _shortcutReady = true;
     if (!kIsWeb && Platform.isAndroid) {
@@ -207,6 +211,7 @@ class _StatusPageState extends State<StatusPage>
       case AndroidShortcutAction.openActions:
       case AndroidShortcutAction.openAudio:
       case AndroidShortcutAction.wolSetup:
+      case AndroidShortcutAction.deckButton:
         return;
     }
   }
@@ -430,6 +435,7 @@ class _StatusPageState extends State<StatusPage>
       savedPcs: overviewController.savedPcs,
       currentPc: overviewController.currentPc,
       onSelectPc: _handleSwitchPc,
+      onPcUpdated: (_) => overviewController.loadPc(),
       onManagePcs: () => Navigator.of(context).pushNamed('/config'),
     );
   }
@@ -694,7 +700,13 @@ class _StatusPageState extends State<StatusPage>
         listenable: overviewController,
         builder: (context, _) {
           return RefreshIndicator(
-            onRefresh: overviewController.refreshAll,
+            onRefresh: () async {
+              await overviewController.refreshAll();
+              await tryResolvePcReachabilityController()?.refresh(
+                overviewController.savedPcs,
+                force: true,
+              );
+            },
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
@@ -707,6 +719,13 @@ class _StatusPageState extends State<StatusPage>
                   secondaryConnection: overviewController.secondaryConnection,
                   targetPcId: overviewController.targetPc?.id,
                   onTargetSelected: _handleSwitchPc,
+                  onConfigureWol: (pc) async {
+                    await configureAndOptionallyWakePc(
+                      context: context,
+                      pc: pc,
+                      onPcUpdated: (_) => overviewController.loadPc(),
+                    );
+                  },
                   latencyMs: overviewController.latencyMs,
                   jitterMs: overviewController.jitterMs,
                   onMeasureLatency: overviewController.measureLatency,

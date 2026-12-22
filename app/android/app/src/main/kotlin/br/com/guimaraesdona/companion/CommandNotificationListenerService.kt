@@ -8,14 +8,10 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 
 /**
  * NotificationListenerService opt-in que encaminha apenas notificações de apps
- * explicitamente permitidos pelo usuário para o PC via BackgroundFlutterBridge (HTTPS autenticado).
+ * explicitamente permitidos pelo usuário para o PC via NativeNotificationForwarder (HTTPS autenticado).
  *
  * Regras de privacidade e ruído:
  * - Desativado por padrão; apps excluídos por padrão.
@@ -76,21 +72,23 @@ class CommandNotificationListenerService : NotificationListenerService() {
             ?: "$packageName|${activeSbn.id}|$postTimeMs"
         val appLabel = NotificationMirrorConfigStore.getAppLabel(appContext, packageName)
 
-        val payload = mapOf<String, Any>(
-            "notificationKey" to notificationKey,
-            "packageName" to packageName,
-            "appLabel" to appLabel,
-            "title" to title,
-            "text" to body,
-            "timestamp" to formatUtcIso8601(postTimeMs),
-            "postTimeMs" to postTimeMs,
+        NativeNotificationForwarder.forwardNotification(
+            appContext,
+            RawMirroredNotification(
+                notificationKey = notificationKey,
+                packageName = packageName,
+                appLabel = appLabel,
+                title = title,
+                text = body,
+                postTimeMs = postTimeMs,
+                ownPackageName = appContext.packageName,
+            ),
         )
-
-        BackgroundFlutterBridge.forwardNotification(appContext, payload)
     }
 
     override fun onListenerDisconnected() {
-        // Degradação graciosa se o usuário revogar acesso às notificações.
+        // Degradação graciosa se o usuário revogar acesso às notificações: fecha pool HTTP e limpa cache em memória.
+        NativeNotificationForwarder.resetConnectionAndCache()
         super.onListenerDisconnected()
     }
 
@@ -143,11 +141,5 @@ class CommandNotificationListenerService : NotificationListenerService() {
         } catch (_: Exception) {
             false
         }
-    }
-
-    private fun formatUtcIso8601(epochMs: Long): String {
-        val formatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-        formatter.timeZone = TimeZone.getTimeZone("UTC")
-        return formatter.format(Date(epochMs))
     }
 }

@@ -4,6 +4,8 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/appearance_settings_page.dart';
 import 'package:command/src/home/local_quick_command_bar.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
+import 'package:command/src/services/signalr_service.dart';
+import 'package:command/src/stream_deck/widgets/connection_chip.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -623,6 +625,147 @@ void main() {
         expect(iconButton.tooltip, 'Executar comando rápido');
 
         semantics.dispose();
+      },
+    );
+  });
+
+  group('AccessibleSurface ink-splash + excludeSemantics migration', () {
+    testWidgets(
+      'preserves SemanticsAction.tap, button role, focus ring, and Enter/Space when excludeSemantics and enableInkSplash are true',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          var taps = 0;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+              home: Scaffold(
+                body: Center(
+                  child: AccessibleSurface(
+                    key: const Key('ink-excluded-surface'),
+                    semanticLabel: 'Copiar endereço',
+                    tooltip: 'Copiar',
+                    selected: true,
+                    excludeSemantics: true,
+                    enableInkSplash: true,
+                    minWidth: 48,
+                    minHeight: 48,
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => taps++,
+                    child: const Text('http://localhost:4787/discord'),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final surfaceFinder = find.byKey(const Key('ink-excluded-surface'));
+          final node = tester.getSemantics(surfaceFinder);
+          expect(node.label, 'Copiar endereço');
+          expect(node.flagsCollection.isButton, isTrue);
+          expect(node.flagsCollection.isSelected, Tristate.isTrue);
+          expect(
+            node.getSemanticsData().hasAction(SemanticsAction.tap),
+            isTrue,
+          );
+
+          // Screen-reader semantic tap invokes onTap even with excludeSemantics: true.
+          tester.semantics.tap(find.semantics.byLabel('Copiar endereço'));
+          await tester.pumpAndSettle();
+          expect(taps, 1);
+
+          // Tab focuses surface, paints focus ring, and Enter/Space invoke onTap.
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pumpAndSettle();
+
+          final decoratedBox = tester.widget<DecoratedBox>(
+            find.descendant(
+              of: surfaceFinder,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is DecoratedBox &&
+                    w.position == DecorationPosition.foreground,
+              ),
+            ),
+          );
+          expect((decoratedBox.decoration as BoxDecoration).border, isNotNull);
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(taps, 2);
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.space);
+          await tester.pumpAndSettle();
+          expect(taps, 3);
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'ConnectionChip uses AccessibleSurface with focus ring and semantic tap',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final signalR = SignalRService();
+          signalR.connectionStatus.value = 'Connected';
+          var taps = 0;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+              home: Scaffold(
+                body: Center(
+                  child: ConnectionChip(
+                    signalRService: signalR,
+                    onTap: () => taps++,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final chipSurface = find.descendant(
+            of: find.byType(ConnectionChip),
+            matching: find.byType(AccessibleSurface),
+          );
+          expect(chipSurface, findsOneWidget);
+
+          final node = tester.getSemantics(chipSurface);
+          expect(node.flagsCollection.isButton, isTrue);
+          expect(
+            node.getSemanticsData().hasAction(SemanticsAction.tap),
+            isTrue,
+          );
+
+          tester.semantics.tap(find.semantics.byLabel(tr('Conectado ao PC')));
+          await tester.pumpAndSettle();
+          expect(taps, 1);
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pumpAndSettle();
+
+          final decoratedBox = tester.widget<DecoratedBox>(
+            find.descendant(
+              of: chipSurface,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is DecoratedBox &&
+                    w.position == DecorationPosition.foreground,
+              ),
+            ),
+          );
+          expect((decoratedBox.decoration as BoxDecoration).border, isNotNull);
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(taps, 2);
+        } finally {
+          semantics.dispose();
+        }
       },
     );
   });

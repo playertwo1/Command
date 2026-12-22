@@ -346,8 +346,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('WoL configurado'), findsOneWidget);
-      expect(find.text('WoL não configurado'), findsOneWidget);
+      expect(find.text('Acordar'), findsOneWidget);
+      expect(find.text('Configurar WoL'), findsOneWidget);
     });
 
     testWidgets('primeira configuração valida interface, rejeita MAC inválido e confirma MAC salvo', (tester) async {

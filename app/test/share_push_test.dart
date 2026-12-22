@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/config/config_page.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/widgets/share_push_dialog.dart';
@@ -9,6 +10,7 @@ import 'package:command/src/transfers/share_push_handler.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _RecordingNotificationAdapter implements NotificationPlatformAdapter {
   final List<Map<String, dynamic>> shown = [];
@@ -58,11 +60,38 @@ class _RecordingNotificationAdapter implements NotificationPlatformAdapter {
 class _FakeShareCommandClient extends CommandClient {
   _FakeShareCommandClient({
     this.downloadResult,
+    this.pairedDevices = const [],
+    this.destinations = const [],
+    this.browseResponses = const {},
   }) : super(baseUrl: 'http://127.0.0.1:4787');
 
   FileDownloadData? downloadResult;
+  List<PairedDeviceModel> pairedDevices;
+  List<DestinationFolder> destinations;
+  Map<String, List<DirectoryBrowseItem>> browseResponses;
   String? lastDownloadedToken;
   Map<String, dynamic>? lastPushRequest;
+  final List<Map<String, dynamic>> pushRequests = [];
+
+  @override
+  Future<List<PairedDeviceModel>> getPairedDevices() async => pairedDevices;
+
+  @override
+  Future<List<DestinationFolder>> listDestinations() async => destinations;
+
+  @override
+  Future<DirectoryBrowseResult> browseDirectory(
+    String rootId, {
+    String? subPath,
+    String? deviceId,
+  }) async {
+    final key = subPath == null || subPath.isEmpty ? rootId : '$rootId/$subPath';
+    return DirectoryBrowseResult(
+      rootId: rootId,
+      currentPath: subPath ?? '',
+      items: browseResponses[key] ?? const [],
+    );
+  }
 
   @override
   Future<FileDownloadData> downloadPushedFile(
@@ -78,19 +107,30 @@ class _FakeShareCommandClient extends CommandClient {
   Future<SharePushPayload> pushShareToPhone({
     required String kind,
     String? filePath,
+    String? rootId,
+    String? relativePath,
     String? url,
     String? deviceId,
   }) async {
-    lastPushRequest = {
+    final req = {
       'kind': kind,
       'filePath': filePath,
+      'rootId': rootId,
+      'relativePath': relativePath,
       'url': url,
       'deviceId': deviceId,
     };
+    lastPushRequest = req;
+    pushRequests.add(req);
+    final resolvedName = relativePath != null && relativePath.isNotEmpty
+        ? relativePath.split('/').last
+        : (filePath != null && filePath.isNotEmpty
+            ? filePath.split(RegExp(r'[/\\]')).last
+            : 'doc.pdf');
     return SharePushPayload(
-      pushId: 'push-ui-1',
+      pushId: 'push-ui-${pushRequests.length}',
       kind: kind,
-      fileName: kind == 'file' ? 'doc.pdf' : null,
+      fileName: kind == 'file' ? resolvedName : null,
       url: url,
       senderHost: 'TEST-PC',
     );
@@ -331,6 +371,211 @@ void main() {
       expect(client.lastPushRequest, isNotNull);
       expect(client.lastPushRequest!['kind'], 'url');
       expect(client.lastPushRequest!['url'], 'https://command.example/doc');
+
+      // URL input must be cleared after successful push
+      final urlField = tester.widget<TextField>(
+        find.byKey(const ValueKey('share-push-url-input')),
+      );
+      expect(urlField.controller!.text, isEmpty);
+
+      // No paired devices guidance is displayed
+      expect(find.byKey(const ValueKey('share-push-no-devices-hint')), findsOneWidget);
+    });
+
+    testWidgets('loads paired devices, browses folders, sends file by rootId/relativePath, and clears selection while keeping phone', (tester) async {
+      final now = DateTime.utc(2026, 12, 20);
+      final client = _FakeShareCommandClient(
+        pairedDevices: const [
+          PairedDeviceModel(
+            deviceId: 'pixel-8-pro',
+            deviceName: 'Pixel 8 Pro',
+            platform: 'android',
+            role: 'FullControl',
+            createdAtUtc: '2026-12-01T00:00:00Z',
+            isConnected: true,
+          ),
+          PairedDeviceModel(
+            deviceId: 'galaxy-tab',
+            deviceName: 'Galaxy Tab',
+            platform: 'android',
+            role: 'FullControl',
+            createdAtUtc: '2026-12-02T00:00:00Z',
+            isConnected: false,
+          ),
+        ],
+        destinations: const [
+          DestinationFolder(id: 'dest-exports', name: 'Exports', icon: 'folder'),
+        ],
+        browseResponses: {
+          'outbound': [
+            DirectoryBrowseItem(
+              name: 'Documents',
+              relativePath: 'Documents',
+              sizeBytes: 0,
+              modifiedAtUtc: now,
+              extension: '',
+              isDirectory: true,
+            ),
+          ],
+          'outbound/Documents': [
+            DirectoryBrowseItem(
+              name: 'Quarterly_Report.pdf',
+              relativePath: 'Documents/Quarterly_Report.pdf',
+              sizeBytes: 2516582,
+              modifiedAtUtc: now,
+              extension: '.pdf',
+              isDirectory: false,
+            ),
+          ],
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => SharePushDialog.show(context, client: client),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      // Default device selection is All connected phones and no-devices hint is hidden
+      expect(find.text('Todos os celulares conectados'), findsOneWidget);
+      expect(find.byKey(const ValueKey('share-push-no-devices-hint')), findsNothing);
+
+      // Pick Pixel 8 Pro from dropdown
+      await tester.tap(find.byKey(const ValueKey('share-push-device-dropdown')));
+      await tester.pumpAndSettle();
+      expect(find.text('Pixel 8 Pro'), findsWidgets);
+      expect(find.text('Conectado'), findsWidgets);
+      await tester.tap(find.text('Pixel 8 Pro').last);
+      await tester.pumpAndSettle();
+
+      // Switch to Local file tab
+      await tester.tap(find.byKey(const ValueKey('share-push-tab-file')));
+      await tester.pumpAndSettle();
+
+      // Manual path input is collapsed by default
+      expect(find.byKey(const ValueKey('share-push-file-input')), findsNothing);
+
+      // Navigate into Documents subfolder
+      await tester.tap(find.byKey(const ValueKey('share-push-item-Documents')));
+      await tester.pumpAndSettle();
+
+      // Select Quarterly_Report.pdf
+      await tester.tap(
+        find.byKey(const ValueKey('share-push-item-Documents/Quarterly_Report.pdf')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('share-push-selected-file-chip')), findsOneWidget);
+
+      // Zero technical jargon anywhere in the dialog
+      expect(find.textContaining('SHA-256'), findsNothing);
+      expect(find.textContaining('token temporário'), findsNothing);
+      expect(find.textContaining('loopback'), findsNothing);
+
+      // Submit file push
+      await tester.tap(find.byKey(const ValueKey('share-push-submit-button')));
+      await tester.pumpAndSettle();
+
+      expect(client.lastPushRequest, isNotNull);
+      expect(client.lastPushRequest!['kind'], 'file');
+      expect(client.lastPushRequest!['rootId'], 'outbound');
+      expect(client.lastPushRequest!['relativePath'], 'Documents/Quarterly_Report.pdf');
+      expect(client.lastPushRequest!['filePath'], isNull);
+      expect(client.lastPushRequest!['deviceId'], 'pixel-8-pro');
+
+      // Selection chip cleared after send, chosen phone preserved
+      expect(find.byKey(const ValueKey('share-push-selected-file-chip')), findsNothing);
+      expect(find.text('Pixel 8 Pro'), findsOneWidget);
+
+      // Expand manual path disclosure and send a manual file path
+      await tester.tap(find.byKey(const ValueKey('share-push-manual-path-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('share-push-file-input')), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('share-push-file-input')),
+        r'C:\Users\alice\manual.pdf',
+      );
+      await tester.ensureVisible(find.byKey(const ValueKey('share-push-submit-button')));
+      await tester.tap(find.byKey(const ValueKey('share-push-submit-button')));
+      await tester.pumpAndSettle();
+
+      expect(client.lastPushRequest!['filePath'], r'C:\Users\alice\manual.pdf');
+      expect(client.lastPushRequest!['rootId'], isNull);
+      expect(client.lastPushRequest!['deviceId'], 'pixel-8-pro');
+    });
+  });
+
+  group('PairedDeviceModel.isConnected', () {
+    test('parses isConnected and defaults to false when omitted in older payloads', () {
+      final connected = PairedDeviceModel.fromJson({
+        'deviceId': 'd1',
+        'deviceName': 'Pixel 8 Pro',
+        'role': 'FullControl',
+        'createdAtUtc': '2026-12-01T00:00:00Z',
+        'isConnected': true,
+      });
+      expect(connected.isConnected, isTrue);
+
+      final pascalConnected = PairedDeviceModel.fromJson({
+        'DeviceId': 'd2',
+        'Role': 'FullControl',
+        'CreatedAtUtc': '2026-12-01T00:00:00Z',
+        'IsConnected': true,
+      });
+      expect(pascalConnected.isConnected, isTrue);
+
+      final legacy = PairedDeviceModel.fromJson({
+        'deviceId': 'd3',
+        'role': 'FullControl',
+        'createdAtUtc': '2026-12-01T00:00:00Z',
+      });
+      expect(legacy.isConnected, isFalse);
+    });
+  });
+
+  group('ConfigPage mobile auto-open shared URLs switch', () {
+    testWidgets('persists share_push_auto_open_urls when toggled', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: const ConfigPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final switchFinder = find.byKey(const Key('config_auto_open_shared_urls_switch'));
+      await tester.scrollUntilVisible(
+        switchFinder,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(switchFinder, findsOneWidget);
+      expect(await SharePushHandler.isAutoOpenUrlsEnabled(), isFalse);
+
+      await tester.tap(switchFinder);
+      await tester.pumpAndSettle();
+
+      expect(await SharePushHandler.isAutoOpenUrlsEnabled(), isTrue);
+
+      await tester.tap(switchFinder);
+      await tester.pumpAndSettle();
+
+      expect(await SharePushHandler.isAutoOpenUrlsEnabled(), isFalse);
     });
   });
 }

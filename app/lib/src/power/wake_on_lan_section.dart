@@ -81,9 +81,6 @@ class WakeConfigSummaryCard extends StatelessWidget {
               IconButton(
                 key: const ValueKey('wol-configure-icon'),
                 tooltip: tr('Configurar Wake-on-LAN'),
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                 icon: Icon(Icons.tune, size: 16, color: accent),
                 onPressed: isDisabled ? null : onConfigure,
               ),

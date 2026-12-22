@@ -44,6 +44,8 @@ class AudioPage extends StatelessWidget {
         final commandErr = controller.commandError.value;
         final mediaSessions = controller.mediaSessions.value;
         final activeSession = controller.selectedMediaSession;
+        final callAudioState = controller.callAudioState.value;
+        final isUpdatingCallAudio = controller.isUpdatingCallAudio.value;
 
         return Column(
           children: [
@@ -86,7 +88,10 @@ class AudioPage extends StatelessWidget {
                         color: status.error,
                       ),
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
                       onPressed: controller.clearCommandError,
                     ),
                   ],
@@ -96,6 +101,14 @@ class AudioPage extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, c) {
                   final wide = c.maxWidth > 600; // deitado/tablet
+                  final callBanner =
+                      (callAudioState != null && callAudioState.active)
+                          ? _activeCallBanner(
+                              context,
+                              callAudioState,
+                              isUpdatingCallAudio,
+                            )
+                          : null;
                   final nowPlaying = activeSession != null
                       ? _nowPlayingSection(
                           context,
@@ -109,6 +122,7 @@ class AudioPage extends StatelessWidget {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (callBanner != null) callBanner,
                         if (nowPlaying != null) nowPlaying,
                         Expanded(
                           child: Row(
@@ -162,6 +176,7 @@ class AudioPage extends StatelessWidget {
                     child: ListView(
                       padding: const EdgeInsets.only(bottom: 80),
                       children: [
+                        if (callBanner != null) callBanner,
                         if (nowPlaying != null) nowPlaying,
                         _header('Saídas', Icons.volume_up),
                         if (outputs.isEmpty)
@@ -300,6 +315,157 @@ class AudioPage extends StatelessWidget {
   }
 
   // Coluna com cabeçalho + lista que preenche (modo deitado).
+  Widget _activeCallBanner(
+    BuildContext context,
+    CallAudioPolicyState state,
+    bool isUpdating,
+  ) {
+    final theme = Theme.of(context);
+    final statusTheme = StatusTheme.of(context);
+
+    final subtitle = _describeCallAudioSummary(state);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
+    final leadingIcon = Icon(
+      Icons.phone_in_talk_outlined,
+      color: statusTheme.warning,
+    );
+
+    final textColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          tr('Áudio do PC pausado pela ligação'),
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: theme.colorScheme.onSecondaryContainer,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSecondaryContainer,
+          ),
+        ),
+      ],
+    );
+
+    final resumeButton = FilledButton.tonal(
+      key: const Key('btn_call_audio_resume_now'),
+      style: FilledButton.styleFrom(
+        backgroundColor: theme.colorScheme.primaryContainer,
+        foregroundColor: theme.colorScheme.onPrimaryContainer,
+      ),
+      onPressed: isUpdating ? null : controller.resumeCallAudio,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isUpdating) ...[
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                key: Key('call_audio_banner_loading'),
+                strokeWidth: 2,
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Flexible(child: Text(tr('Retomar agora'))),
+        ],
+      ),
+    );
+
+    final dismissButton = IconButton(
+      key: const Key('btn_call_audio_dismiss'),
+      icon: const Icon(Icons.close, size: 20),
+      color: theme.colorScheme.onSecondaryContainer,
+      tooltip: tr('Dispensar aviso'),
+      onPressed: isUpdating ? null : controller.dismissCallAudio,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackActions = constraints.maxWidth < 480 || textScale > 1.15;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Card(
+            key: const Key('active_call_audio_banner'),
+            color: theme.colorScheme.secondaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+              child: stackActions
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: leadingIcon,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(child: textColumn),
+                            dismissButton,
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: resumeButton,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        leadingIcon,
+                        const SizedBox(width: 12),
+                        Expanded(child: textColumn),
+                        const SizedBox(width: 8),
+                        resumeButton,
+                        dismissButton,
+                      ],
+                    ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _describeCallAudioSummary(CallAudioPolicyState state) {
+    if (state.pausedMediaCount > 0 && state.mutedOutputCount > 0) {
+      return tr(
+        '{media} mídia(s) pausada(s) e {outputs} saída(s) mutada(s).',
+        {
+          'media': state.pausedMediaCount.toString(),
+          'outputs': state.mutedOutputCount.toString(),
+        },
+      );
+    }
+    if (state.pausedMediaCount > 0) {
+      return tr(
+        '{media} mídia(s) pausada(s) durante a ligação.',
+        {'media': state.pausedMediaCount.toString()},
+      );
+    }
+    if (state.mutedOutputCount > 0) {
+      return tr(
+        '{outputs} saída(s) de áudio mutada(s) durante a ligação.',
+        {'outputs': state.mutedOutputCount.toString()},
+      );
+    }
+    return tr('O áudio será restaurado automaticamente ao encerrar a ligação.');
+  }
+
   Widget _labeled(String title, IconData icon, Widget list) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

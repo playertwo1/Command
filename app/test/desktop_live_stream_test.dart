@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +9,10 @@ import 'package:http/http.dart' as http;
 import 'package:command/core/core.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/desktop_stream/desktop_live_stream_viewer.dart';
+import 'package:command/src/desktop_stream/live_screen_zoom_reset_chip.dart';
 import 'package:command/src/desktop_stream/screen_coordinate_mapper.dart';
+import 'package:command/src/home/pc_overview_controller.dart';
+import 'package:command/src/remote_input/trackpad_keyboard_panel.dart';
 
 class MockStreamHttpClient extends http.BaseClient {
   final int statusCode;
@@ -54,12 +58,21 @@ class MockRemoteInputClient extends CommandClient {
 
   final List<String> calls = [];
   final List<Map<String, dynamic>> clickCalls = [];
+  final List<String> inputEvents = [];
 
   bool throwOnStart = false;
   Exception? startException;
 
   bool throwOnClick = false;
   Exception? clickException;
+
+  bool throwOnText = false;
+  Exception? textException;
+
+  bool throwOnKey = false;
+  Exception? keyException;
+
+  Completer<void>? keyGate;
 
   @override
   Future<RemoteControlSessionInfo> startRemoteInputSession({String? deviceId}) async {
@@ -78,6 +91,27 @@ class MockRemoteInputClient extends CommandClient {
   @override
   Future<void> endRemoteInputSession({String? deviceId}) async {
     calls.add('endRemoteInputSession');
+  }
+
+  @override
+  Future<void> sendTextInput(String text, {String? deviceId}) async {
+    calls.add('sendTextInput');
+    if (throwOnText && textException != null) {
+      throw textException!;
+    }
+    inputEvents.add('text:$text');
+  }
+
+  @override
+  Future<void> sendKeyInput(String key, {String? deviceId}) async {
+    calls.add('sendKeyInput');
+    if (keyGate != null) {
+      await keyGate!.future;
+    }
+    if (throwOnKey && keyException != null) {
+      throw keyException!;
+    }
+    inputEvents.add('key:$key');
   }
 
   @override
@@ -193,6 +227,122 @@ void main() {
         localPosition: const Offset(10, 10),
         containerSize: Size.zero,
         imageAspectRatio: 1.0,
+      );
+      expect(result, isNull);
+    });
+
+    test('mapContainerToNormalized inverts identity, zoomed, and panned transforms', () {
+      const container = Size(400, 200);
+      const aspect = 2.0; // exact fit
+
+      // Identity transform matches unzoomed mapping.
+      final identityResult = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: const Offset(100, 50),
+        containerSize: container,
+        imageAspectRatio: aspect,
+        viewportTransform: Matrix4.identity(),
+      );
+      expect(identityResult, isNotNull);
+      expect(identityResult!.dx, closeTo(0.25, 0.001));
+      expect(identityResult.dy, closeTo(0.25, 0.001));
+
+      // 2x zoom centered at (200, 100) -> tx = -200, ty = -100.
+      // Screen (0, 0) corresponds to unzoomed (100, 50) -> normalized (0.25, 0.25).
+      final zoomed = Matrix4.identity()
+        ..storage[0] = 2.0
+        ..storage[5] = 2.0
+        ..storage[12] = -200.0
+        ..storage[13] = -100.0;
+      final zoomedOrigin = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: Offset.zero,
+        containerSize: container,
+        imageAspectRatio: aspect,
+        viewportTransform: zoomed,
+      );
+      expect(zoomedOrigin, isNotNull);
+      expect(zoomedOrigin!.dx, closeTo(0.25, 0.001));
+      expect(zoomedOrigin.dy, closeTo(0.25, 0.001));
+
+      // Panned 2x zoom: tx = -300, ty = -50.
+      // Screen (100, 150) -> unzoomed ((100 + 300)/2, (150 + 50)/2) = (200, 100) -> (0.5, 0.5).
+      final panned = Matrix4.identity()
+        ..storage[0] = 2.0
+        ..storage[5] = 2.0
+        ..storage[12] = -300.0
+        ..storage[13] = -50.0;
+      final pannedCenter = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: const Offset(100, 150),
+        containerSize: container,
+        imageAspectRatio: aspect,
+        viewportTransform: panned,
+      );
+      expect(pannedCenter, isNotNull);
+      expect(pannedCenter!.dx, closeTo(0.5, 0.001));
+      expect(pannedCenter.dy, closeTo(0.5, 0.001));
+    });
+
+    test('mapContainerToNormalized rejects black margins after inversion in pillarbox and letterbox', () {
+      // Pillarbox: 400x200 container, 1:1 image -> unzoomed frame is [100..300] x [0..200].
+      // 1.5x zoom centered at (200, 100) -> tx = -100, ty = -50.
+      // Rendered image occupies screen [50..350]. Tap at x=20 is still in left black bar.
+      final pillarZoom = Matrix4.identity()
+        ..storage[0] = 1.5
+        ..storage[5] = 1.5
+        ..storage[12] = -100.0
+        ..storage[13] = -50.0;
+      expect(
+        ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(20, 100),
+          containerSize: const Size(400, 200),
+          imageAspectRatio: 1.0,
+          viewportTransform: pillarZoom,
+        ),
+        isNull,
+      );
+      final pillarInside = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: const Offset(50, 100),
+        containerSize: const Size(400, 200),
+        imageAspectRatio: 1.0,
+        viewportTransform: pillarZoom,
+      );
+      expect(pillarInside, isNotNull);
+      expect(pillarInside!.dx, closeTo(0.0, 0.001));
+      expect(pillarInside.dy, closeTo(0.5, 0.001));
+
+      // Letterbox: 200x400 container, 1:1 image -> unzoomed frame is [0..200] x [100..300].
+      // 1.5x zoom centered at (100, 200) -> tx = -50, ty = -100.
+      // Rendered image occupies screen y in [50..350]. Tap at y=20 is in top black bar.
+      final letterZoom = Matrix4.identity()
+        ..storage[0] = 1.5
+        ..storage[5] = 1.5
+        ..storage[12] = -50.0
+        ..storage[13] = -100.0;
+      expect(
+        ScreenCoordinateMapper.mapContainerToNormalized(
+          localPosition: const Offset(100, 20),
+          containerSize: const Size(200, 400),
+          imageAspectRatio: 1.0,
+          viewportTransform: letterZoom,
+        ),
+        isNull,
+      );
+      final letterInside = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: const Offset(100, 350),
+        containerSize: const Size(200, 400),
+        imageAspectRatio: 1.0,
+        viewportTransform: letterZoom,
+      );
+      expect(letterInside, isNotNull);
+      expect(letterInside!.dx, closeTo(0.5, 0.001));
+      expect(letterInside.dy, closeTo(1.0, 0.001));
+    });
+
+    test('mapContainerToNormalized safely returns null for singular matrices', () {
+      final result = ScreenCoordinateMapper.mapContainerToNormalized(
+        localPosition: const Offset(100, 100),
+        containerSize: const Size(400, 200),
+        imageAspectRatio: 2.0,
+        viewportTransform: Matrix4.zero(),
       );
       expect(result, isNull);
     });
@@ -859,7 +1009,7 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('Toggling mode switches between touch-to-click and zoom', (tester) async {
+    testWidgets('Toggling mode switches between touch-to-click and zoom/pan without swapping viewer', (tester) async {
       final controller = DesktopStreamController();
       final mockClient = MockRemoteInputClient();
 
@@ -881,18 +1031,242 @@ void main() {
       );
 
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('desktop_preview_gesture_detector')), findsOneWidget);
+      final detector = find.byKey(const ValueKey('desktop_preview_gesture_detector'));
+      expect(detector, findsOneWidget);
       expect(find.byType(InteractiveViewer), findsNothing);
 
-      // Alterna para modo Zoom/Navegação
+      // Alterna para modo Zoom/Navegação mantendo o mesmo viewer unificado
       await tester.tap(find.byKey(const ValueKey('desktop_mode_toggle_button')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(detector, findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsNothing);
       expect(find.byIcon(Icons.pan_tool_outlined), findsOneWidget);
+
+      // Toques no modo Zoom/Navegação não disparam cliques remotos
+      await tester.tapAt(tester.getCenter(detector));
+      await tester.pump();
+      expect(mockClient.clickCalls, isEmpty);
 
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
+    });
+
+    testWidgets('Pinch zoom in Direct Touch maps inverted tap coordinates and resets via 100% chip', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = DesktopStreamController();
+      final mockClient = MockRemoteInputClient();
+      controller.setStreamStateForTesting(
+        isPlaying: true,
+        frame: dummyJpeg,
+        fps: 10,
+        aspectRatio: 1.0,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DesktopFullScreenViewerPage(
+            controller: controller,
+            baseUrl: 'http://192.168.1.100:5000',
+            client: mockClient,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final detector = find.byKey(const ValueKey('desktop_preview_gesture_detector'));
+      final rect = tester.getRect(detector);
+      final center = rect.center;
+
+      // Two-finger pinch out around center (two steps so scale exceeds 1.5x after breaking touch slop).
+      final f1 = await tester.startGesture(center - const Offset(30, 0), pointer: 1);
+      final f2 = await tester.startGesture(center + const Offset(30, 0), pointer: 2);
+      await tester.pump();
+      await f1.moveBy(const Offset(-30, 0));
+      await f2.moveBy(const Offset(30, 0));
+      await tester.pump();
+      await f1.moveBy(const Offset(-30, 0));
+      await f2.moveBy(const Offset(30, 0));
+      await tester.pump();
+      await f1.up();
+      await f2.up();
+      await tester.pumpAndSettle();
+
+      // Pinch must not emit clicks, and zoom reset chip appears.
+      expect(mockClient.clickCalls, isEmpty);
+      final resetChip = find.byKey(const ValueKey('desktop_zoom_reset_chip'));
+      expect(resetChip, findsOneWidget);
+
+      final transformWidget = tester.widget<Transform>(
+        find.byKey(const ValueKey('desktop_viewport_transform')),
+      );
+      final scale = transformWidget.transform.storage[0];
+      expect(scale, greaterThan(1.5));
+
+      // Tapping at top-left quadrant while zoomed around center maps closer to (0.5, 0.5)
+      // than an unzoomed tap at the same screen offset.
+      final tapPoint = Offset(rect.left + rect.width * 0.25, rect.top + rect.height * 0.25);
+      await tester.tapAt(tapPoint);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(mockClient.clickCalls, hasLength(1));
+      expect(mockClient.clickCalls.last['normalizedX'], greaterThan(0.32));
+      expect(mockClient.clickCalls.last['normalizedX'], lessThan(0.45));
+      expect(mockClient.clickCalls.last['normalizedY'], greaterThan(0.32));
+      expect(mockClient.clickCalls.last['normalizedY'], lessThan(0.45));
+
+      // Tapping 100% chip resets transform to identity and hides the chip.
+      await tester.tap(resetChip);
+      await tester.pumpAndSettle();
+      expect(resetChip, findsNothing);
+
+      final resetTransform = tester.widget<Transform>(
+        find.byKey(const ValueKey('desktop_viewport_transform')),
+      );
+      expect(resetTransform.transform.storage[0], closeTo(1.0, 0.001));
+
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    });
+
+    testWidgets('Container resize and aspectRatio change reset zoom to 1.0', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = DesktopStreamController();
+      final mockClient = MockRemoteInputClient();
+      controller.setStreamStateForTesting(
+        isPlaying: true,
+        frame: dummyJpeg,
+        fps: 10,
+        aspectRatio: 1.0,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DesktopFullScreenViewerPage(
+            controller: controller,
+            baseUrl: 'http://192.168.1.100:5000',
+            client: mockClient,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> pinchZoomIn() async {
+        final center = tester.getCenter(
+          find.byKey(const ValueKey('desktop_preview_gesture_detector')),
+        );
+        final f1 = await tester.startGesture(center - const Offset(30, 0), pointer: 10);
+        final f2 = await tester.startGesture(center + const Offset(30, 0), pointer: 11);
+        await tester.pump();
+        await f1.moveBy(const Offset(-30, 0));
+        await f2.moveBy(const Offset(30, 0));
+        await tester.pump();
+        await f1.up();
+        await f2.up();
+        await tester.pumpAndSettle();
+      }
+
+      await pinchZoomIn();
+      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsOneWidget);
+
+      // Resize container -> resets zoom to 1.0.
+      await tester.binding.setSurfaceSize(const Size(600, 300));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsNothing);
+      expect(
+        tester
+            .widget<Transform>(find.byKey(const ValueKey('desktop_viewport_transform')))
+            .transform
+            .storage[0],
+        closeTo(1.0, 0.001),
+      );
+
+      // Zoom again, then change stream aspectRatio -> resets zoom to 1.0.
+      await pinchZoomIn();
+      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsOneWidget);
+
+      controller.setStreamStateForTesting(aspectRatio: 16 / 9);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('desktop_zoom_reset_chip')), findsNothing);
+      expect(
+        tester
+            .widget<Transform>(find.byKey(const ValueKey('desktop_viewport_transform')))
+            .transform
+            .storage[0],
+        closeTo(1.0, 0.001),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    });
+
+    testWidgets('desktop_mode_toggle_button exposes hasToggledState and updates isToggled', (tester) async {
+      final handle = tester.ensureSemantics();
+      try {
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+          aspectRatio: 1.0,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final modeButton = find.byKey(const ValueKey('desktop_mode_toggle_button'));
+        expect(
+          tester.getSemantics(modeButton),
+          matchesSemantics(
+            hasToggledState: true,
+            isToggled: true,
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            isFocusable: true,
+            hasFocusAction: true,
+            hasTapAction: true,
+            label: tr('Toque-para-clicar ativo'),
+          ),
+        );
+
+        await tester.tap(modeButton);
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.getSemantics(modeButton),
+          matchesSemantics(
+            hasToggledState: true,
+            isToggled: false,
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            isFocusable: true,
+            hasFocusAction: true,
+            hasTapAction: true,
+            label: tr('Zoom/Navegação ativo'),
+          ),
+        );
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      } finally {
+        handle.dispose();
+      }
     });
 
     testWidgets('Shows lock message banner when remote input is locked', (tester) async {
@@ -963,5 +1337,1105 @@ void main() {
       expect(mockClient.calls, contains('endRemoteInputSession'));
       controller.dispose();
     });
+  });
+
+  group('DesktopFullScreenViewerPage Inline Keyboard Panel Tests', () {
+    testWidgets(
+      'Keyboard toggle exposes toggled semantics, opens Live mode, hides touch hint, and omits clipboard buttons',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.binding.setSurfaceSize(const Size(400, 800));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+
+          final controller = DesktopStreamController();
+          final mockClient = MockRemoteInputClient();
+          controller.setStreamStateForTesting(
+            isPlaying: true,
+            frame: dummyJpeg,
+            fps: 10,
+            aspectRatio: 16 / 9,
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+              home: DesktopFullScreenViewerPage(
+                controller: controller,
+                baseUrl: 'http://192.168.1.100:5000',
+                client: mockClient,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final keyboardButton = find.byKey(
+            const ValueKey('desktop_keyboard_toggle_button'),
+          );
+          expect(keyboardButton, findsOneWidget);
+          expect(
+            find.text(tr('Toque: Clique esquerdo | Toque longo: Direito')),
+            findsOneWidget,
+          );
+          expect(find.byType(TrackpadKeyboardPanel), findsNothing);
+
+          expect(
+            tester.getSemantics(keyboardButton),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: false,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Alternar Teclado'),
+            ),
+          );
+
+          await tester.tap(keyboardButton);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(TrackpadKeyboardPanel), findsOneWidget);
+          expect(find.byKey(const Key('live-text-input')), findsOneWidget);
+          expect(
+            find.text(tr('Toque: Clique esquerdo | Toque longo: Direito')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('trackpad-send-clipboard-button')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('trackpad-pull-clipboard-button')),
+            findsNothing,
+          );
+          expect(
+            tester.getSemantics(keyboardButton),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: true,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Alternar Teclado'),
+            ),
+          );
+
+          await tester.pumpWidget(const SizedBox());
+          controller.dispose();
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'Live mode streams text, Backspace, Enter, sticky modifier combos, and shortcut chips in FIFO order',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+          aspectRatio: 16 / 9,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_keyboard_toggle_button')),
+        );
+        await tester.pumpAndSettle();
+
+        final liveInput = find.byKey(const Key('live-text-input'));
+        expect(liveInput, findsOneWidget);
+
+        // Type printable text in Live mode
+        await tester.enterText(
+          liveInput,
+          '${TrackpadKeyboardController.liveSentinel}hi',
+        );
+        await tester.pump();
+
+        // Backspace (clearing sentinel)
+        await tester.enterText(liveInput, '');
+        await tester.pump();
+
+        // Enter via IME submit action
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await tester.pump();
+
+        // Sticky modifier Ctrl + 'c' -> Ctrl+c
+        await tester.tap(find.byKey(const Key('modifier-Ctrl')));
+        await tester.pump();
+        await tester.enterText(
+          liveInput,
+          '${TrackpadKeyboardController.liveSentinel}c',
+        );
+        await tester.pump();
+
+        // Shortcut chip Alt+Tab
+        final altTabChip = find.byKey(const Key('shortcut-Alt+Tab'));
+        await tester.ensureVisible(altTabChip);
+        await tester.tap(altTabChip);
+        await tester.pump();
+
+        // Function key F5
+        final f5Chip = find.byKey(const Key('shortcut-F5'));
+        await tester.ensureVisible(f5Chip);
+        await tester.tap(f5Chip);
+        await tester.pumpAndSettle();
+
+        expect(
+          mockClient.inputEvents,
+          equals([
+            'text:hi',
+            'key:Backspace',
+            'key:Enter',
+            'key:Ctrl+c',
+            'key:Alt+Tab',
+            'key:F5',
+          ]),
+        );
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Compose mode edits and sends text up to 500 chars and clears input',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+          aspectRatio: 16 / 9,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_keyboard_toggle_button')),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('keyboard-mode-compose')));
+        await tester.pumpAndSettle();
+
+        final composeInput = find.byKey(const Key('remote-text-input'));
+        expect(composeInput, findsOneWidget);
+
+        const payload = 'https://example.com/search?q=command';
+        await tester.enterText(composeInput, payload);
+        await tester.pump();
+
+        await tester.tap(find.byKey(const Key('send-text-button')));
+        await tester.pumpAndSettle();
+
+        expect(mockClient.inputEvents, equals(['text:$payload']));
+        final textField = tester.widget<TextField>(composeInput);
+        expect(textField.controller?.text, isEmpty);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Adaptive portrait bottom dock (<=45% height) and landscape side dock (<=360px width) preserve accurate tap mapping',
+      (tester) async {
+        // 1. Portrait layout (400x800)
+        await tester.binding.setSurfaceSize(const Size(400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+          aspectRatio: 1.0,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_keyboard_toggle_button')),
+        );
+        await tester.pumpAndSettle();
+
+        final bottomDock = find.byKey(
+          const ValueKey('desktop_keyboard_bottom_dock'),
+        );
+        expect(bottomDock, findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('desktop_keyboard_side_dock')),
+          findsNothing,
+        );
+        final bottomRect = tester.getRect(bottomDock);
+        expect(bottomRect.height, lessThanOrEqualTo(800 * 0.45 + 0.1));
+
+        final detector = find.byKey(
+          const ValueKey('desktop_preview_gesture_detector'),
+        );
+        final portraitVideoRect = tester.getRect(detector);
+        expect(portraitVideoRect.bottom, closeTo(bottomRect.top, 1.0));
+
+        await tester.tapAt(portraitVideoRect.center);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(mockClient.clickCalls, hasLength(1));
+        expect(mockClient.clickCalls.last['normalizedX'], closeTo(0.5, 0.02));
+        expect(mockClient.clickCalls.last['normalizedY'], closeTo(0.5, 0.02));
+
+        // 2. Landscape / wide layout (900x450)
+        await tester.binding.setSurfaceSize(const Size(900, 450));
+        await tester.pumpAndSettle();
+
+        final sideDock = find.byKey(
+          const ValueKey('desktop_keyboard_side_dock'),
+        );
+        expect(sideDock, findsOneWidget);
+        expect(bottomDock, findsNothing);
+        final sideRect = tester.getRect(sideDock);
+        expect(sideRect.width, lessThanOrEqualTo(360.0 + 0.1));
+
+        final landscapeVideoRect = tester.getRect(detector);
+        expect(landscapeVideoRect.right, closeTo(sideRect.left, 1.0));
+
+        await tester.tapAt(landscapeVideoRect.center);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(mockClient.clickCalls, hasLength(2));
+        expect(mockClient.clickCalls.last['normalizedX'], closeTo(0.5, 0.02));
+        expect(mockClient.clickCalls.last['normalizedY'], closeTo(0.5, 0.02));
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Opening keyboard panel in Zoom/Pan mode starts remote input session and sends keys',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient()
+          ..throwOnStart = true
+          ..startException = const RemoteInputLockedException('Temporarily locked');
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+          aspectRatio: 16 / 9,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Initial session start failed; switch to Zoom/Pan mode.
+        expect(
+          mockClient.calls.where((c) => c == 'startRemoteInputSession').length,
+          1,
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_mode_toggle_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.pan_tool_outlined), findsOneWidget);
+
+        // Allow session start now and open keyboard panel while in Zoom/Pan mode.
+        mockClient.throwOnStart = false;
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_keyboard_toggle_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          mockClient.calls.where((c) => c == 'startRemoteInputSession').length,
+          2,
+        );
+
+        final escChip = find.byKey(const Key('shortcut-Esc'));
+        await tester.ensureVisible(escChip);
+        await tester.tap(escChip);
+        await tester.pumpAndSettle();
+
+        expect(mockClient.inputEvents, equals(['key:Esc']));
+        expect(find.text('Temporarily locked'), findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Surfaces keyboard dispatch exceptions in fullscreen status banner',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+          aspectRatio: 16 / 9,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_keyboard_toggle_button')),
+        );
+        await tester.pumpAndSettle();
+
+        final cases = <(Exception, String)>[
+          (
+            const RemoteInputLockedException('Sessão bloqueada no teclado.'),
+            'Sessão bloqueada no teclado.',
+          ),
+          (
+            const RemoteInputForbiddenException('Sem permissão de teclado.'),
+            'Sem permissão de teclado.',
+          ),
+          (
+            const RemoteInputConflictException('Outro dispositivo ativo.'),
+            'Outro dispositivo ativo.',
+          ),
+          (
+            const RemoteInputSessionExpiredException('Sessão expirada.'),
+            'Sessão expirada.',
+          ),
+        ];
+
+        final escChip = find.byKey(const Key('shortcut-Esc'));
+        for (final (exception, expectedText) in cases) {
+          mockClient
+            ..throwOnKey = true
+            ..keyException = exception;
+          await tester.ensureVisible(escChip);
+          await tester.tap(escChip);
+          await tester.pumpAndSettle();
+          expect(find.text(expectedText), findsOneWidget);
+        }
+
+        // After session expired, next key restarts session and clears banner.
+        mockClient.throwOnKey = false;
+        await tester.tap(escChip);
+        await tester.pumpAndSettle();
+        expect(find.text('Sessão expirada.'), findsNothing);
+        expect(mockClient.inputEvents, contains('key:Esc'));
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Closing keyboard panel clears modifiers, resets queued keys, unfocuses input, and restores touch hint',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(400, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final controller = DesktopStreamController();
+        final gate = Completer<void>();
+        final mockClient = MockRemoteInputClient()..keyGate = gate;
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+          aspectRatio: 16 / 9,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final keyboardButton = find.byKey(
+          const ValueKey('desktop_keyboard_toggle_button'),
+        );
+        await tester.tap(keyboardButton);
+        await tester.pumpAndSettle();
+
+        // Select sticky modifier Ctrl
+        await tester.tap(find.byKey(const Key('modifier-Ctrl')));
+        await tester.pump();
+        expect(
+          tester.widget<FilterChip>(find.byKey(const Key('modifier-Ctrl'))).selected,
+          isTrue,
+        );
+
+        // Enqueue two keys while first is held in flight
+        await tester.tap(find.byKey(const Key('shortcut-Esc')));
+        await tester.tap(find.byKey(const Key('shortcut-Tab')));
+        await tester.pump();
+
+        // Re-select Ctrl before closing
+        await tester.tap(find.byKey(const Key('modifier-Ctrl')));
+        await tester.pump();
+
+        // Close panel -> resets queue, clears modifiers, unfocuses, restores touch hint
+        await tester.tap(keyboardButton);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(TrackpadKeyboardPanel), findsNothing);
+        expect(
+          find.text(tr('Toque: Clique esquerdo | Toque longo: Direito')),
+          findsOneWidget,
+        );
+
+        // Release in-flight gate; queued Tab must not be sent after reset
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(mockClient.inputEvents, isNot(contains('key:Tab')));
+
+        // Reopen panel -> modifier Ctrl must be cleared
+        await tester.tap(keyboardButton);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<FilterChip>(find.byKey(const Key('modifier-Ctrl'))).selected,
+          isFalse,
+        );
+
+        // Leaving fullscreen while panel is open disposes cleanly
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+  });
+
+  group('Scoped Notifiers, Single-Flight Decode, and RawImage Rendering', () {
+    Future<ui.Image> createTestImage({int width = 16, int height = 9}) async {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawRect(
+        ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+        ui.Paint()..color = const ui.Color(0xFF00AAFF),
+      );
+      final picture = recorder.endRecording();
+      try {
+        return await picture.toImage(width, height);
+      } finally {
+        picture.dispose();
+      }
+    }
+
+    const multiDisplays = [
+      DisplayInfo(
+        id: 'DISPLAY1',
+        index: 1,
+        name: 'Monitor 1',
+        isPrimary: true,
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1080,
+      ),
+      DisplayInfo(
+        id: 'DISPLAY2',
+        index: 2,
+        name: 'Monitor 2',
+        isPrimary: false,
+        x: 1920,
+        y: 0,
+        width: 2560,
+        height: 1440,
+      ),
+    ];
+
+    test('PcOverviewController enables decodePreview on streamController', () {
+      final overviewController = PcOverviewController();
+      addTearDown(overviewController.dispose);
+
+      expect(overviewController.streamController.decodePreview, isTrue);
+    });
+
+    test(
+      'burst frames coalesce to a single in-flight decode in _decodeLatest',
+      () async {
+        final source = StreamController<List<int>>();
+        var activeDecodes = 0;
+        var maxConcurrentDecodes = 0;
+        final decodedPayloads = <int>[];
+        final pendingCompleters = <Completer<ui.Image>>[];
+
+        final controller = DesktopStreamController(
+          initialPreset: StreamQualityPreset.fluid,
+          decodePreview: true,
+          frameDecoderForTesting: (bytes) {
+            activeDecodes++;
+            if (activeDecodes > maxConcurrentDecodes) {
+              maxConcurrentDecodes = activeDecodes;
+            }
+            // Payload marker byte sits at index 2 (after SOI 0xFF 0xD8).
+            decodedPayloads.add(bytes[2]);
+            final completer = Completer<ui.Image>();
+            pendingCompleters.add(completer);
+            return completer.future.whenComplete(() {
+              activeDecodes--;
+            });
+          },
+        );
+        addTearDown(() async {
+          await source.close();
+          controller.dispose();
+        });
+
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: source.stream,
+          ),
+        );
+
+        // Push first frame -> starts decode #1 and holds it in flight.
+        source.add([0xFF, 0xD8, 0x01, 0xFF, 0xD9]);
+        await Future<void>.delayed(Duration.zero);
+        expect(pendingCompleters, hasLength(1));
+        expect(maxConcurrentDecodes, 1);
+
+        // Push burst of frames 2, 3, 4, 5 while decode #1 is still in flight.
+        source.add([0xFF, 0xD8, 0x02, 0xFF, 0xD9]);
+        source.add([0xFF, 0xD8, 0x03, 0xFF, 0xD9]);
+        source.add([0xFF, 0xD8, 0x04, 0xFF, 0xD9]);
+        source.add([0xFF, 0xD8, 0x05, 0xFF, 0xD9]);
+        await Future<void>.delayed(Duration.zero);
+
+        // Still only 1 decode in flight; intermediate frames have not started decodes.
+        expect(pendingCompleters, hasLength(1));
+        expect(maxConcurrentDecodes, 1);
+        expect(decodedPayloads, [0x01]);
+
+        // Complete decode #1 -> _decodeLatest must jump straight to newest frame 0x05.
+        final img1 = await createTestImage();
+        pendingCompleters.first.complete(img1);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(pendingCompleters, hasLength(2));
+        expect(maxConcurrentDecodes, 1);
+        expect(decodedPayloads, [0x01, 0x05]);
+
+        // Complete decode #2 -> no further decodes scheduled.
+        final img2 = await createTestImage();
+        pendingCompleters.last.complete(img2);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(pendingCompleters, hasLength(2));
+        expect(maxConcurrentDecodes, 1);
+        expect(controller.previewImage, same(img2));
+
+        await controller.stop();
+      },
+    );
+
+    test(
+      'scoped listenables isolate steady-state frame updates from controlStateListenable',
+      () async {
+        final controller = DesktopStreamController(decodePreview: true);
+        addTearDown(controller.dispose);
+
+        var controlNotifications = 0;
+        var frameNotifications = 0;
+        var previewNotifications = 0;
+        var fpsNotifications = 0;
+
+        controller.controlStateListenable.addListener(
+          () => controlNotifications++,
+        );
+        controller.frameListenable.addListener(() => frameNotifications++);
+        controller.previewImageListenable.addListener(
+          () => previewNotifications++,
+        );
+        controller.fpsListenable.addListener(() => fpsNotifications++);
+
+        // Initial transition: idle -> playing with first frame.
+        final img1 = await createTestImage();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: img1,
+          fps: 20,
+        );
+        expect(controlNotifications, 1);
+        expect(frameNotifications, 1);
+        expect(previewNotifications, 1);
+        expect(fpsNotifications, 1);
+
+        // Steady-state frames with constant FPS: controlState and FPS must not fire.
+        for (var i = 0; i < 5; i++) {
+          final nextImg = await createTestImage();
+          controller.setStreamStateForTesting(
+            isPlaying: true,
+            previewImage: nextImg,
+            fps: 20,
+          );
+        }
+        expect(controlNotifications, 1);
+        expect(fpsNotifications, 1);
+        expect(frameNotifications, 6);
+        expect(previewNotifications, 6);
+
+        // Low-frequency control state change fires controlStateListenable.
+        controller.setPreset(StreamQualityPreset.fluid);
+        expect(controlNotifications, 2);
+      },
+    );
+
+    testWidgets(
+      'DesktopLiveStreamViewer renders RawImage inside RepaintBoundary, calls markRendered, and keeps semantic label',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+
+        final controller = DesktopStreamController(decodePreview: true);
+        final image = await tester.runAsync(() => createTestImage());
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: image,
+          fps: 20,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DesktopLiveStreamViewer(
+                controller: controller,
+                baseUrl: 'http://192.168.1.100:5000',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final rawImageFinder = find.byType(RawImage);
+        expect(rawImageFinder, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: rawImageFinder,
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsWidgets,
+        );
+        expect(find.byType(AccessibleImage), findsNothing);
+        expect(controller.renderedFps, 1);
+
+        final semNode = tester.getSemantics(rawImageFinder);
+        expect(semNode.label, contains(tr('Transmissão ao vivo da tela do PC')));
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'DesktopFullScreenViewerPage renders RawImage inside RepaintBoundary, calls markRendered, and keeps semantic label',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+
+        final controller = DesktopStreamController(decodePreview: true);
+        final image = await tester.runAsync(() => createTestImage());
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: image,
+          fps: 20,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final rawImageFinder = find.byType(RawImage);
+        expect(rawImageFinder, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: rawImageFinder,
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsWidgets,
+        );
+        expect(find.byType(AccessibleImage), findsNothing);
+        expect(controller.renderedFps, 1);
+
+        final semNode = tester.getSemantics(rawImageFinder);
+        expect(semNode.label, contains(tr('Transmissão ao vivo da tela do PC')));
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'DesktopLiveStreamViewer produces zero control rebuilds across 20 steady-state frames',
+      (tester) async {
+        final controller = DesktopStreamController(decodePreview: true);
+        controller.setDisplays(multiDisplays);
+        final initialImg = await tester.runAsync(() => createTestImage());
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: initialImg,
+          fps: 20,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DesktopLiveStreamViewer(
+                controller: controller,
+                baseUrl: 'http://192.168.1.100:5000',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final rebuiltTypes = <Type, int>{};
+        final previousHook = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (Element e, bool builtOnce) {
+          final type = e.widget.runtimeType;
+          rebuiltTypes[type] = (rebuiltTypes[type] ?? 0) + 1;
+          previousHook?.call(e, builtOnce);
+        };
+        addTearDown(() => debugOnRebuildDirtyWidget = previousHook);
+
+        for (var i = 0; i < 20; i++) {
+          final nextImg = await tester.runAsync(() => createTestImage());
+          controller.setStreamStateForTesting(
+            isPlaying: true,
+            previewImage: nextImg,
+            fps: 20,
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        expect(rebuiltTypes[Card], isNull);
+        expect(rebuiltTypes[PopupMenuButton<DisplayInfo>], isNull);
+        expect(rebuiltTypes[PopupMenuButton<StreamQualityPreset>], isNull);
+        expect(rebuiltTypes[ElevatedButton], isNull);
+        expect(rebuiltTypes[IconButton], isNull);
+        expect(rebuiltTypes[AccessibleSurface], isNull);
+        expect(rebuiltTypes[Text], isNull);
+        expect(rebuiltTypes[ValueListenableBuilder<DesktopStreamFrame>], 20);
+        expect(controller.renderedFps, 21);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'DesktopFullScreenViewerPage produces zero control rebuilds across 20 steady-state frames',
+      (tester) async {
+        final controller = DesktopStreamController(decodePreview: true);
+        controller.setDisplays(multiDisplays);
+        final initialImg = await tester.runAsync(() => createTestImage());
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          previewImage: initialImg,
+          fps: 20,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final rebuiltTypes = <Type, int>{};
+        final previousHook = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (Element e, bool builtOnce) {
+          final type = e.widget.runtimeType;
+          rebuiltTypes[type] = (rebuiltTypes[type] ?? 0) + 1;
+          previousHook?.call(e, builtOnce);
+        };
+        addTearDown(() => debugOnRebuildDirtyWidget = previousHook);
+
+        for (var i = 0; i < 20; i++) {
+          final nextImg = await tester.runAsync(() => createTestImage());
+          controller.setStreamStateForTesting(
+            isPlaying: true,
+            previewImage: nextImg,
+            fps: 20,
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        expect(rebuiltTypes[PopupMenuButton<DisplayInfo>], isNull);
+        expect(rebuiltTypes[PopupMenuButton<StreamQualityPreset>], isNull);
+        expect(rebuiltTypes[AccessibleIconButton], isNull);
+        expect(rebuiltTypes[IconButton], isNull);
+        expect(rebuiltTypes[GestureDetector], isNull);
+        expect(rebuiltTypes[Text], isNull);
+        expect(rebuiltTypes[ValueListenableBuilder<DesktopStreamFrame>], 20);
+        expect(controller.renderedFps, 21);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+  });
+
+  group('Responsive Live Screen Header & Zoom Reset Chip Touch Targets', () {
+    const twoDisplays = [
+      DisplayInfo(
+        id: 'DISPLAY1',
+        name: 'Monitor 1',
+        index: 1,
+        isPrimary: true,
+        width: 1920,
+        height: 1080,
+      ),
+      DisplayInfo(
+        id: 'DISPLAY2',
+        name: 'Monitor 2',
+        index: 2,
+        isPrimary: false,
+        width: 2560,
+        height: 1440,
+      ),
+    ];
+
+    for (final width in [320.0, 360.0]) {
+      testWidgets(
+        'DesktopLiveStreamViewer uses two-row header with zero overflow at ${width.toInt()}px during multi-monitor streaming',
+        (tester) async {
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.binding.setSurfaceSize(Size(width, 800));
+
+          final controller = DesktopStreamController();
+          addTearDown(controller.dispose);
+          controller.setDisplays(twoDisplays);
+          controller.setStreamStateForTesting(
+            isPlaying: true,
+            fps: 30,
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    DesktopLiveStreamViewer(
+                      controller: controller,
+                      baseUrl: 'http://192.168.1.100:5000',
+                      displays: twoDisplays,
+                      selectedDisplayId: 'DISPLAY1',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          expect(tester.takeException(), isNull);
+
+          final titleRect = tester.getRect(find.text('Tela ao Vivo'));
+          final fullscreenRect =
+              tester.getRect(find.byTooltip('Tela Cheia com Toque'));
+          final fpsRect = tester.getRect(find.text('30 FPS'));
+          final displaySelectorRect = tester
+              .getRect(find.byKey(const Key('live-stream-display-selector')));
+          final qualityRect =
+              tester.getRect(find.byTooltip('Qualidade do Stream'));
+
+          // Row 1 holds title and fullscreen button on the same horizontal band.
+          expect(
+            (titleRect.center.dy - fullscreenRect.center.dy).abs(),
+            lessThan(20),
+          );
+          // Row 2 holds FPS badge, display selector, and quality menu below Row 1.
+          expect(fpsRect.top, greaterThanOrEqualTo(titleRect.bottom));
+          expect(
+            displaySelectorRect.top,
+            greaterThanOrEqualTo(titleRect.bottom),
+          );
+          expect(qualityRect.top, greaterThanOrEqualTo(titleRect.bottom));
+          expect(
+            (fpsRect.center.dy - qualityRect.center.dy).abs(),
+            lessThan(20),
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'DesktopLiveStreamViewer preserves single-row header when available card width >= 360dp',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(const Size(500, 800));
+
+        final controller = DesktopStreamController();
+        addTearDown(controller.dispose);
+        controller.setDisplays(twoDisplays);
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          fps: 30,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  DesktopLiveStreamViewer(
+                    controller: controller,
+                    baseUrl: 'http://192.168.1.100:5000',
+                    displays: twoDisplays,
+                    selectedDisplayId: 'DISPLAY1',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+
+        final titleRect = tester.getRect(find.text('Tela ao Vivo'));
+        final fpsRect = tester.getRect(find.text('30 FPS'));
+        final qualityRect =
+            tester.getRect(find.byTooltip('Qualidade do Stream'));
+        final fullscreenRect =
+            tester.getRect(find.byTooltip('Tela Cheia com Toque'));
+
+        expect((titleRect.center.dy - fpsRect.center.dy).abs(), lessThan(20));
+        expect(
+          (titleRect.center.dy - qualityRect.center.dy).abs(),
+          lessThan(20),
+        );
+        expect(
+          (titleRect.center.dy - fullscreenRect.center.dy).abs(),
+          lessThan(20),
+        );
+      },
+    );
+
+    testWidgets(
+      'LiveScreenZoomResetChip exposes a 48dp touch target while keeping the visible pill compact',
+      (tester) async {
+        var resetCount = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: LiveScreenZoomResetChip(
+                  key: const ValueKey('zoom-reset-chip-test'),
+                  scale: 2.0,
+                  onReset: () => resetCount++,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final chipFinder = find.byKey(const ValueKey('zoom-reset-chip-test'));
+        final chipSize = tester.getSize(chipFinder);
+        expect(chipSize.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+        expect(chipSize.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+
+        // Inner visual pill Container stays compact (~28dp height) and centered.
+        final pillFinder = find.descendant(
+          of: chipFinder,
+          matching: find.byType(Container),
+        );
+        final pillSize = tester.getSize(pillFinder.first);
+        expect(pillSize.height, greaterThanOrEqualTo(28));
+        expect(pillSize.height, lessThanOrEqualTo(34));
+
+        await tester.tap(chipFinder);
+        await tester.pump();
+        expect(resetCount, 1);
+      },
+    );
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:command/core/core.dart';
@@ -22,6 +23,7 @@ class ConnectionTroubleshootResult {
   final List<DiscoveredCommandDevice> discoveredDevices;
   final String? localWifiIp;
   final String? targetIp;
+  final PcNetworkDiagnosticsReport? pcNetworkDiagnostics;
 
   const ConnectionTroubleshootResult({
     required this.timestampUtc,
@@ -29,6 +31,7 @@ class ConnectionTroubleshootResult {
     this.discoveredDevices = const [],
     this.localWifiIp,
     this.targetIp,
+    this.pcNetworkDiagnostics,
   });
 
   bool get hasFailures =>
@@ -329,6 +332,7 @@ class ConnectionTroubleshooterService {
     );
     emit();
 
+    PcNetworkDiagnosticsReport? pcNetworkDiagnostics;
     if (probeHost == null || probeHost.isEmpty) {
       checks[5] = checks[5].copyWith(
         status: TroubleshootStatus.warning,
@@ -356,13 +360,15 @@ class ConnectionTroubleshooterService {
           durationMs: 0,
         );
       } else {
-        checks[5] = await _probePinnedAuth(
+        final authProbe = await _probePinnedAuth(
           probeHost,
           probeControlPort,
           certificatePin!,
           pc!.controlCredential!,
           boundedTimeout,
         );
+        checks[5] = authProbe.check;
+        pcNetworkDiagnostics = authProbe.diagnostics;
       }
     } else if (!httpReachable) {
       checks[5] = checks[5].copyWith(
@@ -383,17 +389,23 @@ class ConnectionTroubleshooterService {
         durationMs: 0,
       );
     } else {
-      checks[5] = await _probeAuth(
+      final authProbe = await _probeAuth(
         probeHost,
         probePort,
         apiKey,
         boundedTimeout,
       );
+      checks[5] = authProbe.check;
+      pcNetworkDiagnostics = authProbe.diagnostics;
     }
     emit();
 
     final nowUtc = DateTime.now().toUtc();
-    _eventLog.recordTroubleshootResult(checks, timestampUtc: nowUtc);
+    _eventLog.recordTroubleshootResult(
+      checks,
+      timestampUtc: nowUtc,
+      pcNetworkDiagnostics: pcNetworkDiagnostics,
+    );
 
     final failedIds = checks
         .where((c) => c.status == TroubleshootStatus.fail)
@@ -416,6 +428,7 @@ class ConnectionTroubleshooterService {
       discoveredDevices: discovered,
       localWifiIp: localWifiIp,
       targetIp: probeHost,
+      pcNetworkDiagnostics: pcNetworkDiagnostics,
     );
   }
 
@@ -797,7 +810,21 @@ class ConnectionTroubleshooterService {
     }
   }
 
-  Future<ConnectionCheckResult> _probePinnedAuth(
+  static PcNetworkDiagnosticsReport? _tryParseNetworkDiagnostics(String body) {
+    if (body.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) {
+        return PcNetworkDiagnosticsReport.fromJson(decoded);
+      }
+    } catch (_) {
+      // Ignora corpo não-JSON ou parcial para manter compatibilidade com mocks/versões antigas.
+    }
+    return null;
+  }
+
+  Future<({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})>
+      _probePinnedAuth(
     String host,
     int port,
     String certificatePin,
@@ -834,7 +861,8 @@ class ConnectionTroubleshooterService {
     );
   }
 
-  Future<ConnectionCheckResult> _probeAuth(
+  Future<({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})>
+      _probeAuth(
     String host,
     int port,
     String apiKey,
@@ -866,7 +894,8 @@ class ConnectionTroubleshooterService {
     );
   }
 
-  Future<ConnectionCheckResult> _probeAuthEndpoint({
+  Future<({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})>
+      _probeAuthEndpoint({
     required String scheme,
     required String host,
     required int port,
@@ -882,41 +911,55 @@ class ConnectionTroubleshooterService {
     required String unauthorizedRemediation,
     required String timeoutSummary,
   }) async {
-    ConnectionCheckResult? classifyStatus(int statusCode) {
+    ({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})?
+        classifyStatus(
+      int statusCode, {
+      PcNetworkDiagnosticsReport? diagnostics,
+    }) {
       if (statusCode >= 200 && statusCode < 300) {
-        return ConnectionCheckResult(
-          id: 'auth',
-          title: title,
-          status: TroubleshootStatus.pass,
-          summary: passSummary,
-          durationMs: stopwatch.elapsedMilliseconds,
+        return (
+          check: ConnectionCheckResult(
+            id: 'auth',
+            title: title,
+            status: TroubleshootStatus.pass,
+            summary: passSummary,
+            durationMs: stopwatch.elapsedMilliseconds,
+          ),
+          diagnostics: diagnostics,
         );
       }
       if (statusCode == 401 || statusCode == 403) {
-        return ConnectionCheckResult(
-          id: 'auth',
-          title: title,
-          status: TroubleshootStatus.fail,
-          summary: unauthorizedSummary(statusCode),
-          remediation: unauthorizedRemediation,
-          durationMs: stopwatch.elapsedMilliseconds,
-          requiresRepair: true,
+        return (
+          check: ConnectionCheckResult(
+            id: 'auth',
+            title: title,
+            status: TroubleshootStatus.fail,
+            summary: unauthorizedSummary(statusCode),
+            remediation: unauthorizedRemediation,
+            durationMs: stopwatch.elapsedMilliseconds,
+            requiresRepair: true,
+          ),
+          diagnostics: null,
         );
       }
       return null;
     }
 
-    ConnectionCheckResult buildGenericError() {
+    ({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})
+        buildGenericError() {
       stopwatch.stop();
-      return ConnectionCheckResult(
-        id: 'auth',
-        title: title,
-        status: TroubleshootStatus.fail,
-        summary: tr('Falha ao validar a autenticação com a Bridge.'),
-        remediation: tr(
-          'Tente reconectar ou refaça o pareamento via QR Code.',
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: title,
+          status: TroubleshootStatus.fail,
+          summary: tr('Falha ao validar a autenticação com a Bridge.'),
+          remediation: tr(
+            'Tente reconectar ou refaça o pareamento via QR Code.',
+          ),
+          durationMs: stopwatch.elapsedMilliseconds,
         ),
-        durationMs: stopwatch.elapsedMilliseconds,
+        diagnostics: null,
       );
     }
 
@@ -925,7 +968,12 @@ class ConnectionTroubleshooterService {
       final response = await client.get(uri, headers: headers).timeout(timeout);
       stopwatch.stop();
 
-      final primaryResult = classifyStatus(response.statusCode);
+      final primaryResult = classifyStatus(
+        response.statusCode,
+        diagnostics: response.statusCode >= 200 && response.statusCode < 300
+            ? _tryParseNetworkDiagnostics(response.body)
+            : null,
+      );
       if (primaryResult != null) return primaryResult;
 
       // Fallback para Bridges mais antigas sem /api/v1/diagnostics/network (404)
@@ -940,35 +988,44 @@ class ConnectionTroubleshooterService {
         if (fallbackResult != null) return fallbackResult;
       }
 
-      return ConnectionCheckResult(
-        id: 'auth',
-        title: title,
-        status: TroubleshootStatus.warning,
-        summary: tr('Resposta inesperada ao validar autenticação (HTTP {code}).', {
-          'code': '${response.statusCode}',
-        }),
-        durationMs: stopwatch.elapsedMilliseconds,
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: title,
+          status: TroubleshootStatus.warning,
+          summary: tr('Resposta inesperada ao validar autenticação (HTTP {code}).', {
+            'code': '${response.statusCode}',
+          }),
+          durationMs: stopwatch.elapsedMilliseconds,
+        ),
+        diagnostics: null,
       );
     } on TlsException {
       if (handleTlsPinMismatch) {
         stopwatch.stop();
-        return _tlsPinMismatchResult(
-          id: 'auth',
-          title: title,
-          port: port,
-          durationMs: stopwatch.elapsedMilliseconds,
+        return (
+          check: _tlsPinMismatchResult(
+            id: 'auth',
+            title: title,
+            port: port,
+            durationMs: stopwatch.elapsedMilliseconds,
+          ),
+          diagnostics: null,
         );
       }
       return buildGenericError();
     } on TimeoutException {
       stopwatch.stop();
-      return ConnectionCheckResult(
-        id: 'auth',
-        title: title,
-        status: TroubleshootStatus.fail,
-        summary: timeoutSummary,
-        remediation: tr('Verifique a estabilidade da rede local e tente novamente.'),
-        durationMs: stopwatch.elapsedMilliseconds,
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: title,
+          status: TroubleshootStatus.fail,
+          summary: timeoutSummary,
+          remediation: tr('Verifique a estabilidade da rede local e tente novamente.'),
+          durationMs: stopwatch.elapsedMilliseconds,
+        ),
+        diagnostics: null,
       );
     } catch (_) {
       return buildGenericError();

@@ -18,11 +18,17 @@ namespace Command
         private readonly TimeProvider _timeProvider;
         private readonly PairingDialogState _state = new();
         private readonly PictureBox _qrPicture;
+        private readonly Label _pinLabel;
+        private readonly Label _certCheckLabel;
         private readonly Label _countdownLabel;
+        private readonly Label _infoLabel;
+        private readonly Button _copyButton;
         private readonly Button _refreshButton;
         private readonly System.Windows.Forms.Timer _countdownTimer;
 
         internal string CurrentUri { get; private set; } = string.Empty;
+        internal string CurrentPin { get; private set; } = string.Empty;
+        internal string CurrentCertificateCheckCode { get; private set; } = string.Empty;
         internal string? ActiveSessionId => _state.ActiveSessionId;
         internal bool IsPaired => _state.IsPaired;
 
@@ -61,56 +67,75 @@ namespace Command
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(360, 500);
+            ClientSize = new Size(380, 595);
 
             var instructionLabel = new Label
             {
-                Text = L.Ui("Escaneie este QR no app Command para parear deck, telemetria e controle remoto."),
+                Text = L.Ui("Escaneie este QR no app Command ou use o PIN abaixo para parear sem câmera."),
                 Location = new Point(16, 12),
-                Size = new Size(328, 44),
+                Size = new Size(348, 40),
                 TextAlign = ContentAlignment.MiddleCenter,
             };
 
             _qrPicture = new PictureBox
             {
-                Location = new Point(40, 62),
-                Size = new Size(280, 280),
+                Location = new Point(60, 58),
+                Size = new Size(260, 260),
                 SizeMode = PictureBoxSizeMode.Zoom,
+            };
+
+            _pinLabel = new Label
+            {
+                Location = new Point(16, 326),
+                Size = new Size(348, 36),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font(FontFamily.GenericMonospace, 16f, FontStyle.Bold),
+            };
+
+            _certCheckLabel = new Label
+            {
+                Location = new Point(16, 366),
+                Size = new Size(348, 26),
+                TextAlign = ContentAlignment.MiddleCenter,
+                ForeColor = SystemColors.GrayText,
             };
 
             _countdownLabel = new Label
             {
-                Location = new Point(16, 350),
-                Size = new Size(328, 36),
+                Location = new Point(16, 400),
+                Size = new Size(348, 36),
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font(Font, FontStyle.Bold),
             };
 
-            var lanIp = NetworkInfo.GetLanIp();
-            var infoLabel = new Label
+            _infoLabel = new Label
             {
-                Text = L.Ui("HTTPS: {ip}:{httpsPort}  ·  HTTP: {httpPort}",
-                    ("ip", lanIp),
-                    ("httpsPort", PairingInfo.ControlPort),
-                    ("httpPort", PairingInfo.Port)),
-                Location = new Point(16, 392),
-                Size = new Size(328, 36),
+                Location = new Point(16, 442),
+                Size = new Size(348, 48),
                 TextAlign = ContentAlignment.MiddleCenter,
             };
+
+            _copyButton = new Button
+            {
+                Text = L.Ui("Copiar código"),
+                Location = new Point(16, 536),
+                Size = new Size(116, 34),
+            };
+            _copyButton.Click += (_, _) => CopyPairingCode();
 
             _refreshButton = new Button
             {
                 Text = L.Ui("Atualizar QR"),
-                Location = new Point(56, 446),
-                Size = new Size(132, 34),
+                Location = new Point(142, 536),
+                Size = new Size(122, 34),
             };
             _refreshButton.Click += (_, _) => RefreshQr();
 
             var closeButton = new Button
             {
                 Text = L.Ui("Fechar"),
-                Location = new Point(204, 446),
-                Size = new Size(100, 34),
+                Location = new Point(274, 536),
+                Size = new Size(90, 34),
             };
             closeButton.Click += (_, _) => Close();
             AcceptButton = closeButton;
@@ -130,8 +155,11 @@ namespace Command
 
             Controls.Add(instructionLabel);
             Controls.Add(_qrPicture);
+            Controls.Add(_pinLabel);
+            Controls.Add(_certCheckLabel);
             Controls.Add(_countdownLabel);
-            Controls.Add(infoLabel);
+            Controls.Add(_infoLabel);
+            Controls.Add(_copyButton);
             Controls.Add(_refreshButton);
             Controls.Add(closeButton);
 
@@ -142,11 +170,49 @@ namespace Command
         {
             var session = _sessionFactory();
             CurrentUri = session.Uri;
+            CurrentPin = session.Pin;
+            CurrentCertificateCheckCode = session.CertificateCheckCode;
             _state.StartSession(session.SessionId, session.ExpiresAtUtc);
             SetQrImage(CurrentUri);
+
+            var formattedPin = PairingInfo.FormatPin(session.Pin);
+            _pinLabel.Text = string.IsNullOrEmpty(formattedPin)
+                ? string.Empty
+                : L.Ui("PIN: {pin}", ("pin", formattedPin));
+
+            _certCheckLabel.Text = string.IsNullOrEmpty(session.CertificateCheckCode)
+                ? string.Empty
+                : L.Ui("Verificação: {code}", ("code", session.CertificateCheckCode));
+
+            var hostLine = L.Ui("HTTPS: {ip}:{httpsPort}  ·  HTTP: {httpPort}",
+                ("ip", session.LanIp),
+                ("httpsPort", session.HttpsPort),
+                ("httpPort", session.HttpPort));
+            _infoLabel.Text = string.IsNullOrWhiteSpace(session.TailscaleIp)
+                ? hostLine
+                : $"{hostLine}\nTailscale: {session.TailscaleIp}:{session.HttpsPort}";
+
+            _copyButton.Text = L.Ui("Copiar código");
+            _copyButton.Enabled = !string.IsNullOrWhiteSpace(CurrentUri);
             _refreshButton.Enabled = true;
             UpdateCountdownLabel();
             _countdownTimer.Start();
+        }
+
+        internal bool CopyPairingCode()
+        {
+            if (string.IsNullOrWhiteSpace(CurrentUri)) return false;
+            try
+            {
+                Clipboard.SetText(CurrentUri);
+                _copyButton.Text = L.Ui("Copiado!");
+                return true;
+            }
+            catch (System.Runtime.InteropServices.ExternalException ex)
+            {
+                Log.Warning(ex, "Falha ao copiar URI de pareamento para a área de transferência.");
+                return false;
+            }
         }
 
         internal void UpdateCountdownLabel()

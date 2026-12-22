@@ -1,5 +1,7 @@
 import 'dart:collection';
 
+import 'package:command/core/core.dart';
+
 /// Nível de severidade de um evento de conexão/descoberta registrado na sessão.
 enum ConnectionEventLevel { info, warning, error }
 
@@ -93,12 +95,17 @@ class ConnectionEventLog {
   final Queue<ConnectionEventEntry> _entries = Queue<ConnectionEventEntry>();
   List<ConnectionCheckResult> _lastChecks = const [];
   DateTime? _lastTroubleshootAtUtc;
+  PcNetworkDiagnosticsReport? _lastPcNetworkDiagnostics;
 
   static final RegExp _ipv4Pattern = RegExp(
     r'\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b',
   );
   static final RegExp _secretQueryPattern = RegExp(
-    r'((?:^|[?&\s])(?:access_token|key|ticket|apiKey|token)=)([^&\s]+)',
+    r'((?:^|[?&\s])(?:access_token|key|ticket|apiKey|api_key|token|secret|password)=)([^&\s]+)',
+    caseSensitive: false,
+  );
+  static final RegExp _apiKeyHeaderPattern = RegExp(
+    r'((?:X-API-KEY|api[-_]?key)\s*[:=]\s*"?)([^"\s,&;]+)',
     caseSensitive: false,
   );
   static final RegExp _bearerPattern = RegExp(
@@ -114,6 +121,10 @@ class ConnectionEventLog {
 
   /// Timestamp UTC da última execução do Connection Troubleshooter.
   DateTime? get lastTroubleshootAtUtc => _lastTroubleshootAtUtc;
+
+  /// Último payload de `/api/v1/diagnostics/network` capturado pela sessão.
+  PcNetworkDiagnosticsReport? get lastPcNetworkDiagnostics =>
+      _lastPcNetworkDiagnostics;
 
   /// Registra um evento removendo automaticamente credenciais da mensagem.
   void record({
@@ -142,9 +153,18 @@ class ConnectionEventLog {
   void recordTroubleshootResult(
     List<ConnectionCheckResult> checks, {
     DateTime? timestampUtc,
+    PcNetworkDiagnosticsReport? pcNetworkDiagnostics,
   }) {
     _lastChecks = List.unmodifiable(checks);
     _lastTroubleshootAtUtc = (timestampUtc ?? DateTime.now()).toUtc();
+    if (pcNetworkDiagnostics != null) {
+      _lastPcNetworkDiagnostics = pcNetworkDiagnostics;
+    }
+  }
+
+  /// Armazena o último diagnóstico de rede do PC obtido da Bridge.
+  void recordPcNetworkDiagnostics(PcNetworkDiagnosticsReport? report) {
+    _lastPcNetworkDiagnostics = report;
   }
 
   /// Limpa todas as entradas e o último resultado (útil em testes).
@@ -152,6 +172,7 @@ class ConnectionEventLog {
     _entries.clear();
     _lastChecks = const [];
     _lastTroubleshootAtUtc = null;
+    _lastPcNetworkDiagnostics = null;
   }
 
   /// Mascara IPv4 preservando apenas os dois primeiros octetos.
@@ -168,6 +189,10 @@ class ConnectionEventLog {
   static String stripSecrets(String text) {
     var out = text.replaceAllMapped(
       _secretQueryPattern,
+      (m) => '${m.group(1)}***',
+    );
+    out = out.replaceAllMapped(
+      _apiKeyHeaderPattern,
       (m) => '${m.group(1)}***',
     );
     out = out.replaceAllMapped(_bearerPattern, (m) => '${m.group(1)}***');

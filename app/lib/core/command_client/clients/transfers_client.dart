@@ -108,6 +108,8 @@ class TransfersClient {
   Future<SharePushPayload> pushShareToPhone({
     required String kind,
     String? filePath,
+    String? rootId,
+    String? relativePath,
     String? url,
     String? deviceId,
   }) async {
@@ -116,6 +118,8 @@ class TransfersClient {
       data: {
         'kind': kind,
         if (filePath != null && filePath.trim().isNotEmpty) 'filePath': filePath.trim(),
+        if (rootId != null && rootId.trim().isNotEmpty) 'rootId': rootId.trim(),
+        if (relativePath != null && relativePath.trim().isNotEmpty) 'relativePath': relativePath.trim(),
         if (url != null && url.trim().isNotEmpty) 'url': url.trim(),
         if (deviceId != null && deviceId.trim().isNotEmpty) 'deviceId': deviceId.trim(),
       },
