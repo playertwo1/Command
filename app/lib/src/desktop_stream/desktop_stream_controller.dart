@@ -27,13 +27,92 @@ enum StreamQualityPreset {
   });
 }
 
+@immutable
+class DesktopStreamControlState {
+  const DesktopStreamControlState({
+    required this.isPlaying,
+    required this.errorMessage,
+    required this.preset,
+    required this.displayId,
+    required this.displays,
+    required this.hasFrame,
+  });
+
+  final bool isPlaying;
+  final String? errorMessage;
+  final StreamQualityPreset preset;
+  final String? displayId;
+  final List<DisplayInfo> displays;
+  final bool hasFrame;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is DesktopStreamControlState &&
+        other.isPlaying == isPlaying &&
+        other.errorMessage == errorMessage &&
+        other.preset == preset &&
+        other.displayId == displayId &&
+        other.hasFrame == hasFrame &&
+        listEquals(other.displays, displays);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    isPlaying,
+    errorMessage,
+    preset,
+    displayId,
+    hasFrame,
+    Object.hashAll(displays),
+  );
+}
+
+@immutable
+class DesktopStreamFrame {
+  const DesktopStreamFrame({
+    this.previewImage,
+    this.rawBytes,
+  });
+
+  final ui.Image? previewImage;
+  final Uint8List? rawBytes;
+
+  bool get hasFrame => previewImage != null || rawBytes != null;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is DesktopStreamFrame &&
+        identical(other.previewImage, previewImage) &&
+        identical(other.rawBytes, rawBytes);
+  }
+
+  @override
+  int get hashCode => Object.hash(previewImage, rawBytes);
+}
+
 class DesktopStreamController extends ChangeNotifier {
   DesktopStreamController({
     StreamQualityPreset initialPreset = StreamQualityPreset.medium,
     this.decodePreview = false,
-  }) : _preset = initialPreset;
+    @visibleForTesting
+    Future<ui.Image> Function(Uint8List bytes)? frameDecoderForTesting,
+  }) : _preset = initialPreset,
+       _frameDecoderForTesting = frameDecoderForTesting,
+       _controlStateNotifier = ValueNotifier<DesktopStreamControlState>(
+         DesktopStreamControlState(
+           isPlaying: false,
+           errorMessage: null,
+           preset: initialPreset,
+           displayId: null,
+           displays: const [],
+           hasFrame: false,
+         ),
+       );
 
   final bool decodePreview;
+  final Future<ui.Image> Function(Uint8List bytes)? _frameDecoderForTesting;
   static const _maxFrameBytes = 16 * 1024 * 1024;
   final _clock = Stopwatch()..start();
   final List<int> _receivedTimesMs = [];
@@ -44,8 +123,23 @@ class DesktopStreamController extends ChangeNotifier {
   ui.Image? _previewImage;
   ui.Image? _lastRenderedImage;
 
+  final ValueNotifier<ui.Image?> _previewImageNotifier =
+      ValueNotifier<ui.Image?>(null);
+  final ValueNotifier<DesktopStreamFrame> _frameNotifier =
+      ValueNotifier<DesktopStreamFrame>(const DesktopStreamFrame());
+  final ValueNotifier<int> _fpsNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<DesktopStreamControlState> _controlStateNotifier;
+
   ui.Image? get previewImage => _previewImage;
   int get renderedFps => _renderedFps;
+  bool get hasFrame => _frameNotifier.value.hasFrame;
+
+  ValueListenable<ui.Image?> get previewImageListenable =>
+      _previewImageNotifier;
+  ValueListenable<DesktopStreamFrame> get frameListenable => _frameNotifier;
+  ValueListenable<int> get fpsListenable => _fpsNotifier;
+  ValueListenable<DesktopStreamControlState> get controlStateListenable =>
+      _controlStateNotifier;
 
   int _recordWindowSample(List<int> samples) {
     final now = _clock.elapsedMilliseconds;
@@ -58,7 +152,9 @@ class DesktopStreamController extends ChangeNotifier {
   }
 
   void markRendered(ui.Image image) {
-    if (_previewImage != image || _lastRenderedImage == image) return;
+    if (_isDisposed || _previewImage != image || _lastRenderedImage == image) {
+      return;
+    }
     _lastRenderedImage = image;
     _renderedFps = _recordWindowSample(_renderedTimesMs);
   }
@@ -125,6 +221,7 @@ class DesktopStreamController extends ChangeNotifier {
   void setStreamStateForTesting({
     bool? isPlaying,
     Uint8List? frame,
+    ui.Image? previewImage,
     int? fps,
     String? error,
     double? aspectRatio,
@@ -137,9 +234,20 @@ class DesktopStreamController extends ChangeNotifier {
         _aspectRatio = dims.aspectRatio;
       }
     }
+    if (previewImage != null) {
+      _replacePreview(previewImage);
+      if (aspectRatio == null && previewImage.height > 0) {
+        _aspectRatio = previewImage.width / previewImage.height;
+      }
+    }
     if (fps != null) _fps = fps;
     if (error != null) _errorMessage = error;
     if (aspectRatio != null) _aspectRatio = aspectRatio;
+    _publishFrame(
+      previewImage: _previewImage,
+      rawBytes: _previewImage == null ? _latestFrame : null,
+    );
+    _setFps(_fps);
     notifyListeners();
   }
 
@@ -162,6 +270,7 @@ class DesktopStreamController extends ChangeNotifier {
     _isPlaying = true;
     _errorMessage = null;
     _fps = 0;
+    _setFps(0);
     notifyListeners();
 
     final pinnedConfig = !kIsWeb
@@ -226,6 +335,8 @@ class DesktopStreamController extends ChangeNotifier {
             if (decodePreview) {
               unawaited(_decodeLatest());
             } else {
+              _publishFrame(previewImage: null, rawBytes: _latestFrame);
+              _setFps(_fps);
               notifyListeners();
             }
           }
@@ -273,26 +384,34 @@ class DesktopStreamController extends ChangeNotifier {
     _decoding = true;
     final generation = _generation;
     try {
-      final codec = await ui.instantiateImageCodec(bytes);
-      try {
-        final frame = await codec.getNextFrame();
-        if (generation != _generation || _isDisposed) {
-          frame.image.dispose();
-          return;
+      final ui.Image decodedImage;
+      if (_frameDecoderForTesting != null) {
+        decodedImage = await _frameDecoderForTesting(bytes);
+      } else {
+        final codec = await ui.instantiateImageCodec(bytes);
+        try {
+          final frame = await codec.getNextFrame();
+          decodedImage = frame.image;
+        } finally {
+          codec.dispose();
         }
-
-        _replacePreview(frame.image);
-        _aspectRatio = frame.image.width / frame.image.height;
-        notifyListeners();
-      } finally {
-        codec.dispose();
       }
+      if (generation != _generation || _isDisposed) {
+        decodedImage.dispose();
+        return;
+      }
+
+      _replacePreview(decodedImage);
+      _aspectRatio = decodedImage.width / decodedImage.height;
+      _publishFrame(previewImage: decodedImage, rawBytes: null);
+      _setFps(_fps);
+      notifyListeners();
     } on Exception {
       // A malformed JPEG must not stop the stream or displace the last good frame.
     } finally {
       _decoding = false;
       // Keep one active decode and use only the newest waiting frame.
-      if (_latestFrame != bytes) unawaited(_decodeLatest());
+      if (_latestFrame != bytes && !_isDisposed) unawaited(_decodeLatest());
     }
   }
 
@@ -305,11 +424,38 @@ class DesktopStreamController extends ChangeNotifier {
     }
   }
 
+  void _publishFrame({ui.Image? previewImage, Uint8List? rawBytes}) {
+    if (_isDisposed) return;
+    _previewImageNotifier.value = previewImage;
+    _frameNotifier.value = DesktopStreamFrame(
+      previewImage: previewImage,
+      rawBytes: rawBytes,
+    );
+  }
+
+  void _setFps(int value) {
+    if (_isDisposed) return;
+    _fpsNotifier.value = value;
+  }
+
+  void _syncControlState() {
+    if (_isDisposed) return;
+    _controlStateNotifier.value = DesktopStreamControlState(
+      isPlaying: isPlaying,
+      errorMessage: _errorMessage,
+      preset: _preset,
+      displayId: _displayId,
+      displays: List<DisplayInfo>.unmodifiable(_displays),
+      hasFrame: _frameNotifier.value.hasFrame,
+    );
+  }
+
   bool _isDisposed = false;
 
   @override
   void notifyListeners() {
     if (!_isDisposed) {
+      _syncControlState();
       super.notifyListeners();
     }
   }
@@ -325,6 +471,8 @@ class DesktopStreamController extends ChangeNotifier {
     _renderedTimesMs.clear();
     _aspectRatio = 16.0 / 9.0;
     _replacePreview(null);
+    _publishFrame(previewImage: null, rawBytes: null);
+    _setFps(0);
     final subscription = _subscription;
     final client = _httpClient;
     _subscription = null;
@@ -339,6 +487,10 @@ class DesktopStreamController extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     unawaited(stop());
+    _previewImageNotifier.dispose();
+    _frameNotifier.dispose();
+    _fpsNotifier.dispose();
+    _controlStateNotifier.dispose();
     super.dispose();
   }
 }
