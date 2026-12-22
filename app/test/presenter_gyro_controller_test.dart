@@ -177,5 +177,52 @@ void main() {
       expect(moves, isEmpty);
       expect(controller.isPointing, isFalse);
     });
+
+    test('setMotionEnabled(false) stops active stream and refuses startPointing until re-enabled', () async {
+      final moves = <({double dx, double dy})>[];
+      var factoryCalls = 0;
+      StreamController<GyroscopeEvent> activeStream =
+          StreamController<GyroscopeEvent>();
+      addTearDown(() => activeStream.close());
+
+      final controller = PresenterGyroController(
+        onMove: (dx, dy) => moves.add((dx: dx, dy: dy)),
+        isInputBlocked: () => false,
+        gyroStreamFactory: () {
+          factoryCalls++;
+          return activeStream.stream;
+        },
+        initialAvailability: true,
+      );
+      addTearDown(controller.dispose);
+
+      expect(controller.isMotionEnabled, isTrue);
+
+      controller.startPointing();
+      expect(controller.isPointing, isTrue);
+      expect(activeStream.hasListener, isTrue);
+      expect(factoryCalls, 1);
+
+      // Disabling motion cancels active stream immediately.
+      controller.setMotionEnabled(false);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.isMotionEnabled, isFalse);
+      expect(controller.isPointing, isFalse);
+      expect(activeStream.hasListener, isFalse);
+
+      // startPointing is refused while motion is disabled.
+      controller.startPointing();
+      expect(controller.isPointing, isFalse);
+      expect(factoryCalls, 1);
+
+      // Re-enabling motion allows startPointing again.
+      activeStream = StreamController<GyroscopeEvent>();
+      addTearDown(() => activeStream.close());
+      controller.setMotionEnabled(true);
+      controller.startPointing();
+      expect(controller.isPointing, isTrue);
+      expect(factoryCalls, 2);
+      expect(moves, isEmpty);
+    });
   });
 }
