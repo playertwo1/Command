@@ -492,7 +492,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                     icon: Icon(
                       Icons.upload_rounded,
                       size: 16,
-                      color: scheme.primary,
+                      color: ensureMinContrast(scheme.primary, cmd.elevated),
                     ),
                     label: Text(
                       tr('Enviar área de transferência'),
@@ -518,7 +518,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                     icon: Icon(
                       Icons.download_rounded,
                       size: 16,
-                      color: cmd.success,
+                      color: ensureMinContrast(cmd.success, cmd.elevated),
                     ),
                     label: Text(
                       tr('Trazer do PC'),

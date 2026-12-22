@@ -74,6 +74,55 @@ namespace Command.Tests
             Assert.Equal("N/A", NetworkInfo.MaskIp(null));
         }
 
+        [Theory]
+        [InlineData("100.64.0.1", true)]
+        [InlineData("100.100.25.10", true)]
+        [InlineData("100.127.255.254", true)]
+        [InlineData("100.63.255.255", false)]
+        [InlineData("100.128.0.1", false)]
+        [InlineData("192.168.1.42", false)]
+        [InlineData("10.0.0.5", false)]
+        [InlineData("not-an-ip", false)]
+        [InlineData(null, false)]
+        public void NetworkInfo_IsTailscaleIp_ChecksCgnatRange(string? ip, bool expected)
+        {
+            Assert.Equal(expected, NetworkInfo.IsTailscaleIp(ip));
+        }
+
+        [Fact]
+        public void NetworkInfo_FindTailscaleIp_DetectsActiveVpnAdapterInCgnatRange()
+        {
+            var interfaces = new[]
+            {
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "Ethernet", "Realtek PCIe GbE", NetworkInterfaceType.Ethernet, OperationalStatus.Up, "192.168.1.42"),
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "WireGuard", "WireGuard Tunnel", NetworkInterfaceType.Tunnel, OperationalStatus.Up, "100.64.0.5"),
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "Tailscale", "Tailscale Tunnel", NetworkInterfaceType.Tunnel, OperationalStatus.Up, "100.90.12.34"),
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "Tailscale-Down", "Tailscale Tunnel", NetworkInterfaceType.Tunnel, OperationalStatus.Down, "100.100.1.1"),
+            };
+
+            Assert.Equal("100.90.12.34", NetworkInfo.FindTailscaleIp(interfaces));
+        }
+
+        [Fact]
+        public void NetworkInfo_FindTailscaleIp_ReturnsNullWhenNoActiveVpnCgnatAdapterExists()
+        {
+            var interfaces = new[]
+            {
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "Wi-Fi", "Intel Wi-Fi 6", NetworkInterfaceType.Wireless80211, OperationalStatus.Up, "100.64.10.20"),
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "Tailscale", "Tailscale Tunnel", NetworkInterfaceType.Tunnel, OperationalStatus.Down, "100.90.12.34"),
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "OpenVPN", "TAP-Windows Adapter V9", NetworkInterfaceType.Tunnel, OperationalStatus.Up, "10.8.0.2"),
+            };
+
+            Assert.Null(NetworkInfo.FindTailscaleIp(interfaces));
+        }
+
         [Fact]
         public async Task NetworkDiagnosticsService_AllHealthy_ReportsPassAndSanitizedSummary()
         {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
 import 'package:command/src/stream_deck/tuya_display.dart';
@@ -503,8 +504,8 @@ class _TuyaActionEditorState extends State<TuyaActionEditor> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(friendlyPcError(e))));
       }
     }
   }

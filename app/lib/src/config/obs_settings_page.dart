@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
@@ -19,18 +20,42 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
   final _hostCtrl = TextEditingController(text: 'localhost');
   final _portCtrl = TextEditingController(text: '4455');
   final _passCtrl = TextEditingController();
+  bool _loading = true;
+  String? _loadError;
   bool _busy = false;
-  bool _obscure = true;
 
   @override
   void initState() {
     super.initState();
-    Injector.get<CommandClient>().getObsState().then((s) {
-      if (s != null && mounted) {
+    _loadState();
+  }
+
+  Future<void> _loadState() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
+    try {
+      final s = await Injector.get<CommandClient>()
+          .getObsState(throwOnError: true);
+      if (!mounted) return;
+      if (s != null) {
         Injector.get<SignalRService>().obsState.value =
             Map<String, dynamic>.from(s);
       }
-    }).catchError((_) {});
+      setState(() {
+        _loading = false;
+        _loadError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = friendlyPcError(e);
+      });
+    }
   }
 
   @override
@@ -55,8 +80,8 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
       await Injector.get<CommandClient>()
           .setObsConfig(host, port, _passCtrl.text.isEmpty ? null : _passCtrl.text);
       _snack(tr('Config salva. Agora toque em "Conectar".'));
-    } catch (_) {
-      _snack(tr('Não foi possível salvar (servidor acessível?).'));
+    } catch (e) {
+      _snack(friendlyPcError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -70,7 +95,7 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
           Map<String, dynamic>.from(st);
       _snack(tr('OBS conectado!'));
     } catch (e) {
-      _snack(e.toString().replaceFirst('Exception: ', ''));
+      _snack(friendlyPcError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -110,7 +135,7 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
           Map<String, dynamic>.from(st);
       _snack(tr('OBS conectado pelo QR!'));
     } catch (e) {
-      _snack(e.toString().replaceFirst('Exception: ', ''));
+      _snack(friendlyPcError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -118,98 +143,101 @@ class _ObsSettingsPageState extends State<ObsSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('OBS')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _statusCard(),
-              const SizedBox(height: 16),
-              _guideCard(),
-              const SizedBox(height: 16),
-              if (!kIsWeb) ...[
-                ElevatedButton.icon(
-                  onPressed: _busy ? null : _scanObsQr,
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: Text(tr('Ler QR do OBS')),
-                  style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48)),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  tr('Jeito mais fácil: no OBS, "Mostrar Informações de Conexão" e aponte a câmera.'),
-                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 12),
-                Row(children: [
-                  const Expanded(child: Divider()),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(tr('ou manualmente'),
-                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
-                  ),
-                  const Expanded(child: Divider()),
-                ]),
-                const SizedBox(height: 12),
-              ],
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _hostCtrl,
-                      decoration: const InputDecoration(
-                          labelText: 'Host', border: OutlineInputBorder()),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 110,
-                    child: TextField(
-                      controller: _portCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                          labelText: tr('Porta'), border: const OutlineInputBorder()),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _passCtrl,
-                obscureText: _obscure,
-                decoration: InputDecoration(
-                  labelText: tr('Senha (obs-websocket)'),
-                  border: const OutlineInputBorder(),
-                  suffixIcon: AccessibleIconButton(
-                    icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
-                    tooltip: _obscure ? tr('Mostrar senha') : tr('Ocultar senha'),
-                    toggled: !_obscure,
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                  ),
+    return IntegrationSettingsScaffold(
+      title: 'OBS',
+      loading: _loading,
+      errorMessage: _loadError,
+      onRetry: _loadState,
+      children: [
+        _statusCard(),
+        const SizedBox(height: 16),
+        _guideCard(),
+        const SizedBox(height: 16),
+        if (!kIsWeb) ...[
+          ElevatedButton.icon(
+            onPressed: _busy ? null : _scanObsQr,
+            icon: const Icon(Icons.qr_code_scanner),
+            label: Text(tr('Ler QR do OBS')),
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            tr('Jeito mais fácil: no OBS, "Mostrar Informações de Conexão" e aponte a câmera.'),
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            const Expanded(child: Divider()),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                tr('ou manualmente'),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12,
                 ),
               ),
-              const SizedBox(height: 16),
-              IntegrationActionRow(
-                busy: _busy,
-                secondaryLabel: tr('Salvar'),
-                secondaryIcon: Icons.save,
-                onSecondaryPressed: _save,
-                primaryLabel: tr('Conectar'),
-                primaryIcon: Icons.link,
-                onPrimaryPressed: _connect,
+            ),
+            const Expanded(child: Divider()),
+          ]),
+          const SizedBox(height: 12),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: LabeledTextField(
+                controller: _hostCtrl,
+                labelText: 'Host',
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                tr('O OBS precisa estar aberto. A conexão é local (ws://host:porta).'),
-                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 110,
+              child: LabeledTextField(
+                controller: _portCtrl,
+                labelText: tr('Porta'),
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                ),
               ),
-            ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        IntegrationSecretField(
+          controller: _passCtrl,
+          labelText: tr('Senha (obs-websocket)'),
+          showTooltip: tr('Mostrar senha'),
+          hideTooltip: tr('Ocultar senha'),
+        ),
+        const SizedBox(height: 16),
+        IntegrationActionRow(
+          busy: _busy,
+          secondaryLabel: tr('Salvar'),
+          secondaryIcon: Icons.save,
+          onSecondaryPressed: _save,
+          primaryLabel: tr('Conectar'),
+          primaryIcon: Icons.link,
+          onPrimaryPressed: _connect,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tr('O OBS precisa estar aberto. A conexão é local (ws://host:porta).'),
+          style: TextStyle(
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
-      ),
+      ],
     );
   }
 
