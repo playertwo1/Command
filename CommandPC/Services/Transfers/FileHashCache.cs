@@ -5,26 +5,23 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Command.Services
+namespace Command.Services.Transfers
 {
-    public partial class TransferService
+    internal sealed class FileHashCache
     {
-        internal const int DefaultMaxHashCacheEntries = 512;
-
-        private static readonly StringComparer PathComparer =
-            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        internal const int DefaultMaxEntries = 512;
 
         private readonly object _hashCacheLock = new();
         private readonly Dictionary<FileHashCacheKey, Sha256CacheEntry> _hashCache = new(FileHashCacheKeyComparer.Instance);
-        private readonly Dictionary<string, FileHashCacheKey> _hashCacheByPath = new(PathComparer);
+        private readonly Dictionary<string, FileHashCacheKey> _hashCacheByPath = new(TransferPathPolicy.PathComparer);
         private readonly LinkedList<FileHashCacheKey> _hashCacheLru = new();
         private long _hashComputeCount;
 
-        internal int MaxHashCacheEntries { get; set; } = DefaultMaxHashCacheEntries;
+        internal int MaxEntries { get; set; } = DefaultMaxEntries;
         internal Func<string, CancellationToken, Task<string>>? HashComputerOverride { get; set; }
-        internal long HashComputeCount => Interlocked.Read(ref _hashComputeCount);
+        internal long ComputeCount => Interlocked.Read(ref _hashComputeCount);
 
-        internal int HashCacheCount
+        internal int Count
         {
             get
             {
@@ -47,11 +44,11 @@ namespace Command.Services
             public bool Equals(FileHashCacheKey x, FileHashCacheKey y) =>
                 x.Length == y.Length &&
                 x.LastWriteTimeUtcTicks == y.LastWriteTimeUtcTicks &&
-                PathComparer.Equals(x.CanonicalPath, y.CanonicalPath);
+                TransferPathPolicy.PathComparer.Equals(x.CanonicalPath, y.CanonicalPath);
 
             public int GetHashCode(FileHashCacheKey obj) =>
                 HashCode.Combine(
-                    PathComparer.GetHashCode(obj.CanonicalPath),
+                    TransferPathPolicy.PathComparer.GetHashCode(obj.CanonicalPath),
                     obj.Length,
                     obj.LastWriteTimeUtcTicks);
         }
@@ -79,7 +76,7 @@ namespace Command.Services
             }
         }
 
-        private Task<string> GetOrComputeFileSha256Async(FileInfo fileInfo, CancellationToken cancellationToken)
+        internal Task<string> GetOrComputeAsync(FileInfo fileInfo, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -258,7 +255,7 @@ namespace Command.Services
             ctsToDispose?.Dispose();
         }
 
-        private void PrunePathFromHashCache(string filePath)
+        internal void PrunePath(string filePath)
         {
             string canonicalPath = Path.GetFullPath(filePath);
             lock (_hashCacheLock)
@@ -270,9 +267,9 @@ namespace Command.Services
             }
         }
 
-        private void PruneDeletedOutboundTopLevelEntries(HashSet<string> existingTopLevelPaths)
+        internal void PruneDeletedTopLevelEntries(string rootDirectory, HashSet<string> existingTopLevelPaths)
         {
-            string normalizedOutboundRoot = Path.GetFullPath(_outboundRoot)
+            string normalizedRoot = Path.GetFullPath(rootDirectory)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
             lock (_hashCacheLock)
@@ -284,7 +281,7 @@ namespace Command.Services
                         .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
                     if (parentDir is not null &&
-                        PathComparer.Equals(parentDir, normalizedOutboundRoot) &&
+                        TransferPathPolicy.PathComparer.Equals(parentDir, normalizedRoot) &&
                         !existingTopLevelPaths.Contains(kvp.Key))
                     {
                         toRemove ??= new List<FileHashCacheKey>();
@@ -340,7 +337,7 @@ namespace Command.Services
 
         private void EvictIfNeededLocked()
         {
-            int maxEntries = Math.Max(1, MaxHashCacheEntries);
+            int maxEntries = Math.Max(1, MaxEntries);
             if (_hashCache.Count <= maxEntries)
             {
                 return;

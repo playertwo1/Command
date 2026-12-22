@@ -42,4 +42,21 @@ class NotificationsClient {
       rethrow;
     }
   }
+
+  /// Consulta no Windows se o espelhamento de notificações está pausado na bandeja.
+  Future<NotificationMirrorStatus> getMirrorStatus() async {
+    final response = await _transport.dio.get(
+      '/api/v1/notifications/mirror/status',
+      options: Options(
+        sendTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 5),
+      ),
+    );
+    if (response.data is Map) {
+      return NotificationMirrorStatus.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    }
+    return const NotificationMirrorStatus(isPaused: false);
+  }
 }

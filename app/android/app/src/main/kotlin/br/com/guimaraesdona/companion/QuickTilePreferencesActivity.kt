@@ -12,29 +12,95 @@ import android.service.quicksettings.TileService
  * permitindo escolher qual ação será executada ao tocar no tile do Command.
  */
 class QuickTilePreferencesActivity : Activity() {
+    private sealed class TileOption {
+        data class Preset(val action: String, val label: String) : TileOption()
+        data class DeckButton(
+            val profileId: String,
+            val buttonId: String,
+            val buttonLabel: String,
+            val displayLabel: String,
+        ) : TileOption()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val actions = arrayOf(
-            CommandQuickTileService.ACTION_WAKE_ON_LAN,
-            CommandQuickTileService.ACTION_CAPTURE_SCREEN,
-            CommandQuickTileService.ACTION_WORK_MODE,
+        val options = mutableListOf<TileOption>(
+            TileOption.Preset(
+                CommandQuickTileService.ACTION_WAKE_ON_LAN,
+                getString(R.string.qs_tile_action_wol),
+            ),
+            TileOption.Preset(
+                CommandQuickTileService.ACTION_CAPTURE_SCREEN,
+                getString(R.string.qs_tile_action_capture),
+            ),
+            TileOption.Preset(
+                CommandQuickTileService.ACTION_WORK_MODE,
+                getString(R.string.qs_tile_action_work_mode),
+            ),
         )
-        val labels = arrayOf(
-            getString(R.string.qs_tile_action_wol),
-            getString(R.string.qs_tile_action_capture),
-            getString(R.string.qs_tile_action_work_mode),
-        )
-        val current = CommandQuickTileService.getConfiguredAction(applicationContext)
-        val checkedIndex = actions.indexOf(current).coerceAtLeast(0)
+
+        val catalog = DeckCatalogStore.loadCatalog(applicationContext)
+        val multipleProfiles = catalog.profiles.size > 1
+        for ((profile, button) in catalog.allButtons()) {
+            val displayLabel = if (multipleProfiles) {
+                getString(R.string.qs_tile_deck_option_format, button.label, profile.name)
+            } else {
+                button.label
+            }
+            options.add(
+                TileOption.DeckButton(
+                    profileId = profile.id,
+                    buttonId = button.id,
+                    buttonLabel = button.label,
+                    displayLabel = displayLabel,
+                ),
+            )
+        }
+
+        val labels = options.map { option ->
+            when (option) {
+                is TileOption.Preset -> option.label
+                is TileOption.DeckButton -> option.displayLabel
+            }
+        }.toTypedArray()
+
+        val current = CommandQuickTileService.getConfiguredBinding(applicationContext)
+        val checkedIndex = options.indexOfFirst { option ->
+            when (option) {
+                is TileOption.Preset -> current.action == option.action
+                is TileOption.DeckButton ->
+                    current.action == CommandQuickTileService.ACTION_DECK_BUTTON &&
+                        current.profileId == option.profileId &&
+                        current.buttonId == option.buttonId
+            }
+        }.coerceAtLeast(0)
 
         AlertDialog.Builder(this)
             .setTitle(R.string.qs_tile_prefs_title)
             .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
-                val selected = actions.getOrElse(which) {
-                    CommandQuickTileService.ACTION_WAKE_ON_LAN
+                when (val selected = options.getOrNull(which)) {
+                    is TileOption.DeckButton -> {
+                        CommandQuickTileService.setConfiguredDeckButton(
+                            context = applicationContext,
+                            profileId = selected.profileId,
+                            buttonId = selected.buttonId,
+                            label = selected.buttonLabel,
+                        )
+                    }
+                    is TileOption.Preset -> {
+                        CommandQuickTileService.setConfiguredAction(
+                            applicationContext,
+                            selected.action,
+                        )
+                    }
+                    null -> {
+                        CommandQuickTileService.setConfiguredAction(
+                            applicationContext,
+                            CommandQuickTileService.ACTION_WAKE_ON_LAN,
+                        )
+                    }
                 }
-                CommandQuickTileService.setConfiguredAction(applicationContext, selected)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     TileService.requestListeningState(
                         applicationContext,

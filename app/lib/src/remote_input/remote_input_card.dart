@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/remote_input/presenter_page.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,12 +9,14 @@ class RemoteInputCard extends StatelessWidget {
   final CommandClient? client;
   final SavedPc? targetPc;
   final VoidCallback? onOpenTrackpad;
+  final VoidCallback? onOpenPresenter;
 
   const RemoteInputCard({
     super.key,
     this.client,
     this.targetPc,
     this.onOpenTrackpad,
+    this.onOpenPresenter,
   });
 
   @override
@@ -113,6 +116,44 @@ class RemoteInputCard extends StatelessWidget {
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => TrackpadPage(
+                          client: client,
+                          initialPc: targetPc,
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('open-presenter-button'),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: cmd.elevated,
+                  foregroundColor: scheme.onSurface,
+                  side: BorderSide(color: cmd.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                icon: Icon(Icons.slideshow_outlined, color: scheme.primary, size: 20),
+                label: Text(
+                  tr('Modo Apresentador'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+                onPressed: () {
+                  if (onOpenPresenter != null) {
+                    onOpenPresenter!();
+                  } else {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => PresenterPage(
                           client: client,
                           initialPc: targetPc,
                         ),

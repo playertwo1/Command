@@ -5,7 +5,10 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/connection_event_log.dart';
 import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/services/phone_companion_service.dart';
+
 import 'package:command/src/services/mobile_notification_service.dart';
+
 import 'package:command/src/services/pinned_signalr_transport.dart';
 import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/signalr_client.dart';
@@ -248,6 +251,7 @@ class SignalRService {
   final connectionStatus = signal<String>("Disconnected");
   final isRevoked = signal<bool>(false);
   final lastSeen = signal<DateTime?>(null);
+  final callAudioState = signal<CallAudioPolicyState?>(null);
   /// Updates [systemStats] and records the client-side collection timestamp.
   void recordSystemStats(SystemStats stats, {DateTime? collectedAt}) {
     final timestamp = collectedAt ?? DateTime.now();
@@ -411,6 +415,10 @@ class SignalRService {
   // Perfil do app em foco no PC ({profileId, app}); profileId nulo = app sem perfil.
   final autoProfile = signal<Map<String, dynamic>>({});
 
+  // Estado local do alarme "Tocar celular" e último snapshot de bateria do aparelho.
+  final isPhoneRinging = signal<bool>(false);
+  final phoneBattery = signal<PhoneBatteryState?>(null);
+
   // Último arquivo ou URL enviado do PC via ReceiveSharePush.
   final latestSharePush = signal<SharePushPayload?>(null);
   final StreamController<SharePushPayload> _sharePushController =
@@ -474,6 +482,7 @@ class SignalRService {
       _logger.warning('Error parsing ReceiveSharePush: $e');
     }
   }
+
 
   // Estado dos demais provedores de ação (timers...), por evento SignalR. Os eventos
   // vêm do schema (stateEvent) e são assinados sob demanda via [listenState].
@@ -557,6 +566,12 @@ class SignalRService {
   final void Function(String baseUrl, {String? apiKey})? _onBaseUrlResolved;
   final void Function(SavedPc pc)? _onPcResolved;
   final List<int> _retryDelaysMs;
+  final PhoneCompanionService _phoneCompanion;
+  final Future<void> Function(String method, List<Object> args)?
+  _invokeOverride;
+  final bool Function()? _isConnectedOverride;
+  StreamSubscription<PhoneBatteryState>? _batterySub;
+  PhoneBatteryState? _lastReportedBattery;
 
   @visibleForTesting
   String? get lastBaseUrl => _lastBaseUrl;
@@ -573,11 +588,85 @@ class SignalRService {
     void Function(String baseUrl, {String? apiKey})? onBaseUrlResolved,
     void Function(SavedPc pc)? onPcResolved,
     List<int> retryDelaysMs = const [2000, 5000, 10000, 20000, 30000],
+    PhoneCompanionService? phoneCompanion,
+    Future<void> Function(String method, List<Object> args)? invokeOverride,
+    bool Function()? isConnectedOverride,
   }) : _addressResolver = addressResolver,
        _activePcLoader = activePcLoader,
        _onBaseUrlResolved = onBaseUrlResolved,
        _onPcResolved = onPcResolved,
-       _retryDelaysMs = retryDelaysMs;
+       _retryDelaysMs = retryDelaysMs,
+       _phoneCompanion = phoneCompanion ?? PhoneCompanionService.instance,
+       _invokeOverride = invokeOverride,
+       _isConnectedOverride = isConnectedOverride {
+    _phoneCompanion.onRingStateChanged = handleNativeRingStateChanged;
+  }
+
+  bool get _isHubConnected =>
+      _isConnectedOverride?.call() ??
+      (_hubConnection?.state == HubConnectionState.Connected);
+
+  Future<void> _invokeHub(String method, List<Object> args) async {
+    if (_invokeOverride != null) {
+      await _invokeOverride(method, args);
+      return;
+    }
+    await _hubConnection?.invoke(method, args: args);
+  }
+
+  void handleNativeRingStateChanged(bool ringing) {
+    isPhoneRinging.value = ringing;
+  }
+
+  /// Aciona o alarme sonoro nativo quando o PC envia `RingDevice` pelo DeckHub.
+  Future<void> handleRingDevice(List<Object?>? arguments) async {
+    isPhoneRinging.value = true;
+    await _phoneCompanion.startRing();
+  }
+
+  /// Interrompe o alarme sonoro disparado pelo PC.
+  Future<void> stopPhoneRing() async {
+    isPhoneRinging.value = false;
+    await _phoneCompanion.stopRing();
+  }
+
+  void _ensureBatteryStreamSubscribed() {
+    if (kIsWeb || _batterySub != null) return;
+    _batterySub = _phoneCompanion.batteryStream.listen(
+      (state) {
+        unawaited(handlePhoneBatteryUpdate(state));
+      },
+      onError: (Object error) {
+        _logger.fine('Erro no stream de bateria do celular: $error');
+      },
+    );
+  }
+
+  /// Reporta a bateria do celular ao DeckHub quando o valor muda (ou quando `force` é true).
+  Future<void> handlePhoneBatteryUpdate(
+    PhoneBatteryState state, {
+    bool force = false,
+  }) async {
+    phoneBattery.value = state;
+    if (!_isHubConnected) return;
+    if (!force && _lastReportedBattery == state) return;
+    try {
+      await _invokeHub('ReportPhoneBattery', [state.percent, state.isCharging]);
+      _lastReportedBattery = state;
+    } catch (e) {
+      _logger.fine('Falha ao reportar bateria do celular: $e');
+    }
+  }
+
+  /// Sincroniza a bateria atual do celular com o DeckHub (ao conectar e reconectar).
+  Future<void> syncPhoneBattery({bool force = true}) async {
+    if (kIsWeb) return;
+    _ensureBatteryStreamSubscribed();
+    final current = phoneBattery.value ?? await _phoneCompanion.getBattery();
+    if (current != null) {
+      await handlePhoneBatteryUpdate(current, force: force);
+    }
+  }
 
   Future<String> _resolveRetryBaseUrl(String currentUrl) async {
     if (kIsWeb || isRevoked.value || _addressResolver == null) {
@@ -671,6 +760,12 @@ class SignalRService {
     connectionStatus.value = 'Suspended';
     _retryTimer?.cancel();
     _retryTimer = null;
+    final batterySub = _batterySub;
+    _batterySub = null;
+    _lastReportedBattery = null;
+    if (batterySub != null) {
+      await batterySub.cancel();
+    }
     final conn = _hubConnection;
     _hubConnection = null;
     try {
@@ -807,6 +902,18 @@ class SignalRService {
           _logger.info('Media update: ${update['sessionId']}');
         } catch (e) {
           _logger.warning('Error parsing ReceiveMediaState: $e');
+        }
+      }
+    });
+
+    // Política de áudio durante ligação (banner ativo / retomado no PC).
+    _hubConnection?.on('ReceiveCallAudioState', (arguments) {
+      if (arguments != null && arguments.isNotEmpty && arguments[0] is Map) {
+        try {
+          final map = Map<String, dynamic>.from(arguments[0] as Map);
+          callAudioState.value = CallAudioPolicyState.fromJson(map);
+        } catch (e) {
+          _logger.warning('Error parsing ReceiveCallAudioState: $e');
         }
       }
     });
@@ -953,7 +1060,12 @@ class SignalRService {
       }
     });
 
+    _hubConnection?.on('RingDevice', (arguments) {
+      unawaited(handleRingDevice(arguments));
+    });
+
     _hubConnection?.on('ReceiveSharePush', handleReceiveSharePush);
+
 
     _hubConnection?.onclose(({error}) {
       connectionStatus.value = "Disconnected: $error";
@@ -989,6 +1101,7 @@ class SignalRService {
         message: 'SignalR reconectado',
         targetHost: Uri.tryParse(currentUrl.value)?.host,
       );
+      unawaited(syncPhoneBattery(force: true));
     });
 
     try {
@@ -1004,6 +1117,7 @@ class SignalRService {
         message: 'SignalR conectado',
         targetHost: Uri.tryParse(currentUrl.value)?.host,
       );
+      unawaited(syncPhoneBattery(force: true));
     } catch (e) {
       final safeError = _redactUrl('$e');
       _logger.severe('SignalR Connection Failed: $safeError');

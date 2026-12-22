@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Command.Controllers
@@ -24,9 +26,19 @@ namespace Command.Controllers
         private readonly StreamDeckConfigService _config;
         private readonly IHubContext<DeckHub> _hub;
         private readonly ILogger<LibraryController> _logger;
+        private readonly Func<string?> _lanIpProvider;
+        private readonly Func<string?> _tailscaleIpProvider;
 
+        [ActivatorUtilitiesConstructor]
         public LibraryController(SteamLibrary steam, BackupService backup, StarterTemplateService templates,
             StreamDeckConfigService config, IHubContext<DeckHub> hub, ILogger<LibraryController> logger)
+            : this(steam, backup, templates, config, hub, logger, NetworkInfo.GetLanIp, NetworkInfo.GetTailscaleIp)
+        {
+        }
+
+        internal LibraryController(SteamLibrary steam, BackupService backup, StarterTemplateService templates,
+            StreamDeckConfigService config, IHubContext<DeckHub> hub, ILogger<LibraryController> logger,
+            Func<string?>? lanIpProvider, Func<string?>? tailscaleIpProvider)
         {
             _steam = steam;
             _backup = backup;
@@ -34,6 +46,8 @@ namespace Command.Controllers
             _config = config;
             _hub = hub;
             _logger = logger;
+            _lanIpProvider = lanIpProvider ?? NetworkInfo.GetLanIp;
+            _tailscaleIpProvider = tailscaleIpProvider ?? NetworkInfo.GetTailscaleIp;
         }
 
         private bool CanEdit =>
@@ -60,13 +74,27 @@ namespace Command.Controllers
         [HttpGet("api/system/apps")]
         public IActionResult Apps() => Ok(ForegroundWatcher.RunningApps());
 
-        /// <summary>Nome do PC e versao: o celular usa para identificar cada PC pareado.</summary>
+        /// <summary>Nome do PC, versao e enderecos conhecidos: o celular usa para identificar cada PC pareado e atualizar rotas LAN/Tailscale.</summary>
         [HttpGet("api/system/info")]
-        public IActionResult Info() => Ok(new
+        public IActionResult Info()
         {
-            name = System.Environment.MachineName,
-            version = typeof(LibraryController).Assembly.GetName().Version?.ToString(3),
-        });
+            var rawLanIp = _lanIpProvider()?.Trim();
+            var lanIp = string.IsNullOrWhiteSpace(rawLanIp)
+                || string.Equals(rawLanIp, "127.0.0.1", StringComparison.Ordinal)
+                || NetworkInfo.IsTailscaleIp(rawLanIp)
+                ? null
+                : rawLanIp;
+            var rawTailscaleIp = _tailscaleIpProvider()?.Trim();
+            var tailscaleIp = string.IsNullOrWhiteSpace(rawTailscaleIp) || !NetworkInfo.IsTailscaleIp(rawTailscaleIp)
+                ? null
+                : rawTailscaleIp;
+
+            return Ok(new SystemInfoResponse(
+                Name: Environment.MachineName,
+                Version: typeof(LibraryController).Assembly.GetName().Version?.ToString(3),
+                LanIp: lanIp,
+                TailscaleIp: tailscaleIp));
+        }
 
         // ---- Modelos prontos (Starter Templates) ----
 
@@ -178,4 +206,10 @@ namespace Command.Controllers
             });
         }
     }
+
+    public sealed record SystemInfoResponse(
+        string Name,
+        string? Version,
+        string? LanIp = null,
+        string? TailscaleIp = null);
 }
