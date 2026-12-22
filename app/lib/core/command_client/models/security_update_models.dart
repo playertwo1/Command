@@ -152,6 +152,8 @@ class EncryptedBackupRestoreResultModel {
   final List<SkippedImportItem> skippedActions;
   final String? errorCode;
   final String? errorMessage;
+  final String? safetySnapshotId;
+  final bool rolledBack;
 
   const EncryptedBackupRestoreResultModel({
     required this.success,
@@ -166,6 +168,8 @@ class EncryptedBackupRestoreResultModel {
     this.skippedActions = const [],
     this.errorCode,
     this.errorMessage,
+    this.safetySnapshotId,
+    this.rolledBack = false,
   });
 
   factory EncryptedBackupRestoreResultModel.fromJson(Map<String, dynamic> json) {
@@ -174,6 +178,7 @@ class EncryptedBackupRestoreResultModel {
             const [];
     final rawSkipped =
         (json['skippedActions'] ?? json['SkippedActions']) as List? ?? const [];
+    final rawSafetyId = json['safetySnapshotId'] ?? json['SafetySnapshotId'];
     return EncryptedBackupRestoreResultModel(
       success: json['success'] == true || json['Success'] == true,
       restoredProfilesCount: parseJsonInt(
@@ -207,6 +212,11 @@ class EncryptedBackupRestoreResultModel {
       errorCode: json['errorCode']?.toString() ?? json['ErrorCode']?.toString(),
       errorMessage:
           json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
+      safetySnapshotId:
+          rawSafetyId != null && rawSafetyId.toString().trim().isNotEmpty
+              ? rawSafetyId.toString().trim()
+              : null,
+      rolledBack: json['rolledBack'] == true || json['RolledBack'] == true,
     );
   }
 
@@ -225,7 +235,244 @@ class EncryptedBackupRestoreResultModel {
         'skippedActions': skippedActions.map((e) => e.toJson()).toList(),
       if (errorCode != null) 'errorCode': errorCode,
       if (errorMessage != null) 'errorMessage': errorMessage,
+      if (safetySnapshotId != null) 'safetySnapshotId': safetySnapshotId,
+      if (rolledBack) 'rolledBack': rolledBack,
     };
+  }
+}
+
+class BackupRestorePreviewModel {
+  final bool success;
+  final int profilesAdded;
+  final int profilesReplaced;
+  final int routinesAdded;
+  final int routinesReplaced;
+  final int permissionsAdded;
+  final int permissionsReplaced;
+  final List<String> addedProfileNames;
+  final List<String> replacedProfileNames;
+  final String format;
+  final int convertedButtons;
+  final bool canStripPrivileged;
+  final int privilegedCount;
+  final int safeButtonCount;
+  final List<String> privilegedButtons;
+  final String? errorCode;
+  final String? errorMessage;
+
+  const BackupRestorePreviewModel({
+    required this.success,
+    this.profilesAdded = 0,
+    this.profilesReplaced = 0,
+    this.routinesAdded = 0,
+    this.routinesReplaced = 0,
+    this.permissionsAdded = 0,
+    this.permissionsReplaced = 0,
+    this.addedProfileNames = const [],
+    this.replacedProfileNames = const [],
+    this.format = 'command',
+    this.convertedButtons = 0,
+    this.canStripPrivileged = false,
+    this.privilegedCount = 0,
+    this.safeButtonCount = 0,
+    this.privilegedButtons = const [],
+    this.errorCode,
+    this.errorMessage,
+  });
+
+  factory BackupRestorePreviewModel.fromJson(Map<String, dynamic> json) {
+    final rawAdded =
+        (json['addedProfileNames'] ?? json['AddedProfileNames']) as List? ??
+            const [];
+    final rawReplaced =
+        (json['replacedProfileNames'] ?? json['ReplacedProfileNames'])
+                as List? ??
+            const [];
+    final rawPriv =
+        (json['privilegedButtons'] ?? json['PrivilegedButtons']) as List? ??
+            const [];
+    return BackupRestorePreviewModel(
+      success: json['success'] == true || json['Success'] == true,
+      profilesAdded:
+          parseJsonInt(json['profilesAdded'] ?? json['ProfilesAdded']),
+      profilesReplaced:
+          parseJsonInt(json['profilesReplaced'] ?? json['ProfilesReplaced']),
+      routinesAdded:
+          parseJsonInt(json['routinesAdded'] ?? json['RoutinesAdded']),
+      routinesReplaced:
+          parseJsonInt(json['routinesReplaced'] ?? json['RoutinesReplaced']),
+      permissionsAdded:
+          parseJsonInt(json['permissionsAdded'] ?? json['PermissionsAdded']),
+      permissionsReplaced: parseJsonInt(
+          json['permissionsReplaced'] ?? json['PermissionsReplaced']),
+      addedProfileNames:
+          rawAdded.where((e) => e != null).map((e) => e.toString()).toList(),
+      replacedProfileNames:
+          rawReplaced.where((e) => e != null).map((e) => e.toString()).toList(),
+      format: (json['format'] ?? json['Format'] ?? 'command').toString(),
+      convertedButtons:
+          parseJsonInt(json['convertedButtons'] ?? json['ConvertedButtons']),
+      canStripPrivileged: json['canStripPrivileged'] == true ||
+          json['CanStripPrivileged'] == true,
+      privilegedCount:
+          parseJsonInt(json['privilegedCount'] ?? json['PrivilegedCount']),
+      safeButtonCount:
+          parseJsonInt(json['safeButtonCount'] ?? json['SafeButtonCount']),
+      privilegedButtons:
+          rawPriv.where((e) => e != null).map((e) => e.toString()).toList(),
+      errorCode: json['errorCode']?.toString() ?? json['ErrorCode']?.toString(),
+      errorMessage:
+          json['errorMessage']?.toString() ?? json['ErrorMessage']?.toString(),
+    );
+  }
+}
+
+class LocalBackupScheduleSettingsModel {
+  final String cadence;
+  final int keepLatest;
+  final bool runOnStartup;
+  final String? lastRunAtUtc;
+  final String? nextRunAtUtc;
+  final String? lastError;
+
+  const LocalBackupScheduleSettingsModel({
+    this.cadence = 'disabled',
+    this.keepLatest = 10,
+    this.runOnStartup = false,
+    this.lastRunAtUtc,
+    this.nextRunAtUtc,
+    this.lastError,
+  });
+
+  factory LocalBackupScheduleSettingsModel.fromJson(Map<String, dynamic> json) {
+    final rawLastRun = json['lastRunAtUtc'] ?? json['LastRunAtUtc'];
+    final rawNextRun = json['nextRunAtUtc'] ?? json['NextRunAtUtc'];
+    final rawLastError = json['lastError'] ?? json['LastError'];
+    return LocalBackupScheduleSettingsModel(
+      cadence: (json['cadence'] ?? json['Cadence'] ?? 'disabled').toString(),
+      keepLatest: parseJsonInt(
+        json['keepLatest'] ?? json['KeepLatest'],
+        fallback: 10,
+      ),
+      runOnStartup:
+          json['runOnStartup'] == true || json['RunOnStartup'] == true,
+      lastRunAtUtc:
+          rawLastRun != null && rawLastRun.toString().trim().isNotEmpty
+              ? rawLastRun.toString().trim()
+              : null,
+      nextRunAtUtc:
+          rawNextRun != null && rawNextRun.toString().trim().isNotEmpty
+              ? rawNextRun.toString().trim()
+              : null,
+      lastError:
+          rawLastError != null && rawLastError.toString().trim().isNotEmpty
+              ? rawLastError.toString().trim()
+              : null,
+    );
+  }
+
+  Map<String, dynamic> toUpdateJson() {
+    return {
+      'cadence': cadence,
+      'keepLatest': keepLatest,
+      'runOnStartup': runOnStartup,
+    };
+  }
+
+  LocalBackupScheduleSettingsModel copyWith({
+    String? cadence,
+    int? keepLatest,
+    bool? runOnStartup,
+    String? lastRunAtUtc,
+    String? nextRunAtUtc,
+    String? lastError,
+  }) {
+    return LocalBackupScheduleSettingsModel(
+      cadence: cadence ?? this.cadence,
+      keepLatest: keepLatest ?? this.keepLatest,
+      runOnStartup: runOnStartup ?? this.runOnStartup,
+      lastRunAtUtc: lastRunAtUtc ?? this.lastRunAtUtc,
+      nextRunAtUtc: nextRunAtUtc ?? this.nextRunAtUtc,
+      lastError: lastError ?? this.lastError,
+    );
+  }
+}
+
+class LocalBackupSnapshotModel {
+  final String id;
+  final String createdAtUtc;
+  final String kind;
+  final int sizeBytes;
+  final int profileCount;
+  final int routineCount;
+  final int permissionCount;
+  final bool isPinned;
+  final String? note;
+
+  const LocalBackupSnapshotModel({
+    required this.id,
+    required this.createdAtUtc,
+    required this.kind,
+    this.sizeBytes = 0,
+    this.profileCount = 0,
+    this.routineCount = 0,
+    this.permissionCount = 0,
+    this.isPinned = false,
+    this.note,
+  });
+
+  factory LocalBackupSnapshotModel.fromJson(Map<String, dynamic> json) {
+    final rawNote = json['note'] ?? json['Note'];
+    return LocalBackupSnapshotModel(
+      id: (json['id'] ?? json['Id'] ?? '').toString(),
+      createdAtUtc:
+          (json['createdAtUtc'] ?? json['CreatedAtUtc'] ?? '').toString(),
+      kind: (json['kind'] ?? json['Kind'] ?? 'manual').toString(),
+      sizeBytes: parseJsonInt(json['sizeBytes'] ?? json['SizeBytes']),
+      profileCount: parseJsonInt(json['profileCount'] ?? json['ProfileCount']),
+      routineCount: parseJsonInt(json['routineCount'] ?? json['RoutineCount']),
+      permissionCount:
+          parseJsonInt(json['permissionCount'] ?? json['PermissionCount']),
+      isPinned: json['isPinned'] == true || json['IsPinned'] == true,
+      note: rawNote != null && rawNote.toString().trim().isNotEmpty
+          ? rawNote.toString().trim()
+          : null,
+    );
+  }
+}
+
+class LocalBackupCatalogModel {
+  final LocalBackupScheduleSettingsModel settings;
+  final List<LocalBackupSnapshotModel> snapshots;
+  final String? latestSafetySnapshotId;
+
+  const LocalBackupCatalogModel({
+    required this.settings,
+    this.snapshots = const [],
+    this.latestSafetySnapshotId,
+  });
+
+  factory LocalBackupCatalogModel.fromJson(Map<String, dynamic> json) {
+    final rawSettings = json['settings'] ?? json['Settings'];
+    final rawSnapshots =
+        (json['snapshots'] ?? json['Snapshots']) as List? ?? const [];
+    final rawSafety =
+        json['latestSafetySnapshotId'] ?? json['LatestSafetySnapshotId'];
+    return LocalBackupCatalogModel(
+      settings: rawSettings is Map
+          ? LocalBackupScheduleSettingsModel.fromJson(
+              Map<String, dynamic>.from(rawSettings))
+          : const LocalBackupScheduleSettingsModel(),
+      snapshots: rawSnapshots
+          .whereType<Map>()
+          .map((m) =>
+              LocalBackupSnapshotModel.fromJson(Map<String, dynamic>.from(m)))
+          .toList(),
+      latestSafetySnapshotId:
+          rawSafety != null && rawSafety.toString().trim().isNotEmpty
+              ? rawSafety.toString().trim()
+              : null,
+    );
   }
 }
 

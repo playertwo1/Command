@@ -121,6 +121,8 @@ class CommandClient {
   Future<void> pressButton(String profileId, String buttonId, {String gesture = 'tap', bool confirmed = false}) =>
       streamDeck.pressButton(profileId, buttonId, gesture: gesture, confirmed: confirmed);
   Future<List<int>> exportBackup() => streamDeck.exportBackup();
+  Future<BackupRestorePreviewModel> previewBackupImport(List<int> bytes) =>
+      streamDeck.previewBackupImport(bytes);
   Future<BackupImportResult> importBackupDetailed(List<int> bytes, {bool stripPrivileged = false}) =>
       streamDeck.importBackupDetailed(bytes, stripPrivileged: stripPrivileged);
   Future<int> importBackup(List<int> bytes) => streamDeck.importBackup(bytes);
@@ -257,6 +259,46 @@ class CommandClient {
       security.restoreEncryptedBackup(
         envelope,
         passphrase,
+        stripPrivileged: stripPrivileged,
+      );
+  Future<BackupRestorePreviewModel> previewEncryptedBackupRestore(
+    EncryptedBackupEnvelopeModel envelope,
+    String passphrase,
+  ) =>
+      security.previewEncryptedBackupRestore(envelope, passphrase);
+  Future<LocalBackupCatalogModel> getLocalBackupCatalog() =>
+      security.getLocalBackupCatalog();
+  Future<LocalBackupScheduleSettingsModel> updateLocalBackupSettings(
+    LocalBackupScheduleSettingsModel settings,
+  ) =>
+      security.updateLocalBackupSettings(settings);
+  Future<LocalBackupSnapshotModel> triggerLocalBackup({String? note}) =>
+      security.triggerLocalBackup(note: note);
+  Future<LocalBackupSnapshotModel> setLocalBackupPinned(
+    String snapshotId,
+    bool isPinned,
+  ) =>
+      security.setLocalBackupPinned(snapshotId, isPinned);
+  Future<void> deleteLocalBackup(String snapshotId) =>
+      security.deleteLocalBackup(snapshotId);
+  Future<BackupRestorePreviewModel> previewLocalBackupRestore(
+    String snapshotId,
+  ) =>
+      security.previewLocalBackupRestore(snapshotId);
+  Future<EncryptedBackupRestoreResultModel> restoreLocalBackup(
+    String snapshotId, {
+    bool stripPrivileged = false,
+  }) =>
+      security.restoreLocalBackup(
+        snapshotId,
+        stripPrivileged: stripPrivileged,
+      );
+  Future<EncryptedBackupRestoreResultModel> rollbackLocalBackup({
+    String? snapshotId,
+    bool stripPrivileged = false,
+  }) =>
+      security.rollbackLocalBackup(
+        snapshotId: snapshotId,
         stripPrivileged: stripPrivileged,
       );
   Future<UpdateStatusModel> getUpdateStatus() => security.getUpdateStatus();
