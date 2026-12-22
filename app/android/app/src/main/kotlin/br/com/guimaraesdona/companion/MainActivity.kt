@@ -1,10 +1,13 @@
 package br.com.guimaraesdona.companion
 
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import android.system.Os
 import android.system.OsConstants
 import androidx.activity.result.contract.ActivityResultContracts
@@ -100,7 +103,42 @@ class MainActivity : FlutterFragmentActivity() {
                         ?.mapNotNull { it as? String }
                         ?: emptyList()
                     NotificationMirrorConfigStore.saveConfig(this, enabled, packages)
+                    if (!enabled) {
+                        NativeNotificationForwarder.resetConnectionAndCache()
+                    }
                     result.success(null)
+                }
+                "setTarget" -> {
+                    val baseUrl = call.argument<String>("baseUrl")?.trim().orEmpty()
+                    val certPin = call.argument<String>("controlCertificatePin")
+                    val apiKey = call.argument<String>("apiKey")
+                    val acceptLanguage = call.argument<String>("acceptLanguage")?.trim().orEmpty()
+                    val controlCredential = call.argument<String>("controlCredential")
+                    val appContext = applicationContext
+                    worker.execute {
+                        if (baseUrl.isEmpty()) {
+                            NativeNotificationForwarder.clearTarget(appContext)
+                        } else {
+                            NativeNotificationForwarder.updateTarget(
+                                appContext,
+                                MirrorTargetConfig(
+                                    baseUrl = baseUrl,
+                                    controlCertificatePin = certPin,
+                                    apiKey = apiKey,
+                                    acceptLanguage = acceptLanguage.ifEmpty { "pt-BR" },
+                                    controlCredential = controlCredential,
+                                ),
+                            )
+                        }
+                        runOnUiThread { result.success(null) }
+                    }
+                }
+                "clearTarget" -> {
+                    val appContext = applicationContext
+                    worker.execute {
+                        NativeNotificationForwarder.clearTarget(appContext)
+                        runOnUiThread { result.success(null) }
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -127,6 +165,18 @@ class MainActivity : FlutterFragmentActivity() {
                         pinGuardEnabled = pinGuardEnabled,
                     )
                     CommandWidgetProvider.updateWidgets(this)
+                    result.success(null)
+                }
+                "syncDeckCatalog" -> {
+                    val payload = call.arguments as? Map<*, *>
+                    DeckCatalogStore.saveCatalogFromMethodCall(this, payload)
+                    DeckWidgetProvider.updateAllWidgets(this)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        TileService.requestListeningState(
+                            applicationContext,
+                            ComponentName(applicationContext, CommandQuickTileService::class.java),
+                        )
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()
