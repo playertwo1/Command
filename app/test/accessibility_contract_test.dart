@@ -58,6 +58,58 @@ void main() {
   }
 
   final hasNonEmptyTooltip = RegExp(r'\btooltip\s*:\s*(?!null\b|""|\x27\x27)');
+  final hasNonEmptyLabelText =
+      RegExp(r'\blabelText\s*:\s*(?!null\b|""|\x27\x27)');
+  final minTargetDimPattern =
+      RegExp(r'\b(minWidth|minHeight)\s*:\s*([0-9]+(?:\.[0-9]+)?)');
+  final bareFullBodyLoaderPattern = RegExp(
+    r'\bbody\s*:\s*[^,;]*?\bCenter\s*\(\s*child\s*:\s*(?:const\s+)?CircularProgressIndicator\s*\(\s*\)\s*\)',
+    dotAll: true,
+  );
+
+  List<String> findUnlabeledRawTextFields(String source, String filePath) {
+    final normalizedPath = filePath.replaceAll(r'\', '/');
+    if (normalizedPath.endsWith('labeled_text_field.dart')) {
+      return const [];
+    }
+    final violations = <String>[];
+    for (final call in findWidgetCalls(source, 'TextField')) {
+      if (!hasNonEmptyLabelText.hasMatch(call.snippet)) {
+        violations.add('$filePath:${call.line} raw TextField missing labelText');
+      }
+    }
+    return violations;
+  }
+
+  List<String> findUndersizedTargets(String source, String filePath) {
+    final violations = <String>[];
+    for (final widgetName in const ['AccessibleSurface', 'BoxConstraints']) {
+      for (final call in findWidgetCalls(source, widgetName)) {
+        for (final match in minTargetDimPattern.allMatches(call.snippet)) {
+          final dimName = match.group(1)!;
+          final rawValue = match.group(2)!;
+          final value = double.tryParse(rawValue);
+          if (value != null && value < 24) {
+            violations.add(
+              '$filePath:${call.line} $widgetName $dimName $rawValue < 24',
+            );
+          }
+        }
+      }
+    }
+    return violations;
+  }
+
+  List<String> findBareFullBodyLoaders(String source, String filePath) {
+    final violations = <String>[];
+    for (final match in bareFullBodyLoaderPattern.allMatches(source)) {
+      final line = '\n'.allMatches(source.substring(0, match.start)).length + 1;
+      violations.add(
+        '$filePath:$line bare Center(child: CircularProgressIndicator()) body loader',
+      );
+    }
+    return violations;
+  }
 
   test('every IconButton in lib/ specifies a non-empty tooltip', () {
     final violations = <String>[];
@@ -118,4 +170,136 @@ void main() {
     }
     expect(missing, isEmpty, reason: 'Missing translations: ${missing.join(', ')}');
   });
+
+  test(
+    'every raw TextField in lib/ outside labeled_text_field.dart specifies a non-empty labelText',
+    () {
+      final violations = <String>[];
+      for (final file in libDartFiles()) {
+        final source = file.readAsStringSync();
+        violations.addAll(findUnlabeledRawTextFields(source, file.path));
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    },
+  );
+
+  test(
+    'no AccessibleSurface or BoxConstraints target in lib/ drops below 24dp',
+    () {
+      final violations = <String>[];
+      for (final file in libDartFiles()) {
+        final source = file.readAsStringSync();
+        violations.addAll(findUndersizedTargets(source, file.path));
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    },
+  );
+
+  test(
+    'no Scaffold body in lib/ uses a bare Center(child: CircularProgressIndicator()) loader',
+    () {
+      final violations = <String>[];
+      for (final file in libDartFiles()) {
+        final source = file.readAsStringSync();
+        violations.addAll(findBareFullBodyLoaders(source, file.path));
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    },
+  );
+
+  test(
+    'contract detectors reject synthetic unlabeled TextField, undersized target, and bare body loader',
+    () {
+      const syntheticUnlabeledField = '''
+Widget build(BuildContext context) {
+  return const TextField(
+    decoration: InputDecoration(hintText: 'XXXX-XXXX'),
+  );
+}
+''';
+      const syntheticLabeledField = '''
+Widget build(BuildContext context) {
+  return const TextField(
+    decoration: InputDecoration(labelText: 'Code', hintText: 'XXXX-XXXX'),
+  );
+}
+''';
+      expect(
+        findUnlabeledRawTextFields(syntheticUnlabeledField, 'synthetic.dart'),
+        isNotEmpty,
+      );
+      expect(
+        findUnlabeledRawTextFields(syntheticLabeledField, 'synthetic.dart'),
+        isEmpty,
+      );
+
+      const syntheticUndersizedSurface = '''
+Widget build(BuildContext context) {
+  return AccessibleSurface(
+    minWidth: 20,
+    minHeight: 20,
+    onTap: () {},
+    child: const Icon(Icons.add),
+  );
+}
+''';
+      const syntheticUndersizedConstraints = '''
+Widget build(BuildContext context) {
+  return const ConstrainedBox(
+    constraints: BoxConstraints(minWidth: 24, minHeight: 18),
+    child: SizedBox(),
+  );
+}
+''';
+      const syntheticValidTarget = '''
+Widget build(BuildContext context) {
+  return AccessibleSurface(
+    minWidth: 24,
+    minHeight: 24,
+    onTap: () {},
+    child: const Icon(Icons.add),
+  );
+}
+''';
+      expect(
+        findUndersizedTargets(syntheticUndersizedSurface, 'synthetic.dart'),
+        hasLength(2),
+      );
+      expect(
+        findUndersizedTargets(syntheticUndersizedConstraints, 'synthetic.dart'),
+        hasLength(1),
+      );
+      expect(
+        findUndersizedTargets(syntheticValidTarget, 'synthetic.dart'),
+        isEmpty,
+      );
+
+      const syntheticBareLoader = '''
+Widget build(BuildContext context) {
+  return Scaffold(
+    body: _loading
+        ? const Center(child: CircularProgressIndicator())
+        : const SizedBox.shrink(),
+  );
+}
+''';
+      const syntheticAccessibleLoader = '''
+Widget build(BuildContext context) {
+  return Scaffold(
+    body: _loading
+        ? SectionStateView(kind: SectionStateKind.loading, title: 'Loading')
+        : const SizedBox.shrink(),
+  );
+}
+''';
+      expect(
+        findBareFullBodyLoaders(syntheticBareLoader, 'synthetic.dart'),
+        hasLength(1),
+      );
+      expect(
+        findBareFullBodyLoaders(syntheticAccessibleLoader, 'synthetic.dart'),
+        isEmpty,
+      );
+    },
+  );
 }

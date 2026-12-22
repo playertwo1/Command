@@ -295,42 +295,39 @@ class _NotificationMirroringSettingsPageState
       final body = tr(
         'Conceda permissão de acesso às notificações nas configurações do Android para espelhar alertas no Windows.',
       );
-      return AccessibleStatusRegion(
-        announcement: title,
-        child: StatusBanner(
-          key: const Key('notification_permission_card'),
-          tone: StatusBannerTone.warning,
-          icon: Icons.warning_amber_rounded,
-          iconSize: 22,
-          borderRadius: 12,
-          padding: const EdgeInsets.all(14),
+      return StatusBanner(
+        key: const Key('notification_permission_card'),
+        tone: StatusBannerTone.warning,
+        icon: Icons.warning_amber_rounded,
+        iconSize: 22,
+        borderRadius: 12,
+        padding: const EdgeInsets.all(14),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+          children: [
+            AccessibleSectionHeader.card(
+              title: title,
+              titleStyle: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
               ),
-              const SizedBox(height: 4),
-              Text(
-                body,
-                style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              body,
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.tonalIcon(
+                key: const Key('btn_open_notification_access'),
+                onPressed: _openPermissionSettings,
+                icon: const Icon(Icons.settings_outlined, size: 18),
+                label: Text(tr('Conceder acesso às notificações')),
               ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.tonalIcon(
-                  key: const Key('btn_open_notification_access'),
-                  onPressed: _openPermissionSettings,
-                  icon: const Icon(Icons.settings_outlined, size: 18),
-                  label: Text(tr('Conceder acesso às notificações')),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     }
@@ -340,32 +337,29 @@ class _NotificationMirroringSettingsPageState
       final body = tr(
         'Os alertas do celular não serão exibidos até você retomar o espelhamento na bandeja do Windows.',
       );
-      return AccessibleStatusRegion(
-        announcement: title,
-        child: StatusBanner(
-          key: const Key('windows_paused_banner'),
-          tone: StatusBannerTone.warning,
-          icon: Icons.pause_circle_filled_rounded,
-          iconSize: 22,
-          borderRadius: 12,
-          padding: const EdgeInsets.all(14),
+      return StatusBanner(
+        key: const Key('windows_paused_banner'),
+        tone: StatusBannerTone.warning,
+        icon: Icons.pause_circle_filled_rounded,
+        iconSize: 22,
+        borderRadius: 12,
+        padding: const EdgeInsets.all(14),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+          children: [
+            AccessibleSectionHeader.card(
+              title: title,
+              titleStyle: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
               ),
-              const SizedBox(height: 4),
-              Text(
-                body,
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              body,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
         ),
       );
     }
@@ -375,32 +369,29 @@ class _NotificationMirroringSettingsPageState
       final body = tr(
         'Escolha pelo menos um aplicativo abaixo para começar a espelhar notificações para o Windows.',
       );
-      return AccessibleStatusRegion(
-        announcement: title,
-        child: StatusBanner(
-          key: const Key('empty_allowlist_banner'),
-          tone: StatusBannerTone.warning,
-          icon: Icons.warning_amber_rounded,
-          iconSize: 22,
-          borderRadius: 12,
-          padding: const EdgeInsets.all(14),
+      return StatusBanner(
+        key: const Key('empty_allowlist_banner'),
+        tone: StatusBannerTone.warning,
+        icon: Icons.warning_amber_rounded,
+        iconSize: 22,
+        borderRadius: 12,
+        padding: const EdgeInsets.all(14),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+          children: [
+            AccessibleSectionHeader.card(
+              title: title,
+              titleStyle: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
               ),
-              const SizedBox(height: 4),
-              Text(
-                body,
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              body,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
         ),
       );
     }
@@ -504,6 +495,13 @@ class _NotificationMirroringSettingsPageState
     final statusTheme = StatusTheme.of(context);
     final filtered = _filteredApps;
     final statusBanner = _buildUnifiedStatusBanner(theme);
+    final statusAnnouncement = !_permissionGranted
+        ? tr('Acesso às notificações desativado')
+        : _windowsPaused == true
+            ? tr('Espelhamento pausado no Windows')
+            : (_enabled && _allowedPackages.isEmpty)
+                ? tr('Nenhum app permitido')
+                : tr('Acesso às notificações concedido');
 
     return Scaffold(
       appBar: AppBar(
@@ -518,36 +516,42 @@ class _NotificationMirroringSettingsPageState
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? SectionStateView(
+              kind: SectionStateKind.loading,
+              title: tr('Carregando espelhamento de notificações…'),
+            )
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
               children: [
-                if (statusBanner != null) ...[
-                  statusBanner,
-                  const SizedBox(height: 14),
-                ],
-                _buildMasterControlCard(theme, statusTheme),
+                AccessibleStatusRegion(
+                  announcement: statusAnnouncement,
+                  assertiveness: Assertiveness.polite,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (statusBanner != null) ...[
+                        statusBanner,
+                        const SizedBox(height: 14),
+                      ],
+                      _buildMasterControlCard(theme, statusTheme),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        tr('Apps permitidos'),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                AccessibleSectionHeader.section(
+                  title: tr('Apps permitidos'),
+                  titleStyle: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                  trailing: Text(
+                    tr('{count} permitido(s)', {
+                      'count': _allowedPackages.length.toString(),
+                    }),
+                    key: const Key('allowed_apps_count_label'),
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
-                    Text(
-                      tr('{count} permitido(s)', {
-                        'count': _allowedPackages.length.toString(),
-                      }),
-                      key: const Key('allowed_apps_count_label'),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Wrap(
@@ -595,21 +599,18 @@ class _NotificationMirroringSettingsPageState
                 ),
                 const SizedBox(height: 12),
                 if (filtered.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Center(
-                      child: Text(
-                        _installedApps.isEmpty
-                            ? tr(
-                                'Nenhum aplicativo elegível encontrado neste dispositivo.',
-                              )
-                            : _searchQuery.trim().isNotEmpty
-                                ? tr('Nenhum aplicativo corresponde à busca.')
-                                : tr('Nenhum aplicativo permitido ainda.'),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
+                  SectionStateView(
+                    kind: SectionStateKind.empty,
+                    title: _installedApps.isEmpty
+                        ? tr(
+                            'Nenhum aplicativo elegível encontrado neste dispositivo.',
+                          )
+                        : _searchQuery.trim().isNotEmpty
+                            ? tr('Nenhum aplicativo corresponde à busca.')
+                            : tr('Nenhum aplicativo permitido ainda.'),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 24,
+                      horizontal: 12,
                     ),
                   )
                 else

@@ -87,7 +87,10 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Soundboard')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? SectionStateView(
+              kind: SectionStateKind.loading,
+              title: tr('Carregando configurações do Soundboard…'),
+            )
           : Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
