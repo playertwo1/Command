@@ -838,8 +838,9 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                     backgroundColor: _touchToClickEnabled
                                         ? primary.withValues(alpha: 0.3)
                                         : colors.scrim,
-                                    child: IconButton(
+                                    child: AccessibleIconButton(
                                       key: const ValueKey('desktop_mode_toggle_button'),
+                                      toggled: _touchToClickEnabled,
                                       icon: Icon(
                                         _touchToClickEnabled ? Icons.touch_app : Icons.pan_tool_outlined,
                                         color: _touchToClickEnabled ? primary : colors.onScrimMuted,

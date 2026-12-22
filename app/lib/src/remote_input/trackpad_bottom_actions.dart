@@ -9,6 +9,7 @@ class TrackpadBottomActions extends StatefulWidget {
 
   final bool showKeyboardPanel;
   final bool isDragLocked;
+  final bool directTouchMode;
   final VoidCallback onLeftClick;
   final VoidCallback onToggleDragLock;
   final VoidCallback onMiddleClick;
@@ -20,6 +21,7 @@ class TrackpadBottomActions extends StatefulWidget {
     super.key,
     required this.showKeyboardPanel,
     required this.isDragLocked,
+    this.directTouchMode = false,
     required this.onLeftClick,
     required this.onToggleDragLock,
     required this.onMiddleClick,
@@ -100,7 +102,7 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
     final cmd = CommandTheme.of(context);
     final leftFg = widget.isDragLocked ? scheme.onPrimary : scheme.onSurface;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       color: theme.scaffoldBackgroundColor,
       child: Row(
         children: [
@@ -121,7 +123,7 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
                 ),
                 onPressed: widget.onLeftClick,
                 onLongPress: () {
@@ -134,7 +136,7 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(Icons.lock, size: 14, color: leftFg),
-                          const SizedBox(width: 4),
+                          const SizedBox(width: 2),
                           Flexible(
                             child: Text(
                               tr('Arrastando'),
@@ -159,6 +161,38 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
                       ),
               ),
             ),
+          ),
+          const SizedBox(width: 4),
+          AccessibleIconButton.filled(
+            key: const Key('toggle-drag-lock-button'),
+            toggled: widget.isDragLocked,
+            style: IconButton.styleFrom(
+              backgroundColor: widget.isDragLocked
+                  ? scheme.primary
+                  : cmd.elevated,
+              foregroundColor: widget.isDragLocked
+                  ? scheme.onPrimary
+                  : scheme.onSurface,
+              disabledBackgroundColor: cmd.elevated.withValues(alpha: 0.5),
+              disabledForegroundColor: cmd.muted,
+              minimumSize: const Size(44, 44),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(
+                  color: widget.isDragLocked ? scheme.primary : cmd.border,
+                ),
+              ),
+              padding: const EdgeInsets.all(10),
+            ),
+            tooltip: widget.isDragLocked
+                ? tr('Soltar arraste')
+                : tr('Travar arraste'),
+            icon: Icon(
+              widget.isDragLocked ? Icons.lock : Icons.lock_open,
+              size: 20,
+            ),
+            onPressed: widget.directTouchMode ? null : widget.onToggleDragLock,
           ),
           const SizedBox(width: 4),
           IconButton.filled(
@@ -188,8 +222,9 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
             scheme: scheme,
           ),
           const SizedBox(width: 4),
-          IconButton.filled(
+          AccessibleIconButton.filled(
             key: const Key('toggle-keyboard-button'),
+            toggled: widget.showKeyboardPanel,
             style: IconButton.styleFrom(
               backgroundColor:
                   widget.showKeyboardPanel ? scheme.primary : cmd.elevated,
@@ -231,7 +266,7 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
               ),
               onPressed: widget.onRightClick,
               child: Text(

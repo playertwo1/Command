@@ -11,7 +11,6 @@ import 'package:command/src/remote_input/trackpad_header_widgets.dart';
 import 'package:command/src/remote_input/trackpad_keyboard_panel.dart';
 import 'package:command/src/remote_input/trackpad_session_coordinator.dart';
 import 'package:command/src/remote_input/trackpad_surface.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,38 +19,8 @@ export 'trackpad_session_coordinator.dart' show RemoteInputStatus;
 
 final trackpadRouteObserver = RouteObserver<PageRoute<dynamic>>();
 
-class _TrackpadOrientation {
-  static Object? _owner;
-  static bool _updating = false;
-  static bool _dirty = false;
-
-  static void update(Object owner, bool visible) {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-    if (!visible && _owner != owner) return;
-    _owner = visible ? owner : null;
-    _dirty = true;
-    if (_updating) return;
-    _updating = true;
-    unawaited(_drain());
-  }
-
-  static Future<void> _drain() async {
-    try {
-      while (_dirty) {
-        _dirty = false;
-        final target = _owner == null
-            ? const <DeviceOrientation>[] // Command's default: use the platform orientation policy.
-            : const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight];
-        try {
-          await SystemChrome.setPreferredOrientations(target);
-        } on PlatformException {
-          // The responsive layout also works when the platform denies rotation.
-        }
-      }
-    } finally {
-      _updating = false;
-    }
-  }
+class _ToggleDragLockIntent extends Intent {
+  const _ToggleDragLockIntent();
 }
 
 /// Tela de Controle Remoto via Trackpad e Teclado Virtual (Fase R1 + R3 Live Screen).
@@ -152,22 +121,21 @@ class _TrackpadPageState extends State<TrackpadPage>
     }
   }
 
-  @override
-  void didPush() => _TrackpadOrientation.update(this, _route?.isCurrent ?? false);
-
-  @override
-  void didPopNext() => _TrackpadOrientation.update(this, true);
+  static const Map<ShortcutActivator, Intent> _pageShortcuts = {
+    SingleActivator(LogicalKeyboardKey.keyD, control: true, shift: true):
+        _ToggleDragLockIntent(),
+    SingleActivator(LogicalKeyboardKey.keyD, meta: true, shift: true):
+        _ToggleDragLockIntent(),
+  };
 
   @override
   void didPushNext() {
     unawaited(_gestureController.releaseDragLockIfActive());
-    _TrackpadOrientation.update(this, false);
   }
 
   @override
   void didPop() {
     unawaited(_gestureController.releaseDragLockIfActive());
-    _TrackpadOrientation.update(this, false);
   }
 
   @override
@@ -184,7 +152,6 @@ class _TrackpadPageState extends State<TrackpadPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     trackpadRouteObserver.unsubscribe(this);
-    _TrackpadOrientation.update(this, false);
     _gestureController.clearDragLockState();
     _keyboardController.dispose();
     _gestureController.dispose();
@@ -340,30 +307,45 @@ class _TrackpadPageState extends State<TrackpadPage>
         final directTouchMode = _gestureController.directTouchMode;
         final showKeyboardPanel = _keyboardController.showPanel;
 
-        return Scaffold(
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          appBar: TrackpadAppBar(
-            streamEnabled: streamEnabled,
-            directTouchMode: directTouchMode,
-            streamPreset: _streamController.preset,
-            activePc: _sessionCoordinator.activePc,
-            availablePcs: _sessionCoordinator.availablePcs,
-            displays: _sessionCoordinator.displays,
-            selectedDisplayId: _sessionCoordinator.selectedDisplayId,
-            status: _sessionCoordinator.status,
-            onSelectPreset: _sessionCoordinator.setStreamPreset,
-            onToggleStream: _sessionCoordinator.toggleStream,
-            onToggleInputMode: _gestureController.toggleDirectTouchMode,
-            onOpenPresenter: () => unawaited(_openPresenter()),
-            onSelectPc: (pc) {
-              _viewportController.reset();
-              unawaited(_sessionCoordinator.switchPc(pc));
+        return Shortcuts(
+          shortcuts: _pageShortcuts,
+          child: Actions(
+            actions: <Type, Action<Intent>>{
+              _ToggleDragLockIntent: CallbackAction<_ToggleDragLockIntent>(
+                onInvoke: (_) {
+                  unawaited(_gestureController.toggleDragLock());
+                  return null;
+                },
+              ),
             },
-            onSelectDisplay: (display) {
-              _viewportController.reset();
-              _sessionCoordinator.selectDisplay(display.id);
-            },
-          ),
+            child: Focus(
+              autofocus: true,
+              skipTraversal: true,
+              child: Scaffold(
+                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                appBar: TrackpadAppBar(
+                  streamEnabled: streamEnabled,
+                  directTouchMode: directTouchMode,
+                  streamPreset: _streamController.preset,
+                  activePc: _sessionCoordinator.activePc,
+                  availablePcs: _sessionCoordinator.availablePcs,
+                  displays: _sessionCoordinator.displays,
+                  selectedDisplayId: _sessionCoordinator.selectedDisplayId,
+                  status: _sessionCoordinator.status,
+                  announceStatus: !_sessionCoordinator.shouldShowStatusBanner,
+                  onSelectPreset: _sessionCoordinator.setStreamPreset,
+                  onToggleStream: _sessionCoordinator.toggleStream,
+                  onToggleInputMode: _gestureController.toggleDirectTouchMode,
+                  onOpenPresenter: () => unawaited(_openPresenter()),
+                  onSelectPc: (pc) {
+                    _viewportController.reset();
+                    unawaited(_sessionCoordinator.switchPc(pc));
+                  },
+                  onSelectDisplay: (display) {
+                    _viewportController.reset();
+                    _sessionCoordinator.selectDisplay(display.id);
+                  },
+                ),
           body: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -409,6 +391,7 @@ class _TrackpadPageState extends State<TrackpadPage>
                       TrackpadBottomActions(
                         showKeyboardPanel: showKeyboardPanel,
                         isDragLocked: _gestureController.isDragLocked,
+                        directTouchMode: directTouchMode,
                         onLeftClick: _gestureController.handleLeftButtonTap,
                         onToggleDragLock: () => unawaited(_gestureController.toggleDragLock()),
                         onMiddleClick: () => unawaited(_sessionCoordinator.sendMouseClick('middle')),
@@ -434,7 +417,10 @@ class _TrackpadPageState extends State<TrackpadPage>
               },
             ),
           ),
-        );
+        ),
+      ),
+    ),
+  );
       },
     );
   }
