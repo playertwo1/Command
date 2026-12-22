@@ -489,9 +489,13 @@ const Map<String, String> enConfig = {
       '{outputs} audio output(s) muted during the call.',
   'O áudio será restaurado automaticamente ao encerrar a ligação.':
       'Audio will be restored automatically when the call ends.',
+  'Carregando configurações de áudio em ligações…':
+      'Loading call audio settings…',
+  'Não foi possível verificar o PC': 'Could not check the PC',
+  'PC indisponível': 'PC unavailable',
   'Nenhuma ação de áudio selecionada': 'No audio action selected',
-  'Ative pausar mídia ou mutar o PC para que o áudio seja alterado durante ligações.':
-      'Enable pause media or mute PC audio so audio is adjusted during calls.',
+  'Ative "Pausar mídia em reprodução" ou "Mutar saídas de áudio do PC" para que ligações tenham efeito no computador.':
+      'Enable "Pause playing media" or "Mute PC output audio" so incoming calls take effect on your PC.',
   'Ativar pausa de mídia': 'Enable pause media',
   'Mantenha pelo menos uma ação ativada (pausar mídia ou mutar o PC) enquanto o recurso estiver ligado.':
       'Keep at least one action enabled (pause media or mute PC audio) while this feature is on.',

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/config/call_audio_settings_page.dart';
 import 'package:command/src/connection/pc_store.dart';
@@ -149,6 +152,81 @@ void main() {
 
       expect(supported, isFalse);
       expect(service.pcUpdateRequired, isTrue);
+    });
+
+    test(
+        'probePcSupport distinguishes supported, updateRequired, noPairedPc, and unreachable without marking pcUpdateRequired on network error',
+        () async {
+      final adapter = _FakeCallAudioPlatformAdapter();
+
+      // 1. noPairedPc
+      final noPcService = CallAudioService(
+        adapter: adapter,
+        loadCurrentPc: () async => null,
+      );
+      await noPcService.load();
+      final noPcResult = await noPcService.probePcSupport();
+      expect(noPcResult.status, CallAudioPcSupportStatus.noPairedPc);
+      expect(noPcResult.isNoPairedPc, isTrue);
+      expect(noPcService.pcUpdateRequired, isFalse);
+
+      // 2. unreachable (network failure must NOT set pcUpdateRequired)
+      final offlineClient = _MockCommandClient();
+      when(() => offlineClient.getCallAudioState())
+          .thenThrow(const SocketException('Connection refused'));
+      when(() => offlineClient.close(force: any(named: 'force')))
+          .thenReturn(null);
+
+      final offlineService = CallAudioService(
+        adapter: adapter,
+        loadCurrentPc: () async => samplePc(),
+        clientFactory: (_) => offlineClient,
+      );
+      await offlineService.load();
+      final offlineResult = await offlineService.probePcSupport();
+      expect(offlineResult.status, CallAudioPcSupportStatus.unreachable);
+      expect(offlineResult.isUnreachable, isTrue);
+      expect(offlineResult.error, isA<SocketException>());
+      expect(offlineService.pcUpdateRequired, isFalse);
+      // Backwards-compatible checkPcSupport() stays true when not flagged outdated
+      expect(await offlineService.checkPcSupport(), isTrue);
+      expect(offlineService.pcUpdateRequired, isFalse);
+
+      // 3. updateRequired
+      final outdatedClient = _MockCommandClient();
+      when(() => outdatedClient.getCallAudioState())
+          .thenThrow(const CallAudioUnsupportedException());
+      when(() => outdatedClient.close(force: any(named: 'force')))
+          .thenReturn(null);
+
+      final outdatedService = CallAudioService(
+        adapter: adapter,
+        loadCurrentPc: () async => samplePc(),
+        clientFactory: (_) => outdatedClient,
+      );
+      await outdatedService.load();
+      final outdatedResult = await outdatedService.probePcSupport();
+      expect(outdatedResult.status, CallAudioPcSupportStatus.updateRequired);
+      expect(outdatedResult.isUpdateRequired, isTrue);
+      expect(outdatedService.pcUpdateRequired, isTrue);
+
+      // 4. supported clears previously persisted pcUpdateRequired
+      final okClient = _MockCommandClient();
+      when(() => okClient.getCallAudioState())
+          .thenAnswer((_) async => CallAudioPolicyState.inactive);
+      when(() => okClient.close(force: any(named: 'force'))).thenReturn(null);
+
+      final okService = CallAudioService(
+        adapter: adapter,
+        loadCurrentPc: () async => samplePc(),
+        clientFactory: (_) => okClient,
+      );
+      await okService.load();
+      expect(okService.pcUpdateRequired, isTrue);
+      final okResult = await okService.probePcSupport();
+      expect(okResult.status, CallAudioPcSupportStatus.supported);
+      expect(okResult.isSupported, isTrue);
+      expect(okService.pcUpdateRequired, isFalse);
     });
   });
 
@@ -530,6 +608,115 @@ void main() {
         isTrue,
       );
     });
+
+    testWidgets(
+        'refresh shows progress indicators, ignores concurrent taps, and surfaces unreachable PC error without marking PC outdated',
+        (tester) async {
+      final adapter = _FakeCallAudioPlatformAdapter()..permissionGranted = true;
+      final mockClient = _MockCommandClient();
+      var probeCount = 0;
+      Completer<CallAudioPolicyState>? refreshCompleter;
+
+      when(() => mockClient.getCallAudioState()).thenAnswer((_) {
+        probeCount++;
+        if (probeCount == 1) {
+          return Future.value(CallAudioPolicyState.inactive);
+        }
+        refreshCompleter = Completer<CallAudioPolicyState>();
+        return refreshCompleter!.future;
+      });
+      when(() => mockClient.close(force: any(named: 'force'))).thenReturn(null);
+
+      final service = CallAudioService(
+        adapter: adapter,
+        loadCurrentPc: () async => samplePc(),
+        clientFactory: (_) => mockClient,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: CallAudioSettingsPage(service: service),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(probeCount, 1);
+      expect(find.byKey(const Key('call_audio_probe_error_banner')), findsNothing);
+      expect(find.byKey(const Key('call_audio_pc_update_card')), findsNothing);
+
+      // Tap refresh to start an in-flight probe
+      await tester.tap(find.byKey(const Key('btn_refresh_call_audio_status')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(probeCount, 2);
+      expect(find.byKey(const Key('call_audio_refresh_progress')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('btn_refresh_call_audio_status')),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+
+      // Concurrent tap while refreshing must be ignored
+      await tester.tap(find.byKey(const Key('btn_refresh_call_audio_status')));
+      await tester.pump();
+      expect(probeCount, 2);
+
+      // Complete probe with offline error
+      refreshCompleter!.completeError(const SocketException('Host unreachable'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('call_audio_refresh_progress')), findsNothing);
+      expect(find.byKey(const Key('call_audio_probe_error_banner')), findsOneWidget);
+      expect(find.byKey(const Key('call_audio_pc_update_card')), findsNothing);
+      expect(service.pcUpdateRequired, isFalse);
+    });
+
+    testWidgets(
+        'shows warning StatusBanner when enabled with both pauseMedia and muteSystemAudio off',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        CallAudioService.enabledPrefKey: false,
+        CallAudioService.pauseMediaPrefKey: false,
+        CallAudioService.muteSystemAudioPrefKey: false,
+      });
+      final adapter = _FakeCallAudioPlatformAdapter()..permissionGranted = true;
+      final service = CallAudioService(
+        adapter: adapter,
+        loadCurrentPc: () async => null,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: CallAudioSettingsPage(service: service),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('call_audio_noop_policy_banner')), findsNothing);
+
+      // Enable master switch while both actions are off -> warning banner appears
+      await tester.tap(find.byKey(const Key('switch_call_audio_enabled')));
+      await tester.pumpAndSettle();
+
+      expect(service.isEnabled, isTrue);
+      expect(find.byKey(const Key('call_audio_noop_policy_banner')), findsOneWidget);
+
+      // Turn on pause media -> warning banner disappears
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('switch_call_audio_pause_media')),
+        200,
+      );
+      await tester.tap(find.byKey(const Key('switch_call_audio_pause_media')));
+      await tester.pumpAndSettle();
+
+      expect(service.pauseMedia, isTrue);
+      expect(find.byKey(const Key('call_audio_noop_policy_banner')), findsNothing);
+    });
   });
 
   group('AudioPage active-call banner', () {
@@ -717,6 +904,187 @@ void main() {
 
       // Single-row: Resume now sits to the right of the title.
       expect(resumeRect.left, greaterThanOrEqualTo(titleRect.right));
+    });
+
+    for (final config in const [
+      (name: '320x568@1.0x', size: Size(320, 568), textScale: 1.0),
+      (name: '360x640@1.0x', size: Size(360, 640), textScale: 1.0),
+      (name: '360x640@1.5x', size: Size(360, 640), textScale: 1.5),
+    ]) {
+      testWidgets(
+          'renders without overflow and with readable title width at ${config.name}',
+          (tester) async {
+        tester.view.physicalSize = config.size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final mockClient = _MockCommandClient();
+        final signalR = SignalRService();
+        signalR.callAudioState.value = const CallAudioPolicyState(
+          active: true,
+          callState: 'offhook',
+          pausedMediaCount: 2,
+          mutedOutputCount: 1,
+        );
+
+        final controller = HomeController(
+          client: mockClient,
+          signalR: signalR,
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(useMaterial3: true),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(config.textScale),
+              ),
+              child: child!,
+            ),
+            home: AudioPage(
+              controller: controller,
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const Key('active_call_audio_banner')), findsOneWidget);
+        expect(find.byKey(const Key('btn_call_audio_resume_now')), findsOneWidget);
+        expect(find.byKey(const Key('btn_call_audio_dismiss')), findsOneWidget);
+
+        final titleRect = tester.getRect(
+          find.text(tr('Áudio do PC pausado pela ligação')),
+        );
+        expect(titleRect.width, greaterThanOrEqualTo(150.0));
+      });
+    }
+
+    testWidgets(
+        'shows loading indicator and blocks duplicate taps while resume or dismiss is in flight',
+        (tester) async {
+      final mockClient = _MockCommandClient();
+      final resumeCompleter = Completer<CallStateEventResult>();
+      when(() => mockClient.resumeCallAudio())
+          .thenAnswer((_) => resumeCompleter.future);
+      when(() => mockClient.getMediaSessions()).thenAnswer((_) async => []);
+      when(() => mockClient.getOutputs()).thenAnswer((_) async => []);
+
+      final signalR = SignalRService();
+      signalR.callAudioState.value = const CallAudioPolicyState(
+        active: true,
+        callState: 'offhook',
+        pausedMediaCount: 1,
+      );
+
+      final controller = HomeController(
+        client: mockClient,
+        signalR: signalR,
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: AudioPage(
+            controller: controller,
+            isFullscreen: false,
+            onToggleFullscreen: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('btn_call_audio_resume_now')));
+      await tester.pump();
+
+      expect(find.byKey(const Key('call_audio_banner_loading')), findsOneWidget);
+
+      // Duplicate taps on resume and dismiss while in flight are ignored
+      await tester.tap(find.byKey(const Key('btn_call_audio_resume_now')));
+      await tester.tap(find.byKey(const Key('btn_call_audio_dismiss')));
+      await tester.pump();
+
+      verify(() => mockClient.resumeCallAudio()).called(1);
+      verifyNever(() => mockClient.dismissCallAudio());
+
+      resumeCompleter.complete(
+        const CallStateEventResult(
+          accepted: true,
+          action: 'resumed',
+          state: CallAudioPolicyState.inactive,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('active_call_audio_banner')), findsNothing);
+    });
+
+    testWidgets(
+        'surfaces friendlyPcError in audio_command_error_banner when resumeCallAudio or dismissCallAudio fails',
+        (tester) async {
+      final mockClient = _MockCommandClient();
+      when(() => mockClient.resumeCallAudio())
+          .thenThrow(const SocketException('Connection refused'));
+      when(() => mockClient.dismissCallAudio())
+          .thenThrow(TimeoutException('Timed out'));
+
+      final signalR = SignalRService();
+      signalR.callAudioState.value = const CallAudioPolicyState(
+        active: true,
+        callState: 'offhook',
+        pausedMediaCount: 1,
+      );
+
+      final controller = HomeController(
+        client: mockClient,
+        signalR: signalR,
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: AudioPage(
+            controller: controller,
+            isFullscreen: false,
+            onToggleFullscreen: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('audio_command_error_banner')), findsNothing);
+
+      // Failure on resume surfaces friendly error banner
+      await tester.tap(find.byKey(const Key('btn_call_audio_resume_now')));
+      await tester.pumpAndSettle();
+
+      expect(controller.commandError.value, isNotNull);
+      expect(find.byKey(const Key('audio_command_error_banner')), findsOneWidget);
+      expect(
+        find.text(
+          tr('O PC não respondeu. Confira se o Command está aberto nele e se os dois estão na mesma rede.'),
+        ),
+        findsOneWidget,
+      );
+
+      // Clear error banner and verify dismiss failure also surfaces error
+      controller.clearCommandError();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('audio_command_error_banner')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('btn_call_audio_dismiss')));
+      await tester.pumpAndSettle();
+
+      expect(controller.commandError.value, isNotNull);
+      expect(find.byKey(const Key('audio_command_error_banner')), findsOneWidget);
     });
   });
 
