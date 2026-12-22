@@ -1,7 +1,9 @@
 using Command.Actions;
 using Command.Actions.Providers;
+using Command.Hubs;
 using Command.Integrations;
 using Command.Services;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Command
@@ -56,8 +58,19 @@ namespace Command
             services.AddSingleton<ISystemStabilityMonitor, SystemStabilityMonitor>();
             services.AddSingleton<Lib.Input.IRemoteInputInjector, Lib.Input.WindowsRemoteInputInjector>();
             services.AddSingleton<IRemoteControlSessionService, RemoteControlSessionService>();
+            services.AddSingleton<ConnectedDeviceRegistry>(sp =>
+            {
+                var registry = ConnectedDeviceRegistry.Shared;
+                registry.AttachHubContext(sp.GetRequiredService<IHubContext<DeckHub>>());
+                return registry;
+            });
             services.AddSingleton<IClipboardService, WindowsClipboardService>();
             services.AddSingleton<INotificationMirrorService>(NotificationMirrorService.Shared);
+            services.AddSingleton<ICallAudioMediaAdapter, DefaultCallAudioMediaAdapter>();
+            services.AddSingleton<ICallAudioOutputAdapter, DefaultCallAudioOutputAdapter>();
+            services.AddSingleton<ICallAudioBroadcaster, SignalRCallAudioBroadcaster>();
+            services.AddHostedSingleton<CallAudioPolicyService>();
+            services.AddSingleton<ICallAudioPolicyService>(sp => sp.GetRequiredService<CallAudioPolicyService>());
             services.AddSingleton<OperationIdempotencyStore>();
             services.AddSingleton<IsolatedCollectorRunner>();
             services.AddSingleton<NotebookTelemetryService>();

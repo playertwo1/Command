@@ -176,8 +176,10 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(tr('Passos (executados em sequência):'),
-            style: const TextStyle(fontWeight: FontWeight.bold)),
+        AccessibleSectionHeader.section(
+          title: tr('Passos (executados em sequência):'),
+          titleStyle: const TextStyle(fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 8),
         for (var index = 0; index < _steps.length; index++)
           _buildStepCard(index, _steps[index], remote),
