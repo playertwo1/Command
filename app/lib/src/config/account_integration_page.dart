@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -144,6 +145,8 @@ class AccountIntegrationPage extends StatefulWidget {
 class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
   final Map<String, TextEditingController> _ctrls = {};
   AccountIntegrationStatus _status = const AccountIntegrationStatus();
+  bool _loading = true;
+  String? _loadError;
   bool _busy = false;
   Timer? _poll;
 
@@ -157,7 +160,7 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
       _ctrls[f.key] = TextEditingController();
     }
     Injector.get<SignalRService>().listenState(spec.stateEvent);
-    _load(fillFields: true);
+    _load(fillFields: true, initial: true);
   }
 
   @override
@@ -169,18 +172,35 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
     super.dispose();
   }
 
-  Future<void> _load({bool fillFields = false}) async {
+  Future<void> _load({bool fillFields = false, bool initial = false}) async {
+    if (initial && mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
     try {
       final s = await _client.integrations.getAccountIntegration(spec.name);
       if (!mounted) return;
-      setState(() => _status = s);
+      setState(() {
+        _status = s;
+        _loading = false;
+        _loadError = null;
+      });
       if (fillFields) {
         s.fields.forEach((k, v) {
           if (v.isNotEmpty) _ctrls[k]?.text = v;
         });
       }
       _watchLogin();
-    } catch (_) {}
+    } catch (e) {
+      if (initial && mounted) {
+        setState(() {
+          _loading = false;
+          _loadError = friendlyPcError(e);
+        });
+      }
+    }
   }
 
   /// Enquanto o login está no navegador do PC, consulta até ele terminar.
@@ -217,7 +237,7 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
         _snack(tr('Continue o login no navegador do PC.'));
       }
     } catch (e) {
-      _snack(tr('Não foi possível falar com o PC.'));
+      _snack(friendlyPcError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -228,7 +248,8 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
     try {
       final s = await _client.integrations.logoutAccountIntegration(spec.name);
       if (mounted) setState(() => _status = s);
-    } catch (_) {
+    } catch (e) {
+      _snack(friendlyPcError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -240,83 +261,88 @@ class _AccountIntegrationPageState extends State<AccountIntegrationPage> {
         fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
     final connected = _status.connected;
     final redirect = _status.redirectUri;
-    return Scaffold(
-      appBar: AppBar(title: Text(tr(spec.title))),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _statusCard(),
-              if (_status.userCode != null) ...[
-                const SizedBox(height: 12),
-                _deviceCodeCard(),
-              ],
-              const SizedBox(height: 16),
-              IntegrationGuideCard(
-                title: tr('Como configurar'),
-                initiallyExpanded: !_status.configured,
-                steps: [for (final step in spec.steps) tr(step)],
-              ),
-              if (redirect != null) ...[
-                const SizedBox(height: 12),
-                Text(tr('Endereço de retorno (Redirect URI)'), style: muted),
-                const SizedBox(height: 4),
-                Row(children: [
-                  Expanded(
-                    child: SelectableText(redirect,
-                        style: const TextStyle(fontFamily: 'monospace', fontSize: 13)),
-                  ),
-                  IconButton(
-                    tooltip: tr('Copiar'),
-                    icon: const Icon(Icons.copy, size: 18),
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: redirect));
-                      _snack(tr('Copiado.'));
-                    },
-                  ),
-                ]),
-              ],
-              const SizedBox(height: 16),
-              for (final f in spec.fields) ...[
-                TextField(
-                  controller: _ctrls[f.key],
-                  obscureText: f.secret,
-                  decoration: InputDecoration(
-                    labelText: tr(f.label),
-                    hintText: f.secret && _status.configured
-                        ? tr('Guardado no PC (deixe vazio para manter)')
-                        : (f.hint == null ? null : tr(f.hint!)),
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              IntegrationActionRow(
-                busy: _busy,
-                secondaryLabel: (connected || _status.configured)
-                    ? (connected ? tr('Desconectar') : tr('Esquecer'))
-                    : null,
-                secondaryIcon:
-                    (connected || _status.configured) ? Icons.logout : null,
-                onSecondaryPressed:
-                    (connected || _status.configured) ? _logout : null,
-                primaryLabel: connected
-                    ? tr('Conectar de novo')
-                    : tr(spec.connectLabel),
-                primaryIcon: spec.icon,
-                onPrimaryPressed: _connect,
-              ),
-              if (spec.browserLogin) ...[
-                const SizedBox(height: 8),
-                Text(tr('O login abre no navegador do PC, mesmo quando você toca aqui no celular.'),
-                    style: muted),
-              ],
-            ],
-          ),
+    return IntegrationSettingsScaffold(
+      title: tr(spec.title),
+      loading: _loading,
+      errorMessage: _loadError,
+      onRetry: () => _load(fillFields: true, initial: true),
+      children: [
+        _statusCard(),
+        if (_status.userCode != null) ...[
+          const SizedBox(height: 12),
+          _deviceCodeCard(),
+        ],
+        const SizedBox(height: 16),
+        IntegrationGuideCard(
+          title: tr('Como configurar'),
+          initiallyExpanded: !_status.configured,
+          steps: [for (final step in spec.steps) tr(step)],
         ),
-      ),
+        if (redirect != null) ...[
+          const SizedBox(height: 12),
+          Text(tr('Endereço de retorno (Redirect URI)'), style: muted),
+          const SizedBox(height: 4),
+          Row(children: [
+            Expanded(
+              child: SelectableText(
+                redirect,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+              ),
+            ),
+            IconButton(
+              tooltip: tr('Copiar'),
+              icon: const Icon(Icons.copy, size: 18),
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: redirect));
+                _snack(tr('Copiado.'));
+              },
+            ),
+          ]),
+        ],
+        const SizedBox(height: 16),
+        for (final f in spec.fields) ...[
+          if (f.secret)
+            IntegrationSecretField(
+              controller: _ctrls[f.key]!,
+              labelText: tr(f.label),
+              hintText: _status.configured
+                  ? tr('Guardado no PC (deixe vazio para manter)')
+                  : (f.hint == null ? null : tr(f.hint!)),
+            )
+          else
+            LabeledTextField(
+              controller: _ctrls[f.key]!,
+              labelText: tr(f.label),
+              hintText: f.hint == null ? null : tr(f.hint!),
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+              ),
+            ),
+          const SizedBox(height: 12),
+        ],
+        IntegrationActionRow(
+          busy: _busy,
+          secondaryLabel: (connected || _status.configured)
+              ? (connected ? tr('Desconectar') : tr('Esquecer'))
+              : null,
+          secondaryIcon:
+              (connected || _status.configured) ? Icons.logout : null,
+          onSecondaryPressed:
+              (connected || _status.configured) ? _logout : null,
+          primaryLabel: connected
+              ? tr('Conectar de novo')
+              : tr(spec.connectLabel),
+          primaryIcon: spec.icon,
+          onPrimaryPressed: _connect,
+        ),
+        if (spec.browserLogin) ...[
+          const SizedBox(height: 8),
+          Text(
+            tr('O login abre no navegador do PC, mesmo quando você toca aqui no celular.'),
+            style: muted,
+          ),
+        ],
+      ],
     );
   }
 

@@ -58,7 +58,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   late final KeyboardInputQueue _keyboardQueue;
   bool _switchingPc = false;
   Future<void>? _sessionStart;
-  bool _streamEnabled = true;
+  bool _streamEnabled;
   String? _heldMouseButton;
   Timer? _rateLimitSnackBarTimer;
   bool _disposed = false;
@@ -76,6 +76,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     VoidCallback? onInputBlocked,
     Future<List<SavedPc>> Function()? loadPcs,
     Future<SavedPc?> Function()? loadCurrentPc,
+    bool initialStreamEnabled = true,
     this.rateLimitFeedbackCooldown = defaultRateLimitFeedbackCooldown,
     Duration pointerQueueMinDispatchInterval = PointerInputQueue.defaultMinDispatchInterval,
     Duration keyboardQueueMinDispatchInterval = KeyboardInputQueue.defaultMinDispatchInterval,
@@ -87,7 +88,8 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
         _onFeedback = onFeedback,
         _onInputBlocked = onInputBlocked,
         _loadPcs = loadPcs ?? PcStore.load,
-        _loadCurrentPc = loadCurrentPc ?? PcStore.current {
+        _loadCurrentPc = loadCurrentPc ?? PcStore.current,
+        _streamEnabled = initialStreamEnabled {
     _pointerQueue = PointerInputQueue(
       onSendMove: _dispatchMouseMove,
       onSendScroll: _dispatchMouseScroll,

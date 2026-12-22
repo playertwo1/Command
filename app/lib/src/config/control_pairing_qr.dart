@@ -1,4 +1,5 @@
 import 'package:command/src/connection/constants.dart';
+import 'package:command/src/connection/reconnection_fallback_service.dart';
 
 class ControlPairingQr {
   const ControlPairingQr({
@@ -7,6 +8,7 @@ class ControlPairingQr {
     required this.ticket,
     required this.pin,
     this.httpPort = 4787,
+    this.tailscaleIp,
   });
 
   final String ip;
@@ -14,6 +16,7 @@ class ControlPairingQr {
   final int httpPort;
   final String ticket;
   final String pin;
+  final String? tailscaleIp;
 
   static ControlPairingQr? tryParse(String value) {
     final uri = Uri.tryParse(value.trim());
@@ -25,6 +28,7 @@ class ControlPairingQr {
     final params = uri.queryParametersAll;
     if (params.values.any((values) => values.length != 1)) return null;
     final ip = params['ip']?.single;
+    final rawTsIp = params['tsIp']?.single.trim();
     final portText = params['port']?.single;
     final httpPortText = params['httpPort']?.single;
     final ticket = params['ticket']?.single;
@@ -46,12 +50,19 @@ class ControlPairingQr {
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(pin)) {
       return null;
     }
+    final tailscaleIp = (rawTsIp != null &&
+            rawTsIp.isNotEmpty &&
+            rawTsIp.length <= 253 &&
+            ReconnectionFallbackService.isTailscaleIp(rawTsIp))
+        ? rawTsIp
+        : null;
     return ControlPairingQr(
       ip: ip,
       port: port!,
       httpPort: httpPort,
       ticket: ticket,
       pin: pin,
+      tailscaleIp: tailscaleIp,
     );
   }
 }

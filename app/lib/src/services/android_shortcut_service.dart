@@ -13,6 +13,7 @@ enum AndroidShortcutAction {
   openActions,
   openAudio,
   wolSetup,
+  deckButton,
 }
 
 /// Requisição parseada a partir de uma URI de atalho (`command://shortcut/...`).
@@ -21,25 +22,32 @@ class AndroidShortcutRequest {
     required this.action,
     required this.rawUri,
     this.routineId,
+    this.profileId,
+    this.buttonId,
   });
 
   final AndroidShortcutAction action;
   final String rawUri;
   final String? routineId;
+  final String? profileId;
+  final String? buttonId;
 
   @override
   bool operator ==(Object other) =>
       other is AndroidShortcutRequest &&
       other.action == action &&
       other.rawUri == rawUri &&
-      other.routineId == routineId;
+      other.routineId == routineId &&
+      other.profileId == profileId &&
+      other.buttonId == buttonId;
 
   @override
-  int get hashCode => Object.hash(action, rawUri, routineId);
+  int get hashCode =>
+      Object.hash(action, rawUri, routineId, profileId, buttonId);
 
   @override
   String toString() =>
-      'AndroidShortcutRequest(action: $action, routineId: $routineId, rawUri: $rawUri)';
+      'AndroidShortcutRequest(action: $action, routineId: $routineId, profileId: $profileId, buttonId: $buttonId, rawUri: $rawUri)';
 }
 
 /// Faz o parsing de URIs `command://shortcut/<ação>` ou `command://notification/<destino>`.
@@ -53,9 +61,11 @@ AndroidShortcutRequest? parseShortcutUri(String? rawUri) {
   if (uri == null) return null;
 
   // Aceita esquema `command://shortcut/<id>` ou `command://notification/<destino>`
-  // e também o identificador puro (`status_pc`, `capture_screen`, `work_mode`, `wake_on_lan`, `wol_setup`).
+  // e também o identificador puro (`status_pc`, `capture_screen`, `work_mode`, `wake_on_lan`, `wol_setup`, `deck_button`).
   String? actionSlug;
   String? routineId;
+  String? profileId;
+  String? buttonId;
 
   if (uri.hasScheme) {
     if (uri.scheme.toLowerCase() != 'command') return null;
@@ -71,6 +81,7 @@ AndroidShortcutRequest? parseShortcutUri(String? rawUri) {
         'actions' => 'open_actions',
         'audio' => 'open_audio',
         'wol_setup' => 'wol_setup',
+        'deck_button' => 'deck_button',
         _ => null,
       };
     } else if (host == 'status_pc' ||
@@ -79,11 +90,16 @@ AndroidShortcutRequest? parseShortcutUri(String? rawUri) {
         host == 'wake_on_lan' ||
         host == 'wol_setup' ||
         host == 'open_actions' ||
-        host == 'open_audio') {
+        host == 'open_audio' ||
+        host == 'deck_button') {
       actionSlug = host;
     }
     routineId = uri.queryParameters['routineId']?.trim();
     if (routineId != null && routineId.isEmpty) routineId = null;
+    profileId = uri.queryParameters['profileId']?.trim();
+    if (profileId != null && profileId.isEmpty) profileId = null;
+    buttonId = uri.queryParameters['buttonId']?.trim();
+    if (buttonId != null && buttonId.isEmpty) buttonId = null;
   } else {
     actionSlug = trimmed.toLowerCase();
   }
@@ -96,6 +112,7 @@ AndroidShortcutRequest? parseShortcutUri(String? rawUri) {
     'open_actions' || 'actions' => AndroidShortcutAction.openActions,
     'open_audio' || 'audio' => AndroidShortcutAction.openAudio,
     'wol_setup' => AndroidShortcutAction.wolSetup,
+    'deck_button' => AndroidShortcutAction.deckButton,
     _ => null,
   };
 
@@ -105,6 +122,8 @@ AndroidShortcutRequest? parseShortcutUri(String? rawUri) {
     action: action,
     rawUri: trimmed,
     routineId: routineId,
+    profileId: profileId,
+    buttonId: buttonId,
   );
 }
 

@@ -512,6 +512,115 @@ namespace Command.Services
                 nameof(SendSeekAsync),
                 Origin.Interactive);
         }
+
+        /// <summary>
+        /// Pausa todas as sessões GSMTC que estão tocando agora, dentro do portão serializado
+        /// e sem ler capas/propriedades de mídia, mantendo a latência baixa durante ligações.
+        /// Devolve apenas os IDs das sessões que estavam em Playing e aceitaram pausa.
+        /// </summary>
+        public Task<List<string>> PauseAllPlayingSessionsAsync() =>
+            RunAsync(async manager =>
+            {
+                var pausedIds = new List<string>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var session in manager.GetSessions())
+                {
+                    if (!IsPlaying(session)) continue;
+
+                    var id = SafeId(session);
+                    if (string.IsNullOrWhiteSpace(id) || id == "?") continue;
+
+                    try
+                    {
+                        var ok = await session.TryPauseAsync().AsTask().ConfigureAwait(false);
+                        if (ok && seen.Add(id))
+                        {
+                            pausedIds.Add(id);
+                        }
+                    }
+                    catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD)
+                    {
+                        throw;
+                    }
+#pragma warning disable CA1031 // Sessão WinRT pode fechar entre enumeração e TryPauseAsync
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "Mídia: falha ao pausar sessão '{Id}' durante ligação.", id);
+                    }
+#pragma warning restore CA1031
+                }
+                return pausedIds;
+            },
+            new List<string>(),
+            nameof(PauseAllPlayingSessionsAsync),
+            Origin.Interactive,
+            TimeSpan.FromSeconds(4));
+
+        /// <summary>
+        /// Retoma apenas as sessões previamente pausadas pelo Command que ainda existem e
+        /// continuam pausadas (pula sessões fechadas ou retomadas manualmente pelo usuário).
+        /// </summary>
+        public Task<List<string>> ResumeSessionsAsync(IReadOnlyCollection<string> sessionIds)
+        {
+            if (sessionIds == null || sessionIds.Count == 0)
+            {
+                return Task.FromResult(new List<string>());
+            }
+
+            var wanted = new HashSet<string>(
+                sessionIds.Where(id => !string.IsNullOrWhiteSpace(id)),
+                StringComparer.Ordinal);
+            if (wanted.Count == 0)
+            {
+                return Task.FromResult(new List<string>());
+            }
+
+            return RunAsync(async manager =>
+            {
+                var resumedIds = new List<string>();
+                var resumedSet = new HashSet<string>(StringComparer.Ordinal);
+
+                foreach (var session in manager.GetSessions())
+                {
+                    var id = SafeId(session);
+                    if (!wanted.Contains(id) || resumedSet.Contains(id)) continue;
+
+                    // Pula sessões que já voltaram a tocar manualmente durante a ligação.
+                    if (IsPlaying(session)) continue;
+
+                    try
+                    {
+                        var status = session.GetPlaybackInfo().PlaybackStatus;
+                        if (status == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed)
+                        {
+                            continue;
+                        }
+
+                        var ok = await session.TryPlayAsync().AsTask().ConfigureAwait(false);
+                        if (ok && resumedSet.Add(id))
+                        {
+                            resumedIds.Add(id);
+                        }
+                    }
+                    catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD)
+                    {
+                        throw;
+                    }
+#pragma warning disable CA1031 // Sessão WinRT pode fechar entre enumeração e TryPlayAsync
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "Mídia: falha ao retomar sessão '{Id}' após ligação.", id);
+                    }
+#pragma warning restore CA1031
+                }
+
+                return resumedIds;
+            },
+            new List<string>(),
+            nameof(ResumeSessionsAsync),
+            Origin.Interactive,
+            TimeSpan.FromSeconds(4));
+        }
     }
 
     /// <summary>Resultado de um comando de transporte: qual sessão recebeu e como ela ficou.</summary>

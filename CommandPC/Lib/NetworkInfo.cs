@@ -70,6 +70,107 @@ namespace Command.Lib
         }
 
         /// <summary>
+        /// Identifica se o endereço IPv4 pertence à faixa Tailscale/CGNAT (100.64.0.0/10).
+        /// </summary>
+        public static bool IsTailscaleIp(IPAddress? ip)
+        {
+            if (ip is null) return false;
+            if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            if (ip.AddressFamily != AddressFamily.InterNetwork) return false;
+
+            var bytes = ip.GetAddressBytes();
+            return bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127;
+        }
+
+        /// <summary>
+        /// Identifica se a string representa um endereço IPv4 na faixa Tailscale/CGNAT (100.64.0.0/10).
+        /// </summary>
+        public static bool IsTailscaleIp(string? ipv4Address)
+        {
+            if (string.IsNullOrWhiteSpace(ipv4Address) ||
+                !IPAddress.TryParse(ipv4Address.Trim(), out var ip))
+            {
+                return false;
+            }
+
+            return IsTailscaleIp(ip);
+        }
+
+        /// <summary>
+        /// Retorna o endereço IPv4 Tailscale (100.64.0.0/10) de uma interface VPN ativa, se disponível.
+        /// </summary>
+        public static string? GetTailscaleIp()
+        {
+            var snapshots = new List<NetworkInterfaceAddressSnapshot>();
+            try
+            {
+                foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                    if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+
+                    IPInterfaceProperties props;
+                    try { props = nic.GetIPProperties(); }
+                    catch (NetworkInformationException ex)
+                    {
+                        Log.Debug(ex, $"NetworkInfo: falha ao ler propriedades IP de {nic.Name}");
+                        continue;
+                    }
+                    catch (PlatformNotSupportedException ex)
+                    {
+                        Log.Debug(ex, $"NetworkInfo: propriedades IP nao suportadas em {nic.Name}");
+                        continue;
+                    }
+
+                    foreach (var addr in props.UnicastAddresses)
+                    {
+                        if (addr.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        snapshots.Add(new NetworkInterfaceAddressSnapshot(
+                            nic.Name,
+                            nic.Description,
+                            nic.NetworkInterfaceType,
+                            nic.OperationalStatus,
+                            addr.Address.ToString()));
+                    }
+                }
+            }
+            catch (NetworkInformationException ex)
+            {
+                Log.Debug(ex, "NetworkInfo: falha ao enumerar interfaces de rede para Tailscale");
+            }
+            catch (PlatformNotSupportedException ex)
+            {
+                Log.Debug(ex, "NetworkInfo: enumeracao de interfaces nao suportada para Tailscale");
+            }
+
+            return FindTailscaleIp(snapshots);
+        }
+
+        internal sealed record NetworkInterfaceAddressSnapshot(
+            string Name,
+            string Description,
+            NetworkInterfaceType InterfaceType,
+            OperationalStatus OperationalStatus,
+            string Ipv4Address);
+
+        internal static string? FindTailscaleIp(IEnumerable<NetworkInterfaceAddressSnapshot> interfaces)
+        {
+            var candidates =
+                from nic in interfaces
+                where nic.OperationalStatus == OperationalStatus.Up
+                      && nic.InterfaceType != NetworkInterfaceType.Loopback
+                      && ClassifyAdapter(nic.Name, nic.Description, nic.InterfaceType) == NetworkAdapterCategory.Vpn
+                      && IsTailscaleIp(nic.Ipv4Address)
+                let combined = $"{nic.Description} {nic.Name}"
+                let isExplicitTailscale = combined.Contains("tailscale", StringComparison.OrdinalIgnoreCase)
+                orderby isExplicitTailscale descending,
+                        nic.Name ascending
+                select nic.Ipv4Address.Trim();
+
+            return candidates.FirstOrDefault();
+        }
+
+        /// <summary>
         /// Enumera interfaces IPv4 ativas classificadas como LAN fisica, VPN ou virtual,
         /// sempre com o endereco IP mascarado para exibicao segura em diagnosticos.
         /// </summary>
