@@ -30,10 +30,10 @@ class StatusMetricCard extends StatelessWidget {
     this.lastUpdatedAt,
   });
 
-  Color _progressColor(double p, CommandColors colors) {
-    if (p >= 0.9) return colors.danger;
-    if (p >= 0.7) return colors.warning;
-    return colors.success;
+  Color _progressColor(double p, StatusTheme status) {
+    if (p >= 0.9) return status.error; // Vermelho
+    if (p >= 0.7) return status.warning; // Âmbar
+    return status.success; // Verde
   }
 
   String _formatCollectedTime(DateTime dt) {
@@ -46,7 +46,8 @@ class StatusMetricCard extends StatelessWidget {
 
   Widget _buildTempBadge(
     ThemeData theme,
-    CommandColors colors,
+    CommandTheme cmd,
+    StatusTheme status,
     double? temp, {
     required bool muted,
   }) {
@@ -55,27 +56,40 @@ class StatusMetricCard extends StatelessWidget {
         ? '${effectiveTemp.toStringAsFixed(0)}°C'
         : 'N/D';
     final Color color = muted
-        ? theme.colorScheme.onSurfaceVariant
-        : thermalColor(effectiveTemp, colors);
+        ? cmd.muted
+        : thermalColor(effectiveTemp, status);
+    final Color fgColor = StatusTheme.onTintedSurface(
+      color,
+      theme.colorScheme.surface,
+      tintAlpha: 0.15,
+      minRatio: kWcagMinNormalTextContrast,
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.8),
+        border: Border.all(
+          color: ensureMinContrast(
+            color.withValues(alpha: 0.4),
+            theme.colorScheme.surface,
+            minRatio: kWcagMinNonTextContrast,
+          ),
+          width: 0.8,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.thermostat, size: 11, color: color),
+          Icon(Icons.thermostat, size: 11, color: fgColor),
           const SizedBox(width: 2),
           Text(
             text,
-            style: TextStyle(
+            style: cmd.telemetryStyle.copyWith(
               fontSize: 12,
               fontWeight: FontWeight.bold,
-              color: color,
+              color: fgColor,
             ),
           ),
         ],
@@ -86,8 +100,9 @@ class StatusMetricCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = CommandColors.of(context);
-    final mutedColor = theme.colorScheme.onSurfaceVariant;
+    final cmd = CommandTheme.of(context);
+    final status = StatusTheme.of(context);
+    final mutedColor = cmd.muted;
     final displayValue = (!isConnected && lastUpdatedAt == null) ? '--' : value;
     final offlineStatusText = lastUpdatedAt != null
         ? tr('Offline · {time}', {'time': _formatCollectedTime(lastUpdatedAt!)})
@@ -102,15 +117,13 @@ class StatusMetricCard extends StatelessWidget {
       child: Card(
         margin: EdgeInsets.zero,
         elevation: 0,
-        color: isConnected
-            ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35)
-            : theme.colorScheme.surfaceContainerLow,
+        color: isConnected ? cmd.surface : theme.colorScheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(
             color: isConnected
-                ? theme.colorScheme.outlineVariant.withValues(alpha: 0.4)
-                : theme.colorScheme.outlineVariant.withValues(alpha: 0.25),
+                ? cmd.border
+                : cmd.border.withValues(alpha: 0.5),
           ),
         ),
         child: Padding(
@@ -118,6 +131,7 @@ class StatusMetricCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -131,6 +145,8 @@ class StatusMetricCard extends StatelessWidget {
                       children: [
                         Text(
                           title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: isConnected ? null : mutedColor,
@@ -139,7 +155,8 @@ class StatusMetricCard extends StatelessWidget {
                         if (showTempBadge)
                           _buildTempBadge(
                             theme,
-                            colors,
+                            cmd,
+                            status,
                             tempC,
                             muted: !isConnected,
                           ),
@@ -160,10 +177,15 @@ class StatusMetricCard extends StatelessWidget {
                 children: [
                   Text(
                     displayValue,
-                    style: theme.textTheme.headlineSmall?.copyWith(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: cmd.telemetryStyle.copyWith(
+                      fontSize: theme.textTheme.headlineSmall?.fontSize ?? 24,
                       fontWeight: FontWeight.bold,
                       letterSpacing: -0.5,
-                      color: isConnected ? null : mutedColor,
+                      color: isConnected
+                          ? theme.colorScheme.onSurface
+                          : mutedColor,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -183,9 +205,9 @@ class StatusMetricCard extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: progress,
                     minHeight: 5,
-                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                    backgroundColor: cmd.elevated,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      _progressColor(progress, colors),
+                      _progressColor(progress, status),
                     ),
                   ),
                 )

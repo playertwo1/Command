@@ -222,11 +222,17 @@ class MobileNotificationService {
   static const String mediaActionPlayPause = 'media_play_pause';
   static const String mediaActionNext = 'media_next';
 
+  static const String sharePushActionDownload = 'share_push_download';
+  static const String sharePushActionOpenUrl = 'share_push_open_url';
+  static const String sharePushActionCopyUrl = 'share_push_copy_url';
+
+  static const String sharePushPayloadPrefix = 'command://share-push/';
   static const String statusTapPayload = 'command://notification/status';
   static const String actionsTapPayload = 'command://notification/actions';
   static const String audioTapPayload = 'command://notification/audio';
   static const String wolSetupPayload = 'command://shortcut/wol_setup';
   static const String workModeTapPayload = 'command://shortcut/work_mode';
+  static const String deckButtonTapPayload = 'command://shortcut/deck_button';
 
   /// Constrói a URI de deep-link `command://shortcut/work_mode` com `routineId` opcional codificado.
   static String workModePayload({String? routineId}) {
@@ -242,8 +248,32 @@ class MobileNotificationService {
     ).toString();
   }
 
+  /// Constrói a URI de deep-link `command://shortcut/deck_button` com `profileId` e `buttonId`.
+  static String deckButtonPayload({
+    required String profileId,
+    required String buttonId,
+  }) {
+    final trimmedProfile = profileId.trim();
+    final trimmedButton = buttonId.trim();
+    if (trimmedProfile.isEmpty || trimmedButton.isEmpty) {
+      return deckButtonTapPayload;
+    }
+    return Uri(
+      scheme: 'command',
+      host: 'shortcut',
+      path: '/deck_button',
+      queryParameters: {
+        'profileId': trimmedProfile,
+        'buttonId': trimmedButton,
+      },
+    ).toString();
+  }
+
+  final Map<String, SharePushPayload> _sharePushes = {};
+
   void Function(String? payload)? onNotificationTap;
   void Function(String command)? onMediaAction;
+  void Function(String actionId, String? payload)? onSharePushAction;
 
   /// Inicializa o plugin nativo e solicita permissão no Android 13+ quando apropriado.
   Future<bool> initialize({bool requestPermission = true}) async {
@@ -256,6 +286,8 @@ class MobileNotificationService {
           final command = _mediaCommandForActionId(actionId);
           if (command != null) {
             onMediaAction?.call(command);
+          } else if (_isSharePushAction(actionId)) {
+            onSharePushAction?.call(actionId, payload);
           } else {
             onNotificationTap?.call(payload);
           }
@@ -267,6 +299,35 @@ class MobileNotificationService {
       return requestNotificationPermission();
     }
     return permissionGranted;
+  }
+
+  static bool _isSharePushAction(String actionId) =>
+      actionId == sharePushActionDownload ||
+      actionId == sharePushActionOpenUrl ||
+      actionId == sharePushActionCopyUrl;
+
+  void registerSharePush(SharePushPayload push) {
+    if (push.pushId.isEmpty) return;
+    _sharePushes[push.pushId] = push;
+    if (_sharePushes.length > 64) {
+      _sharePushes.remove(_sharePushes.keys.first);
+    }
+  }
+
+  SharePushPayload? getSharePush(String pushId) => _sharePushes[pushId];
+
+  static String sharePushPayloadUri(SharePushPayload push) =>
+      '$sharePushPayloadPrefix${push.kind}/${push.pushId}';
+
+  static String? parseSharePushIdFromPayload(String? payload) {
+    if (payload == null || !payload.startsWith(sharePushPayloadPrefix)) {
+      return null;
+    }
+    final rest = payload.substring(sharePushPayloadPrefix.length);
+    final slash = rest.indexOf('/');
+    if (slash < 0 || slash >= rest.length - 1) return null;
+    final id = rest.substring(slash + 1).trim();
+    return id.isEmpty ? null : id;
   }
 
   /// Solicita a permissão `POST_NOTIFICATIONS` no Android 13+ e degrada de forma segura se negada.
@@ -391,6 +452,85 @@ class MobileNotificationService {
         payload: effectivePayload,
       ),
     );
+  }
+
+  /// Dispara notificação acionável para arquivo ou link enviado do PC para o celular.
+  /// Sanitiza todos os textos e rejeita links fora dos esquemas http/https.
+  bool notifySharePush(SharePushPayload push) {
+    if (!notificationsEnabled) return false;
+    if (push.pushId.isEmpty) return false;
+
+    final host = push.senderHost.trim().isNotEmpty ? push.senderHost.trim() : 'PC';
+    final payloadUri = sharePushPayloadUri(push);
+
+    late final String rawTitle;
+    late final String rawBody;
+    late final List<NotificationActionItem> actions;
+
+    if (push.isFile) {
+      final name = (push.fileName ?? '').trim();
+      if (name.isEmpty || (push.token ?? '').trim().isEmpty) return false;
+      rawTitle = tr('Arquivo recebido de {host}', {'host': host});
+      rawBody = push.sizeBytes != null
+          ? '$name (${push.formattedSize})'
+          : name;
+      actions = [
+        NotificationActionItem(
+          id: sharePushActionDownload,
+          title: tr('Baixar'),
+          showsUserInterface: true,
+        ),
+      ];
+    } else if (push.isUrl) {
+      if (!push.hasValidHttpUrl) return false;
+      rawTitle = tr('Link recebido de {host}', {'host': host});
+      rawBody = push.url!.trim();
+      actions = [
+        NotificationActionItem(
+          id: sharePushActionOpenUrl,
+          title: tr('Abrir'),
+          showsUserInterface: true,
+        ),
+        NotificationActionItem(
+          id: sharePushActionCopyUrl,
+          title: tr('Copiar'),
+          showsUserInterface: false,
+        ),
+      ];
+    } else {
+      return false;
+    }
+
+    registerSharePush(push);
+
+    final safeTitle = sanitizeNotificationText(rawTitle);
+    final safeBody = sanitizeNotificationText(rawBody);
+
+    dispatchedNotifications.add({
+      'channel': channelTransferJobs,
+      'title': safeTitle,
+      'message': safeBody,
+      'payload': payloadUri,
+      'kind': push.kind,
+      'pushId': push.pushId,
+      'timestamp': DateTime.now().toIso8601String(),
+    });
+
+    if (!permissionGranted) return true;
+    unawaited(
+      _dispatchOsNotification(
+        id: _nextId++,
+        channelId: channelTransferJobs,
+        channelName: tr('Transferências e Ações'),
+        channelDescription: tr('Conclusão de transferências de arquivos, rotinas e ações rápidas.'),
+        title: safeTitle,
+        body: safeBody,
+        highImportance: true,
+        payload: payloadUri,
+        actions: actions,
+      ),
+    );
+    return true;
   }
 
   /// Exibe ou atualiza a notificação de controles de mídia do PC enquanto o SignalR estiver conectado.

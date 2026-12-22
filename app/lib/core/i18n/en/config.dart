@@ -117,6 +117,8 @@ const Map<String, String> enConfig = {
       'Forget "{pcName}"? Pairing credentials for this PC will be erased and you will need to pair again to reconnect.',
   'Para acrescentar outro PC, pareie com o QR dele (ou digite o IP abaixo).':
       'To add another PC, pair with its QR code (or type the IP below).',
+  'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.':
+      'To add another PC, pair with the QR code shown in the Windows tray.',
   'Nome do PC': 'PC name',
   'Cancelar': 'Cancel',
   'Salvar': 'Save',
@@ -344,6 +346,7 @@ const Map<String, String> enConfig = {
   'Escaneie o novo QR no PC para ativar HTTPS':
       'Scan the new QR on the PC to enable HTTPS',
   'Re-parear com QR': 'Re-pair with QR',
+  'Segurança e Integridade': 'Security and Integrity',
   'Espelhamento de Notificações': 'Notification Mirroring',
   'Enviar notificações de apps escolhidos para o Windows':
       'Send notifications from selected apps to Windows',
@@ -376,8 +379,30 @@ const Map<String, String> enConfig = {
   'Nenhum aplicativo elegível encontrado neste dispositivo.':
       'No eligible apps found on this device.',
   'Nenhum aplicativo corresponde à busca.': 'No apps match your search.',
-  'Para acrescentar outro PC, pareie com o QR exibido na bandeja do Windows.':
-      'To add another PC, pair with the QR code shown in the Windows tray.',
+  'Nenhum aplicativo permitido ainda.': 'No allowed apps yet.',
+  'Espelhamento pausado no Windows': 'Mirroring paused on Windows',
+  'Os alertas do celular não serão exibidos até você retomar o espelhamento na bandeja do Windows.':
+      'Phone alerts will not be shown until you resume mirroring in the Windows tray.',
+  'Nenhum app permitido': 'No apps allowed',
+  'Escolha pelo menos um aplicativo abaixo para começar a espelhar notificações para o Windows.':
+      'Choose at least one app below to start mirroring notifications to Windows.',
+  'Enviar notificação de teste': 'Send test notification',
+  'Enviando notificação de teste…': 'Sending test notification…',
+  'Notificação de teste': 'Test notification',
+  'O espelhamento de notificações está funcionando no Windows.':
+      'Notification mirroring is working on Windows.',
+  'Notificação de teste exibida no Windows.':
+      'Test notification displayed on Windows.',
+  'Espelhamento pausado no Windows. Retome na bandeja do Windows para ver alertas.':
+      'Mirroring is paused on Windows. Resume it in the Windows tray to see alerts.',
+  'Notificação de teste enviada ({status}).':
+      'Test notification sent ({status}).',
+  'Não foi possível conectar ao PC para enviar a notificação de teste.':
+      'Could not connect to the PC to send the test notification.',
+  'Ativação não concluída. Conceda o acesso às notificações do Android para ativar o espelhamento.':
+      'Activation was not completed. Grant Android notification access to enable mirroring.',
+  'Todos': 'All',
+  'Permitidos': 'Allowed',
   'Atualizar IP': 'Update IP',
   'Informe o novo IP local ou Tailscale de "{pcName}". O app validará o certificado fixado antes de salvar.':
       'Enter the new local or Tailscale IP for "{pcName}". The app will verify the pinned certificate before saving.',
@@ -388,4 +413,56 @@ const Map<String, String> enConfig = {
   'Não foi possível atualizar o IP deste PC. Pareie novamente pelo QR.':
       'Could not update this PC\'s IP. Pair again via QR.',
   'IP atualizado para {ip} com sucesso.': 'IP updated to {ip} successfully.',
+
+  // Call Audio Policy (Android -> Windows)
+  'Pausar áudio do PC em ligações': 'Pause PC audio on calls',
+  'Pausar mídia ou mutar o PC automaticamente ao receber ligações':
+      'Automatically pause media or mute PC audio during phone calls',
+  'O Command lê apenas o estado da ligação (tocando, atendida ou encerrada) para pausar ou mutar o áudio do PC. Números de telefone, contatos, registros de chamadas e áudio nunca são lidos nem enviados.':
+      'Command reads only call state (ringing, answered, or ended) to pause or mute PC audio. Phone numbers, contacts, call logs, and call audio are never read or transmitted.',
+  'Permissão de estado do telefone concedida': 'Phone state permission granted',
+  'Permissão de estado do telefone necessária': 'Phone state permission required',
+  'O Android permite que o Command detecte quando uma ligação começa ou termina.':
+      'Android allows Command to detect when a phone call starts or ends.',
+  'Conceda a permissão de telefone para detectar o início e o fim de ligações celulares.':
+      'Grant phone state permission to detect when cellular calls start and end.',
+  'Gerenciar permissão no Android': 'Manage permission in Android',
+  'Conceder permissão': 'Grant permission',
+  'Conceda a permissão de estado do telefone para pausar o áudio do PC durante ligações.':
+      'Grant phone state permission to pause PC audio during calls.',
+  'Abrir configurações': 'Open settings',
+  'Não foi possível abrir as configurações do aplicativo no Android.':
+      'Could not open Android app settings.',
+  'Conceda a permissão de estado do telefone para ativar a pausa automática em ligações.':
+      'Grant phone state permission to enable automatic pause during calls.',
+  'Atualização do Command no PC necessária': 'Command PC update required',
+  'O PC pareado está executando uma versão anterior sem suporte à política de áudio em ligações. Atualize o Command no Windows para usar este recurso.':
+      'Your paired PC is running an older version without call-audio policy support. Update Command on Windows to use this feature.',
+  'Pausado até conceder novamente a permissão de estado do telefone no Android.':
+      'Paused until Android phone state permission is granted again.',
+  'Envia eventos de início e fim de ligação para o PC pareado na rede local.':
+      'Sends call start and end events to your paired PC on the local network.',
+  'Quando pausar o áudio': 'When to pause audio',
+  'Ao tocar': 'When ringing',
+  'Ao atender': 'When answered',
+  'Pausar mídia em reprodução': 'Pause playing media',
+  'Pausa players ativos no Windows (como Spotify e YouTube) sem alterar sessões já pausadas.':
+      'Pauses playing Windows media players (such as Spotify and YouTube) without modifying already paused sessions.',
+  'Mutar saídas de áudio do PC': 'Mute PC output audio',
+  'Silencia saídas de áudio ativas durante a ligação e desmuta apenas as que estavam ativas.':
+      'Mutes active output devices during calls and unmutes only those that were unmuted.',
+  'Retomar ao encerrar a ligação': 'Auto-resume when call ends',
+  'Restaura automaticamente apenas as sessões pausadas e saídas mutadas pelo Command.':
+      'Automatically restores only the media sessions paused and outputs muted by Command.',
+  'Áudio do PC pausado pela ligação': 'PC audio paused for call',
+  'Retomar agora': 'Resume now',
+  'Dispensar aviso': 'Dismiss banner',
+  '{media} mídia(s) pausada(s) e {outputs} saída(s) mutada(s).':
+      '{media} media session(s) paused and {outputs} output(s) muted.',
+  '{media} mídia(s) pausada(s) durante a ligação.':
+      '{media} media session(s) paused during the call.',
+  '{outputs} saída(s) de áudio mutada(s) durante a ligação.':
+      '{outputs} audio output(s) muted during the call.',
+  'O áudio será restaurado automaticamente ao encerrar a ligação.':
+      'Audio will be restored automatically when the call ends.',
 };

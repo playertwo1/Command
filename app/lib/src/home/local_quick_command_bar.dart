@@ -153,6 +153,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
 
   BiometricGuardService get _guard =>
       widget.guardService ?? BiometricGuardService.instance;
+
   @override
   void dispose() {
     _controller.dispose();
@@ -170,14 +171,9 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
       await _confirmAndExecute(action);
     } else {
       if (mounted) {
-        final colors = CommandColors.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              tr('Comando não reconhecido localmente: "{text}"', {'text': text}),
-              style: TextStyle(color: colors.foreground),
-            ),
-            backgroundColor: colors.elevated,
+            content: Text(tr('Comando não reconhecido localmente: "{text}"', {'text': text})),
           ),
         );
       }
@@ -189,22 +185,18 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
       final confirmed = await showDialog<bool>(
         context: dialogHostContext,
         builder: (ctx) {
+          final cmd = CommandTheme.of(ctx);
           final scheme = Theme.of(ctx).colorScheme;
-          final colors = CommandColors.of(ctx);
-          final metadataTextColor = ensureMinContrast(
-            colors.muted,
-            colors.shell,
-            minRatio: kWcagMinNormalTextContrast,
-          );
           return AlertDialog(
-            backgroundColor: colors.surface,
+            backgroundColor: cmd.surface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: cmd.border),
             ),
             title: Text(
               tr('Confirmar Ação Rápida'),
               style: TextStyle(
-                color: colors.foreground,
+                color: scheme.onSurface,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -223,29 +215,36 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                 const SizedBox(height: 8),
                 Text(
                   action.reason,
-                  style: TextStyle(color: colors.muted, fontSize: 14),
+                  style: TextStyle(color: cmd.muted, fontSize: 14),
                 ),
                 const SizedBox(height: 12),
                 Text(
                   tr('PC-alvo: {targetPcName}', {
                     'targetPcName': widget.targetPcName,
                   }),
-                  style: TextStyle(color: colors.muted, fontSize: 13),
+                  style: TextStyle(color: cmd.muted, fontSize: 13),
                 ),
                 const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: colors.shell,
+                    color: cmd.elevated,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: colors.border),
+                    border: Border.all(color: cmd.border),
                   ),
                   child: Text(
                     tr('Ação: {actionType} | Alvo: {targetId}', {
                       'actionType': action.actionType,
                       'targetId': action.targetId,
                     }),
-                    style: TextStyle(color: metadataTextColor, fontSize: 12),
+                    style: cmd.telemetryStyle.copyWith(
+                      color: ensureMinContrast(
+                        cmd.muted,
+                        cmd.elevated,
+                        minRatio: kWcagMinNormalTextContrast,
+                      ),
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],
@@ -255,7 +254,7 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                 onPressed: () => Navigator.of(ctx).pop(false),
                 child: Text(
                   tr('Cancelar'),
-                  style: TextStyle(color: colors.muted),
+                  style: TextStyle(color: cmd.muted),
                 ),
               ),
               ElevatedButton(
@@ -335,12 +334,12 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
 
   @override
   Widget build(BuildContext context) {
+    final cmd = CommandTheme.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final colors = CommandColors.of(context);
     final suggestions = QuickCommandParser.localizedSuggestions();
     final chipLabelColor = ensureMinContrast(
-      colors.muted,
-      colors.elevated,
+      cmd.muted,
+      cmd.elevated,
       minRatio: kWcagMinNormalTextContrast,
     );
 
@@ -351,9 +350,9 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: colors.surface,
+            color: cmd.surface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: colors.border),
+            border: Border.all(color: cmd.border),
           ),
           child: Row(
             children: [
@@ -366,12 +365,12 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                   hintText: tr(
                     'Comando rápido (ex: abrir obsidian, capturar tela)...',
                   ),
-                  style: TextStyle(color: colors.foreground, fontSize: 14),
+                  style: TextStyle(color: scheme.onSurface, fontSize: 14),
                   decoration: InputDecoration(
                     labelStyle: TextStyle(
                       color: ensureMinContrast(
-                        colors.muted,
-                        colors.surface,
+                        cmd.muted,
+                        cmd.surface,
                         minRatio: kWcagMinNormalTextContrast,
                       ),
                       fontSize: 12,
@@ -382,8 +381,8 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                     ),
                     hintStyle: TextStyle(
                       color: ensureMinContrast(
-                        colors.muted,
-                        colors.surface,
+                        cmd.muted,
+                        cmd.surface,
                         minRatio: kWcagMinNormalTextContrast,
                       ),
                       fontSize: 13,
@@ -427,10 +426,10 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
               for (int i = 0; i < suggestions.length; i++) ...[
                 if (i > 0) const SizedBox(width: 8),
                 Material(
-                  color: colors.elevated,
+                  color: cmd.elevated,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
-                    side: BorderSide(color: colors.border),
+                    side: BorderSide(color: cmd.border),
                   ),
                   child: InkWell(
                     key: Key('quick_command_chip_$i'),

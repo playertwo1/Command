@@ -32,9 +32,11 @@ class CommandClient {
   late final PowerClient power = PowerClient(transport);
   late final SecurityUpdatesClient security = SecurityUpdatesClient(transport);
   late final RemoteInputClient remoteInput = RemoteInputClient(transport);
+  late final ClipboardClient clipboard = ClipboardClient(transport);
   late final PairingClient pairing = PairingClient(transport);
   late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
+  late final CallAudioClient callAudio = CallAudioClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
       : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -175,6 +177,10 @@ class CommandClient {
       transfers.downloadNestedFile(relativePath, deviceId: deviceId, offset: offset, length: length);
   Future<FileDownloadData> downloadOutboundFile(String fileName, {String? deviceId, int? offset, int? length}) =>
       transfers.downloadOutboundFile(fileName, deviceId: deviceId, offset: offset, length: length);
+  Future<SharePushPayload> pushShareToPhone({required String kind, String? filePath, String? url, String? deviceId}) =>
+      transfers.pushShareToPhone(kind: kind, filePath: filePath, url: url, deviceId: deviceId);
+  Future<FileDownloadData> downloadPushedFile(String token, {String? fileName, String? deviceId}) =>
+      transfers.downloadPushedFile(token, fileName: fileName, deviceId: deviceId);
   Future<List<DestinationFolder>> listDestinations() => transfers.listDestinations();
   Future<UploadTransferResult> uploadInboundFile({required String fileName, required Uint8List bytes, String? expectedSha256, String? requestId, String? deviceId, String rootId = 'inbound', String? conflictPolicy}) =>
       transfers.uploadInboundFile(fileName: fileName, bytes: bytes, expectedSha256: expectedSha256, requestId: requestId, deviceId: deviceId, rootId: rootId, conflictPolicy: conflictPolicy);
@@ -239,6 +245,11 @@ class CommandClient {
   Future<void> sendKeyInput(String key, {String? deviceId}) => remoteInput.sendKeyInput(key, deviceId: deviceId);
   Future<void> sendTextInput(String text, {String? deviceId}) => remoteInput.sendTextInput(text, deviceId: deviceId);
 
+  // ---- Clipboard ----
+  Future<ClipboardPayload> getClipboardText() => clipboard.getClipboardText();
+  Future<ClipboardWriteResult> setClipboardText(String text, {bool openUrl = false}) =>
+      clipboard.setClipboardText(text, openUrl: openUrl);
+
   // ---- Pairing ----
   Future<PairingSession> createPairingSession() => pairing.createPairingSession();
   Future<PairingSessionStatus> getPairingSessionStatus(String sessionId) =>
@@ -249,4 +260,16 @@ class CommandClient {
     MirroredNotificationPayload payload,
   ) =>
       notifications.mirrorNotification(payload);
+  Future<NotificationMirrorStatus> getMirrorStatus() =>
+      notifications.getMirrorStatus();
+
+  // ---- Call Audio Policy ----
+  Future<CallStateEventResult> sendCallState(CallStateEventPayload payload) =>
+      callAudio.sendCallState(payload);
+  Future<CallAudioPolicyState> getCallAudioState() =>
+      callAudio.getCallAudioState();
+  Future<CallStateEventResult> resumeCallAudio() =>
+      callAudio.resumeCallAudio();
+  Future<CallStateEventResult> dismissCallAudio() =>
+      callAudio.dismissCallAudio();
 }

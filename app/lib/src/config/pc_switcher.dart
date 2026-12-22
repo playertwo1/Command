@@ -47,36 +47,58 @@ Future<void> switchToPc(BuildContext context, SavedPc pc) async {
   }
 }
 
-/// Pede o nome do PC (nome do Windows) e guarda, se o PC ainda tem o nome provisório.
-Future<void> fetchPcName(SavedPc pc) async {
-  if (pc.name != pc.ip && pc.name != 'PC') return;
+/// Pede o nome e os endereços conhecidos do PC (`GET /api/system/info`), atualizando
+/// o nome provisório (se aplicável) e os campos `lanIp` / `tailscaleIp` via pin validado.
+Future<void> fetchPcName(SavedPc pc, {Dio? dioClient}) async {
   if (!kIsWeb && !pc.hasPinnedControl) return;
 
-  Dio? dio;
+  final shouldRename = pc.name == pc.ip || pc.name == 'PC';
+  Dio? ownedDio;
   try {
-    final options = BaseOptions(
-      connectTimeout: const Duration(seconds: 3),
-      receiveTimeout: const Duration(seconds: 3),
-      headers: pc.hasPinnedControl
-          ? {'Authorization': 'Bearer ${pc.controlCredential}'}
-          : {if (pc.apiKey != null) 'X-API-Key': pc.apiKey},
-    );
-    if (!kIsWeb && pc.hasPinnedControl) {
-      final config = PinnedTlsConfig.tryFromBaseUrl(
-        pc.baseUrl,
-        pc.controlCertificatePin,
-      );
-      if (config == null) return;
-      dio = createPinnedDio(config, options: options);
+    final Dio dio;
+    if (dioClient != null) {
+      dio = dioClient;
     } else {
-      dio = Dio(options);
+      final options = BaseOptions(
+        connectTimeout: const Duration(seconds: 3),
+        receiveTimeout: const Duration(seconds: 3),
+        headers: pc.hasPinnedControl
+            ? {'Authorization': 'Bearer ${pc.controlCredential}'}
+            : {if (pc.apiKey != null) 'X-API-Key': pc.apiKey},
+      );
+      if (!kIsWeb && pc.hasPinnedControl) {
+        final config = PinnedTlsConfig.tryFromBaseUrl(
+          pc.baseUrl,
+          pc.controlCertificatePin,
+        );
+        if (config == null) return;
+        ownedDio = createPinnedDio(config, options: options);
+      } else {
+        ownedDio = Dio(options);
+      }
+      dio = ownedDio;
     }
     final r = await dio.get('${pc.baseUrl}/api/system/info');
-    final name = (r.data is Map) ? r.data['name'] as String? : null;
-    if (name != null && name.isNotEmpty) await PcStore.rename(pc.id, name);
+    if (r.data is! Map) return;
+    final data = Map<String, dynamic>.from(r.data as Map);
+    final name = data['name'] as String?;
+    if (shouldRename && name != null && name.isNotEmpty) {
+      await PcStore.rename(pc.id, name);
+    }
+    final lanIp = data['lanIp'] as String?;
+    final tailscaleIp = data['tailscaleIp'] as String?;
+    if ((lanIp != null && lanIp.trim().isNotEmpty) ||
+        (tailscaleIp != null && tailscaleIp.trim().isNotEmpty)) {
+      await PcStore.refreshAddressesIfIdentityMatches(
+        pcId: pc.id,
+        certPin: pc.controlCertificatePin,
+        lanIp: lanIp,
+        tailscaleIp: tailscaleIp,
+      );
+    }
   } catch (_) {
   } finally {
-    dio?.close(force: true);
+    ownedDio?.close(force: true);
   }
 }
 

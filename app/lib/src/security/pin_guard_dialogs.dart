@@ -3,15 +3,9 @@ import 'package:command/src/services/biometric_guard_service.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-Color _onDialogBg(Color color, Color dialogBg) => ensureMinContrast(
-      color,
-      dialogBg,
-      minRatio: kWcagMinNormalTextContrast,
-    );
-
 InputDecoration _pinInputDecoration(
-  CommandColors colors,
-  Color accentOnSurface, {
+  CommandTheme cmd,
+  ColorScheme scheme, {
   String? labelText,
   String? hintText,
   String? counterText,
@@ -20,34 +14,41 @@ InputDecoration _pinInputDecoration(
   return InputDecoration(
     labelText: labelText,
     labelStyle: labelText != null
-        ? TextStyle(color: colors.muted, fontSize: 13)
+        ? TextStyle(color: cmd.muted, fontSize: 13)
         : null,
     hintText: hintText,
     hintStyle: hintText != null
-        ? TextStyle(color: colors.muted.withValues(alpha: 0.7))
+        ? TextStyle(color: cmd.muted.withValues(alpha: 0.6))
         : null,
     filled: true,
-    fillColor: colors.elevated,
+    fillColor: cmd.elevated,
     counterText: counterText,
     errorText: errorText,
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: colors.border),
+      borderSide: BorderSide(color: cmd.border),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: cmd.border),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
       borderSide: BorderSide(
-        color: accentOnSurface,
+        color: scheme.primary,
         width: 2,
       ),
     ),
   );
 }
 
-ButtonStyle _pinPrimaryButtonStyle(Color backgroundColor) {
+ButtonStyle _pinPrimaryButtonStyle(
+  Color backgroundColor,
+  Color foregroundColor,
+) {
   return ElevatedButton.styleFrom(
     backgroundColor: backgroundColor,
-    foregroundColor: bestForegroundColor(backgroundColor),
+    foregroundColor: foregroundColor,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(8),
     ),
@@ -55,14 +56,14 @@ ButtonStyle _pinPrimaryButtonStyle(Color backgroundColor) {
 }
 
 Widget _pinCancelButton(
-  CommandColors colors, {
+  CommandTheme cmd, {
   required VoidCallback? onPressed,
 }) {
   return TextButton(
     onPressed: onPressed,
     child: Text(
       tr('Cancelar'),
-      style: TextStyle(color: colors.muted),
+      style: TextStyle(color: cmd.muted),
     ),
   );
 }
@@ -88,12 +89,13 @@ class _PinGuardDialogShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = CommandColors.of(context);
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
-      backgroundColor: colors.shell,
+      backgroundColor: cmd.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colors.border, width: 1.5),
+        side: BorderSide(color: cmd.border, width: 1.5),
       ),
       title: Row(
         children: [
@@ -114,7 +116,7 @@ class _PinGuardDialogShell extends StatelessWidget {
             child: Text(
               title,
               style: TextStyle(
-                color: colors.foreground,
+                color: scheme.onSurface,
                 fontWeight: FontWeight.bold,
                 fontSize: titleFontSize,
               ),
@@ -185,15 +187,12 @@ class _PinVerifyDialogState extends State<PinVerifyDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = CommandColors.of(context);
-    final accentOnSurface = _onDialogBg(
-      StatusTheme.of(context).accent,
-      colors.shell,
-    );
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     return _PinGuardDialogShell(
       icon: Icons.shield_outlined,
       iconSize: 24,
-      accentColor: accentOnSurface,
+      accentColor: scheme.primary,
       title: tr('Guardião de Segurança'),
       titleFontSize: 18,
       contentChildren: [
@@ -202,7 +201,7 @@ class _PinVerifyDialogState extends State<PinVerifyDialog> {
             'actionTitle': widget.actionTitle,
           }),
           style: TextStyle(
-            color: accentOnSurface,
+            color: scheme.primary,
             fontWeight: FontWeight.w600,
             fontSize: 14,
           ),
@@ -210,7 +209,7 @@ class _PinVerifyDialogState extends State<PinVerifyDialog> {
         const SizedBox(height: 12),
         Text(
           tr('Digite seu PIN de 4 dígitos para autorizar a operação crítica:'),
-          style: TextStyle(color: colors.muted, fontSize: 13),
+          style: TextStyle(color: cmd.muted, fontSize: 13),
         ),
         const SizedBox(height: 16),
         LabeledTextField(
@@ -224,15 +223,15 @@ class _PinVerifyDialogState extends State<PinVerifyDialog> {
           maxLength: 4,
           obscureText: true,
           textAlign: TextAlign.center,
-          style: TextStyle(
-            color: colors.foreground,
+          style: cmd.telemetryStyle.copyWith(
+            color: scheme.onSurface,
             fontSize: 22,
             letterSpacing: 10,
             fontWeight: FontWeight.bold,
           ),
           decoration: _pinInputDecoration(
-            colors,
-            accentOnSurface,
+            cmd,
+            scheme,
             counterText: '',
             errorText: _errorMessage,
           ),
@@ -252,7 +251,7 @@ class _PinVerifyDialogState extends State<PinVerifyDialog> {
               child: Text(
                 tr('Esqueci meu PIN'),
                 style: TextStyle(
-                  color: accentOnSurface,
+                  color: scheme.primary,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
@@ -263,14 +262,14 @@ class _PinVerifyDialogState extends State<PinVerifyDialog> {
       ],
       actions: [
         _pinCancelButton(
-          colors,
+          cmd,
           onPressed: () {
             _controller.clear();
             Navigator.of(context).pop(false);
           },
         ),
         ElevatedButton(
-          style: _pinPrimaryButtonStyle(accentOnSurface),
+          style: _pinPrimaryButtonStyle(scheme.primary, scheme.onPrimary),
           onPressed: _submit,
           child: Text(
             tr('Autorizar'),
@@ -373,22 +372,19 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = CommandColors.of(context);
-    final accentOnSurface = _onDialogBg(
-      StatusTheme.of(context).accent,
-      colors.shell,
-    );
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final recoveryCode = widget.recoveryCode;
     return _PinGuardDialogShell(
       icon: Icons.key_outlined,
       iconSize: 22,
-      accentColor: accentOnSurface,
+      accentColor: scheme.primary,
       title: widget.title,
       titleFontSize: 17,
       contentChildren: [
         Text(
           widget.subtitle,
-          style: TextStyle(color: colors.muted, fontSize: 13),
+          style: TextStyle(color: cmd.muted, fontSize: 13),
         ),
         const SizedBox(height: 16),
         TextField(
@@ -400,15 +396,15 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
           maxLength: 4,
           obscureText: true,
           textAlign: TextAlign.center,
-          style: TextStyle(
-            color: colors.foreground,
+          style: cmd.telemetryStyle.copyWith(
+            color: scheme.onSurface,
             fontSize: 20,
             letterSpacing: 10,
             fontWeight: FontWeight.bold,
           ),
           decoration: _pinInputDecoration(
-            colors,
-            accentOnSurface,
+            cmd,
+            scheme,
             labelText: tr('Novo PIN (4 dígitos)'),
             counterText: '',
           ),
@@ -423,15 +419,15 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
           maxLength: 4,
           obscureText: true,
           textAlign: TextAlign.center,
-          style: TextStyle(
-            color: colors.foreground,
+          style: cmd.telemetryStyle.copyWith(
+            color: scheme.onSurface,
             fontSize: 20,
             letterSpacing: 10,
             fontWeight: FontWeight.bold,
           ),
           decoration: _pinInputDecoration(
-            colors,
-            accentOnSurface,
+            cmd,
+            scheme,
             labelText: tr('Confirmar PIN'),
             counterText: '',
             errorText: _errorMessage,
@@ -443,10 +439,10 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: colors.elevated,
+              color: cmd.elevated,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: accentOnSurface.withValues(alpha: 0.4),
+                color: scheme.primary.withValues(alpha: 0.4),
               ),
             ),
             child: Column(
@@ -456,7 +452,7 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
                   children: [
                     Icon(
                       Icons.vpn_key_outlined,
-                      color: accentOnSurface,
+                      color: scheme.primary,
                       size: 16,
                     ),
                     const SizedBox(width: 6),
@@ -464,7 +460,7 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
                       child: Text(
                         tr('Código de recuperação (uso único)'),
                         style: TextStyle(
-                          color: colors.foreground,
+                          color: scheme.onSurface,
                           fontWeight: FontWeight.w600,
                           fontSize: 12,
                         ),
@@ -479,12 +475,11 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
                       child: SelectableText(
                         recoveryCode,
                         key: const Key('recovery_code_display'),
-                        style: TextStyle(
-                          color: accentOnSurface,
+                        style: cmd.telemetryStyle.copyWith(
+                          color: scheme.primary,
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                           letterSpacing: 2,
-                          fontFamily: 'monospace',
                         ),
                       ),
                     ),
@@ -494,12 +489,12 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
                       icon: Icon(
                         _copiedRecoveryCode ? Icons.check : Icons.copy_outlined,
                         size: 16,
-                        color: accentOnSurface,
+                        color: scheme.primary,
                       ),
                       label: Text(
                         _copiedRecoveryCode ? tr('Copiado.') : tr('Copiar'),
                         style: TextStyle(
-                          color: accentOnSurface,
+                          color: scheme.primary,
                           fontSize: 12,
                         ),
                       ),
@@ -512,7 +507,7 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
                     'Guarde este código em local seguro. Ele não será exibido novamente após salvar.',
                   ),
                   style: TextStyle(
-                    color: colors.muted,
+                    color: cmd.muted,
                     fontSize: 12,
                     height: 1.3,
                   ),
@@ -524,7 +519,7 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
       ],
       actions: [
         _pinCancelButton(
-          colors,
+          cmd,
           onPressed: _isSaving
               ? null
               : () {
@@ -535,7 +530,7 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
         ),
         ElevatedButton(
           key: const Key('btn_pin_setup_confirm'),
-          style: _pinPrimaryButtonStyle(accentOnSurface),
+          style: _pinPrimaryButtonStyle(scheme.primary, scheme.onPrimary),
           onPressed: _isSaving ? null : _submit,
           child: Text(
             widget.confirmButtonLabel,
@@ -612,15 +607,12 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = CommandColors.of(context);
-    final status = StatusTheme.of(context);
-    final accentOnSurface = _onDialogBg(status.accent, colors.shell);
-    final errorOnSurface = _onDialogBg(status.error, colors.shell);
-    final warningOnSurface = _onDialogBg(status.warning, colors.shell);
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     return _PinGuardDialogShell(
       icon: Icons.lock_reset_outlined,
       iconSize: 22,
-      accentColor: accentOnSurface,
+      accentColor: scheme.primary,
       title: tr('Recuperar Guardião de PIN'),
       titleFontSize: 17,
       contentChildren: [
@@ -630,23 +622,24 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
               tr(
                 'Digite o código de recuperação salvo ao criar seu PIN para redefinir a proteção:',
               ),
-              style: TextStyle(color: colors.muted, fontSize: 13),
+              style: TextStyle(color: cmd.muted, fontSize: 13),
             ),
             const SizedBox(height: 12),
-            TextField(
-              key: const Key('field_recovery_code'),
+            LabeledTextField(
+              fieldKey: const Key('field_recovery_code'),
               controller: _codeController,
+              labelText: tr('Código de recuperação'),
+              hintText: 'XXXX-XXXX',
               textCapitalization: TextCapitalization.characters,
-              style: TextStyle(
-                color: colors.foreground,
+              style: cmd.telemetryStyle.copyWith(
+                color: scheme.onSurface,
                 fontSize: 16,
                 letterSpacing: 2,
-                fontFamily: 'monospace',
                 fontWeight: FontWeight.bold,
               ),
               decoration: _pinInputDecoration(
-                colors,
-                accentOnSurface,
+                cmd,
+                scheme,
                 hintText: 'XXXX-XXXX',
                 errorText: _errorMessage,
               ),
@@ -657,7 +650,7 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
               width: double.infinity,
               child: ElevatedButton(
                 key: const Key('btn_recovery_code_submit'),
-                style: _pinPrimaryButtonStyle(accentOnSurface),
+                style: _pinPrimaryButtonStyle(scheme.primary, scheme.onPrimary),
                 onPressed: _isWorking ? null : _submitCode,
                 child: Text(
                   tr('Redefinir com código'),
@@ -665,20 +658,20 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
                 ),
               ),
             ),
-            Divider(height: 24, color: colors.border),
+            Divider(height: 24, color: cmd.border),
           ],
           Text(
             tr(
               'Perdeu o código de recuperação? Você pode redefinir o Guardião de PIN localmente.',
             ),
-            style: TextStyle(color: colors.muted, fontSize: 12),
+            style: TextStyle(color: cmd.muted, fontSize: 12),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             key: const Key('btn_reset_guard_step1'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: errorOnSurface,
-              side: BorderSide(color: errorOnSurface),
+              foregroundColor: cmd.danger,
+              side: BorderSide(color: cmd.danger),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -693,7 +686,7 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
           Text(
             tr('Etapa 1 de 2: Aviso de segurança'),
             style: TextStyle(
-              color: warningOnSurface,
+              color: cmd.warning,
               fontWeight: FontWeight.bold,
               fontSize: 14,
             ),
@@ -704,7 +697,7 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
               'Redefinir o Guardião de PIN apagará o PIN salvo e o código de recuperação deste aparelho e desativará a exigência de PIN em ações críticas.',
             ),
             style: TextStyle(
-              color: colors.muted,
+              color: cmd.muted,
               fontSize: 13,
               height: 1.35,
             ),
@@ -713,7 +706,7 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
           Text(
             tr('Etapa 2 de 2: Confirmação final'),
             style: TextStyle(
-              color: errorOnSurface,
+              color: cmd.danger,
               fontWeight: FontWeight.bold,
               fontSize: 14,
             ),
@@ -724,7 +717,7 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
               'Confirme que deseja apagar as chaves do PIN e desativar o Guardião de Segurança agora. Você poderá configurar um novo PIN depois.',
             ),
             style: TextStyle(
-              color: colors.muted,
+              color: cmd.muted,
               fontSize: 13,
               height: 1.35,
             ),
@@ -733,7 +726,7 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
       ],
       actions: [
         _pinCancelButton(
-          colors,
+          cmd,
           onPressed: _isWorking
               ? null
               : () {
@@ -744,7 +737,7 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
         if (_fallbackResetStep == 1)
           ElevatedButton(
             key: const Key('btn_reset_guard_step2'),
-            style: _pinPrimaryButtonStyle(warningOnSurface),
+            style: _pinPrimaryButtonStyle(cmd.warning, scheme.onPrimary),
             onPressed: _isWorking
                 ? null
                 : () => setState(() => _fallbackResetStep = 2),
@@ -756,7 +749,7 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
         if (_fallbackResetStep == 2)
           ElevatedButton(
             key: const Key('btn_reset_guard_confirm'),
-            style: _pinPrimaryButtonStyle(errorOnSurface),
+            style: _pinPrimaryButtonStyle(cmd.danger, scheme.onError),
             onPressed: _isWorking ? null : _confirmFallbackReset,
             child: Text(
               tr('Confirmar redefinição'),

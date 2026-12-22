@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/deck_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/deck_widget_bg"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <!-- Header: Icon badge + Title + Profile pill + Reconfigure button -->
+    <LinearLayout
+        android:id="@+id/deck_widget_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingBottom="10dp">
+
+        <ImageView
+            android:id="@+id/deck_widget_app_icon"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/deck_widget_icon_badge"
+            android:contentDescription="@string/deck_widget_title"
+            android:padding="7dp"
+            android:src="@drawable/ic_deck_grid" />
+
+        <TextView
+            android:id="@+id/deck_widget_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/deck_widget_title"
+            android:textColor="#FFE4E1ED"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/deck_widget_profile_badge"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/deck_widget_pill_bg"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingStart="10dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="3dp"
+            android:text="@string/deck_widget_no_profile"
+            android:textColor="#FFCAC4D4"
+            android:textSize="11sp" />
+
+        <ImageView
+            android:id="@+id/deck_widget_configure_btn"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:contentDescription="@string/deck_widget_reconfigure"
+            android:padding="6dp"
+            android:src="@drawable/ic_deck_settings" />
+    </LinearLayout>
+
+    <!-- Scrollable 2-column button grid -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <GridView
+            android:id="@+id/deck_widget_grid"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:horizontalSpacing="10dp"
+            android:numColumns="2"
+            android:stretchMode="columnWidth"
+            android:verticalSpacing="10dp" />
+
+        <TextView
+            android:id="@+id/deck_widget_empty"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:padding="12dp"
+            android:text="@string/deck_widget_empty_state"
+            android:textColor="#FFCAC4D4"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- Footer: Status dot + PC / feedback text -->
+    <LinearLayout
+        android:id="@+id/deck_widget_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="10dp">
+
+        <ImageView
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:contentDescription="@null"
+            android:src="@drawable/deck_widget_status_dot" />
+
+        <TextView
+            android:id="@+id/deck_widget_status"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/deck_widget_status_ready"
+            android:textColor="#FFCAC4D4"
+            android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>

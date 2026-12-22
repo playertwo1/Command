@@ -103,6 +103,7 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
     return IntegrationSettingsScaffold(
       title: 'Soundboard',
       loading: _loading,
+      loadingTitle: tr('Carregando configurações do Soundboard…'),
       errorMessage: _loadError,
       onRetry: _load,
       children: [

@@ -25,23 +25,24 @@ class LidPolicySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    final colors = CommandColors.of(context);
-    final success = colors.success;
-    final warning = colors.warning;
-    final error = colors.danger;
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = scheme.primary;
+    final success = cmd.success;
+    final warning = cmd.warning;
+    final error = cmd.danger;
     final current = status;
 
     Widget content;
     if (!isConnected) {
       content = Text(
         tr('Conecte-se ao PC para consultar a política da tampa.'),
-        style: TextStyle(color: colors.muted, fontSize: 12),
+        style: TextStyle(color: cmd.muted, fontSize: 12),
       );
     } else if (isLoading && current == null) {
       content = Text(
         tr('Consultando política da tampa...'),
-        style: TextStyle(color: colors.muted, fontSize: 12),
+        style: TextStyle(color: cmd.muted, fontSize: 12),
       );
     } else if (fetchError != null && current == null) {
       content = Row(
@@ -71,12 +72,12 @@ class LidPolicySection extends StatelessWidget {
             tr(
               'Host desatualizado: atualize o Command no PC para controlar a tampa.',
             ),
-        style: TextStyle(color: colors.muted, fontSize: 12),
+        style: TextStyle(color: cmd.muted, fontSize: 12),
       );
     } else if (!current.lidPresent || current.state == 'unsupported_no_lid') {
       content = Text(
         tr('PC sem tampa (desktop ou hardware incompatível).'),
-        style: TextStyle(color: colors.muted, fontSize: 12),
+        style: TextStyle(color: cmd.muted, fontSize: 12),
       );
     } else if (current.state == 'blocked_by_policy' ||
         current.state == 'permission_denied') {
@@ -136,7 +137,7 @@ class LidPolicySection extends StatelessWidget {
               'ac': acLabel,
               'dc': dcLabel,
             }),
-            labelStyle: TextStyle(color: colors.muted, fontSize: 12),
+            labelStyle: TextStyle(color: cmd.muted, fontSize: 12),
             subtitle: subtitleChildren.isEmpty
                 ? null
                 : Column(
@@ -192,43 +193,37 @@ class LidPolicySection extends StatelessWidget {
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: colors.elevated,
+        color: cmd.elevated,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.border),
+        border: Border.all(color: cmd.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.laptop_windows, size: 16, color: accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  tr('Ao fechar a tampa'),
-                  style: TextStyle(
-                    color: colors.foreground,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
+          AccessibleSectionHeader.card(
+            leading: Icon(Icons.laptop_windows, size: 16, color: accent),
+            leadingSpacing: 8,
+            title: tr('Ao fechar a tampa'),
+            titleStyle: TextStyle(
+              color: scheme.onSurface,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                tr('Somente na tomada'),
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  tr('Somente na tomada'),
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 8),
           content,

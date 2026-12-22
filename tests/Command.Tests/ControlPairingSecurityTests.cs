@@ -105,8 +105,16 @@ namespace Command.Tests
             Assert.Contains($"port={PairingInfo.ControlPort}", uri);
             Assert.Contains("ticket=ticket-abc-1234567890123456", uri);
             Assert.Contains($"pin={pin}", uri);
+            Assert.DoesNotContain("tsIp=", uri, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("key=", uri, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(ApiKeyProvider.GetKey(), uri, StringComparison.Ordinal);
+
+            var uriWithTailscale = PairingInfo.BuildControlUri(
+                "192.168.1.42",
+                "ticket-abc-1234567890123456",
+                pin,
+                tailscaleIp: "100.88.12.34");
+            Assert.Contains("tsIp=100.88.12.34", uriWithTailscale);
         }
 
         [Fact]
@@ -401,7 +409,8 @@ namespace Command.Tests
                     remoteIp: IPAddress.Loopback,
                     scheme: "http",
                     lanIp: "192.168.1.77",
-                    pin: pin);
+                    pin: pin,
+                    tailscaleIp: "100.77.88.99");
 
                 var createResult = controller.CreateSession();
                 var createOk = Assert.IsType<OkObjectResult>(createResult.Result);
@@ -409,6 +418,7 @@ namespace Command.Tests
 
                 Assert.False(string.IsNullOrWhiteSpace(session.SessionId));
                 Assert.Equal("192.168.1.77", session.LanIp);
+                Assert.Equal("100.77.88.99", session.TailscaleIp);
                 Assert.Equal(PairingInfo.Port, session.HttpPort);
                 Assert.Equal(PairingInfo.ControlPort, session.HttpsPort);
                 Assert.Equal(clock.GetUtcNow().Add(ControlPairingTicketStore.TicketLifetime), session.ExpiresAtUtc);
@@ -771,6 +781,47 @@ namespace Command.Tests
             public IDisposable? OnChange(Action<AuthenticationSchemeOptions, string?> listener) => null;
         }
 
+        [Fact]
+        public void LibraryController_Info_ReturnsLanAndTailscaleIps()
+        {
+            var controller = new LibraryController(
+                steam: null!,
+                backup: null!,
+                templates: null!,
+                config: null!,
+                hub: null!,
+                logger: NullLogger<LibraryController>.Instance,
+                lanIpProvider: () => "192.168.1.50",
+                tailscaleIpProvider: () => "100.80.12.34");
+
+            var ok = Assert.IsType<OkObjectResult>(controller.Info());
+            var payload = Assert.IsType<SystemInfoResponse>(ok.Value);
+
+            Assert.Equal(Environment.MachineName, payload.Name);
+            Assert.Equal("192.168.1.50", payload.LanIp);
+            Assert.Equal("100.80.12.34", payload.TailscaleIp);
+        }
+
+        [Fact]
+        public void LibraryController_Info_OmitsLoopbackAndNonTailscaleAddresses()
+        {
+            var controller = new LibraryController(
+                steam: null!,
+                backup: null!,
+                templates: null!,
+                config: null!,
+                hub: null!,
+                logger: NullLogger<LibraryController>.Instance,
+                lanIpProvider: () => "127.0.0.1",
+                tailscaleIpProvider: () => null);
+
+            var ok = Assert.IsType<OkObjectResult>(controller.Info());
+            var payload = Assert.IsType<SystemInfoResponse>(ok.Value);
+
+            Assert.Null(payload.LanIp);
+            Assert.Null(payload.TailscaleIp);
+        }
+
         private static PairingController CreatePairingController(
             ControlPairingTicketStore tickets,
             PairedDeviceCredentialStore credentials,
@@ -779,7 +830,8 @@ namespace Command.Tests
             string? secFetchSite = null,
             string? origin = null,
             string lanIp = "192.168.1.42",
-            string? pin = null)
+            string? pin = null,
+            string? tailscaleIp = null)
         {
             var httpContext = new DefaultHttpContext
             {
@@ -800,7 +852,8 @@ namespace Command.Tests
                 credentials,
                 () => "expected-api-key-123",
                 lanIpProvider: () => lanIp,
-                pinProvider: () => pin ?? new string('a', 64))
+                pinProvider: () => pin ?? new string('a', 64),
+                tailscaleIpProvider: () => tailscaleIp)
             {
                 ControllerContext = new ControllerContext
                 {
