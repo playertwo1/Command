@@ -325,6 +325,7 @@ class PairedDeviceModel {
   final String createdAtUtc;
   final String? lastSeenAtUtc;
   final bool isSessionActive;
+  final bool isConnected;
 
   const PairedDeviceModel({
     required this.deviceId,
@@ -334,6 +335,7 @@ class PairedDeviceModel {
     required this.createdAtUtc,
     this.lastSeenAtUtc,
     this.isSessionActive = false,
+    this.isConnected = false,
   });
 
   factory PairedDeviceModel.fromJson(Map<String, dynamic> json) {
@@ -357,6 +359,8 @@ class PairedDeviceModel {
               : null,
       isSessionActive:
           json['isSessionActive'] == true || json['IsSessionActive'] == true,
+      isConnected:
+          json['isConnected'] == true || json['IsConnected'] == true,
     );
   }
 
@@ -369,6 +373,7 @@ class PairedDeviceModel {
       'createdAtUtc': createdAtUtc,
       if (lastSeenAtUtc != null) 'lastSeenAtUtc': lastSeenAtUtc,
       'isSessionActive': isSessionActive,
+      'isConnected': isConnected,
     };
   }
 
@@ -380,6 +385,7 @@ class PairedDeviceModel {
     String? createdAtUtc,
     String? lastSeenAtUtc,
     bool? isSessionActive,
+    bool? isConnected,
   }) {
     return PairedDeviceModel(
       deviceId: deviceId ?? this.deviceId,
@@ -389,6 +395,7 @@ class PairedDeviceModel {
       createdAtUtc: createdAtUtc ?? this.createdAtUtc,
       lastSeenAtUtc: lastSeenAtUtc ?? this.lastSeenAtUtc,
       isSessionActive: isSessionActive ?? this.isSessionActive,
+      isConnected: isConnected ?? this.isConnected,
     );
   }
 

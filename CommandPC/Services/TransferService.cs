@@ -59,7 +59,10 @@ namespace Command.Services
 
             _hashCache = new FileHashCache();
             _streamingSessions = new StreamingUploadSessionManager(sessionDirectory, _jobHistoryService, ResolveUploadRoot);
-            _directoryBrowser = new DirectoryBrowser(_inboundRoot, _outboundRoot);
+            _directoryBrowser = new DirectoryBrowser(
+                _inboundRoot,
+                _outboundRoot,
+                rootId => _destinations?.TryGetPath(rootId));
             _legacyChunkUploads = new LegacyChunkUploadHandler(ResolveUploadRoot, _jobHistoryService, _logger);
             _outboundFiles = new OutboundFileHandler(_outboundRoot, _hashCache, _jobHistoryService);
             _singleShotUploads = new SingleShotUploadHandler(ResolveUploadRoot, _jobHistoryService, _logger);

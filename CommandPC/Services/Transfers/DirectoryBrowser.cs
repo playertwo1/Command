@@ -10,23 +10,37 @@ namespace Command.Services.Transfers
     {
         private readonly string _inboundRoot;
         private readonly string _outboundRoot;
+        private readonly Func<string, string?>? _resolveCustomRoot;
 
-        public DirectoryBrowser(string inboundRoot, string outboundRoot)
+        public DirectoryBrowser(
+            string inboundRoot,
+            string outboundRoot,
+            Func<string, string?>? resolveCustomRoot = null)
         {
             _inboundRoot = inboundRoot;
             _outboundRoot = outboundRoot;
+            _resolveCustomRoot = resolveCustomRoot;
         }
 
         public DirectoryBrowseResult Browse(string rootId, string? subPath)
         {
             string baseRoot;
+            string normalizedRootId;
             if (string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase))
             {
                 baseRoot = _outboundRoot;
+                normalizedRootId = "outbound";
             }
             else if (string.Equals(rootId, "inbound", StringComparison.OrdinalIgnoreCase))
             {
                 baseRoot = _inboundRoot;
+                normalizedRootId = "inbound";
+            }
+            else if (_resolveCustomRoot?.Invoke(rootId) is { Length: > 0 } customRoot &&
+                     Directory.Exists(customRoot))
+            {
+                baseRoot = Path.GetFullPath(customRoot);
+                normalizedRootId = rootId;
             }
             else
             {
@@ -34,7 +48,7 @@ namespace Command.Services.Transfers
                 {
                     Success = false,
                     ErrorCode = "INVALID_ROOT",
-                    ErrorMessage = "Apenas as raízes 'outbound' e 'inbound' são autorizadas para navegação."
+                    ErrorMessage = "Apenas as raízes autorizadas ('outbound', 'inbound' ou pastas configuradas) podem ser navegadas."
                 };
             }
 
@@ -127,7 +141,7 @@ namespace Command.Services.Transfers
             return new DirectoryBrowseResult
             {
                 Success = true,
-                RootId = rootId.ToLowerInvariant(),
+                RootId = normalizedRootId,
                 CurrentPath = relativeSubPath,
                 Items = items.OrderByDescending(i => i.IsDirectory).ThenBy(i => i.Name).ToList()
             };
