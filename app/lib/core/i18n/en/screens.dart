@@ -1147,4 +1147,11 @@ const Map<String, String> enScreens = {
   'Somente leitura': 'Viewer only',
   'Revogar um dispositivo invalida sua credencial e encerra sua sessão ativa sem desconectar outros aparelhos pareados.':
       'Revoking a device invalidates its credential and ends its active session without disconnecting other paired devices.',
+
+  // Reachability & inline Wake-on-LAN
+  'Verificando': 'Checking',
+  'Acordar': 'Wake',
+  'Acordar (WoL)': 'Wake (WoL)',
+  'Acordando...': 'Waking...',
+  'Configurar WoL': 'Configure WoL',
 };

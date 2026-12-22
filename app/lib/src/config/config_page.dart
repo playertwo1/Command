@@ -11,6 +11,8 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/pc_client_config.dart';
+import 'package:command/src/connection/pc_reachability_controller.dart';
+import 'package:command/src/connection/pc_reachability_widgets.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
 import 'package:command/src/connection/reconnection_fallback_service.dart';
@@ -42,6 +44,7 @@ class ConfigPage extends StatefulWidget {
   final BiometricGuardService? guardService;
   final CommandClient? client;
   final ReconnectionFallbackService? reconnectionService;
+  final PcReachabilityController? reachabilityController;
 
   const ConfigPage({
     super.key,
@@ -52,6 +55,7 @@ class ConfigPage extends StatefulWidget {
     this.guardService,
     this.client,
     this.reconnectionService,
+    this.reachabilityController,
   });
 
   @override
@@ -78,6 +82,9 @@ class ConfigPageState extends State<ConfigPage> {
     }
   }
 
+  PcReachabilityController? _resolveReachability() =>
+      widget.reachabilityController ?? tryResolvePcReachabilityController();
+
   @override
   void initState() {
     super.initState();
@@ -101,11 +108,36 @@ class ConfigPageState extends State<ConfigPage> {
       _pcs = pcs;
       _ipController.text = prefs.getString(Constants.ipAddrKey) ?? '';
     });
+    unawaited(_resolveReachability()?.refresh(pcs));
   }
 
-  /// PCs pareados: tocar troca de PC; o menu renomeia ou esquece.
+  Future<void> _refreshPcs() async {
+    await _loadIP();
+    await _resolveReachability()?.refresh(_pcs, force: true);
+  }
+
+  Future<void> _wakeOrConfigurePc(SavedPc pc) async {
+    final reachability = _resolveReachability();
+    if (pc.hasWakeOnLan) {
+      await wakePcWithFeedback(
+        context: context,
+        pc: pc,
+        reachabilityController: reachability,
+      );
+      return;
+    }
+    await configureAndOptionallyWakePc(
+      context: context,
+      pc: pc,
+      reachabilityController: reachability,
+      onPcUpdated: (_) => _loadIP(),
+    );
+  }
+
+  /// PCs pareados: tocar troca de PC; o menu renomeia, acorda ou esquece.
   Widget _buildPcList() {
     final connections = Injector.get<PcConnections>();
+    final reachability = _resolveReachability();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -119,9 +151,22 @@ class ConfigPageState extends State<ConfigPage> {
             final lastSeen = service?.lastSeen.watch(context);
             final stats = service?.systemStats.watch(context);
             final revoked = service?.isRevoked.watch(context) == true;
-            final online = status == 'Connected';
-            final parallel = !isCurrent && service != null;
             final isLegacy = !kIsWeb && !pc.hasPinnedControl;
+            final parallel = !isCurrent && service != null;
+
+            final PcReachabilityStatus reachabilityStatus;
+            if (reachability != null) {
+              reachabilityStatus = reachability.statusFor(pc);
+            } else {
+              reachabilityStatus = status == 'Connected'
+                  ? PcReachabilityStatus.online
+                  : revoked
+                  ? PcReachabilityStatus.revoked
+                  : PcReachabilityStatus.offline;
+            }
+            final online = reachabilityStatus == PcReachabilityStatus.online;
+            final isRevoked =
+                reachabilityStatus == PcReachabilityStatus.revoked || revoked;
             final displayPort = pc.hasPinnedControl ? pc.controlPort : pc.port;
             final seenText = lastSeen == null
                 ? tr('Nunca nesta sessão')
@@ -137,13 +182,7 @@ class ConfigPageState extends State<ConfigPage> {
               subtitle: Text(
                 isLegacy
                     ? '${pc.ip}:${pc.port} · ${tr('Requer re-pareamento (QR)')}'
-                    : '${pc.ip}:$displayPort · ${online
-                        ? tr('Online')
-                        : revoked
-                        ? tr('Revogado')
-                        : parallel
-                        ? tr('Offline')
-                        : tr('Desconectado')}'
+                    : '${pc.ip}:$displayPort · ${pcReachabilityLabel(reachabilityStatus)}'
                       '${online && stats != null ? ' · CPU ${stats.cpuUsage.toStringAsFixed(0)}% · RAM ${stats.ramUsage.toStringAsFixed(0)}%' : ''}'
                       ' · $seenText',
               ),
@@ -152,6 +191,7 @@ class ConfigPageState extends State<ConfigPage> {
                 onSelected: (v) async {
                   if (v == 'rename') await _renamePc(pc);
                   if (v == 'update_ip') await _updatePcIp(pc);
+                  if (v == 'wake') await _wakeOrConfigurePc(pc);
                   if (v == 'remove') await _removePc(pc);
                   if (v == 'connect') await connections.connectSecondary(pc);
                   if (v == 'disconnect') await connections.onPcRemoved(pc.id);
@@ -163,6 +203,15 @@ class ConfigPageState extends State<ConfigPage> {
                     PopupMenuItem(
                       value: 'update_ip',
                       child: Text(tr('Atualizar IP')),
+                    ),
+                  if (!isLegacy && !online && !isRevoked)
+                    PopupMenuItem(
+                      value: 'wake',
+                      child: Text(
+                        pc.hasWakeOnLan
+                            ? tr('Acordar (WoL)')
+                            : tr('Configurar WoL'),
+                      ),
                     ),
                   if (!isCurrent)
                     PopupMenuItem(
@@ -417,6 +466,7 @@ class ConfigPageState extends State<ConfigPage> {
     final wasCurrent = pc.id == PcStore.currentId;
     await PcStore.remove(pc.id);
     await Injector.get<PcConnections>().onPcRemoved(pc.id);
+    _resolveReachability()?.onPcRemoved(pc.id);
     final next = await PcStore.current();
     if (!mounted) return;
     if (wasCurrent && next != null) {
@@ -806,9 +856,11 @@ class ConfigPageState extends State<ConfigPage> {
     final activePc = _pcs.where((p) => p.id == PcStore.currentId).firstOrNull;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Configuração'))),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
+      body: RefreshIndicator(
+        onRefresh: _refreshPcs,
         child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
