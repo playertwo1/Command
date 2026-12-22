@@ -59,12 +59,9 @@ namespace Command.Services
 
             _hashCache = new FileHashCache();
             _streamingSessions = new StreamingUploadSessionManager(sessionDirectory, _jobHistoryService, ResolveUploadRoot);
-            _directoryBrowser = new DirectoryBrowser(
-                _inboundRoot,
-                _outboundRoot,
-                rootId => _destinations?.TryGetPath(rootId));
+            _directoryBrowser = new DirectoryBrowser(rootId => ResolveAuthorizedRoot(rootId));
             _legacyChunkUploads = new LegacyChunkUploadHandler(ResolveUploadRoot, _jobHistoryService, _logger);
-            _outboundFiles = new OutboundFileHandler(_outboundRoot, _hashCache, _jobHistoryService);
+            _outboundFiles = new OutboundFileHandler(_outboundRoot, rootId => ResolveAuthorizedRoot(rootId), _hashCache, _jobHistoryService);
             _singleShotUploads = new SingleShotUploadHandler(ResolveUploadRoot, _jobHistoryService, _logger);
 
             TransferPathPolicy.EnsureDirectoryExists(_inboundRoot);
@@ -199,11 +196,15 @@ namespace Command.Services
             CancellationToken cancellation) =>
             _streamingSessions.FinalizeStreamUploadAsync(id, owner, sha256, cancellation);
 
-        private string? ResolveUploadRoot(string rootId)
+        private string? ResolveAuthorizedRoot(string rootId, bool allowOutbound = true)
         {
+            if (string.IsNullOrWhiteSpace(rootId)) return null;
+            if (allowOutbound && string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase)) return _outboundRoot;
             if (string.Equals(rootId, "inbound", StringComparison.OrdinalIgnoreCase)) return _inboundRoot;
             var path = _destinations?.TryGetPath(rootId);
-            return path != null && Directory.Exists(path) ? path : null;
+            return path != null && Directory.Exists(path) ? Path.GetFullPath(path) : null;
         }
+
+        private string? ResolveUploadRoot(string rootId) => ResolveAuthorizedRoot(rootId, allowOutbound: false);
     }
 }

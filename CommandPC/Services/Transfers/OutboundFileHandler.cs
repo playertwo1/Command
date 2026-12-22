@@ -11,15 +11,18 @@ namespace Command.Services.Transfers
     internal sealed class OutboundFileHandler
     {
         private readonly string _outboundRoot;
+        private readonly Func<string, string?> _resolveAuthorizedRoot;
         private readonly FileHashCache _hashCache;
         private readonly IJobHistoryService _jobHistoryService;
 
         public OutboundFileHandler(
             string outboundRoot,
+            Func<string, string?> resolveAuthorizedRoot,
             FileHashCache hashCache,
             IJobHistoryService jobHistoryService)
         {
             _outboundRoot = outboundRoot;
+            _resolveAuthorizedRoot = resolveAuthorizedRoot;
             _hashCache = hashCache;
             _jobHistoryService = jobHistoryService;
         }
@@ -71,13 +74,14 @@ namespace Command.Services.Transfers
             long? length = null,
             CancellationToken cancellationToken = default)
         {
-            if (!string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase))
+            var baseRoot = _resolveAuthorizedRoot(rootId);
+            if (baseRoot == null)
             {
                 return new FileDownloadResult
                 {
                     Success = false,
                     ErrorCode = "INVALID_ROOT",
-                    ErrorMessage = "Download permitido exclusivamente a partir da raiz 'outbound'."
+                    ErrorMessage = "Raiz de download inválida ou não autorizada."
                 };
             }
 
@@ -109,7 +113,7 @@ namespace Command.Services.Transfers
                 }
 
                 cleanName = Path.GetFileName(subValidation.NormalizedSubPath);
-                targetPath = Path.Combine(_outboundRoot, subValidation.NormalizedSubPath.Replace('/', Path.DirectorySeparatorChar));
+                targetPath = Path.Combine(baseRoot, subValidation.NormalizedSubPath.Replace('/', Path.DirectorySeparatorChar));
             }
             else
             {
@@ -125,16 +129,26 @@ namespace Command.Services.Transfers
                 }
 
                 cleanName = validation.CleanFileName;
-                targetPath = Path.Combine(_outboundRoot, cleanName);
+                targetPath = Path.Combine(baseRoot, cleanName);
             }
 
-            if (!TransferPathPolicy.IsPathWithinDirectory(targetPath, _outboundRoot))
+            if (!TransferPathPolicy.IsPathWithinDirectory(targetPath, baseRoot))
             {
                 return new FileDownloadResult
                 {
                     Success = false,
                     ErrorCode = "PATH_TRAVERSAL",
                     ErrorMessage = "Tentativa de acesso fora da raiz autorizada."
+                };
+            }
+
+            if (TransferPathPolicy.HasReparsePointInPath(baseRoot, Path.GetDirectoryName(targetPath) ?? baseRoot))
+            {
+                return new FileDownloadResult
+                {
+                    Success = false,
+                    ErrorCode = "ACCESS_DENIED",
+                    ErrorMessage = "Links simbólicos e reparse points não são autorizados para leitura."
                 };
             }
 
@@ -146,7 +160,7 @@ namespace Command.Services.Transfers
                 {
                     Success = false,
                     ErrorCode = "FILE_NOT_FOUND",
-                    ErrorMessage = $"O arquivo '{cleanName}' não foi encontrado na pasta de saída."
+                    ErrorMessage = $"O arquivo '{cleanName}' não foi encontrado na pasta autorizada."
                 };
             }
 

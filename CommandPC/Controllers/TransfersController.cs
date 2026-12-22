@@ -290,7 +290,7 @@ namespace Command.Controllers
         }
 
         /// <summary>
-        /// Navega pelos subdiretórios e arquivos dentro das pastas autorizadas ('outbound' ou 'inbound').
+        /// Navega pelos subdiretórios e arquivos dentro das pastas autorizadas ('outbound', 'inbound' ou pastas de destino cadastradas).
         /// Protegido rigorosamente contra path traversal e symlinks.
         /// </summary>
         [HttpGet("{rootId}/browse")]
@@ -318,7 +318,7 @@ namespace Command.Controllers
         }
 
         /// <summary>
-        /// Baixa um arquivo localizado em qualquer subpasta autorizada de 'outbound'.
+        /// Baixa um arquivo localizado em qualquer subpasta autorizada ('outbound', 'inbound' ou pastas de destino cadastradas).
         /// </summary>
         [HttpGet("{rootId}/download")]
         public Task<IActionResult> DownloadFileByPath(
@@ -337,7 +337,7 @@ namespace Command.Controllers
         }
 
         /// <summary>
-        /// Baixa um arquivo da raiz de saída com validação de caminho e hash SHA-256 no cabeçalho.
+        /// Baixa um arquivo de uma raiz autorizada com validação de caminho e hash SHA-256 no cabeçalho.
         /// Suporta fatiamento por bloco com offset e length.
         /// </summary>
         [HttpGet("{rootId}/{fileName}")]
@@ -360,7 +360,7 @@ namespace Command.Controllers
                 {
                     "FILE_NOT_FOUND" => NotFound(new { code = result.ErrorCode, message = result.ErrorMessage }),
                     "INVALID_RANGE" => StatusCode(416, new { code = result.ErrorCode, message = result.ErrorMessage }),
-                    "PATH_TRAVERSAL" or "INVALID_FILENAME" or "INVALID_FILENAME_PATTERN" or "BLOCKED_EXTENSION"
+                    "PATH_TRAVERSAL" or "INVALID_FILENAME" or "INVALID_FILENAME_PATTERN" or "INVALID_PATH_PATTERN" or "RESERVED_FILENAME" or "BLOCKED_EXTENSION" or "INVALID_ROOT"
                         => BadRequest(new { code = result.ErrorCode, message = result.ErrorMessage }),
                     "ACCESS_DENIED" => StatusCode(403, new { code = result.ErrorCode, message = result.ErrorMessage }),
                     _ => BadRequest(new { code = result.ErrorCode, message = result.ErrorMessage })

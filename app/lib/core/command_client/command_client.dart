@@ -173,8 +173,8 @@ class CommandClient {
   Future<List<TransferItem>> listOutboundTransfers({String? deviceId}) => transfers.listOutboundTransfers(deviceId: deviceId);
   Future<DirectoryBrowseResult> browseDirectory(String rootId, {String? subPath, String? deviceId}) =>
       transfers.browseDirectory(rootId, subPath: subPath, deviceId: deviceId);
-  Future<FileDownloadData> downloadNestedFile(String relativePath, {String? deviceId, int? offset, int? length}) =>
-      transfers.downloadNestedFile(relativePath, deviceId: deviceId, offset: offset, length: length);
+  Future<FileDownloadData> downloadNestedFile(String relativePath, {String rootId = 'outbound', String? deviceId, int? offset, int? length}) =>
+      transfers.downloadNestedFile(relativePath, rootId: rootId, deviceId: deviceId, offset: offset, length: length);
   Future<FileDownloadData> downloadOutboundFile(String fileName, {String? deviceId, int? offset, int? length}) =>
       transfers.downloadOutboundFile(fileName, deviceId: deviceId, offset: offset, length: length);
   Future<SharePushPayload> pushShareToPhone({

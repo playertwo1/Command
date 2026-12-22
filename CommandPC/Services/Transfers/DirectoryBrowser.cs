@@ -8,41 +8,17 @@ namespace Command.Services.Transfers
 {
     internal sealed class DirectoryBrowser
     {
-        private readonly string _inboundRoot;
-        private readonly string _outboundRoot;
-        private readonly Func<string, string?>? _resolveCustomRoot;
+        private readonly Func<string, string?> _resolveAuthorizedRoot;
 
-        public DirectoryBrowser(
-            string inboundRoot,
-            string outboundRoot,
-            Func<string, string?>? resolveCustomRoot = null)
+        public DirectoryBrowser(Func<string, string?> resolveAuthorizedRoot)
         {
-            _inboundRoot = inboundRoot;
-            _outboundRoot = outboundRoot;
-            _resolveCustomRoot = resolveCustomRoot;
+            _resolveAuthorizedRoot = resolveAuthorizedRoot;
         }
 
         public DirectoryBrowseResult Browse(string rootId, string? subPath)
         {
-            string baseRoot;
-            string normalizedRootId;
-            if (string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase))
-            {
-                baseRoot = _outboundRoot;
-                normalizedRootId = "outbound";
-            }
-            else if (string.Equals(rootId, "inbound", StringComparison.OrdinalIgnoreCase))
-            {
-                baseRoot = _inboundRoot;
-                normalizedRootId = "inbound";
-            }
-            else if (_resolveCustomRoot?.Invoke(rootId) is { Length: > 0 } customRoot &&
-                     Directory.Exists(customRoot))
-            {
-                baseRoot = Path.GetFullPath(customRoot);
-                normalizedRootId = rootId;
-            }
-            else
+            var baseRoot = _resolveAuthorizedRoot(rootId);
+            if (baseRoot == null)
             {
                 return new DirectoryBrowseResult
                 {
@@ -90,7 +66,7 @@ namespace Command.Services.Transfers
                 };
             }
 
-            if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0)
+            if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0 || TransferPathPolicy.HasReparsePointInPath(baseRoot, targetDir))
             {
                 return new DirectoryBrowseResult
                 {
@@ -137,6 +113,11 @@ namespace Command.Services.Transfers
                     IsDirectory = false
                 });
             }
+
+            string normalizedRootId =
+                string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase) ? "outbound" :
+                string.Equals(rootId, "inbound", StringComparison.OrdinalIgnoreCase) ? "inbound" :
+                rootId;
 
             return new DirectoryBrowseResult
             {
