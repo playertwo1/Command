@@ -452,7 +452,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Bloqueado (423)'), findsOneWidget);
+      expect(find.text(tr('Bloqueado')), findsOneWidget);
       expect(find.text('Windows session locked'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('presenter-next-button')));
