@@ -81,12 +81,11 @@ class StatusScreenshotCard extends StatelessWidget {
                   children: [
                     if (displays.length > 1 && onSelectDisplay != null)
                       DisplaySelectorMenu(
-                        buttonKey: const Key('screenshot-display-selector'),
+                        key: const Key('screenshot-display-selector'),
                         displays: displays,
                         selectedDisplayId: selectedDisplayId,
-                        onSelected: onSelectDisplay!,
-                        triggerBuilder: (_, activeDisplay) =>
-                            DisplaySelectorChip(label: activeDisplay.name),
+                        onSelectDisplay: onSelectDisplay!,
+                        variant: DisplaySelectorVariant.labeledPill,
                       ),
                     if (lastScreenshot != null && !capturing)
                       IconButton(

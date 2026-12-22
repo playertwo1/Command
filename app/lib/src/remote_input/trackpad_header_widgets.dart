@@ -552,43 +552,13 @@ class TrackpadDisplaySelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final cmd = CommandTheme.of(context);
     return DisplaySelectorMenu(
-      buttonKey: const Key('display-selector-button'),
+      key: const Key('display-selector-button'),
       displays: displays,
       selectedDisplayId: selectedDisplayId,
-      onSelected: onSelectDisplay,
-      menuColor: cmd.surface,
-      menuShape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: cmd.border),
-      ),
-      showLeadingMonitorIcon: true,
-      triggerBuilder: (_, activeDisplay) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        decoration: BoxDecoration(
-          color: cmd.surface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: cmd.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.monitor, size: 14, color: scheme.primary),
-            const SizedBox(width: 3),
-            Text(
-              activeDisplay.shortLabel,
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            Icon(Icons.arrow_drop_down, size: 14, color: cmd.muted),
-          ],
-        ),
-      ),
+      onSelectDisplay: onSelectDisplay,
+      variant: DisplaySelectorVariant.compactPill,
+      useCommandColors: true,
     );
   }
 }

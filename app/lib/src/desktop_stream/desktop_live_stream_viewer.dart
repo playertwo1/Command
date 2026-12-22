@@ -169,16 +169,11 @@ class DesktopLiveStreamViewer extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             DisplaySelectorMenu(
-                              buttonKey: const Key(
-                                'live-stream-display-selector',
-                              ),
+                              key: const Key('live-stream-display-selector'),
                               displays: availableDisplays,
                               selectedDisplayId: _effectiveDisplayIdFor(state),
-                              onSelected: _handleSelectDisplay,
-                              triggerBuilder: (_, activeDisplay) =>
-                                  DisplaySelectorChip(
-                                    label: activeDisplay.shortLabel,
-                                  ),
+                              onSelectDisplay: _handleSelectDisplay,
+                              variant: DisplaySelectorVariant.compactPill,
                             ),
                             const SizedBox(width: 4),
                           ],
@@ -955,44 +950,32 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                   return Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      CircleAvatar(
-                                        backgroundColor: colors.scrim,
-                                        child: DisplaySelectorMenu(
-                                          buttonKey: const Key(
-                                            'fullscreen-display-selector',
-                                          ),
-                                          displays: availableDisplays,
-                                          selectedDisplayId:
-                                              state.displayId ??
-                                              widget.selectedDisplayId,
-                                          onSelected: (display) {
-                                            _viewportController.reset();
-                                            widget.controller.setDisplayId(
-                                              display.id,
-                                            );
-                                            widget.onSelectDisplay?.call(display);
-                                            if (widget.controller.isPlaying) {
-                                              unawaited(
-                                                widget.controller.start(
-                                                  baseUrl: widget.baseUrl,
-                                                  apiKey: widget.apiKey,
-                                                  displayId: display.id,
-                                                ),
-                                              );
-                                            }
-                                          },
-                                          triggerBuilder: (_, activeDisplay) =>
-                                              Center(
-                                                child: Text(
-                                                  activeDisplay.shortLabel,
-                                                  style: TextStyle(
-                                                    color: colors.onScrim,
-                                                    fontWeight: FontWeight.bold,
-                                                    fontSize: 13,
-                                                  ),
-                                                ),
-                                              ),
+                                      DisplaySelectorMenu(
+                                        key: const Key(
+                                          'fullscreen-display-selector',
                                         ),
+                                        displays: availableDisplays,
+                                        selectedDisplayId:
+                                            state.displayId ??
+                                            widget.selectedDisplayId,
+                                        variant: DisplaySelectorVariant
+                                            .circularFullscreen,
+                                        onSelectDisplay: (display) {
+                                          _viewportController.reset();
+                                          widget.controller.setDisplayId(
+                                            display.id,
+                                          );
+                                          widget.onSelectDisplay?.call(display);
+                                          if (widget.controller.isPlaying) {
+                                            unawaited(
+                                              widget.controller.start(
+                                                baseUrl: widget.baseUrl,
+                                                apiKey: widget.apiKey,
+                                                displayId: display.id,
+                                              ),
+                                            );
+                                          }
+                                        },
                                       ),
                                       const SizedBox(width: 8),
                                     ],
