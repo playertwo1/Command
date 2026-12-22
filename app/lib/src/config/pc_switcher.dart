@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_client_config.dart';
+import 'package:command/src/connection/pc_reachability_controller.dart';
+import 'package:command/src/connection/pc_reachability_widgets.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -104,7 +108,14 @@ Future<void> fetchPcName(SavedPc pc, {Dio? dioClient}) async {
 
 /// Botão da barra do deck para trocar de PC. Só aparece com mais de um PC pareado.
 class PcMenuButton extends StatefulWidget {
-  const PcMenuButton({super.key});
+  const PcMenuButton({
+    super.key,
+    this.reachabilityController,
+    this.onSelectPc,
+  });
+
+  final PcReachabilityController? reachabilityController;
+  final Future<void> Function(SavedPc pc)? onSelectPc;
 
   @override
   State<PcMenuButton> createState() => _PcMenuButtonState();
@@ -113,35 +124,135 @@ class PcMenuButton extends StatefulWidget {
 class _PcMenuButtonState extends State<PcMenuButton> {
   List<SavedPc> _pcs = [];
 
+  PcReachabilityController? get _reachability =>
+      widget.reachabilityController ?? tryResolvePcReachabilityController();
+
   @override
   void initState() {
     super.initState();
-    PcStore.load().then((list) {
-      if (mounted) setState(() => _pcs = list);
-    });
+    _loadPcs();
+  }
+
+  Future<void> _loadPcs() async {
+    final list = await PcStore.load();
+    if (mounted) setState(() => _pcs = list);
+  }
+
+  Future<void> _handleSelect(SavedPc pc) async {
+    if (pc.id == PcStore.currentId) return;
+    if (widget.onSelectPc != null) {
+      await widget.onSelectPc!(pc);
+    } else if (mounted) {
+      await switchToPc(context, pc);
+    }
+  }
+
+  Future<void> _handleWake(SavedPc pc) async {
+    await wakePcWithFeedback(
+      context: context,
+      pc: pc,
+      reachabilityController: _reachability,
+    );
+  }
+
+  Future<void> _handleConfigureWol(BuildContext menuContext, SavedPc pc) async {
+    Navigator.of(menuContext).pop();
+    if (!mounted) return;
+    await configureAndOptionallyWakePc(
+      context: context,
+      pc: pc,
+      reachabilityController: _reachability,
+      onPcUpdated: (_) => _loadPcs(),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     if (_pcs.length < 2) return const SizedBox.shrink();
+    final reachability = _reachability;
     return PopupMenuButton<SavedPc>(
       icon: const Icon(Icons.computer),
       tooltip: tr('Trocar de PC'),
-      onSelected: (pc) {
-        if (pc.id != PcStore.currentId) switchToPc(context, pc);
+      onOpened: () {
+        unawaited(reachability?.refresh(_pcs));
       },
-      itemBuilder: (_) => [
+      onSelected: _handleSelect,
+      itemBuilder: (menuContext) => [
         for (final pc in _pcs)
-          PopupMenuItem(
+          PopupMenuItem<SavedPc>(
             value: pc,
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(pc.id == PcStore.currentId
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked),
-              title: Text(pc.name),
-              subtitle: Text(pc.ip),
-            ),
+            child: Watch((itemContext) {
+              final isLegacy = !kIsWeb && !pc.hasPinnedControl;
+              final status = reachability?.statusFor(pc);
+              final isWaking = status == PcReachabilityStatus.waking;
+              final canWakeOrConfigure =
+                  !isLegacy && status == PcReachabilityStatus.offline;
+              final theme = Theme.of(itemContext);
+
+              Widget? trailing;
+              if (isWaking) {
+                trailing = Semantics(
+                  label: tr('Acordando...'),
+                  child: SizedBox(
+                    key: ValueKey('pc-menu-waking-${pc.id}'),
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                );
+              } else if (canWakeOrConfigure && pc.hasWakeOnLan) {
+                trailing = AccessibleIconButton(
+                  key: ValueKey('pc-menu-wake-${pc.id}'),
+                  icon: Icon(
+                    Icons.power_settings_new,
+                    size: 18,
+                    color: theme.colorScheme.primary,
+                  ),
+                  tooltip: tr('Acordar'),
+                  onPressed: () => _handleWake(pc),
+                );
+              } else if (canWakeOrConfigure && !pc.hasWakeOnLan) {
+                trailing = AccessibleIconButton(
+                  key: ValueKey('pc-menu-config-wol-${pc.id}'),
+                  icon: Icon(
+                    Icons.settings_power,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  tooltip: tr('Configurar WoL'),
+                  onPressed: () => _handleConfigureWol(menuContext, pc),
+                );
+              }
+
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(
+                  pc.id == PcStore.currentId
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                ),
+                title: Wrap(
+                  spacing: 6,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(pc.name),
+                    if (status != null)
+                      PcReachabilityBadge(
+                        key: ValueKey('pc-menu-status-${pc.id}'),
+                        status: status,
+                        compact: true,
+                      ),
+                  ],
+                ),
+                subtitle: Text(pc.ip),
+                trailing: trailing,
+              );
+            }),
           ),
       ],
     );
