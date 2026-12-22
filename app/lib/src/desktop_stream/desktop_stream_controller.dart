@@ -179,18 +179,8 @@ class DesktopStreamController extends ChangeNotifier {
   String? get displayId => _displayId;
   List<DisplayInfo> get displays => List<DisplayInfo>.unmodifiable(_displays);
 
-  DisplayInfo? get activeDisplay {
-    if (_displays.isEmpty) return null;
-    if (_displayId != null && _displayId!.isNotEmpty) {
-      for (final d in _displays) {
-        if (d.id == _displayId) return d;
-      }
-    }
-    for (final d in _displays) {
-      if (d.isPrimary) return d;
-    }
-    return _displays.first;
-  }
+  DisplayInfo? get activeDisplay =>
+      DisplayInfo.resolveActive(_displays, _displayId);
 
   void setPreset(StreamQualityPreset newPreset) {
     if (_preset == newPreset) return;
@@ -210,9 +200,7 @@ class DesktopStreamController extends ChangeNotifier {
   void setDisplays(List<DisplayInfo> displays) {
     _displays = List<DisplayInfo>.from(displays);
     if (_displayId != null && !_displays.any((d) => d.id == _displayId)) {
-      _displayId = _displays.isNotEmpty
-          ? _displays.firstWhere((d) => d.isPrimary, orElse: () => _displays.first).id
-          : null;
+      _displayId = DisplayInfo.resolveActive(_displays, null)?.id;
     }
     notifyListeners();
   }
