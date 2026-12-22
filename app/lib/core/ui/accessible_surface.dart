@@ -171,7 +171,23 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
     );
 
     if (!_isInteractive) {
-      return widget.child;
+      if (!widget.excludeSemantics) {
+        return widget.child;
+      }
+      final tooltipText = widget.tooltip?.trim();
+      final effectiveLabel = widget.semanticLabel ??
+          (tooltipText != null && tooltipText.isNotEmpty ? tooltipText : null);
+      return Semantics(
+        container: true,
+        button: widget.button,
+        enabled: false,
+        label: effectiveLabel,
+        hint: widget.semanticHint,
+        selected: widget.selected,
+        toggled: widget.toggled,
+        excludeSemantics: true,
+        child: widget.child,
+      );
     }
 
     final actions = <Type, Action<Intent>>{

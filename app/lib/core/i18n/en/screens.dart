@@ -1081,6 +1081,20 @@ const Map<String, String> enScreens = {
   'Próximo slide': 'Next slide',
   'Próximo': 'Next',
   'Botões de volume navegam os slides': 'Volume keys navigate slides',
+  'Opções do apresentador': 'Presenter options',
+  'Fechar opções do apresentador': 'Close presenter options',
+  'Ponteiro por movimento (giroscópio)': 'Motion pointer (gyroscope)',
+  'Permite apontar movendo o celular. Desative para usar apenas os botões direcionais.':
+      'Lets you point by moving your phone. Turn off to use directional buttons only.',
+  'Desative para usar as teclas de volume no volume do sistema e do TalkBack.':
+      'Turn off to use hardware volume keys for system and TalkBack volume.',
+  'Mostrar controle direcional do ponteiro': 'Show directional pointer pad',
+  'Ocultar controle direcional do ponteiro': 'Hide directional pointer pad',
+  'Mover ponteiro': 'Move pointer',
+  'Mover ponteiro para cima': 'Move pointer up',
+  'Mover ponteiro para baixo': 'Move pointer down',
+  'Mover ponteiro para a esquerda': 'Move pointer left',
+  'Mover ponteiro para a direita': 'Move pointer right',
 
   // Share Push (PC -> Celular)
   'Arquivo recebido de {host}': 'File received from {host}',
