@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'dart:ui';
+import 'package:flutter/widgets.dart';
 
 /// Dimensões extraídas do cabeçalho JPEG.
 class JpegDimensions {
@@ -58,14 +58,30 @@ class ScreenCoordinateMapper {
 
   /// Mapeia uma coordenada local dentro de um container renderizado com BoxFit.contain
   /// para coordenadas normalizadas entre [0.0, 1.0] relativas à imagem real.
-  /// Retorna `null` se o toque ocorreu nas barras pretas laterais ou verticais (pillarbox/letterbox).
+  /// Quando [viewportTransform] é fornecido, inverte o ponto para o espaço não ampliado
+  /// do container antes de aplicar a matemática de `BoxFit.contain`.
+  /// Retorna `null` se a matriz for singular ou se o toque ocorreu nas barras pretas
+  /// laterais ou verticais (pillarbox/letterbox).
   static Offset? mapContainerToNormalized({
     required Offset localPosition,
     required Size containerSize,
     required double imageAspectRatio,
+    Matrix4? viewportTransform,
   }) {
     if (containerSize.width <= 0 || containerSize.height <= 0 || imageAspectRatio <= 0) {
       return null;
+    }
+
+    var effectivePosition = localPosition;
+    if (viewportTransform != null) {
+      final inverse = Matrix4.tryInvert(viewportTransform);
+      if (inverse == null) {
+        return null;
+      }
+      effectivePosition = MatrixUtils.transformPoint(inverse, localPosition);
+      if (!effectivePosition.dx.isFinite || !effectivePosition.dy.isFinite) {
+        return null;
+      }
     }
 
     final containerAspect = containerSize.width / containerSize.height;
@@ -88,11 +104,15 @@ class ScreenCoordinateMapper {
       offsetY = (containerSize.height - renderHeight) / 2;
     }
 
-    final imgX = localPosition.dx - offsetX;
-    final imgY = localPosition.dy - offsetY;
+    final imgX = effectivePosition.dx - offsetX;
+    final imgY = effectivePosition.dy - offsetY;
 
     // Se tocou fora da imagem renderizada (na barra preta), ignora
-    if (imgX < 0 || imgX > renderWidth || imgY < 0 || imgY > renderHeight) {
+    const boundaryEpsilon = 1e-6;
+    if (imgX < -boundaryEpsilon ||
+        imgX > renderWidth + boundaryEpsilon ||
+        imgY < -boundaryEpsilon ||
+        imgY > renderHeight + boundaryEpsilon) {
       return null;
     }
 

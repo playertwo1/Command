@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:command/core/core.dart';
 import 'desktop_stream_controller.dart';
+import 'live_screen_viewport_controller.dart';
+import 'live_screen_zoom_reset_chip.dart';
 import 'screen_coordinate_mapper.dart';
 import '../home/friendly_pc_error.dart';
 
@@ -464,6 +466,8 @@ class DesktopFullScreenViewerPage extends StatefulWidget {
 }
 
 class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPage> {
+  final LiveScreenViewportController _viewportController = LiveScreenViewportController();
+
   bool _touchToClickEnabled = true;
   Offset? _tapRipplePosition;
   Timer? _rippleTimer;
@@ -471,10 +475,43 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
   bool _statusBannerIsError = true;
   bool _sessionStarted = false;
 
+  Size? _lastContainerSize;
+  Orientation? _lastOrientation;
+
+  int _pointerCount = 0;
+  int _maxPointerCountInGesture = 0;
+  bool _multiFingerGestureUsed = false;
+  bool _suppressNextTap = false;
+
+  void _handleStreamChanged() {
+    final containerSize = _lastContainerSize;
+    if (containerSize == null) return;
+    _viewportController.syncLayout(
+      viewportSize: containerSize,
+      aspectRatio: widget.controller.aspectRatio,
+      orientation: _lastOrientation,
+      targetId: widget.baseUrl,
+      notify: true,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    widget.controller.addListener(_handleStreamChanged);
     _initSessionIfNeeded();
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopFullScreenViewerPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_handleStreamChanged);
+      widget.controller.addListener(_handleStreamChanged);
+      _viewportController.reset();
+    } else if (oldWidget.baseUrl != widget.baseUrl) {
+      _viewportController.reset();
+    }
   }
 
   Future<void> _initSessionIfNeeded() async {
@@ -510,7 +547,9 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
 
   @override
   void dispose() {
+    widget.controller.removeListener(_handleStreamChanged);
     _rippleTimer?.cancel();
+    _viewportController.dispose();
     // R2.1: Encerrar stream ao sair da tela
     widget.controller.stop();
     if (_sessionStarted && widget.client != null) {
@@ -519,8 +558,84 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
     super.dispose();
   }
 
+  void _handlePointerDown(PointerDownEvent event) {
+    if (_pointerCount == 0) {
+      _maxPointerCountInGesture = 0;
+      _multiFingerGestureUsed = false;
+      _suppressNextTap = false;
+    }
+    _pointerCount++;
+    if (_pointerCount > _maxPointerCountInGesture) {
+      _maxPointerCountInGesture = _pointerCount;
+    }
+  }
+
+  void _handlePointerUp(PointerUpEvent event) {
+    if (_pointerCount > 0) {
+      _pointerCount--;
+    }
+    if (_pointerCount == 0) {
+      if (_multiFingerGestureUsed || _maxPointerCountInGesture >= 2) {
+        _suppressNextTap = true;
+      }
+      _maxPointerCountInGesture = 0;
+      _multiFingerGestureUsed = false;
+    }
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    if (_pointerCount > 0) {
+      _pointerCount--;
+    }
+    if (_pointerCount == 0) {
+      if (_multiFingerGestureUsed || _maxPointerCountInGesture >= 2) {
+        _suppressNextTap = true;
+      }
+      _maxPointerCountInGesture = 0;
+      _multiFingerGestureUsed = false;
+    }
+  }
+
+  void _handleScaleStart(ScaleStartDetails details) {
+    if (details.pointerCount >= 2 || _viewportController.isZoomed) {
+      _viewportController.beginGesture(details.localFocalPoint);
+    }
+  }
+
+  void _handleScaleUpdate(ScaleUpdateDetails details) {
+    if (details.pointerCount >= 2) {
+      _multiFingerGestureUsed = true;
+      _viewportController.updateGesture(
+        scale: details.scale,
+        focalPoint: details.localFocalPoint,
+      );
+      return;
+    }
+
+    if (_maxPointerCountInGesture >= 2 || _multiFingerGestureUsed) {
+      return;
+    }
+
+    if (_viewportController.isZoomed) {
+      _viewportController.panBy(details.focalPointDelta);
+    }
+  }
+
+  void _handleScaleEnd(ScaleEndDetails details) {
+    if (_multiFingerGestureUsed) {
+      _suppressNextTap = true;
+    }
+  }
+
   Future<void> _handleTapAt(Offset localPosition, Size containerSize, {String button = 'left'}) async {
     if (!_touchToClickEnabled) return;
+    if (_suppressNextTap) {
+      _suppressNextTap = false;
+      return;
+    }
+    if (_pointerCount >= 2 || _multiFingerGestureUsed) {
+      return;
+    }
 
     final client = widget.client;
     if (client == null) {
@@ -532,6 +647,7 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
       localPosition: localPosition,
       containerSize: containerSize,
       imageAspectRatio: widget.controller.aspectRatio,
+      viewportTransform: _viewportController.transform,
     );
 
     if (norm == null) {
@@ -577,75 +693,110 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
     final colors = CommandColors.of(context);
     final primary = theme.colorScheme.primary;
     final bannerColor = _statusBannerIsError ? colors.danger : colors.success;
-
+    final orientation = MediaQuery.maybeOrientationOf(context);
     return Scaffold(
       backgroundColor: colors.mediaCanvas,
       body: SafeArea(
-        child: Stack(
-          children: [
-            Center(
-              child: ValueListenableBuilder<DesktopStreamControlState>(
-                valueListenable: widget.controller.controlStateListenable,
-                builder: (context, state, _) {
-                  if (!state.hasFrame) {
-                    return Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (state.isPlaying)
-                          CircularProgressIndicator(color: primary)
-                        else
-                          Icon(
-                            Icons.tv_off,
-                            size: 48,
-                            color: colors.onScrimMuted.withValues(alpha: 0.6),
-                          ),
-                        const SizedBox(height: 12),
-                        Text(
-                          state.isPlaying
-                              ? tr('Carregando stream...')
-                              : tr('Transmissão pausada'),
-                          style: TextStyle(color: colors.onScrimMuted),
-                        ),
-                      ],
-                    );
-                  }
-                  if (_touchToClickEnabled) {
-                    return LayoutBuilder(
-                      builder: (context, constraints) {
-                        final containerSize = Size(
-                          constraints.maxWidth,
-                          constraints.maxHeight,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final containerSize = Size(constraints.maxWidth, constraints.maxHeight);
+            _lastContainerSize = containerSize;
+            _lastOrientation = orientation;
+            _viewportController.syncLayout(
+              viewportSize: containerSize,
+              aspectRatio: widget.controller.aspectRatio,
+              orientation: orientation,
+              targetId: widget.baseUrl,
+              notify: false,
+            );
+
+            return Stack(
+              children: [
+                Center(
+                  child: ValueListenableBuilder<DesktopStreamControlState>(
+                    valueListenable: widget.controller.controlStateListenable,
+                    builder: (context, state, _) {
+                      if (!state.hasFrame) {
+                        return Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (state.isPlaying)
+                              CircularProgressIndicator(color: primary)
+                            else
+                              Icon(
+                                Icons.tv_off,
+                                size: 48,
+                                color: colors.onScrimMuted.withValues(alpha: 0.6),
+                              ),
+                            const SizedBox(height: 12),
+                            Text(
+                              state.isPlaying
+                                  ? tr('Carregando stream...')
+                                  : tr('Transmissão pausada'),
+                              style: TextStyle(color: colors.onScrimMuted),
+                            ),
+                          ],
                         );
-                        return GestureDetector(
+                      }
+
+                      return Listener(
+                        onPointerDown: _handlePointerDown,
+                        onPointerUp: _handlePointerUp,
+                        onPointerCancel: _handlePointerCancel,
+                        child: GestureDetector(
                           key: const ValueKey('desktop_preview_gesture_detector'),
                           behavior: HitTestBehavior.opaque,
-                          onTapUp: (details) {
-                            _handleTapAt(
-                              details.localPosition,
-                              containerSize,
-                              button: 'left',
-                            );
-                          },
-                          onSecondaryTapUp: (details) {
-                            _handleTapAt(
-                              details.localPosition,
-                              containerSize,
-                              button: 'right',
-                            );
-                          },
-                          onLongPressStart: (details) {
-                            HapticFeedback.mediumImpact();
-                            _handleTapAt(
-                              details.localPosition,
-                              containerSize,
-                              button: 'right',
-                            );
-                          },
+                          onScaleStart: _handleScaleStart,
+                          onScaleUpdate: _handleScaleUpdate,
+                          onScaleEnd: _handleScaleEnd,
+                          onTapUp: _touchToClickEnabled
+                              ? (details) {
+                                  _handleTapAt(
+                                    details.localPosition,
+                                    containerSize,
+                                    button: 'left',
+                                  );
+                                }
+                              : null,
+                          onSecondaryTapUp: _touchToClickEnabled
+                              ? (details) {
+                                  _handleTapAt(
+                                    details.localPosition,
+                                    containerSize,
+                                    button: 'right',
+                                  );
+                                }
+                              : null,
+                          onLongPressStart: _touchToClickEnabled
+                              ? (details) {
+                                  if (_suppressNextTap ||
+                                      _pointerCount >= 2 ||
+                                      _multiFingerGestureUsed) {
+                                    return;
+                                  }
+                                  HapticFeedback.mediumImpact();
+                                  _handleTapAt(
+                                    details.localPosition,
+                                    containerSize,
+                                    button: 'right',
+                                  );
+                                }
+                              : null,
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              _DesktopStreamVideoSurface(
-                                controller: widget.controller,
+                              ClipRect(
+                                child: ListenableBuilder(
+                                  listenable: _viewportController,
+                                  child: _DesktopStreamVideoSurface(
+                                    controller: widget.controller,
+                                  ),
+                                  builder: (context, child) => Transform(
+                                    key: const ValueKey('desktop_viewport_transform'),
+                                    transform: _viewportController.transform,
+                                    child: child,
+                                  ),
+                                ),
                               ),
                               if (_tapRipplePosition != null)
                                 Positioned(
@@ -662,320 +813,356 @@ class _DesktopFullScreenViewerPageState extends State<DesktopFullScreenViewerPag
                                           color: primary,
                                           width: 2,
                                         ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: primary.withValues(alpha: 0.6),
+                                            blurRadius: 10,
+                                            spreadRadius: 2,
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
                                 ),
                             ],
                           ),
-                        );
-                      },
-                    );
-                  }
-                  return InteractiveViewer(
-                    minScale: 0.5,
-                    maxScale: 6.0,
-                    child: _DesktopStreamVideoSurface(
-                      controller: widget.controller,
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            // Barra superior de ações
-            Positioned(
-              top: 12,
-              left: 12,
-              right: 12,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  CircleAvatar(
-                    backgroundColor: colors.scrim,
-                    child: AccessibleIconButton(
-                      icon: Icon(Icons.arrow_back, color: colors.onScrim),
-                      tooltip: tr('Voltar'),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
+                        ),
+                      );
+                    },
                   ),
-                  Row(
-                    children: [
-                      ValueListenableBuilder<DesktopStreamControlState>(
-                        valueListenable:
-                            widget.controller.controlStateListenable,
-                        builder: (context, state, _) {
-                          if (!state.isPlaying) return const SizedBox.shrink();
-                          return Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.scrim,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: colors.success),
-                            ),
-                            child: ValueListenableBuilder<int>(
-                              valueListenable: widget.controller.fpsListenable,
-                              builder: (context, fps, _) => Text(
-                                '$fps FPS',
-                                style: TextStyle(
-                                  color: colors.success,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 8),
+                ),
 
-                      // Alternador de Modo: Toque para Clicar vs Zoom/Navegação
+                // Barra superior de ações
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  right: 12,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
                       CircleAvatar(
-                        backgroundColor: _touchToClickEnabled
-                            ? primary.withValues(alpha: 0.3)
-                            : colors.scrim,
+                        backgroundColor: colors.scrim,
                         child: AccessibleIconButton(
-                          key: const ValueKey('desktop_mode_toggle_button'),
-                          toggled: _touchToClickEnabled,
-                          icon: Icon(
-                            _touchToClickEnabled
-                                ? Icons.touch_app
-                                : Icons.pan_tool_outlined,
-                            color: _touchToClickEnabled
-                                ? primary
-                                : colors.onScrimMuted,
-                            size: 20,
-                          ),
-                          tooltip: _touchToClickEnabled
-                              ? tr('Toque-para-clicar ativo')
-                              : tr('Zoom/Navegação ativo'),
-                          onPressed: () {
-                            setState(() {
-                              _touchToClickEnabled = !_touchToClickEnabled;
-                            });
-                            if (_touchToClickEnabled) {
-                              _initSessionIfNeeded();
-                            }
-                          },
+                          icon: Icon(Icons.arrow_back, color: colors.onScrim),
+                          tooltip: tr('Voltar'),
+                          onPressed: () => Navigator.of(context).pop(),
                         ),
                       ),
                       const SizedBox(width: 8),
-
-                      // Alternador de monitor (visível somente com múltiplos monitores)
-                      ValueListenableBuilder<DesktopStreamControlState>(
-                        valueListenable:
-                            widget.controller.controlStateListenable,
-                        builder: (context, state, _) {
-                          final availableDisplays =
-                              widget.displays ?? state.displays;
-                          if (availableDisplays.length <= 1) {
-                            return const SizedBox.shrink();
-                          }
-                          return Row(
+                      Flexible(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          reverse: true,
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              DisplaySelectorMenu(
-                                key: const Key('fullscreen-display-selector'),
-                                displays: availableDisplays,
-                                selectedDisplayId:
-                                    state.displayId ?? widget.selectedDisplayId,
-                                variant:
-                                    DisplaySelectorVariant.circularFullscreen,
-                                onSelectDisplay: (display) {
-                                  widget.controller.setDisplayId(display.id);
-                                  widget.onSelectDisplay?.call(display);
-                                  if (widget.controller.isPlaying) {
-                                    unawaited(
-                                      widget.controller.start(
-                                        baseUrl: widget.baseUrl,
-                                        apiKey: widget.apiKey,
-                                        displayId: display.id,
-                                      ),
-                                    );
+                              ListenableBuilder(
+                                listenable: _viewportController,
+                                builder: (context, _) {
+                                  if (!_viewportController.isZoomed) {
+                                    return const SizedBox.shrink();
                                   }
+                                  return LiveScreenZoomResetChip(
+                                    key: const ValueKey('desktop_zoom_reset_chip'),
+                                    scale: _viewportController.scale,
+                                    onReset: _viewportController.reset,
+                                    margin: const EdgeInsets.only(right: 8),
+                                  );
+                                },
+                              ),
+                              ValueListenableBuilder<DesktopStreamControlState>(
+                                valueListenable:
+                                    widget.controller.controlStateListenable,
+                                builder: (context, state, _) {
+                                  if (!state.isPlaying) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colors.scrim,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: colors.success),
+                                    ),
+                                    child: ValueListenableBuilder<int>(
+                                      valueListenable:
+                                          widget.controller.fpsListenable,
+                                      builder: (context, fps, _) => Text(
+                                        '$fps FPS',
+                                        style: TextStyle(
+                                          color: colors.success,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  );
                                 },
                               ),
                               const SizedBox(width: 8),
-                            ],
-                          );
-                        },
-                      ),
 
-                      // Menu de qualidade
-                      ValueListenableBuilder<DesktopStreamControlState>(
-                        valueListenable:
-                            widget.controller.controlStateListenable,
-                        builder: (context, state, _) {
-                          return CircleAvatar(
-                            backgroundColor: colors.scrim,
-                            child: PopupMenuButton<StreamQualityPreset>(
-                              tooltip: tr('Qualidade'),
-                              icon: Icon(
-                                Icons.tune,
-                                color: colors.onScrim,
-                                size: 20,
+                              // Alternador de Modo: Toque para Clicar vs Zoom/Navegação
+                              CircleAvatar(
+                                backgroundColor: _touchToClickEnabled
+                                    ? primary.withValues(alpha: 0.3)
+                                    : colors.scrim,
+                                child: AccessibleIconButton(
+                                  key: const ValueKey('desktop_mode_toggle_button'),
+                                  toggled: _touchToClickEnabled,
+                                  icon: Icon(
+                                    _touchToClickEnabled
+                                        ? Icons.touch_app
+                                        : Icons.pan_tool_outlined,
+                                    color: _touchToClickEnabled
+                                        ? primary
+                                        : colors.onScrimMuted,
+                                    size: 20,
+                                  ),
+                                  tooltip: _touchToClickEnabled
+                                      ? tr('Toque-para-clicar ativo')
+                                      : tr('Zoom/Navegação ativo'),
+                                  onPressed: () {
+                                    setState(() {
+                                      _touchToClickEnabled =
+                                          !_touchToClickEnabled;
+                                    });
+                                    if (_touchToClickEnabled) {
+                                      _initSessionIfNeeded();
+                                    }
+                                  },
+                                ),
                               ),
-                              onSelected: (preset) {
-                                widget.controller.setPreset(preset);
-                                if (widget.controller.isPlaying) {
-                                  widget.controller.start(
-                                    baseUrl: widget.baseUrl,
-                                    apiKey: widget.apiKey,
+                              const SizedBox(width: 8),
+
+                              // Alternador de monitor (visível somente com múltiplos monitores)
+                              ValueListenableBuilder<DesktopStreamControlState>(
+                                valueListenable:
+                                    widget.controller.controlStateListenable,
+                                builder: (context, state, _) {
+                                  final availableDisplays =
+                                      widget.displays ?? state.displays;
+                                  if (availableDisplays.length <= 1) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      DisplaySelectorMenu(
+                                        key: const Key(
+                                          'fullscreen-display-selector',
+                                        ),
+                                        displays: availableDisplays,
+                                        selectedDisplayId:
+                                            state.displayId ??
+                                            widget.selectedDisplayId,
+                                        variant: DisplaySelectorVariant
+                                            .circularFullscreen,
+                                        onSelectDisplay: (display) {
+                                          _viewportController.reset();
+                                          widget.controller.setDisplayId(
+                                            display.id,
+                                          );
+                                          widget.onSelectDisplay?.call(display);
+                                          if (widget.controller.isPlaying) {
+                                            unawaited(
+                                              widget.controller.start(
+                                                baseUrl: widget.baseUrl,
+                                                apiKey: widget.apiKey,
+                                                displayId: display.id,
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      ),
+                                      const SizedBox(width: 8),
+                                    ],
                                   );
-                                }
-                              },
-                              itemBuilder: (context) => [
-                                for (final preset in StreamQualityPreset.values)
-                                  PopupMenuItem(
-                                    value: preset,
-                                    child: Row(
-                                      children: [
-                                        if (preset == state.preset)
-                                          Icon(
-                                            Icons.check,
-                                            size: 16,
-                                            color: primary,
-                                          )
-                                        else
-                                          const SizedBox(width: 16),
-                                        const SizedBox(width: 8),
-                                        Text(tr(preset.label)),
+                                },
+                              ),
+
+                              // Menu de qualidade
+                              ValueListenableBuilder<DesktopStreamControlState>(
+                                valueListenable:
+                                    widget.controller.controlStateListenable,
+                                builder: (context, state, _) {
+                                  return CircleAvatar(
+                                    backgroundColor: colors.scrim,
+                                    child: PopupMenuButton<StreamQualityPreset>(
+                                      tooltip: tr('Qualidade'),
+                                      icon: Icon(
+                                        Icons.tune,
+                                        color: colors.onScrim,
+                                        size: 20,
+                                      ),
+                                      onSelected: (preset) {
+                                        widget.controller.setPreset(preset);
+                                        if (widget.controller.isPlaying) {
+                                          widget.controller.start(
+                                            baseUrl: widget.baseUrl,
+                                            apiKey: widget.apiKey,
+                                          );
+                                        }
+                                      },
+                                      itemBuilder: (context) => [
+                                        for (final preset
+                                            in StreamQualityPreset.values)
+                                          PopupMenuItem(
+                                            value: preset,
+                                            child: Row(
+                                              children: [
+                                                if (preset == state.preset)
+                                                  Icon(
+                                                    Icons.check,
+                                                    size: 16,
+                                                    color: primary,
+                                                  )
+                                                else
+                                                  const SizedBox(width: 16),
+                                                const SizedBox(width: 8),
+                                                Text(tr(preset.label)),
+                                              ],
+                                            ),
+                                          ),
                                       ],
                                     ),
-                                  ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 8),
-
-                      ValueListenableBuilder<DesktopStreamControlState>(
-                        valueListenable:
-                            widget.controller.controlStateListenable,
-                        builder: (context, state, _) {
-                          return CircleAvatar(
-                            backgroundColor: colors.scrim,
-                            child: AccessibleIconButton(
-                              icon: Icon(
-                                state.isPlaying
-                                    ? Icons.pause
-                                    : Icons.play_arrow,
-                                color: colors.onScrim,
-                              ),
-                              tooltip: state.isPlaying
-                                  ? tr('Pausar transmissão')
-                                  : tr('Iniciar transmissão'),
-                              toggled: state.isPlaying,
-                              onPressed: () {
-                                if (widget.controller.isPlaying) {
-                                  widget.controller.stop();
-                                } else {
-                                  widget.controller.start(
-                                    baseUrl: widget.baseUrl,
-                                    apiKey: widget.apiKey,
                                   );
-                                }
-                              },
-                            ),
-                          );
-                        },
+                                },
+                              ),
+                              const SizedBox(width: 8),
+
+                              ValueListenableBuilder<DesktopStreamControlState>(
+                                valueListenable:
+                                    widget.controller.controlStateListenable,
+                                builder: (context, state, _) {
+                                  return CircleAvatar(
+                                    backgroundColor: colors.scrim,
+                                    child: AccessibleIconButton(
+                                      icon: Icon(
+                                        state.isPlaying
+                                            ? Icons.pause
+                                            : Icons.play_arrow,
+                                        color: colors.onScrim,
+                                      ),
+                                      tooltip: state.isPlaying
+                                          ? tr('Pausar transmissão')
+                                          : tr('Iniciar transmissão'),
+                                      toggled: state.isPlaying,
+                                      onPressed: () {
+                                        if (widget.controller.isPlaying) {
+                                          widget.controller.stop();
+                                        } else {
+                                          widget.controller.start(
+                                            baseUrl: widget.baseUrl,
+                                            apiKey: widget.apiKey,
+                                          );
+                                        }
+                                      },
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
-
-            // Mensagem de bloqueio / erro em banner
-            if (_statusBannerMessage != null)
-              Positioned(
-                top: 68,
-                left: 16,
-                right: 16,
-                child: AccessibleStatusRegion(
-                  announcement: _statusBannerMessage,
-                  assertiveness: _statusBannerIsError
-                      ? Assertiveness.assertive
-                      : Assertiveness.polite,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: bannerColor.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: bannerColor.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.lock_outline, size: 18, color: bannerColor),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _statusBannerMessage!,
-                            style: TextStyle(
-                              color: bannerColor,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
-              ),
 
-            // Legenda de instrução de toque na base
-            if (_touchToClickEnabled)
-              Positioned(
-                bottom: 16,
-                left: 24,
-                right: 24,
-                child: ValueListenableBuilder<DesktopStreamControlState>(
-                  valueListenable: widget.controller.controlStateListenable,
-                  builder: (context, state, _) {
-                    if (!state.hasFrame) return const SizedBox.shrink();
-                    return Center(
+                // Mensagem de bloqueio / erro em banner
+                if (_statusBannerMessage != null)
+                  Positioned(
+                    top: 68,
+                    left: 16,
+                    right: 16,
+                    child: AccessibleStatusRegion(
+                      announcement: _statusBannerMessage,
+                      assertiveness: _statusBannerIsError
+                          ? Assertiveness.assertive
+                          : Assertiveness.polite,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
+                          horizontal: 12,
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: colors.scrim,
-                          borderRadius: BorderRadius.circular(20),
+                          color: bannerColor.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: colors.onScrim.withValues(alpha: 0.24),
+                            color: bannerColor.withValues(alpha: 0.5),
                           ),
                         ),
                         child: Row(
-                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.touch_app, size: 16, color: primary),
+                            Icon(Icons.lock_outline, size: 18, color: bannerColor),
                             const SizedBox(width: 8),
-                            Text(
-                              tr('Toque: Clique esquerdo | Toque longo: Direito'),
-                              style: TextStyle(
-                                color: colors.onScrim,
-                                fontSize: 12,
+                            Expanded(
+                              child: Text(
+                                _statusBannerMessage!,
+                                style: TextStyle(
+                                  color: bannerColor,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ],
                         ),
                       ),
-                    );
-                  },
-                ),
-              ),
-          ],
+                    ),
+                  ),
+
+                // Legenda de instrução de toque na base
+                if (_touchToClickEnabled)
+                  Positioned(
+                    bottom: 16,
+                    left: 24,
+                    right: 24,
+                    child: ValueListenableBuilder<DesktopStreamControlState>(
+                      valueListenable: widget.controller.controlStateListenable,
+                      builder: (context, state, _) {
+                        if (!state.hasFrame) return const SizedBox.shrink();
+                        return Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.scrim,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: colors.onScrim.withValues(alpha: 0.24),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.touch_app, size: 16, color: primary),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    tr('Toque: Clique esquerdo | Toque longo: Direito'),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: colors.onScrim,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );

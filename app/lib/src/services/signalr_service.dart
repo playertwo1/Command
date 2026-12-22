@@ -715,6 +715,30 @@ class SignalRService {
     }
   }
 
+  /// Encerra uma instância de [HubConnection] sem acionar o deadlock conhecido
+  /// do `signalr_netcore` quando `stop()` é chamado durante `start()` e a
+  /// negociação HTTP falha (`HttpConnection._startInternal` marca `Disconnected`
+  /// antes de `_stopConnection()` completar `_stopPromiseCompleter`).
+  ///
+  /// Quando a conexão ainda está em [HubConnectionState.Connecting], apenas
+  /// desanexamos a referência: se `start()` falhar, ela já fica desconectada;
+  /// se eventualmente concluir, `init()` detecta a referência obsoleta e chama
+  /// `_stopHubConnection` já no estado `Connected`.
+  Future<void> _stopHubConnection(HubConnection? conn, String context) async {
+    if (conn == null ||
+        conn.state == HubConnectionState.Disconnected ||
+        conn.state == HubConnectionState.Connecting) {
+      return;
+    }
+    try {
+      await conn.stop().timeout(const Duration(seconds: 2));
+    } catch (e) {
+      _logger.fine(
+        'Ignorando erro ao encerrar conexao SignalR ($context): ${_redactUrl('$e')}',
+      );
+    }
+  }
+
   void _scheduleRetry() {
     if (_stopped) return;
     final url = _lastBaseUrl;
@@ -735,14 +759,8 @@ class SignalRService {
       // morta precisa sair da frente antes da nova tentativa.
       final dead = _hubConnection;
       _hubConnection = null;
-      try {
-        await dead?.stop();
-      } catch (e) {
-        // Conexao ja estava quebrada; registra em nivel fine para diagnostico.
-        _logger.fine(
-          'Ignorando erro ao encerrar conexao SignalR morta antes de reconectar (${_redactUrl(url)}): ${_redactUrl('$e')}',
-        );
-      }
+      await _stopHubConnection(dead, 'antes de reconectar (${_redactUrl(url)})');
+      if (_stopped) return;
       final targetUrl = await _resolveRetryBaseUrl(_lastBaseUrl ?? url);
       if (_stopped) return;
       await init(
@@ -768,13 +786,7 @@ class SignalRService {
     }
     final conn = _hubConnection;
     _hubConnection = null;
-    try {
-      await conn?.stop();
-    } catch (e) {
-      _logger.fine(
-        'Erro ao encerrar conexao SignalR no dispose: ${_redactUrl('$e')}',
-      );
-    }
+    await _stopHubConnection(conn, 'no dispose');
   }
 
   /// Mascara o access_token da URL para log/exibição (a chave é um segredo).
@@ -1066,8 +1078,11 @@ class SignalRService {
 
     _hubConnection?.on('ReceiveSharePush', handleReceiveSharePush);
 
+    final conn = _hubConnection;
+    if (conn == null) return;
 
-    _hubConnection?.onclose(({error}) {
+    conn.onclose(({error}) {
+      if (_stopped || !identical(_hubConnection, conn)) return;
       connectionStatus.value = "Disconnected: $error";
       if ('$error'.contains('401')) isRevoked.value = true;
       ConnectionEventLog.instance.record(
@@ -1081,7 +1096,8 @@ class SignalRService {
       _scheduleRetry();
     });
 
-    _hubConnection?.onreconnecting(({error}) {
+    conn.onreconnecting(({error}) {
+      if (_stopped || !identical(_hubConnection, conn)) return;
       connectionStatus.value = "Reconnecting...";
       ConnectionEventLog.instance.record(
         category: 'signalr',
@@ -1091,7 +1107,8 @@ class SignalRService {
       );
     });
 
-    _hubConnection?.onreconnected(({connectionId}) {
+    conn.onreconnected(({connectionId}) {
+      if (_stopped || !identical(_hubConnection, conn)) return;
       connectionStatus.value = "Connected";
       isRevoked.value = false;
       _retryCount = 0;
@@ -1105,7 +1122,11 @@ class SignalRService {
     });
 
     try {
-      await _hubConnection?.start();
+      await conn.start();
+      if (_stopped || !identical(_hubConnection, conn)) {
+        unawaited(_stopHubConnection(conn, 'conexao obsoleta apos start'));
+        return;
+      }
       _logger.info('SignalR Connected');
       connectionStatus.value = "Connected";
       isRevoked.value = false;
@@ -1119,6 +1140,7 @@ class SignalRService {
       );
       unawaited(syncPhoneBattery(force: true));
     } catch (e) {
+      if (_stopped || !identical(_hubConnection, conn)) return;
       final safeError = _redactUrl('$e');
       _logger.severe('SignalR Connection Failed: $safeError');
       connectionStatus.value = "Conn Error: $safeError";
@@ -1155,13 +1177,7 @@ class SignalRService {
     if (_hubConnection != null) {
       final conn = _hubConnection!;
       _hubConnection = null;
-      try {
-        await conn.stop();
-      } catch (e) {
-        _logger.fine(
-          'Erro ao encerrar conexao SignalR anterior em updateUrl (${_redactUrl(baseUrl)}): ${_redactUrl('$e')}',
-        );
-      }
+      await _stopHubConnection(conn, 'em updateUrl (${_redactUrl(baseUrl)})');
     }
     await init(
       baseUrl,

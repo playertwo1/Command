@@ -45,18 +45,8 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
-  DisplayInfo? get _activeDisplay {
-    if (displays.isEmpty) return null;
-    if (selectedDisplayId != null) {
-      for (final d in displays) {
-        if (d.id == selectedDisplayId) return d;
-      }
-    }
-    for (final d in displays) {
-      if (d.isPrimary) return d;
-    }
-    return displays.first;
-  }
+  DisplayInfo? get _activeDisplay =>
+      DisplayInfo.resolveActive(displays, selectedDisplayId);
 
   List<PopupMenuEntry<VoidCallback>> _buildOverflowMenuItems(
     ColorScheme scheme,
@@ -207,9 +197,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    display.isPrimary
-                        ? '${display.name} (${tr("Principal")}) · ${display.resolutionLabel}'
-                        : '${display.name} · ${display.resolutionLabel}',
+                    display.menuLabel(primaryLabel: tr('Principal')),
                     style: TextStyle(
                       color: isSelected ? scheme.primary : scheme.onSurface,
                       fontWeight:

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/desktop_stream/live_screen_viewport_controller.dart';
 import 'package:command/src/remote_input/presenter_page.dart';
 import 'package:command/src/remote_input/trackpad_bottom_actions.dart';
 import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
@@ -47,6 +48,7 @@ class _TrackpadPageState extends State<TrackpadPage>
     with RouteAware, WidgetsBindingObserver {
   late final DesktopStreamController _streamController;
   late final TrackpadSessionCoordinator _sessionCoordinator;
+  late final LiveScreenViewportController _viewportController;
   late final TrackpadGestureController _gestureController;
   late final TrackpadKeyboardController _keyboardController;
   late final Listenable _controllersListenable;
@@ -79,6 +81,8 @@ class _TrackpadPageState extends State<TrackpadPage>
       onInputBlocked: () => _gestureController.clearDragLockState(),
     );
 
+    _viewportController = LiveScreenViewportController();
+
     _gestureController = TrackpadGestureController(
       onMouseMove: _sessionCoordinator.sendMouseMove,
       onMouseScroll: _sessionCoordinator.sendMouseScroll,
@@ -86,6 +90,7 @@ class _TrackpadPageState extends State<TrackpadPage>
       onDirectTap: _sessionCoordinator.sendDirectMouseClick,
       isInputBlocked: () => _sessionCoordinator.isInputBlocked,
       getAspectRatio: () => _streamController.aspectRatio,
+      viewportController: _viewportController,
     );
 
     _keyboardController = TrackpadKeyboardController(
@@ -150,6 +155,7 @@ class _TrackpadPageState extends State<TrackpadPage>
     _gestureController.clearDragLockState();
     _keyboardController.dispose();
     _gestureController.dispose();
+    _viewportController.dispose();
     _sessionCoordinator.dispose();
     if (_createdLocalController) {
       _streamController.dispose();
@@ -331,8 +337,14 @@ class _TrackpadPageState extends State<TrackpadPage>
                   onToggleStream: _sessionCoordinator.toggleStream,
                   onToggleInputMode: _gestureController.toggleDirectTouchMode,
                   onOpenPresenter: () => unawaited(_openPresenter()),
-                  onSelectPc: (pc) => unawaited(_sessionCoordinator.switchPc(pc)),
-                  onSelectDisplay: (display) => _sessionCoordinator.selectDisplay(display.id),
+                  onSelectPc: (pc) {
+                    _viewportController.reset();
+                    unawaited(_sessionCoordinator.switchPc(pc));
+                  },
+                  onSelectDisplay: (display) {
+                    _viewportController.reset();
+                    _sessionCoordinator.selectDisplay(display.id);
+                  },
                 ),
           body: SafeArea(
             child: LayoutBuilder(
@@ -357,7 +369,9 @@ class _TrackpadPageState extends State<TrackpadPage>
                       child: TrackpadSurface(
                         streamController: _streamController,
                         gestureController: _gestureController,
+                        viewportController: _viewportController,
                         streamEnabled: streamEnabled,
+                        targetId: _sessionCoordinator.activePc?.id,
                         canMarkRendered: () =>
                             mounted &&
                             _sessionCoordinator.streamEnabled &&
