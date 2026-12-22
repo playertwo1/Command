@@ -202,9 +202,12 @@ class _ActionPickerState extends State<ActionPicker> {
     }
 
     final Widget valueChild;
+    final String valueLabel;
     if (_type == 'none') {
-      valueChild = Text(tr('Nenhuma'), overflow: TextOverflow.ellipsis);
+      valueLabel = tr('Nenhuma');
+      valueChild = Text(valueLabel, overflow: TextOverflow.ellipsis);
     } else if (currentSchema != null) {
+      valueLabel = currentSchema.title;
       valueChild = Row(
         children: [
           Icon(currentSchema.iconData, size: 18),
@@ -216,21 +219,26 @@ class _ActionPickerState extends State<ActionPicker> {
       );
     } else {
       // Tipo que este PC não anuncia (botão de uma versão mais nova/antiga).
+      valueLabel = tr('{type} (desconhecido)', {'type': _type});
       valueChild = Text(
-        tr('{type} (desconhecido)', {'type': _type}),
+        valueLabel,
         overflow: TextOverflow.ellipsis,
       );
     }
 
+    final fieldLabel = widget.label ?? tr('Ação');
+
     return AccessibleSurface(
       key: ActionPicker.typePickerKey,
-      button: true,
       enableInkSplash: true,
+      excludeSemantics: true,
+      minHeight: 48,
       borderRadius: BorderRadius.circular(4),
+      semanticLabel: '$fieldLabel: $valueLabel',
       onTap: _locked ? null : () => _openTypePicker(context),
       child: InputDecorator(
         decoration: InputDecoration(
-          labelText: widget.label ?? tr('Ação'),
+          labelText: fieldLabel,
           border: const OutlineInputBorder(),
           enabled: !_locked,
           suffixIcon: const Icon(Icons.arrow_drop_down),
