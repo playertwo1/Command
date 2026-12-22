@@ -328,111 +328,124 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                   ),
                 ),
                 const SizedBox(height: 12),
-                Card(
+                AccessibleStatusRegion(
                   key: const Key('call_audio_permission_card'),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              _permissionGranted
-                                  ? Icons.check_circle_outline
-                                  : Icons.warning_amber_outlined,
-                              color: _permissionGranted
-                                  ? statusTheme.success
-                                  : statusTheme.warning,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
+                  announceOnMount: false,
+                  announcement: _permissionGranted
+                      ? '${tr('Permissão de estado do telefone concedida')}. ${tr('O Android permite que o Command detecte quando uma ligação começa ou termina.')}'
+                      : '${tr('Permissão de estado do telefone necessária')}. ${tr('Conceda a permissão de telefone para detectar o início e o fim de ligações celulares.')}',
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
                                 _permissionGranted
-                                    ? tr('Permissão de estado do telefone concedida')
-                                    : tr('Permissão de estado do telefone necessária'),
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.bold,
+                                    ? Icons.check_circle_outline
+                                    : Icons.warning_amber_outlined,
+                                color: _permissionGranted
+                                    ? statusTheme.success
+                                    : statusTheme.warning,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _permissionGranted
+                                      ? tr(
+                                          'Permissão de estado do telefone concedida')
+                                      : tr(
+                                          'Permissão de estado do telefone necessária'),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _permissionGranted
-                              ? tr(
-                                  'O Android permite que o Command detecte quando uma ligação começa ou termina.',
-                                )
-                              : tr(
-                                  'Conceda a permissão de telefone para detectar o início e o fim de ligações celulares.',
-                                ),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton.tonalIcon(
-                            key: const Key('btn_request_call_audio_permission'),
-                            onPressed: _permissionGranted
-                                ? _openAppSettings
-                                : _requestPermission,
-                            icon: Icon(
-                              _permissionGranted
-                                  ? Icons.settings_outlined
-                                  : Icons.phone_in_talk_outlined,
-                              size: 18,
-                            ),
-                            label: Text(
-                              _permissionGranted
-                                  ? tr('Gerenciar permissão no Android')
-                                  : tr('Conceder permissão'),
+                          const SizedBox(height: 6),
+                          Text(
+                            _permissionGranted
+                                ? tr(
+                                    'O Android permite que o Command detecte quando uma ligação começa ou termina.',
+                                  )
+                                : tr(
+                                    'Conceda a permissão de telefone para detectar o início e o fim de ligações celulares.',
+                                  ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: FilledButton.tonalIcon(
+                              key:
+                                  const Key('btn_request_call_audio_permission'),
+                              onPressed: _permissionGranted
+                                  ? _openAppSettings
+                                  : _requestPermission,
+                              icon: Icon(
+                                _permissionGranted
+                                    ? Icons.settings_outlined
+                                    : Icons.phone_in_talk_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                _permissionGranted
+                                    ? tr('Gerenciar permissão no Android')
+                                    : tr('Conceder permissão'),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
                 if (_pcUpdateRequired) ...[
                   const SizedBox(height: 12),
-                  Card(
+                  AccessibleStatusRegion(
                     key: const Key('call_audio_pc_update_card'),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.system_update_alt_outlined,
-                            color: statusTheme.warning,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  tr('Atualização do Command no PC necessária'),
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  tr(
-                                    'O PC pareado está executando uma versão anterior sem suporte à política de áudio em ligações. Atualize o Command no Windows para usar este recurso.',
-                                  ),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
+                    announcement:
+                        '${tr('Atualização do Command no PC necessária')}. ${tr('O PC pareado está executando uma versão anterior sem suporte à política de áudio em ligações. Atualize o Command no Windows para usar este recurso.')}',
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.system_update_alt_outlined,
+                              color: statusTheme.warning,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    tr('Atualização do Command no PC necessária'),
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    tr(
+                                      'O PC pareado está executando uma versão anterior sem suporte à política de áudio em ligações. Atualize o Command no Windows para usar este recurso.',
+                                    ),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -502,9 +515,10 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                 dimWhenInactive(
                   opacityKey: const Key('call_audio_dependent_controls'),
                   disabledOpacity: 0.5,
-                  Text(
-                    tr('Quando pausar o áudio'),
-                    style: theme.textTheme.titleSmall?.copyWith(
+                  AccessibleSectionHeader.section(
+                    title: tr('Quando pausar o áudio'),
+                    headingLevel: 2,
+                    titleStyle: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
                   ),

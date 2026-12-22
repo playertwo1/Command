@@ -536,43 +536,25 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
 
           if (_checkError != null) ...[
             const SizedBox(height: 12),
-            Container(
+            StatusBanner(
               key: const Key('security_center_error_banner'),
-              width: double.infinity,
+              tone: StatusBannerTone.error,
+              icon: Icons.info_outline,
+              iconSize: 18,
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: cmd.danger.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: cmd.danger.withValues(alpha: 0.4),
-                ),
-              ),
+              borderRadius: 12,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              liveRegion: true,
+              announcement: _checkError!,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1),
-                        child: Icon(
-                          Icons.info_outline,
-                          color: cmd.danger,
-                          size: 18,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _checkError!,
-                          style: TextStyle(
-                            color: cmd.danger,
-                            fontSize: 12,
-                            height: 1.35,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    _checkError!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      height: 1.35,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Align(
@@ -580,7 +562,10 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                     child: TextButton.icon(
                       key: const Key('btn_retry_system_stability'),
                       style: TextButton.styleFrom(
-                        foregroundColor: cmd.danger,
+                        foregroundColor: StatusBanner.resolveColors(
+                          context,
+                          tone: StatusBannerTone.error,
+                        ).text,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 4,
@@ -602,78 +587,97 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
 
           if (_updateStatus != null || _stabilityStatus != null) ...[
             const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: cmd.elevated,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: cmd.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (_updateStatus != null) ...[
-                    Row(
+            Builder(
+              builder: (context) {
+                final updateText = _updateStatus == null
+                    ? null
+                    : (_updateStatus!.updateAvailable
+                        ? tr('Atualização disponível: {version}', {
+                            'version': _updateStatus!.latestVersion,
+                          })
+                        : tr('Bridge atualizada: {version} ({channel})', {
+                            'version': _updateStatus!.currentVersion,
+                            'channel': _updateStatus!.channel,
+                          }));
+                final stabilityText = _stabilityStatus == null
+                    ? null
+                    : 'Status: ${_stabilityStatus!.healthStatus} | '
+                        'Mem: ${_stabilityStatus!.workingSetMb.toStringAsFixed(1)} MB | '
+                        'Threads: ${_stabilityStatus!.threadCount} | '
+                        'Handles: ${_stabilityStatus!.handleCount}';
+                final announcement = [
+                  if (updateText != null) updateText,
+                  if (stabilityText != null) stabilityText,
+                ].join('. ');
+
+                return AccessibleStatusRegion(
+                  key: const Key('security_center_results_banner'),
+                  announcement: announcement,
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: cmd.elevated,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: cmd.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          _updateStatus!.updateAvailable
-                              ? Icons.system_update_alt
-                              : Icons.verified_user_outlined,
-                          color: _updateStatus!.updateAvailable
-                              ? cmd.warning
-                              : cmd.success,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _updateStatus!.updateAvailable
-                                ? tr('Atualização disponível: {version}', {
-                                    'version': _updateStatus!.latestVersion,
-                                  })
-                                : tr('Bridge atualizada: {version} ({channel})', {
-                                    'version': _updateStatus!.currentVersion,
-                                    'channel': _updateStatus!.channel,
-                                  }),
-                            style: TextStyle(
-                              color: _updateStatus!.updateAvailable
-                                  ? cmd.warning
-                                  : cmd.success,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
+                        if (updateText != null) ...[
+                          Row(
+                            children: [
+                              Icon(
+                                _updateStatus!.updateAvailable
+                                    ? Icons.system_update_alt
+                                    : Icons.verified_user_outlined,
+                                color: _updateStatus!.updateAvailable
+                                    ? cmd.warning
+                                    : cmd.success,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  updateText,
+                                  style: TextStyle(
+                                    color: _updateStatus!.updateAvailable
+                                        ? cmd.warning
+                                        : cmd.success,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
+                          const SizedBox(height: 6),
+                        ],
+                        if (stabilityText != null) ...[
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.shield_outlined,
+                                color: scheme.primary,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  stabilityText,
+                                  style: cmd.telemetryStyle.copyWith(
+                                    color: cmd.muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: 6),
-                  ],
-                  if (_stabilityStatus != null) ...[
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.shield_outlined,
-                          color: scheme.primary,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Status: ${_stabilityStatus!.healthStatus} | '
-                            'Mem: ${_stabilityStatus!.workingSetMb.toStringAsFixed(1)} MB | '
-                            'Threads: ${_stabilityStatus!.threadCount} | '
-                            'Handles: ${_stabilityStatus!.handleCount}',
-                            style: cmd.telemetryStyle.copyWith(
-                              color: cmd.muted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
+                  ),
+                );
+              },
             ),
           ],
         ],
