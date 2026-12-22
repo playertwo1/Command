@@ -1,17 +1,24 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/services/notification_mirroring_service.dart';
 import 'package:material_ui/material_ui.dart';
 
+enum _AppListFilter { all, allowed }
+
 /// Tela de configuração do espelhamento opt-in de notificações Android -> Windows.
 /// - Desativado por padrão; todos os apps excluídos até o usuário habilitar.
-/// - Permite verificar e solicitar acesso às notificações do Android.
-/// - Permite pesquisar e habilitar/desabilitar apps específicos na allowlist.
+/// - Conclui ativação pendente automaticamente ao retornar das configurações do Android.
+/// - Sincroniza o estado de pausa da bandeja do Windows e exibe bloqueios em banner único.
+/// - Permite enviar notificação de teste, filtrar apps permitidos e exibir ícones dos apps.
 class NotificationMirroringSettingsPage extends StatefulWidget {
   final NotificationMirroringService? service;
+  final CommandClient? client;
 
   const NotificationMirroringSettingsPage({
     super.key,
     this.service,
+    this.client,
   });
 
   @override
@@ -22,6 +29,9 @@ class NotificationMirroringSettingsPage extends StatefulWidget {
 class _NotificationMirroringSettingsPageState
     extends State<NotificationMirroringSettingsPage>
     with WidgetsBindingObserver {
+  static const String _testPackageName =
+      '${NotificationMirroringService.commandPackageName}.test';
+
   late final NotificationMirroringService _service;
   final TextEditingController _searchController = TextEditingController();
 
@@ -31,9 +41,13 @@ class _NotificationMirroringSettingsPageState
   bool _pendingEnableOnResume = false;
   bool _permissionGranted = false;
   bool _enabled = false;
+  bool? _windowsPaused;
+  bool _sendingTest = false;
   Set<String> _allowedPackages = <String>{};
   List<InstalledAndroidApp> _installedApps = const [];
+  Map<String, int> _labelCounts = const {};
   String _searchQuery = '';
+  _AppListFilter _filter = _AppListFilter.all;
   String? _loadError;
   String? _statusAnnouncement;
   Assertiveness _statusAssertiveness = Assertiveness.polite;
@@ -53,10 +67,21 @@ class _NotificationMirroringSettingsPageState
     super.dispose();
   }
 
+  CommandClient? _resolveClient() {
+    if (widget.client != null) {
+      return widget.client;
+    }
+    try {
+      return Injector.get<CommandClient>();
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _handleAppResumed();
+      unawaited(_handleAppResumed());
     }
   }
 
@@ -110,6 +135,7 @@ class _NotificationMirroringSettingsPageState
       _permissionGranted = granted;
       if (errorMessage == null) {
         _installedApps = apps;
+        _labelCounts = _countLabels(apps);
       }
       _loadError = errorMessage;
       _loading = false;
@@ -124,6 +150,16 @@ class _NotificationMirroringSettingsPageState
         }
       }
     });
+    await _refreshWindowsMirrorStatus();
+  }
+
+  Map<String, int> _countLabels(List<InstalledAndroidApp> apps) {
+    final counts = <String, int>{};
+    for (final app in apps) {
+      final normalized = app.appLabel.trim().toLowerCase();
+      counts[normalized] = (counts[normalized] ?? 0) + 1;
+    }
+    return counts;
   }
 
   Future<void> _handleAppResumed() async {
@@ -149,9 +185,7 @@ class _NotificationMirroringSettingsPageState
               _statusAssertiveness = Assertiveness.polite;
               _statusAnnouncement = successMessage;
             });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(successMessage)),
-            );
+            _showSnackBar(successMessage);
           } catch (_) {
             if (!mounted) return;
             final errorMessage = tr(
@@ -163,28 +197,20 @@ class _NotificationMirroringSettingsPageState
               _statusAssertiveness = Assertiveness.assertive;
               _statusAnnouncement = errorMessage;
             });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(errorMessage)),
-            );
+            _showSnackBar(errorMessage);
           }
-          return;
+        } else {
+          final guidance = tr(
+            'Ativação não concluída. Conceda o acesso às notificações do Android para ativar o espelhamento.',
+          );
+          setState(() {
+            _permissionGranted = false;
+            _statusAssertiveness = Assertiveness.assertive;
+            _statusAnnouncement = guidance;
+          });
+          _showSnackBar(guidance);
         }
-
-        final guidance = tr(
-          'Conceda o acesso às notificações do Android para ativar o espelhamento.',
-        );
-        setState(() {
-          _permissionGranted = false;
-          _statusAssertiveness = Assertiveness.assertive;
-          _statusAnnouncement = guidance;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(guidance)),
-        );
-        return;
-      }
-
-      if (granted != _permissionGranted) {
+      } else if (granted != _permissionGranted) {
         setState(() {
           _permissionGranted = granted;
           _statusAssertiveness = Assertiveness.polite;
@@ -193,6 +219,8 @@ class _NotificationMirroringSettingsPageState
               : tr('Acesso às notificações desativado');
         });
       }
+
+      await _refreshWindowsMirrorStatus();
     } catch (_) {
       if (!mounted) return;
       _pendingEnableOnResume = false;
@@ -208,6 +236,28 @@ class _NotificationMirroringSettingsPageState
     }
   }
 
+  Future<void> _refreshWindowsMirrorStatus() async {
+    final client = _resolveClient();
+    if (client == null) {
+      return;
+    }
+    try {
+      final status = await client.getMirrorStatus();
+      if (!mounted) return;
+      setState(() {
+        _windowsPaused = status.isPaused;
+      });
+    } catch (_) {
+      // Degradação graciosa quando o PC está inacessível, sem bloquear edições locais.
+      if (!mounted) return;
+      if (_windowsPaused != null) {
+        setState(() {
+          _windowsPaused = null;
+        });
+      }
+    }
+  }
+
   Future<bool> _openPermissionSettings() async {
     final opened = await _service.openPermissionSettings();
     if (!mounted) return false;
@@ -219,21 +269,18 @@ class _NotificationMirroringSettingsPageState
         _statusAssertiveness = Assertiveness.assertive;
         _statusAnnouncement = errorMessage;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(errorMessage)),
-      );
+      _showSnackBar(errorMessage);
     }
     return opened;
   }
 
   Future<void> _toggleMirroring(bool value) async {
     if (value && !_permissionGranted) {
+      _pendingEnableOnResume = true;
       final opened = await _openPermissionSettings();
       if (!mounted) return;
-      if (opened) {
-        setState(() {
-          _pendingEnableOnResume = true;
-        });
+      if (!opened) {
+        _pendingEnableOnResume = false;
       }
       return;
     }
@@ -255,9 +302,7 @@ class _NotificationMirroringSettingsPageState
         _statusAssertiveness = Assertiveness.assertive;
         _statusAnnouncement = errorMessage;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(errorMessage)),
-      );
+      _showSnackBar(errorMessage);
     }
   }
 
@@ -278,9 +323,7 @@ class _NotificationMirroringSettingsPageState
         _statusAssertiveness = Assertiveness.assertive;
         _statusAnnouncement = errorMessage;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(errorMessage)),
-      );
+      _showSnackBar(errorMessage);
     }
   }
 
@@ -289,22 +332,313 @@ class _NotificationMirroringSettingsPageState
     setState(() => _searchQuery = '');
   }
 
+  Future<void> _sendTestNotification() async {
+    if (!_enabled || !_permissionGranted || _sendingTest) {
+      return;
+    }
+
+    final client = _resolveClient();
+    if (client == null) {
+      _showSnackBar(
+        tr(
+          'Não foi possível conectar ao PC para enviar a notificação de teste.',
+        ),
+      );
+      return;
+    }
+
+    final now = DateTime.now().toUtc();
+    final payload = NotificationMirroringService.prepareMirrorPayload(
+      notificationKey: 'test-${now.microsecondsSinceEpoch}',
+      packageName: _testPackageName,
+      appLabel: 'Command',
+      title: tr('Notificação de teste'),
+      text: tr('O espelhamento de notificações está funcionando no Windows.'),
+      timestamp: now,
+      now: now,
+    );
+    if (payload == null) {
+      return;
+    }
+
+    setState(() => _sendingTest = true);
+    try {
+      final result = await client.mirrorNotification(payload);
+      if (!mounted) return;
+      final normalizedStatus = result.status.trim().toLowerCase();
+      if (normalizedStatus == 'paused') {
+        setState(() => _windowsPaused = true);
+        _showSnackBar(
+          tr(
+            'Espelhamento pausado no Windows. Retome na bandeja do Windows para ver alertas.',
+          ),
+        );
+      } else if (result.displayed || normalizedStatus == 'displayed') {
+        setState(() => _windowsPaused = false);
+        _showSnackBar(tr('Notificação de teste exibida no Windows.'));
+      } else {
+        _showSnackBar(
+          tr('Notificação de teste enviada ({status}).', {
+            'status': result.status,
+          }),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      _showSnackBar(
+        tr(
+          'Não foi possível conectar ao PC para enviar a notificação de teste.',
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _sendingTest = false);
+      }
+    }
+  }
+
+  void _showSnackBar(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   List<InstalledAndroidApp> get _filteredApps {
     final query = _searchQuery.trim().toLowerCase();
-    final list = query.isEmpty
-        ? _installedApps
-        : _installedApps.where((app) {
-            return app.appLabel.toLowerCase().contains(query) ||
-                app.packageName.toLowerCase().contains(query);
-          }).toList();
-    return list;
+    return _installedApps.where((app) {
+      if (_filter == _AppListFilter.allowed &&
+          !_allowedPackages.contains(app.packageName)) {
+        return false;
+      }
+      if (query.isEmpty) {
+        return true;
+      }
+      return app.appLabel.toLowerCase().contains(query) ||
+          app.packageName.toLowerCase().contains(query);
+    }).toList();
+  }
+
+  ({Widget banner, String announcement})? _buildUnifiedStatusBanner(
+    ThemeData theme,
+  ) {
+    // Prioridade: 1) Permissão Android ausente, 2) Pausa na bandeja do Windows,
+    // 3) Espelhamento ativo com zero apps permitidos.
+    if (!_permissionGranted) {
+      final title = tr('Acesso às notificações desativado');
+      final body = tr(
+        'Conceda permissão de acesso às notificações nas configurações do Android para espelhar alertas no Windows.',
+      );
+      return (
+        announcement: title,
+        banner: StatusBanner(
+          key: const Key('notification_permission_card'),
+          tone: StatusBannerTone.warning,
+          icon: Icons.warning_amber_rounded,
+          iconSize: 22,
+          borderRadius: 12,
+          padding: const EdgeInsets.all(14),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                body,
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.tonalIcon(
+                  key: const Key('btn_open_notification_access'),
+                  onPressed: _openPermissionSettings,
+                  icon: const Icon(Icons.settings_outlined, size: 18),
+                  label: Text(tr('Conceder acesso às notificações')),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_windowsPaused == true) {
+      final title = tr('Espelhamento pausado no Windows');
+      final body = tr(
+        'Os alertas do celular não serão exibidos até você retomar o espelhamento na bandeja do Windows.',
+      );
+      return (
+        announcement: title,
+        banner: StatusBanner(
+          key: const Key('windows_paused_banner'),
+          tone: StatusBannerTone.warning,
+          icon: Icons.pause_circle_filled_rounded,
+          iconSize: 22,
+          borderRadius: 12,
+          padding: const EdgeInsets.all(14),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                body,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_enabled && _allowedPackages.isEmpty) {
+      final title = tr('Nenhum app permitido');
+      final body = tr(
+        'Escolha pelo menos um aplicativo abaixo para começar a espelhar notificações para o Windows.',
+      );
+      return (
+        announcement: title,
+        banner: StatusBanner(
+          key: const Key('empty_allowlist_banner'),
+          tone: StatusBannerTone.warning,
+          icon: Icons.warning_amber_rounded,
+          iconSize: 22,
+          borderRadius: 12,
+          padding: const EdgeInsets.all(14),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                body,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return null;
+  }
+
+  Widget _buildMasterControlCard(ThemeData theme, StatusTheme statusTheme) {
+    final scheme = theme.colorScheme;
+    final canSendTest = _enabled && _permissionGranted && !_sendingTest;
+
+    return Material(
+      color: scheme.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              key: const Key('switch_notification_mirror_enabled'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                tr('Espelhar notificações para o Windows'),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: _permissionGranted
+                    ? Row(
+                        children: [
+                          Icon(
+                            Icons.check_circle,
+                            size: 16,
+                            color: statusTheme.success,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              tr('Acesso às notificações concedido'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        _enabled
+                            ? tr(
+                                'Pausado até conceder novamente o acesso às notificações no Android.',
+                              )
+                            : tr(
+                                'Envia alertas dos apps selecionados para o PC pareado na rede local.',
+                              ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+              ),
+              value: _enabled,
+              onChanged: _toggleMirroring,
+            ),
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(
+              key: const Key('btn_send_test_notification'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: canSendTest ? _sendTestNotification : null,
+              icon: _sendingTest
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.send_rounded, size: 18),
+              label: Text(
+                _sendingTest
+                    ? tr('Enviando notificação de teste…')
+                    : tr('Enviar notificação de teste'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final statusTheme = StatusTheme.of(context);
     final filtered = _filteredApps;
+    final statusBanner = _buildUnifiedStatusBanner(theme);
 
     return Scaffold(
       appBar: AppBar(
@@ -338,7 +672,7 @@ class _NotificationMirroringSettingsPageState
           : CustomScrollView(
               slivers: [
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                   sliver: SliverList.list(
                     children: [
                       if (_refreshing) ...[
@@ -347,128 +681,63 @@ class _NotificationMirroringSettingsPageState
                         ),
                         const SizedBox(height: 12),
                       ],
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.shield_outlined,
-                                color: statusTheme.accent,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  tr(
-                                    'O espelhamento é opcional (opt-in) e envia notificações apenas dos apps permitidos diretamente pela rede local (HTTPS autenticado). O conteúdo nunca é salvo em disco ou logs.',
-                                  ),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
                       AccessibleStatusRegion(
-                        announcement: _statusAnnouncement,
+                        announcement:
+                            _statusAnnouncement ?? statusBanner?.announcement,
                         assertiveness: _statusAssertiveness,
-                        child: StatusBanner(
-                          key: const Key('notification_permission_card'),
-                          tone: _permissionGranted
-                              ? StatusBannerTone.success
-                              : StatusBannerTone.warning,
-                          icon: _permissionGranted
-                              ? Icons.check_circle_outline
-                              : Icons.warning_amber_outlined,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          padding: const EdgeInsets.all(14),
-                          borderRadius: 12,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _permissionGranted
-                                    ? tr('Acesso às notificações concedido')
-                                    : tr('Acesso às notificações desativado'),
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                _permissionGranted
-                                    ? tr(
-                                        'O Android permite que o Command leia alertas dos apps que você escolher abaixo.',
-                                      )
-                                    : tr(
-                                        'Conceda permissão de acesso às notificações nas configurações do Android para espelhar alertas no Windows.',
-                                      ),
-                                style: theme.textTheme.bodySmall,
-                              ),
-                              const SizedBox(height: 10),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: FilledButton.tonalIcon(
-                                  key: const Key('btn_open_notification_access'),
-                                  onPressed: _openPermissionSettings,
-                                  icon: const Icon(
-                                    Icons.settings_outlined,
-                                    size: 18,
-                                  ),
-                                  label: Text(
-                                    _permissionGranted
-                                        ? tr('Gerenciar acesso no Android')
-                                        : tr('Conceder acesso às notificações'),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                        child: statusBanner != null
+                            ? Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: statusBanner.banner,
+                              )
+                            : const SizedBox.shrink(),
                       ),
-                      const SizedBox(height: 12),
-                      SwitchListTile(
-                        key: const Key('switch_notification_mirror_enabled'),
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(tr('Espelhar notificações para o Windows')),
-                        subtitle: Text(
-                          _enabled && !_permissionGranted
-                              ? tr(
-                                  'Pausado até conceder novamente o acesso às notificações no Android.',
-                                )
-                              : tr(
-                                  'Envia alertas dos apps selecionados para o PC pareado na rede local.',
-                                ),
-                        ),
-                        value: _enabled,
-                        onChanged: _toggleMirroring,
-                      ),
-                      const Divider(height: 24),
+                      _buildMasterControlCard(theme, statusTheme),
+                      const SizedBox(height: 20),
                       AccessibleSectionHeader.section(
                         title: tr('Apps permitidos'),
                         headingLevel: 2,
-                        titleStyle: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
+                        titleStyle: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
-                        subtitle: tr(
-                          'Todos os apps começam bloqueados por privacidade. Ative apenas os que deseja ver no Windows.',
-                        ),
-                        subtitleSpacing: 4,
                         trailing: Text(
                           tr('{count} permitido(s)', {
                             'count': _allowedPackages.length.toString(),
                           }),
                           key: const Key('allowed_apps_count_label'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                         trailingSpacing: 8,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            key: const Key('filter_chip_all_apps'),
+                            label: Text(tr('Todos')),
+                            selected: _filter == _AppListFilter.all,
+                            showCheckmark: false,
+                            shape: const StadiumBorder(),
+                            onSelected: (_) {
+                              setState(() => _filter = _AppListFilter.all);
+                            },
+                          ),
+                          ChoiceChip(
+                            key: const Key('filter_chip_allowed_apps'),
+                            label: Text(tr('Permitidos')),
+                            selected: _filter == _AppListFilter.allowed,
+                            showCheckmark: false,
+                            shape: const StadiumBorder(),
+                            onSelected: (_) {
+                              setState(() => _filter = _AppListFilter.allowed);
+                            },
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 12),
                       LabeledTextField(
@@ -488,6 +757,12 @@ class _NotificationMirroringSettingsPageState
                                   onPressed: _clearSearch,
                                 )
                               : null,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          filled: true,
+                          fillColor: scheme.surfaceContainer,
+                          isDense: true,
                         ),
                         onChanged: (value) =>
                             setState(() => _searchQuery = value),
@@ -527,49 +802,209 @@ class _NotificationMirroringSettingsPageState
                                 'Atualize a lista após instalar aplicativos compatíveis.',
                               ),
                             )
-                          : SectionStateView(
-                              key: const Key(
-                                'notification_mirror_empty_search_state',
-                              ),
-                              kind: SectionStateKind.empty,
-                              icon: Icons.search_off_rounded,
-                              title: tr(
-                                'Nenhum aplicativo corresponde à busca.',
-                              ),
-                              message: tr(
-                                'Tente outro nome ou limpe o filtro de busca.',
-                              ),
-                              actionLabel: tr('Limpar busca'),
-                              actionIcon: Icons.clear,
-                              onAction: _clearSearch,
-                            ),
+                          : _searchQuery.trim().isNotEmpty
+                              ? SectionStateView(
+                                  key: const Key(
+                                    'notification_mirror_empty_search_state',
+                                  ),
+                                  kind: SectionStateKind.empty,
+                                  icon: Icons.search_off_rounded,
+                                  title: tr(
+                                    'Nenhum aplicativo corresponde à busca.',
+                                  ),
+                                  message: tr(
+                                    'Tente outro nome ou limpe o filtro de busca.',
+                                  ),
+                                  actionLabel: tr('Limpar busca'),
+                                  actionIcon: Icons.clear,
+                                  onAction: _clearSearch,
+                                )
+                              : SectionStateView(
+                                  key: const Key(
+                                    'notification_mirror_empty_allowed_state',
+                                  ),
+                                  kind: SectionStateKind.empty,
+                                  title: tr(
+                                    'Nenhum aplicativo permitido ainda.',
+                                  ),
+                                ),
                     ),
                   )
                 else
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
                     sliver: SliverList.builder(
                       itemCount: filtered.length,
                       itemBuilder: (context, index) {
-                        final app = filtered[index];
-                        return SwitchListTile(
-                          key: Key('mirror_app_${app.packageName}'),
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(app.appLabel),
-                          subtitle: Text(
-                            app.packageName,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                        final isFirst = index == 0;
+                        final isLast = index == filtered.length - 1;
+                        return Material(
+                          color: scheme.surfaceContainer,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(
+                              top: isFirst
+                                  ? const Radius.circular(12)
+                                  : Radius.zero,
+                              bottom: isLast
+                                  ? const Radius.circular(12)
+                                  : Radius.zero,
                             ),
                           ),
-                          value: _allowedPackages.contains(app.packageName),
-                          onChanged: (allowed) => _toggleApp(app, allowed),
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!isFirst)
+                                Divider(
+                                  height: 1,
+                                  color: scheme.outlineVariant.withValues(
+                                    alpha: 0.6,
+                                  ),
+                                ),
+                              _buildAppRow(theme, filtered[index]),
+                            ],
+                          ),
                         );
                       },
                     ),
                   ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                  sliver: SliverToBoxAdapter(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.shield_outlined,
+                          size: 18,
+                          color: statusTheme.accent,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            tr(
+                              'O espelhamento é opcional (opt-in) e envia notificações apenas dos apps permitidos diretamente pela rede local (HTTPS autenticado). O conteúdo nunca é salvo em disco ou logs.',
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
+    );
+  }
+
+  Widget _buildAppRow(ThemeData theme, InstalledAndroidApp app) {
+    final normalizedLabel = app.appLabel.trim().toLowerCase();
+    final hasDuplicateLabel = (_labelCounts[normalizedLabel] ?? 0) > 1;
+
+    return SwitchListTile(
+      key: Key('mirror_app_${app.packageName}'),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      secondary: _AppIconAvatar(app: app),
+      title: Text(
+        app.appLabel,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodyLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      subtitle: hasDuplicateLabel
+          ? Text(
+              app.packageName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            )
+          : null,
+      value: _allowedPackages.contains(app.packageName),
+      onChanged: (allowed) => _toggleApp(app, allowed),
+    );
+  }
+}
+
+class _AppIconAvatar extends StatelessWidget {
+  const _AppIconAvatar({required this.app});
+
+  final InstalledAndroidApp app;
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = app.iconBytes;
+    if (bytes != null && bytes.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: AccessibleImage.memory(
+          bytes,
+          decorative: true,
+          width: 40,
+          height: 40,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (context, error, stackTrace) =>
+              _AppMonogramAvatar(label: app.appLabel),
+        ),
+      );
+    }
+    return _AppMonogramAvatar(label: app.appLabel);
+  }
+}
+
+class _AppMonogramAvatar extends StatelessWidget {
+  const _AppMonogramAvatar({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final statusTheme = StatusTheme.of(context);
+    final trimmed = label.trim();
+    final initial = trimmed.isEmpty ? '?' : trimmed.substring(0, 1).toUpperCase();
+
+    final palette = [
+      statusTheme.accent,
+      statusTheme.success,
+      statusTheme.info,
+      statusTheme.warning,
+      statusTheme.error,
+    ];
+    final hash = trimmed.codeUnits.fold<int>(0, (acc, c) => acc + c);
+    final token = palette[hash % palette.length];
+    final surface = theme.colorScheme.surfaceContainer;
+    final bg = Color.alphaBlend(token.withValues(alpha: 0.18), surface);
+    final fg = StatusTheme.onTintedSurface(token, surface, tintAlpha: 0.18);
+    final border = StatusTheme.onTintedSurface(
+      token,
+      surface,
+      tintAlpha: 0.18,
+      minRatio: 3.0,
+    );
+
+    return Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: border.withValues(alpha: 0.5)),
+      ),
+      child: Text(
+        initial,
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: fg,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
 }

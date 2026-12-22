@@ -5,6 +5,8 @@ import 'package:command/src/config/control_pairing_transport.dart';
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/connection/reconnection_fallback_service.dart';
+import 'package:command/src/power/wake_info_provisioner.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +16,7 @@ typedef TicketExchanger = Future<ControlPairingCredential> Function(
   ControlPairingQr qr,
 );
 typedef PcNameFetcher = Future<void> Function(SavedPc pc);
+typedef WakeInfoProvisioner = Future<void> Function(SavedPc pc);
 typedef ConnectionApplier = Future<void> Function(
   String baseUrl,
   String credential, {
@@ -30,6 +33,7 @@ class PairingFlow {
   const PairingFlow({
     this.exchangeTicket = exchangeControlPairingTicket,
     this.fetchName = fetchPcName,
+    this.provisionWakeInfo = provisionWakeInfoForPc,
     this.applyConnection = _defaultApplyConnection,
     this.isDeckEmpty = _defaultIsDeckEmpty,
     this.showTemplatePicker = _defaultShowTemplatePicker,
@@ -37,9 +41,18 @@ class PairingFlow {
 
   final TicketExchanger exchangeTicket;
   final PcNameFetcher fetchName;
+  final WakeInfoProvisioner provisionWakeInfo;
   final ConnectionApplier applyConnection;
   final EmptyDeckChecker isDeckEmpty;
   final PostPairingTemplatePicker showTemplatePicker;
+
+  Future<void> _provisionWakeInfoSafely(SavedPc pc) async {
+    try {
+      await provisionWakeInfo(pc);
+    } catch (_) {
+      // Best-effort: pairing must never fail if wake-info provisioning fails.
+    }
+  }
 
   static Future<bool> _defaultIsDeckEmpty() async {
     try {
@@ -150,9 +163,13 @@ class PairingFlow {
         await prefs.setString(Constants.controlPortKey, controlPort);
         await prefs.setString(Constants.apiKeyKey, apiKey);
 
+        final isPrimaryTailscale =
+            ReconnectionFallbackService.isTailscaleIp(qr.ip);
         final pc = await PcStore.upsert(
           ip: qr.ip,
           port: httpPort,
+          lanIp: isPrimaryTailscale ? null : qr.ip,
+          tailscaleIp: qr.tailscaleIp ?? (isPrimaryTailscale ? qr.ip : null),
           controlPort: controlPort,
           apiKey: apiKey,
         );
@@ -173,6 +190,7 @@ class PairingFlow {
         );
 
         await fetchName(pairedPc);
+        await _provisionWakeInfoSafely(pairedPc);
         await applyConnection(
           pairedPc.baseUrl,
           credential.credential,
@@ -211,12 +229,21 @@ class PairingFlow {
         controlPort: controlPort,
       );
       if (!stored) throw StateError('Saved PC disappeared during pairing.');
+      if (qr.tailscaleIp != null) {
+        await PcStore.refreshAddressesIfIdentityMatches(
+          pcId: matches.single.id,
+          certPin: qr.pin,
+          tailscaleIp: qr.tailscaleIp,
+        );
+      }
       final upgradedPc = matches.single.copyWith(
+        tailscaleIp: qr.tailscaleIp ?? matches.single.tailscaleIp,
         controlPort: controlPort,
         controlDeviceId: credential.deviceId,
         controlCertificatePin: qr.pin,
         controlCredential: credential.credential,
       );
+      await _provisionWakeInfoSafely(upgradedPc);
       await applyConnection(
         upgradedPc.baseUrl,
         credential.credential,
@@ -256,6 +283,7 @@ class PairingFlow {
       apiKey: qr.apiKey,
     );
     await fetchName(pc);
+    await _provisionWakeInfoSafely(pc);
     await applyConnection(baseUrl, qr.apiKey);
 
     if (!context.mounted) return true;

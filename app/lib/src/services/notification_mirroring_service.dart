@@ -12,10 +12,12 @@ class InstalledAndroidApp {
   const InstalledAndroidApp({
     required this.packageName,
     required this.appLabel,
+    this.iconBytes,
   });
 
   final String packageName;
   final String appLabel;
+  final Uint8List? iconBytes;
 }
 
 /// Contrato da camada nativa (`command/notification_mirror`) para permitir testes isolados
@@ -83,11 +85,15 @@ class MethodChannelNotificationMirrorAdapter
         if (item is Map) {
           final pkg = item['packageName']?.toString().trim() ?? '';
           final label = item['appLabel']?.toString().trim() ?? '';
+          final rawIcon = item['iconBytes'];
+          final iconBytes =
+              rawIcon is Uint8List && rawIcon.isNotEmpty ? rawIcon : null;
           if (pkg.isNotEmpty) {
             apps.add(
               InstalledAndroidApp(
                 packageName: pkg,
                 appLabel: label.isEmpty ? pkg : label,
+                iconBytes: iconBytes,
               ),
             );
           }
