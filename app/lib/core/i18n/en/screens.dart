@@ -1075,6 +1075,8 @@ const Map<String, String> enScreens = {
   'Tela preta': 'Blank screen',
   'Encerrar': 'End slideshow',
   'Segure para apontar': 'Hold to point',
+  'Segure para apontar ou ative para alternar': 'Hold to point or activate to toggle',
+  'Ative novamente para parar de apontar': 'Activate again to stop pointing',
   'Apontando…': 'Pointing…',
   'Ponteiro': 'Pointer',
   'Slide anterior': 'Previous slide',
