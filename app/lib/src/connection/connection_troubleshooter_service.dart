@@ -504,95 +504,62 @@ class ConnectionTroubleshooterService {
     String host,
     int port,
     Duration timeout,
-  ) async {
+  ) {
     final sw = Stopwatch()..start();
     final client = _httpClient ?? http.Client();
     final ownsClient = _httpClient == null;
-    try {
-      final uri = Uri.parse('http://$host:$port/api/ping');
-      final response = await client.get(uri).timeout(timeout);
-      sw.stop();
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        return ConnectionCheckResult(
-          id: 'http_ping',
-          title: tr('Conexão HTTP (/api/ping)'),
-          status: TroubleshootStatus.pass,
-          summary: tr('Bridge respondeu em {ms} ms na porta {port}.', {
-            'ms': '${sw.elapsedMilliseconds}',
-            'port': '$port',
-          }),
-          durationMs: sw.elapsedMilliseconds,
-        );
-      }
-      return ConnectionCheckResult(
-        id: 'http_ping',
-        title: tr('Conexão HTTP (/api/ping)'),
-        status: TroubleshootStatus.fail,
-        summary: tr('Servidor HTTP respondeu com status {code}.', {
-          'code': '${response.statusCode}',
-        }),
-        remediation: tr(
-          'Verifique se o Command Bridge está rodando normalmente no PC e se a porta {port} está correta.',
-          {'port': '$port'},
-        ),
-        durationMs: sw.elapsedMilliseconds,
-      );
-    } on TimeoutException {
-      sw.stop();
-      return ConnectionCheckResult(
-        id: 'http_ping',
-        title: tr('Conexão HTTP (/api/ping)'),
-        status: TroubleshootStatus.fail,
-        summary: tr('Tempo esgotado ao tentar acessar a porta HTTP {port}.', {
-          'port': '$port',
-        }),
-        remediation: tr(
-          'O Firewall do Windows pode estar bloqueando a porta TCP {port} ou o PC mudou de IP. Execute "Liberar no firewall (rede local)" na bandeja do Windows.',
-          {'port': '$port'},
-        ),
-        durationMs: sw.elapsedMilliseconds,
-      );
-    } on SocketException catch (e) {
-      sw.stop();
-      final msg = e.message.toLowerCase();
-      final isRefused = msg.contains('refused') || msg.contains('recusada');
-      return ConnectionCheckResult(
-        id: 'http_ping',
-        title: tr('Conexão HTTP (/api/ping)'),
-        status: TroubleshootStatus.fail,
-        summary: isRefused
-            ? tr('Conexão recusada na porta HTTP {port}.', {'port': '$port'})
-            : tr('Falha de rede ao acessar a porta HTTP {port}.', {
-                'port': '$port',
-              }),
-        remediation: isRefused
-            ? tr(
-                'Abra o Command Bridge no PC Windows e confirme que o ícone está ativo na bandeja do sistema.',
-              )
-            : tr(
-                'Verifique se o PC está ligado, na mesma rede Wi-Fi e com o firewall liberado.',
-              ),
-        durationMs: sw.elapsedMilliseconds,
-      );
-    } catch (_) {
-      sw.stop();
-      return ConnectionCheckResult(
-        id: 'http_ping',
-        title: tr('Conexão HTTP (/api/ping)'),
-        status: TroubleshootStatus.fail,
-        summary: tr('Não foi possível conectar ao endpoint /api/ping.'),
-        remediation: kIsWeb
-            ? tr(
-                'Confirme o IP do PC em Configurações e verifique se o Command Bridge está aberto.',
-              )
-            : tr(
-                'Verifique se o Command Bridge está aberto no PC e refaça o pareamento pelo QR Code em Configurações.',
-              ),
-        durationMs: sw.elapsedMilliseconds,
-      );
-    } finally {
-      if (ownsClient) client.close();
-    }
+    return _probePing(
+      scheme: 'http',
+      host: host,
+      port: port,
+      timeout: timeout,
+      id: 'http_ping',
+      title: tr('Conexão HTTP (/api/ping)'),
+      client: client,
+      ownsClient: ownsClient,
+      stopwatch: sw,
+      handleTlsPinMismatch: false,
+      passSummary: (elapsedMs) =>
+          tr('Bridge respondeu em {ms} ms na porta {port}.', {
+        'ms': '$elapsedMs',
+        'port': '$port',
+      }),
+      non2xxSummary: (statusCode) =>
+          tr('Servidor HTTP respondeu com status {code}.', {
+        'code': '$statusCode',
+      }),
+      non2xxRemediation: tr(
+        'Verifique se o Command Bridge está rodando normalmente no PC e se a porta {port} está correta.',
+        {'port': '$port'},
+      ),
+      timeoutSummary: tr('Tempo esgotado ao tentar acessar a porta HTTP {port}.', {
+        'port': '$port',
+      }),
+      timeoutRemediation: tr(
+        'O Firewall do Windows pode estar bloqueando a porta TCP {port} ou o PC mudou de IP. Execute "Liberar no firewall (rede local)" na bandeja do Windows.',
+        {'port': '$port'},
+      ),
+      refusedSummary:
+          tr('Conexão recusada na porta HTTP {port}.', {'port': '$port'}),
+      networkErrorSummary:
+          tr('Falha de rede ao acessar a porta HTTP {port}.', {
+        'port': '$port',
+      }),
+      refusedRemediation: tr(
+        'Abra o Command Bridge no PC Windows e confirme que o ícone está ativo na bandeja do sistema.',
+      ),
+      networkErrorRemediation: tr(
+        'Verifique se o PC está ligado, na mesma rede Wi-Fi e com o firewall liberado.',
+      ),
+      genericErrorSummary: tr('Não foi possível conectar ao endpoint /api/ping.'),
+      genericErrorRemediation: kIsWeb
+          ? tr(
+              'Confirme o IP do PC em Configurações e verifique se o Command Bridge está aberto.',
+            )
+          : tr(
+              'Verifique se o Command Bridge está aberto no PC e refaça o pareamento pelo QR Code em Configurações.',
+            ),
+    );
   }
 
   String _httpsControlTitle(int port) => port == defaultControlPort
@@ -685,7 +652,7 @@ class ConnectionTroubleshooterService {
     String certificatePin,
     Duration timeout, {
     required String title,
-  }) async {
+  }) {
     final sw = Stopwatch()..start();
     final config = PinnedTlsConfig(
       host: host,
@@ -693,107 +660,153 @@ class ConnectionTroubleshooterService {
       certificatePin: certificatePin.toLowerCase(),
     );
     final client = _pinnedClientFactory(config);
+    return _probePing(
+      scheme: 'https',
+      host: host,
+      port: port,
+      timeout: timeout,
+      id: 'https_control',
+      title: title,
+      client: client,
+      ownsClient: true,
+      stopwatch: sw,
+      handleTlsPinMismatch: true,
+      passSummary: (elapsedMs) => tr(
+        'Porta HTTPS {port} acessível com certificado validado ({ms} ms).',
+        {
+          'port': '$port',
+          'ms': '$elapsedMs',
+        },
+      ),
+      non2xxSummary: (statusCode) =>
+          tr('Servidor HTTPS respondeu com status {code} na porta {port}.', {
+        'code': '$statusCode',
+        'port': '$port',
+      }),
+      non2xxRemediation: tr(
+        'Reinicie o Command Bridge no PC para reativar o listener HTTPS da porta {port}.',
+        {'port': '$port'},
+      ),
+      timeoutSummary: tr('Tempo esgotado na porta HTTPS {port}.', {
+        'port': '$port',
+      }),
+      timeoutRemediation: tr(
+        'Use "Liberar no firewall (rede local)" na bandeja do Windows para liberar a porta TCP {port}.',
+        {'port': '$port'},
+      ),
+      refusedSummary:
+          tr('Conexão recusada na porta HTTPS {port}.', {'port': '$port'}),
+      networkErrorSummary:
+          tr('Falha de rede na porta HTTPS {port}.', {'port': '$port'}),
+      refusedRemediation: tr(
+        'Reinicie o Command Bridge no PC para reativar o listener HTTPS da porta {port}.',
+        {'port': '$port'},
+      ),
+      networkErrorRemediation: tr(
+        'Verifique o Firewall do Windows e confirme se o Command Bridge está em execução.',
+      ),
+      genericErrorSummary: tr('Não foi possível validar a porta HTTPS {port}.', {
+        'port': '$port',
+      }),
+      genericErrorRemediation: tr(
+        'Verifique o Firewall do Windows e confirme se o Command Bridge está em execução.',
+      ),
+    );
+  }
+
+  Future<ConnectionCheckResult> _probePing({
+    required String scheme,
+    required String host,
+    required int port,
+    required Duration timeout,
+    required String id,
+    required String title,
+    required http.Client client,
+    required bool ownsClient,
+    required Stopwatch stopwatch,
+    required bool handleTlsPinMismatch,
+    required String Function(int elapsedMs) passSummary,
+    required String Function(int statusCode) non2xxSummary,
+    required String non2xxRemediation,
+    required String timeoutSummary,
+    required String timeoutRemediation,
+    required String refusedSummary,
+    required String networkErrorSummary,
+    required String refusedRemediation,
+    required String networkErrorRemediation,
+    required String genericErrorSummary,
+    required String genericErrorRemediation,
+  }) async {
+    ConnectionCheckResult buildGenericError() {
+      stopwatch.stop();
+      return ConnectionCheckResult(
+        id: id,
+        title: title,
+        status: TroubleshootStatus.fail,
+        summary: genericErrorSummary,
+        remediation: genericErrorRemediation,
+        durationMs: stopwatch.elapsedMilliseconds,
+      );
+    }
+
     try {
-      final uri = Uri.parse('https://$host:$port/api/ping');
+      final uri = Uri.parse('$scheme://$host:$port/api/ping');
       final response = await client.get(uri).timeout(timeout);
-      sw.stop();
+      stopwatch.stop();
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return ConnectionCheckResult(
-          id: 'https_control',
+          id: id,
           title: title,
           status: TroubleshootStatus.pass,
-          summary: tr(
-            'Porta HTTPS {port} acessível com certificado validado ({ms} ms).',
-            {
-              'port': '$port',
-              'ms': '${sw.elapsedMilliseconds}',
-            },
-          ),
-          durationMs: sw.elapsedMilliseconds,
+          summary: passSummary(stopwatch.elapsedMilliseconds),
+          durationMs: stopwatch.elapsedMilliseconds,
         );
       }
       return ConnectionCheckResult(
-        id: 'https_control',
+        id: id,
         title: title,
         status: TroubleshootStatus.fail,
-        summary: tr('Servidor HTTPS respondeu com status {code} na porta {port}.', {
-          'code': '${response.statusCode}',
-          'port': '$port',
-        }),
-        remediation: tr(
-          'Reinicie o Command Bridge no PC para reativar o listener HTTPS da porta {port}.',
-          {'port': '$port'},
-        ),
-        durationMs: sw.elapsedMilliseconds,
+        summary: non2xxSummary(response.statusCode),
+        remediation: non2xxRemediation,
+        durationMs: stopwatch.elapsedMilliseconds,
       );
     } on TlsException {
-      sw.stop();
-      return ConnectionCheckResult(
-        id: 'https_control',
-        title: title,
-        status: TroubleshootStatus.fail,
-        summary: tr(
-          'Certificado TLS da Bridge não corresponde ao pin salvo (porta {port}).',
-          {'port': '$port'},
-        ),
-        remediation: tr(
-          'O certificado do PC foi regenerado ou alterado. Use "Re-parear via QR" para atualizar a confiança do dispositivo.',
-        ),
-        durationMs: sw.elapsedMilliseconds,
-        requiresRepair: true,
-      );
+      if (handleTlsPinMismatch) {
+        stopwatch.stop();
+        return _tlsPinMismatchResult(
+          id: id,
+          title: title,
+          port: port,
+          durationMs: stopwatch.elapsedMilliseconds,
+        );
+      }
+      return buildGenericError();
     } on TimeoutException {
-      sw.stop();
+      stopwatch.stop();
       return ConnectionCheckResult(
-        id: 'https_control',
+        id: id,
         title: title,
         status: TroubleshootStatus.fail,
-        summary: tr('Tempo esgotado na porta HTTPS {port}.', {
-          'port': '$port',
-        }),
-        remediation: tr(
-          'Use "Liberar no firewall (rede local)" na bandeja do Windows para liberar a porta TCP {port}.',
-          {'port': '$port'},
-        ),
-        durationMs: sw.elapsedMilliseconds,
+        summary: timeoutSummary,
+        remediation: timeoutRemediation,
+        durationMs: stopwatch.elapsedMilliseconds,
       );
     } on SocketException catch (e) {
-      sw.stop();
+      stopwatch.stop();
       final msg = e.message.toLowerCase();
       final isRefused = msg.contains('refused') || msg.contains('recusada');
       return ConnectionCheckResult(
-        id: 'https_control',
+        id: id,
         title: title,
         status: TroubleshootStatus.fail,
-        summary: isRefused
-            ? tr('Conexão recusada na porta HTTPS {port}.', {'port': '$port'})
-            : tr('Falha de rede na porta HTTPS {port}.', {'port': '$port'}),
-        remediation: isRefused
-            ? tr(
-                'Reinicie o Command Bridge no PC para reativar o listener HTTPS da porta {port}.',
-                {'port': '$port'},
-              )
-            : tr(
-                'Verifique o Firewall do Windows e confirme se o Command Bridge está em execução.',
-              ),
-        durationMs: sw.elapsedMilliseconds,
+        summary: isRefused ? refusedSummary : networkErrorSummary,
+        remediation: isRefused ? refusedRemediation : networkErrorRemediation,
+        durationMs: stopwatch.elapsedMilliseconds,
       );
     } catch (_) {
-      sw.stop();
-      return ConnectionCheckResult(
-        id: 'https_control',
-        title: title,
-        status: TroubleshootStatus.fail,
-        summary: tr('Não foi possível validar a porta HTTPS {port}.', {
-          'port': '$port',
-        }),
-        remediation: tr(
-          'Verifique o Firewall do Windows e confirme se o Command Bridge está em execução.',
-        ),
-        durationMs: sw.elapsedMilliseconds,
-      );
+      return buildGenericError();
     } finally {
-      client.close();
+      if (ownsClient) client.close();
     }
   }
 
@@ -817,8 +830,7 @@ class ConnectionTroubleshooterService {
     String certificatePin,
     String bearerToken,
     Duration timeout,
-  ) async {
-    final title = tr('Autenticação (Bearer HTTPS)');
+  ) {
     final sw = Stopwatch()..start();
     final config = PinnedTlsConfig(
       host: host,
@@ -826,145 +838,27 @@ class ConnectionTroubleshooterService {
       certificatePin: certificatePin.toLowerCase(),
     );
     final client = _pinnedClientFactory(config);
-    final headers = {'Authorization': 'Bearer $bearerToken'};
-    try {
-      final uri = Uri.parse('https://$host:$port/api/v1/diagnostics/network');
-      final response = await client.get(uri, headers: headers).timeout(timeout);
-      sw.stop();
-
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final diagnostics = _tryParseNetworkDiagnostics(response.body);
-        return (
-          check: ConnectionCheckResult(
-            id: 'auth',
-            title: title,
-            status: TroubleshootStatus.pass,
-            summary: tr('Credencial do dispositivo aceita pela Bridge via HTTPS.'),
-            durationMs: sw.elapsedMilliseconds,
-          ),
-          diagnostics: diagnostics,
-        );
-      }
-
-      if (response.statusCode == 401 || response.statusCode == 403) {
-        return (
-          check: ConnectionCheckResult(
-            id: 'auth',
-            title: title,
-            status: TroubleshootStatus.fail,
-            summary: tr(
-              'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).',
-              {'code': '${response.statusCode}'},
-            ),
-            remediation: tr(
-              'O pareamento foi revogado ou expirou no PC. Use "Re-parear via QR" para autorizar este dispositivo novamente.',
-            ),
-            durationMs: sw.elapsedMilliseconds,
-            requiresRepair: true,
-          ),
-          diagnostics: null,
-        );
-      }
-
-      if (response.statusCode == 404) {
-        final fallbackResp = await client
-            .get(Uri.parse('https://$host:$port/api/metrics'), headers: headers)
-            .timeout(timeout);
-        if (fallbackResp.statusCode >= 200 && fallbackResp.statusCode < 300) {
-          return (
-            check: ConnectionCheckResult(
-              id: 'auth',
-              title: title,
-              status: TroubleshootStatus.pass,
-              summary: tr('Credencial do dispositivo aceita pela Bridge via HTTPS.'),
-              durationMs: sw.elapsedMilliseconds,
-            ),
-            diagnostics: null,
-          );
-        }
-        if (fallbackResp.statusCode == 401 || fallbackResp.statusCode == 403) {
-          return (
-            check: ConnectionCheckResult(
-              id: 'auth',
-              title: title,
-              status: TroubleshootStatus.fail,
-              summary: tr(
-                'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).',
-                {'code': '${fallbackResp.statusCode}'},
-              ),
-              remediation: tr(
-                'O pareamento foi revogado ou expirou no PC. Use "Re-parear via QR" para autorizar este dispositivo novamente.',
-              ),
-              durationMs: sw.elapsedMilliseconds,
-              requiresRepair: true,
-            ),
-            diagnostics: null,
-          );
-        }
-      }
-
-      return (
-        check: ConnectionCheckResult(
-          id: 'auth',
-          title: title,
-          status: TroubleshootStatus.warning,
-          summary: tr('Resposta inesperada ao validar autenticação (HTTP {code}).', {
-            'code': '${response.statusCode}',
-          }),
-          durationMs: sw.elapsedMilliseconds,
-        ),
-        diagnostics: null,
-      );
-    } on TlsException {
-      sw.stop();
-      return (
-        check: ConnectionCheckResult(
-          id: 'auth',
-          title: title,
-          status: TroubleshootStatus.fail,
-          summary: tr(
-            'Certificado TLS da Bridge não corresponde ao pin salvo (porta {port}).',
-            {'port': '$port'},
-          ),
-          remediation: tr(
-            'O certificado do PC foi regenerado ou alterado. Use "Re-parear via QR" para atualizar a confiança do dispositivo.',
-          ),
-          durationMs: sw.elapsedMilliseconds,
-          requiresRepair: true,
-        ),
-        diagnostics: null,
-      );
-    } on TimeoutException {
-      sw.stop();
-      return (
-        check: ConnectionCheckResult(
-          id: 'auth',
-          title: title,
-          status: TroubleshootStatus.fail,
-          summary: tr('Tempo esgotado ao validar a credencial via HTTPS.'),
-          remediation: tr('Verifique a estabilidade da rede local e tente novamente.'),
-          durationMs: sw.elapsedMilliseconds,
-        ),
-        diagnostics: null,
-      );
-    } catch (_) {
-      sw.stop();
-      return (
-        check: ConnectionCheckResult(
-          id: 'auth',
-          title: title,
-          status: TroubleshootStatus.fail,
-          summary: tr('Falha ao validar a autenticação com a Bridge.'),
-          remediation: tr(
-            'Tente reconectar ou refaça o pareamento via QR Code.',
-          ),
-          durationMs: sw.elapsedMilliseconds,
-        ),
-        diagnostics: null,
-      );
-    } finally {
-      client.close();
-    }
+    return _probeAuthEndpoint(
+      scheme: 'https',
+      host: host,
+      port: port,
+      timeout: timeout,
+      title: tr('Autenticação (Bearer HTTPS)'),
+      headers: {'Authorization': 'Bearer $bearerToken'},
+      client: client,
+      ownsClient: true,
+      stopwatch: sw,
+      handleTlsPinMismatch: true,
+      passSummary: tr('Credencial do dispositivo aceita pela Bridge via HTTPS.'),
+      unauthorizedSummary: (statusCode) => tr(
+        'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).',
+        {'code': '$statusCode'},
+      ),
+      unauthorizedRemediation: tr(
+        'O pareamento foi revogado ou expirou no PC. Use "Re-parear via QR" para autorizar este dispositivo novamente.',
+      ),
+      timeoutSummary: tr('Tempo esgotado ao validar a credencial via HTTPS.'),
+    );
   }
 
   Future<({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})>
@@ -973,134 +867,193 @@ class ConnectionTroubleshooterService {
     int port,
     String apiKey,
     Duration timeout,
-  ) async {
+  ) {
     final sw = Stopwatch()..start();
     final client = _httpClient ?? http.Client();
     final ownsClient = _httpClient == null;
-    try {
-      final uri = Uri.parse('http://$host:$port/api/v1/diagnostics/network');
-      final response = await client
-          .get(uri, headers: {'X-API-KEY': apiKey})
-          .timeout(timeout);
-      sw.stop();
+    return _probeAuthEndpoint(
+      scheme: 'http',
+      host: host,
+      port: port,
+      timeout: timeout,
+      title: tr('Autenticação (API Key)'),
+      headers: {'X-API-KEY': apiKey},
+      client: client,
+      ownsClient: ownsClient,
+      stopwatch: sw,
+      handleTlsPinMismatch: false,
+      passSummary: tr('Chave de acesso aceita pela Bridge.'),
+      unauthorizedSummary: (statusCode) =>
+          tr('API Key recusada pela Bridge (HTTP {code}).', {
+        'code': '$statusCode',
+      }),
+      unauthorizedRemediation: tr(
+        'A chave foi revogada ou alterada no PC. Refaça o pareamento usando "Parear dispositivo (QR)…" no Windows.',
+      ),
+      timeoutSummary: tr('Tempo esgotado ao validar a API Key.'),
+    );
+  }
 
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final diagnostics = _tryParseNetworkDiagnostics(response.body);
+  Future<({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})>
+      _probeAuthEndpoint({
+    required String scheme,
+    required String host,
+    required int port,
+    required Duration timeout,
+    required String title,
+    required Map<String, String> headers,
+    required http.Client client,
+    required bool ownsClient,
+    required Stopwatch stopwatch,
+    required bool handleTlsPinMismatch,
+    required String passSummary,
+    required String Function(int statusCode) unauthorizedSummary,
+    required String unauthorizedRemediation,
+    required String timeoutSummary,
+  }) async {
+    ({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})?
+        classifyStatus(
+      int statusCode, {
+      PcNetworkDiagnosticsReport? diagnostics,
+    }) {
+      if (statusCode >= 200 && statusCode < 300) {
         return (
           check: ConnectionCheckResult(
             id: 'auth',
-            title: tr('Autenticação (API Key)'),
+            title: title,
             status: TroubleshootStatus.pass,
-            summary: tr('Chave de acesso aceita pela Bridge.'),
-            durationMs: sw.elapsedMilliseconds,
+            summary: passSummary,
+            durationMs: stopwatch.elapsedMilliseconds,
           ),
           diagnostics: diagnostics,
         );
       }
-
-      if (response.statusCode == 401 || response.statusCode == 403) {
+      if (statusCode == 401 || statusCode == 403) {
         return (
           check: ConnectionCheckResult(
             id: 'auth',
-            title: tr('Autenticação (API Key)'),
+            title: title,
             status: TroubleshootStatus.fail,
-            summary: tr('API Key recusada pela Bridge (HTTP {code}).', {
-              'code': '${response.statusCode}',
-            }),
-            remediation: tr(
-              'A chave foi revogada ou alterada no PC. Refaça o pareamento usando "Parear dispositivo (QR)…" no Windows.',
-            ),
-            durationMs: sw.elapsedMilliseconds,
+            summary: unauthorizedSummary(statusCode),
+            remediation: unauthorizedRemediation,
+            durationMs: stopwatch.elapsedMilliseconds,
             requiresRepair: true,
           ),
           diagnostics: null,
         );
       }
+      return null;
+    }
 
-      // Fallback para Bridges mais antigas sem /api/v1/diagnostics/network (404)
-      if (response.statusCode == 404) {
-        final fallbackResp = await client
-            .get(
-              Uri.parse('http://$host:$port/api/metrics'),
-              headers: {'X-API-KEY': apiKey},
-            )
-            .timeout(timeout);
-        if (fallbackResp.statusCode >= 200 && fallbackResp.statusCode < 300) {
-          return (
-            check: ConnectionCheckResult(
-              id: 'auth',
-              title: tr('Autenticação (API Key)'),
-              status: TroubleshootStatus.pass,
-              summary: tr('Chave de acesso aceita pela Bridge.'),
-              durationMs: sw.elapsedMilliseconds,
-            ),
-            diagnostics: null,
-          );
-        }
-        if (fallbackResp.statusCode == 401 || fallbackResp.statusCode == 403) {
-          return (
-            check: ConnectionCheckResult(
-              id: 'auth',
-              title: tr('Autenticação (API Key)'),
-              status: TroubleshootStatus.fail,
-              summary: tr('API Key recusada pela Bridge (HTTP {code}).', {
-                'code': '${fallbackResp.statusCode}',
-              }),
-              remediation: tr(
-                'A chave foi revogada ou alterada no PC. Refaça o pareamento usando "Parear dispositivo (QR)…" no Windows.',
-              ),
-              durationMs: sw.elapsedMilliseconds,
-              requiresRepair: true,
-            ),
-            diagnostics: null,
-          );
-        }
-      }
-
+    ({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})
+        buildGenericError() {
+      stopwatch.stop();
       return (
         check: ConnectionCheckResult(
           id: 'auth',
-          title: tr('Autenticação (API Key)'),
-          status: TroubleshootStatus.warning,
-          summary: tr('Resposta inesperada ao validar autenticação (HTTP {code}).', {
-            'code': '${response.statusCode}',
-          }),
-          durationMs: sw.elapsedMilliseconds,
-        ),
-        diagnostics: null,
-      );
-    } on TimeoutException {
-      sw.stop();
-      return (
-        check: ConnectionCheckResult(
-          id: 'auth',
-          title: tr('Autenticação (API Key)'),
-          status: TroubleshootStatus.fail,
-          summary: tr('Tempo esgotado ao validar a API Key.'),
-          remediation: tr('Verifique a estabilidade da rede local e tente novamente.'),
-          durationMs: sw.elapsedMilliseconds,
-        ),
-        diagnostics: null,
-      );
-    } catch (_) {
-      sw.stop();
-      return (
-        check: ConnectionCheckResult(
-          id: 'auth',
-          title: tr('Autenticação (API Key)'),
+          title: title,
           status: TroubleshootStatus.fail,
           summary: tr('Falha ao validar a autenticação com a Bridge.'),
           remediation: tr(
             'Tente reconectar ou refaça o pareamento via QR Code.',
           ),
-          durationMs: sw.elapsedMilliseconds,
+          durationMs: stopwatch.elapsedMilliseconds,
         ),
         diagnostics: null,
       );
+    }
+
+    try {
+      final uri = Uri.parse('$scheme://$host:$port/api/v1/diagnostics/network');
+      final response = await client.get(uri, headers: headers).timeout(timeout);
+      stopwatch.stop();
+
+      final primaryResult = classifyStatus(
+        response.statusCode,
+        diagnostics: response.statusCode >= 200 && response.statusCode < 300
+            ? _tryParseNetworkDiagnostics(response.body)
+            : null,
+      );
+      if (primaryResult != null) return primaryResult;
+
+      // Fallback para Bridges mais antigas sem /api/v1/diagnostics/network (404)
+      if (response.statusCode == 404) {
+        final fallbackResp = await client
+            .get(
+              Uri.parse('$scheme://$host:$port/api/metrics'),
+              headers: headers,
+            )
+            .timeout(timeout);
+        final fallbackResult = classifyStatus(fallbackResp.statusCode);
+        if (fallbackResult != null) return fallbackResult;
+      }
+
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: title,
+          status: TroubleshootStatus.warning,
+          summary: tr('Resposta inesperada ao validar autenticação (HTTP {code}).', {
+            'code': '${response.statusCode}',
+          }),
+          durationMs: stopwatch.elapsedMilliseconds,
+        ),
+        diagnostics: null,
+      );
+    } on TlsException {
+      if (handleTlsPinMismatch) {
+        stopwatch.stop();
+        return (
+          check: _tlsPinMismatchResult(
+            id: 'auth',
+            title: title,
+            port: port,
+            durationMs: stopwatch.elapsedMilliseconds,
+          ),
+          diagnostics: null,
+        );
+      }
+      return buildGenericError();
+    } on TimeoutException {
+      stopwatch.stop();
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: title,
+          status: TroubleshootStatus.fail,
+          summary: timeoutSummary,
+          remediation: tr('Verifique a estabilidade da rede local e tente novamente.'),
+          durationMs: stopwatch.elapsedMilliseconds,
+        ),
+        diagnostics: null,
+      );
+    } catch (_) {
+      return buildGenericError();
     } finally {
       if (ownsClient) client.close();
     }
   }
+
+  ConnectionCheckResult _tlsPinMismatchResult({
+    required String id,
+    required String title,
+    required int port,
+    required int durationMs,
+  }) =>
+      ConnectionCheckResult(
+        id: id,
+        title: title,
+        status: TroubleshootStatus.fail,
+        summary: tr(
+          'Certificado TLS da Bridge não corresponde ao pin salvo (porta {port}).',
+          {'port': '$port'},
+        ),
+        remediation: tr(
+          'O certificado do PC foi regenerado ou alterado. Use "Re-parear via QR" para atualizar a confiança do dispositivo.',
+        ),
+        durationMs: durationMs,
+        requiresRepair: true,
+      );
 
   Future<String?> _resolveLocalWifiIp(Duration timeout) async {
     if (_getLocalWifiIp != null) {
