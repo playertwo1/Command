@@ -20,6 +20,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback onToggleStream;
   final VoidCallback onToggleInputMode;
   final VoidCallback? onOpenPresenter;
+  final VoidCallback? onOpenTrackpadSettings;
   final ValueChanged<SavedPc> onSelectPc;
   final ValueChanged<DisplayInfo>? onSelectDisplay;
 
@@ -38,6 +39,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.onToggleStream,
     required this.onToggleInputMode,
     this.onOpenPresenter,
+    this.onOpenTrackpadSettings,
     required this.onSelectPc,
     this.onSelectDisplay,
   });
@@ -108,6 +110,27 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
               Expanded(
                 child: Text(
                   tr('Abrir Modo Apresentador'),
+                  style: TextStyle(color: scheme.onSurface, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (onOpenTrackpadSettings != null)
+        PopupMenuItem<VoidCallback>(
+          key: const Key('open-trackpad-settings-overflow-item'),
+          value: onOpenTrackpadSettings,
+          child: Row(
+            children: [
+              Icon(
+                Icons.settings_outlined,
+                size: 18,
+                color: scheme.primary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  tr('Configurações do trackpad'),
                   style: TextStyle(color: scheme.onSurface, fontSize: 13),
                 ),
               ),
@@ -413,6 +436,24 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                         size: 20,
                       ),
                       onPressed: onOpenPresenter,
+                    ),
+                  if (onOpenTrackpadSettings != null)
+                    IconButton(
+                      key: const Key('open-trackpad-settings-appbar-button'),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                      style: IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      tooltip: tr('Configurações do trackpad'),
+                      icon: Icon(
+                        Icons.settings_outlined,
+                        color: scheme.primary,
+                        size: 20,
+                      ),
+                      onPressed: onOpenTrackpadSettings,
                     ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4.0),
