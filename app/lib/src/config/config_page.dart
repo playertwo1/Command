@@ -11,6 +11,8 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/pc_client_config.dart';
+import 'package:command/src/connection/pc_reachability_controller.dart';
+import 'package:command/src/connection/pc_reachability_widgets.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
 import 'package:command/src/connection/reconnection_fallback_service.dart';
@@ -25,6 +27,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_update_checker.dart';
 import 'pairing_flow.dart';
+import 'pin_pairing_sheet.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
@@ -42,6 +45,7 @@ class ConfigPage extends StatefulWidget {
   final BiometricGuardService? guardService;
   final CommandClient? client;
   final ReconnectionFallbackService? reconnectionService;
+  final PcReachabilityController? reachabilityController;
 
   const ConfigPage({
     super.key,
@@ -52,6 +56,7 @@ class ConfigPage extends StatefulWidget {
     this.guardService,
     this.client,
     this.reconnectionService,
+    this.reachabilityController,
   });
 
   @override
@@ -78,6 +83,9 @@ class ConfigPageState extends State<ConfigPage> {
     }
   }
 
+  PcReachabilityController? _resolveReachability() =>
+      widget.reachabilityController ?? tryResolvePcReachabilityController();
+
   @override
   void initState() {
     super.initState();
@@ -101,6 +109,30 @@ class ConfigPageState extends State<ConfigPage> {
       _pcs = pcs;
       _ipController.text = prefs.getString(Constants.ipAddrKey) ?? '';
     });
+    unawaited(_resolveReachability()?.refresh(pcs));
+  }
+
+  Future<void> _refreshPcs() async {
+    await _loadIP();
+    await _resolveReachability()?.refresh(_pcs, force: true);
+  }
+
+  Future<void> _wakeOrConfigurePc(SavedPc pc) async {
+    final reachability = _resolveReachability();
+    if (pc.hasWakeOnLan) {
+      await wakePcWithFeedback(
+        context: context,
+        pc: pc,
+        reachabilityController: reachability,
+      );
+      return;
+    }
+    await configureAndOptionallyWakePc(
+      context: context,
+      pc: pc,
+      reachabilityController: reachability,
+      onPcUpdated: (_) => _loadIP(),
+    );
   }
 
   String? _effectiveLanIp(SavedPc pc) {
@@ -215,9 +247,10 @@ class ConfigPageState extends State<ConfigPage> {
     );
   }
 
-  /// PCs pareados: tocar troca de PC; o menu renomeia ou esquece.
+  /// PCs pareados: tocar troca de PC; o menu renomeia, acorda ou esquece.
   Widget _buildPcList() {
     final connections = Injector.get<PcConnections>();
+    final reachability = _resolveReachability();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -231,9 +264,22 @@ class ConfigPageState extends State<ConfigPage> {
             final lastSeen = service?.lastSeen.watch(context);
             final stats = service?.systemStats.watch(context);
             final revoked = service?.isRevoked.watch(context) == true;
-            final online = status == 'Connected';
-            final parallel = !isCurrent && service != null;
             final isLegacy = !kIsWeb && !pc.hasPinnedControl;
+            final parallel = !isCurrent && service != null;
+
+            final PcReachabilityStatus reachabilityStatus;
+            if (reachability != null) {
+              reachabilityStatus = reachability.statusFor(pc);
+            } else {
+              reachabilityStatus = status == 'Connected'
+                  ? PcReachabilityStatus.online
+                  : revoked
+                  ? PcReachabilityStatus.revoked
+                  : PcReachabilityStatus.offline;
+            }
+            final online = reachabilityStatus == PcReachabilityStatus.online;
+            final isRevoked =
+                reachabilityStatus == PcReachabilityStatus.revoked || revoked;
             final displayPort = pc.hasPinnedControl ? pc.controlPort : pc.port;
             final lanAddress = _effectiveLanIp(pc);
             final tailscaleAddress = _effectiveTailscaleIp(pc);
@@ -243,13 +289,7 @@ class ConfigPageState extends State<ConfigPage> {
                 : '${tr('Visto')} ${TimeOfDay.fromDateTime(lastSeen).format(context)}';
             final statusSummary = isLegacy
                 ? tr('Requer re-pareamento (QR)')
-                : '${online
-                    ? tr('Online')
-                    : revoked
-                    ? tr('Revogado')
-                    : parallel
-                    ? tr('Offline')
-                    : tr('Desconectado')}'
+                : '${pcReachabilityLabel(reachabilityStatus)}'
                   '${online && stats != null ? ' · CPU ${stats.cpuUsage.toStringAsFixed(0)}% · RAM ${stats.ramUsage.toStringAsFixed(0)}%' : ''}'
                   ' · $seenText';
             return ListTile(
@@ -292,6 +332,7 @@ class ConfigPageState extends State<ConfigPage> {
                 onSelected: (v) async {
                   if (v == 'rename') await _renamePc(pc);
                   if (v == 'update_ip') await _updatePcIp(pc);
+                  if (v == 'wake') await _wakeOrConfigurePc(pc);
                   if (v == 'remove') await _removePc(pc);
                   if (v == 'connect') await connections.connectSecondary(pc);
                   if (v == 'disconnect') await connections.onPcRemoved(pc.id);
@@ -303,6 +344,15 @@ class ConfigPageState extends State<ConfigPage> {
                     PopupMenuItem(
                       value: 'update_ip',
                       child: Text(tr('Atualizar IP')),
+                    ),
+                  if (!isLegacy && !online && !isRevoked)
+                    PopupMenuItem(
+                      value: 'wake',
+                      child: Text(
+                        pc.hasWakeOnLan
+                            ? tr('Acordar (WoL)')
+                            : tr('Configurar WoL'),
+                      ),
                     ),
                   if (!isCurrent)
                     PopupMenuItem(
@@ -548,6 +598,7 @@ class ConfigPageState extends State<ConfigPage> {
     final wasCurrent = pc.id == PcStore.currentId;
     await PcStore.remove(pc.id);
     await Injector.get<PcConnections>().onPcRemoved(pc.id);
+    _resolveReachability()?.onPcRemoved(pc.id);
     final next = await PcStore.current();
     if (!mounted) return;
     if (wasCurrent && next != null) {
@@ -862,7 +913,12 @@ class ConfigPageState extends State<ConfigPage> {
     return _saveAndGoBack();
   }
 
-  Future<void> _pairWithQr({String? hintOverride}) async {
+  Future<void> _pairWithQr({
+    String? hintOverride,
+    String? fallbackHost,
+    int? fallbackHttpPort,
+    String? fallbackPcName,
+  }) async {
     final result = widget.scanQr != null
         ? await widget.scanQr!(context, hintOverride: hintOverride)
         : await Navigator.of(context).push<String>(
@@ -871,10 +927,34 @@ class ConfigPageState extends State<ConfigPage> {
             ),
           );
     if (result == null || !mounted) return;
+    if (result == QrScanPage.pinFallbackResult) {
+      await _pairWithPin(
+        initialHost: fallbackHost,
+        initialHttpPort: fallbackHttpPort,
+        pcName: fallbackPcName,
+      );
+      return;
+    }
 
     await widget.pairingFlow.handleScannedQr(
       context,
       result,
+      onUpdated: _loadIP,
+    );
+  }
+
+  Future<void> _pairWithPin({
+    String? initialHost,
+    int? initialHttpPort,
+    String? pcName,
+  }) async {
+    await showPinPairingSheet(
+      context,
+      pairingFlow: widget.pairingFlow,
+      initialHost: initialHost,
+      initialHttpPort: initialHttpPort,
+      pcName: pcName,
+      discoveredDevices: _discoveredDevices,
       onUpdated: _loadIP,
     );
   }
@@ -937,9 +1017,11 @@ class ConfigPageState extends State<ConfigPage> {
     final activePc = _pcs.where((p) => p.id == PcStore.currentId).firstOrNull;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Configuração'))),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
+      body: RefreshIndicator(
+        onRefresh: _refreshPcs,
         child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -969,6 +1051,19 @@ class ConfigPageState extends State<ConfigPage> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('config_pair_pin_button'),
+                  onPressed: _pairWithPin,
+                  icon: const Icon(Icons.pin),
+                  label: Text(tr('Parear com PIN ou código')),
+                  style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),
@@ -1037,28 +1132,43 @@ class ConfigPageState extends State<ConfigPage> {
                                   'Escaneie o QR de pareamento exibido em {pc}',
                                   {'pc': dev.name},
                                 ),
+                                fallbackHost: dev.ip,
+                                fallbackHttpPort: dev.port,
+                                fallbackPcName: dev.name,
                               );
                             }
                           },
-                          trailing: TextButton(
-                            onPressed: () {
-                              if (pairedPc != null) {
-                                switchToPc(context, pairedPc);
-                              } else {
-                                _pairWithQr(
-                                  hintOverride: tr(
-                                    'Escaneie o QR de pareamento exibido em {pc}',
-                                    {'pc': dev.name},
-                                  ),
-                                );
-                              }
-                            },
-                            child: Text(
-                              pairedPc != null
-                                  ? tr('Usar')
-                                  : tr('Parear (QR)'),
-                            ),
-                          ),
+                          trailing: pairedPc != null
+                              ? TextButton(
+                                  onPressed: () => switchToPc(context, pairedPc),
+                                  child: Text(tr('Usar')),
+                                )
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TextButton(
+                                      key: ValueKey('mdns_pair_pin_${dev.ip}'),
+                                      onPressed: () => _pairWithPin(
+                                        initialHost: dev.ip,
+                                        initialHttpPort: dev.port,
+                                        pcName: dev.name,
+                                      ),
+                                      child: Text(tr('PIN')),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => _pairWithQr(
+                                        hintOverride: tr(
+                                          'Escaneie o QR de pareamento exibido em {pc}',
+                                          {'pc': dev.name},
+                                        ),
+                                        fallbackHost: dev.ip,
+                                        fallbackHttpPort: dev.port,
+                                        fallbackPcName: dev.name,
+                                      ),
+                                      child: Text(tr('Parear (QR)')),
+                                    ),
+                                  ],
+                                ),
                         ),
                       );
                     },

@@ -65,6 +65,7 @@ namespace Command
                 return registry;
             });
             services.AddSingleton<IClipboardService, WindowsClipboardService>();
+            services.AddHostedService<ClipboardAutoSyncService>();
             services.AddSingleton<INotificationMirrorService>(NotificationMirrorService.Shared);
             services.AddSingleton<ICallAudioMediaAdapter, DefaultCallAudioMediaAdapter>();
             services.AddSingleton<ICallAudioOutputAdapter, DefaultCallAudioOutputAdapter>();

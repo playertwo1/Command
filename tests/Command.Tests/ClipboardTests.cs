@@ -3,12 +3,22 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Command.Controllers;
+using Command.Hubs;
 using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Connections.Features;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Xunit;
 
 namespace Command.Tests
@@ -163,6 +173,232 @@ namespace Command.Tests
             Assert.Equal(400, result.StatusCode);
             Assert.False(written);
             Assert.False(launched);
+        }
+
+        [Fact]
+        public void ServiceRegistration_RegistersClipboardAutoSyncHostedService()
+        {
+            var services = new ServiceCollection();
+            services.AddDeckCore();
+
+            Assert.Contains(
+                services,
+                s => s.ServiceType == typeof(IHostedService) &&
+                     s.ImplementationType == typeof(ClipboardAutoSyncService));
+        }
+
+        [Theory]
+        [InlineData("ExcludeClipboardContentFromMonitorProcessing")]
+        [InlineData("CanIncludeInClipboardHistory")]
+        [InlineData("Clipboard Viewer Ignore")]
+        [InlineData("excludeclipboardcontentfrommonitorprocessing")]
+        public void TryCaptureClipboardUpdate_WhenSensitiveFormatPresent_SkipsWithoutReadingText(string sensitiveFormat)
+        {
+            var readCalled = false;
+            using var service = new WindowsClipboardService(
+                readClipboardText: () =>
+                {
+                    readCalled = true;
+                    return "super-secret-password";
+                },
+                readClipboardFormats: () => new[] { "CF_UNICODETEXT", sensitiveFormat });
+
+            var update = service.TryCaptureClipboardUpdate();
+
+            Assert.Null(update);
+            Assert.False(readCalled);
+        }
+
+        [Fact]
+        public void TryCaptureClipboardUpdate_SkipsEmptyAndNullText()
+        {
+            string? current = null;
+            using var service = new WindowsClipboardService(
+                readClipboardText: () => current,
+                readClipboardFormats: () => Array.Empty<string>());
+
+            Assert.Null(service.TryCaptureClipboardUpdate());
+
+            current = string.Empty;
+            Assert.Null(service.TryCaptureClipboardUpdate());
+        }
+
+        [Fact]
+        public void TryCaptureClipboardUpdate_SkipsPayloadExceeding64KiB()
+        {
+            var oversized = new string('a', ClipboardLimits.MaxUtf8Bytes + 1);
+            using var service = new WindowsClipboardService(
+                readClipboardText: () => oversized,
+                readClipboardFormats: () => Array.Empty<string>());
+
+            Assert.Null(service.TryCaptureClipboardUpdate());
+        }
+
+        [Fact]
+        public void TryCaptureClipboardUpdate_DeduplicatesConsecutiveIdenticalHashesAndAllowsNewValues()
+        {
+            var current = "https://example.com/first";
+            using var service = new WindowsClipboardService(
+                readClipboardText: () => current,
+                readClipboardFormats: () => Array.Empty<string>());
+
+            var first = service.TryCaptureClipboardUpdate();
+            Assert.NotNull(first);
+            Assert.Equal(current, first!.Text);
+            Assert.Equal(Encoding.UTF8.GetByteCount(current), first.ByteLength);
+            Assert.Equal(WindowsClipboardService.ComputeContentHash(current), first.ContentHash);
+
+            // Same text twice in a row -> skipped
+            Assert.Null(service.TryCaptureClipboardUpdate());
+
+            // Different text -> emitted
+            current = "https://example.com/second";
+            var second = service.TryCaptureClipboardUpdate();
+            Assert.NotNull(second);
+            Assert.Equal(current, second!.Text);
+
+            // Back to first text -> emitted again
+            current = "https://example.com/first";
+            var third = service.TryCaptureClipboardUpdate();
+            Assert.NotNull(third);
+            Assert.Equal(current, third!.Text);
+        }
+
+        [Fact]
+        public void WriteText_RecordsHashSoSubsequentCaptureDoesNotEchoBack()
+        {
+            string? clipboard = null;
+            using var service = new WindowsClipboardService(
+                readClipboardText: () => clipboard,
+                writeClipboardText: text => clipboard = text,
+                readClipboardFormats: () => Array.Empty<string>());
+
+            service.WriteText("sent-from-phone");
+
+            Assert.Null(service.TryCaptureClipboardUpdate());
+        }
+
+        [Fact]
+        public async Task ClipboardAutoSyncService_SkipsWhenNoClientsOrNoSubscribers_AndBroadcastsToOptedInMobileGroup()
+        {
+            var sent = new List<(string Group, string Method, ClipboardUpdatePayload Payload)>();
+
+            var clientProxy = new Mock<IClientProxy>();
+            clientProxy
+                .Setup(p => p.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
+                .Callback<string, object?[], CancellationToken>((method, args, _) =>
+                {
+                    if (args.Length > 0 && args[0] is ClipboardUpdatePayload p)
+                    {
+                        sent.Add((DeckHub.ClipboardAutoSyncGroupName, method, p));
+                    }
+                })
+                .Returns(Task.CompletedTask);
+
+            var hubClients = new Mock<IHubClients>();
+            hubClients.Setup(c => c.Group(DeckHub.ClipboardAutoSyncGroupName)).Returns(clientProxy.Object);
+
+            var hubContext = new Mock<IHubContext<DeckHub>>();
+            hubContext.Setup(h => h.Clients).Returns(hubClients.Object);
+
+            var connectedCount = 0;
+            var subscriberCount = 0;
+            using var clipboard = new WindowsClipboardService(
+                readClipboardText: () => "copied on PC",
+                readClipboardFormats: () => Array.Empty<string>());
+            using var autoSync = new ClipboardAutoSyncService(
+                clipboard,
+                hubContext.Object,
+                NullLogger<ClipboardAutoSyncService>.Instance,
+                connectedCountProvider: () => connectedCount,
+                autoSyncSubscriberCountProvider: () => subscriberCount);
+
+            var payload = clipboard.TryCaptureClipboardUpdate();
+            Assert.NotNull(payload);
+
+            // ConnectedCount == 0 -> skipped
+            Assert.False(await autoSync.BroadcastUpdateAsync(payload!));
+            Assert.Empty(sent);
+
+            // ConnectedCount > 0, SubscriberCount == 0 -> skipped
+            connectedCount = 1;
+            Assert.False(await autoSync.BroadcastUpdateAsync(payload!));
+            Assert.Empty(sent);
+
+            // ConnectedCount > 0 and SubscriberCount > 0 -> broadcasts ReceiveClipboardUpdate to opted-in mobile group
+            subscriberCount = 1;
+            Assert.True(await autoSync.BroadcastUpdateAsync(payload!));
+            Assert.Single(sent);
+            Assert.Equal(DeckHub.ClipboardAutoSyncGroupName, sent[0].Group);
+            Assert.Equal(DeckHub.ClipboardUpdateEvent, sent[0].Method);
+            Assert.Equal("copied on PC", sent[0].Payload.Text);
+        }
+
+        [Fact]
+        public async Task DeckHub_SetClipboardAutoSync_ExcludesWebConfiguratorAndAcceptsMobileClient()
+        {
+            var services = new ServiceCollection().BuildServiceProvider();
+            var webGroups = new Mock<IGroupManager>();
+            var webHttpContext = new DefaultHttpContext();
+            webHttpContext.Request.QueryString = new QueryString("?client=web");
+
+            var webFeatures = new FeatureCollection();
+            webFeatures.Set<IHttpContextFeature>(new TestHttpContextFeature(webHttpContext));
+
+            var webContext = new Mock<HubCallerContext>();
+            webContext.SetupGet(c => c.ConnectionId).Returns("web-conn-1");
+            webContext.SetupGet(c => c.Features).Returns(webFeatures);
+
+            var webHub = new DeckHub(services, NullLogger<DeckHub>.Instance)
+            {
+                Context = webContext.Object,
+                Groups = webGroups.Object,
+            };
+
+            Assert.False(await webHub.SetClipboardAutoSync(true));
+            webGroups.Verify(
+                g => g.AddToGroupAsync(It.IsAny<string>(), DeckHub.ClipboardAutoSyncGroupName, It.IsAny<CancellationToken>()),
+                Times.Never);
+
+            var mobileGroups = new Mock<IGroupManager>();
+            var mobileHttpContext = new DefaultHttpContext();
+            var mobileFeatures = new FeatureCollection();
+            mobileFeatures.Set<IHttpContextFeature>(new TestHttpContextFeature(mobileHttpContext));
+
+            var mobileContext = new Mock<HubCallerContext>();
+            mobileContext.SetupGet(c => c.ConnectionId).Returns("mobile-conn-1");
+            mobileContext.SetupGet(c => c.Features).Returns(mobileFeatures);
+
+            var mobileHub = new DeckHub(services, NullLogger<DeckHub>.Instance)
+            {
+                Context = mobileContext.Object,
+                Groups = mobileGroups.Object,
+            };
+
+            try
+            {
+                Assert.True(await mobileHub.SetClipboardAutoSync(true));
+                mobileGroups.Verify(
+                    g => g.AddToGroupAsync("mobile-conn-1", DeckHub.ClipboardAutoSyncGroupName, It.IsAny<CancellationToken>()),
+                    Times.Once);
+            }
+            finally
+            {
+                Assert.True(await mobileHub.SetClipboardAutoSync(false));
+                mobileGroups.Verify(
+                    g => g.RemoveFromGroupAsync("mobile-conn-1", DeckHub.ClipboardAutoSyncGroupName, It.IsAny<CancellationToken>()),
+                    Times.Once);
+            }
+        }
+
+        private sealed class TestHttpContextFeature : IHttpContextFeature
+        {
+            public TestHttpContextFeature(HttpContext? httpContext)
+            {
+                HttpContext = httpContext;
+            }
+
+            public HttpContext? HttpContext { get; set; }
         }
     }
 }

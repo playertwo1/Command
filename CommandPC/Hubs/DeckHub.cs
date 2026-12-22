@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Threading;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
@@ -9,6 +10,10 @@ namespace Command.Hubs
 {
     public class DeckHub : Hub
     {
+        public const string ClipboardUpdateEvent = "ReceiveClipboardUpdate";
+        public const string MobileClientsGroupName = "clients:mobile";
+        public const string ClipboardAutoSyncGroupName = "clipboard:auto-sync";
+
         private readonly IServiceProvider _services;
         private readonly ILogger<DeckHub> _logger;
 
@@ -16,6 +21,10 @@ namespace Command.Hubs
         // fazendo broadcast e poll de mídia (WinRT caro) quando ninguém está ouvindo.
         private static int _connectedCount = 0;
         public static int ConnectedCount => Volatile.Read(ref _connectedCount);
+
+        private static readonly ConcurrentDictionary<string, byte> _clipboardAutoSyncConnections =
+            new(StringComparer.Ordinal);
+        public static int ClipboardAutoSyncSubscriberCount => _clipboardAutoSyncConnections.Count;
 
         public DeckHub(IServiceProvider services, ILogger<DeckHub> logger)
         {
@@ -58,6 +67,34 @@ namespace Command.Hubs
                    string.Equals(http.Request.Query["client"].ToString(), "web", StringComparison.OrdinalIgnoreCase);
         }
 
+        public async Task<bool> SetClipboardAutoSync(bool enabled)
+        {
+            var connectionId = Context?.ConnectionId;
+            if (string.IsNullOrWhiteSpace(connectionId) || IsWebConfiguratorClient())
+            {
+                return false;
+            }
+
+            if (enabled)
+            {
+                _clipboardAutoSyncConnections[connectionId] = 0;
+                if (Groups is not null)
+                {
+                    await Groups.AddToGroupAsync(connectionId, ClipboardAutoSyncGroupName);
+                }
+            }
+            else
+            {
+                _clipboardAutoSyncConnections.TryRemove(connectionId, out _);
+                if (Groups is not null)
+                {
+                    await Groups.RemoveFromGroupAsync(connectionId, ClipboardAutoSyncGroupName);
+                }
+            }
+
+            return true;
+        }
+
         public Task<bool> AcknowledgeSharePush(string pushId)
         {
             if (_services.GetService(typeof(Services.ISharePushService)) is not Services.ISharePushService sharePush)
@@ -79,6 +116,19 @@ namespace Command.Hubs
             if (!string.IsNullOrWhiteSpace(Context?.ConnectionId) && !string.IsNullOrWhiteSpace(deviceId))
             {
                 GetDeviceRegistry().RegisterConnection(Context.ConnectionId, deviceId);
+            }
+            if (!IsWebConfiguratorClient() && Context?.ConnectionId is not null && Groups is not null)
+            {
+                try
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, MobileClientsGroupName);
+                }
+#pragma warning disable CA1031 // Best-effort group registration on connect
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao registrar cliente {ConnectionId} no grupo de clientes móveis", connectionId);
+                }
+#pragma warning restore CA1031
             }
             if (!string.IsNullOrWhiteSpace(deviceId) && Context?.ConnectionId is not null && Groups is not null)
             {
@@ -226,6 +276,7 @@ namespace Command.Hubs
             Interlocked.Decrement(ref _connectedCount);
             if (!string.IsNullOrWhiteSpace(Context?.ConnectionId))
             {
+                _clipboardAutoSyncConnections.TryRemove(Context.ConnectionId, out _);
                 GetDeviceRegistry().UnregisterConnection(Context.ConnectionId);
             }
             await base.OnDisconnectedAsync(exception);
