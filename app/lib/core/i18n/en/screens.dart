@@ -1056,6 +1056,26 @@ const Map<String, String> enScreens = {
   'Tela e arquivos': 'Screen and files',
   'Automação': 'Automation',
 
+  // Modo Apresentador
+  'Apresentador': 'Presenter',
+  'Modo Apresentador': 'Presenter Mode',
+  'Abrir Modo Apresentador': 'Open Presenter Mode',
+  'Cronômetro da apresentação': 'Presentation timer',
+  'Iniciar cronômetro': 'Start timer',
+  'Pausar cronômetro': 'Pause timer',
+  'Zerar cronômetro': 'Reset timer',
+  'Iniciar do início': 'Start from beginning',
+  'Slide atual': 'Current slide',
+  'Tela preta': 'Blank screen',
+  'Encerrar': 'End slideshow',
+  'Segure para apontar': 'Hold to point',
+  'Apontando…': 'Pointing…',
+  'Ponteiro': 'Pointer',
+  'Slide anterior': 'Previous slide',
+  'Próximo slide': 'Next slide',
+  'Próximo': 'Next',
+  'Botões de volume navegam os slides': 'Volume keys navigate slides',
+
   // Share Push (PC -> Celular)
   'Arquivo recebido de {host}': 'File received from {host}',
   'Link recebido de {host}': 'Link received from {host}',
@@ -1089,6 +1109,7 @@ const Map<String, String> enScreens = {
   'Link enviado para o celular.': 'Link sent to phone.',
   'Não foi possível enviar para o celular.': 'Could not send to phone.',
   'O envio para o celular só pode ser iniciado localmente neste PC.': 'Send to phone can only be started locally on this PC.',
+
 
   // Multi-monitor display switcher
   'Selecionar monitor': 'Select display',

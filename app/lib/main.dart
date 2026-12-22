@@ -10,6 +10,7 @@ import 'src/pages/splash/splash_page.dart';
 import 'src/home/home_page.dart';
 import 'src/config/config_page.dart';
 import 'src/welcome/welcome_page.dart';
+import 'src/remote_input/presenter_page.dart';
 import 'src/remote_input/trackpad_page.dart';
 
 export 'src/services/android_background_bridge.dart'
@@ -58,6 +59,10 @@ class MyApp extends StatelessWidget {
         FlutterGetItPageBuilder(
           page: (_) => const TrackpadPage(),
           path: '/trackpad',
+        ),
+        FlutterGetItPageBuilder(
+          page: (_) => const PresenterPage(),
+          path: '/presenter',
         ),
       ],
     );

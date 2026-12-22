@@ -16,6 +16,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
   final ValueChanged<StreamQualityPreset> onSelectPreset;
   final VoidCallback onToggleStream;
   final VoidCallback onToggleInputMode;
+  final VoidCallback? onOpenPresenter;
   final ValueChanged<SavedPc> onSelectPc;
   final ValueChanged<DisplayInfo>? onSelectDisplay;
 
@@ -32,6 +33,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.onSelectPreset,
     required this.onToggleStream,
     required this.onToggleInputMode,
+    this.onOpenPresenter,
     required this.onSelectPc,
     this.onSelectDisplay,
   });
@@ -72,7 +74,12 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           PopupMenuButton<StreamQualityPreset>(
             tooltip: tr('Qualidade do vídeo'),
             padding: EdgeInsets.zero,
-            icon: const Icon(Icons.tune, size: 20),
+            style: IconButton.styleFrom(
+              minimumSize: const Size(32, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: EdgeInsets.zero,
+            ),
+            icon: const Icon(Icons.tune, size: 18),
             initialValue: streamPreset,
             onSelected: onSelectPreset,
             itemBuilder: (_) => [
@@ -84,7 +91,10 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           key: const Key('toggle-stream-button'),
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
           tooltip: streamEnabled ? tr('Pausar vídeo') : tr('Transmitir vídeo'),
           icon: Icon(
             streamEnabled ? Icons.videocam : Icons.videocam_off,
@@ -97,7 +107,10 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           key: const Key('toggle-input-mode-button'),
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
           tooltip: directTouchMode
               ? tr('Mudar para Trackpad')
               : tr('Mudar para Toque Direto'),
@@ -108,10 +121,27 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
           onPressed: onToggleInputMode,
         ),
+        if (onOpenPresenter != null)
+          IconButton(
+            key: const Key('open-presenter-appbar-button'),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            style: IconButton.styleFrom(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            tooltip: tr('Abrir Modo Apresentador'),
+            icon: Icon(
+              Icons.slideshow_outlined,
+              color: scheme.primary,
+              size: 20,
+            ),
+            onPressed: onOpenPresenter,
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4.0),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 120),
+            constraints: const BoxConstraints(maxWidth: 96),
             child: TrackpadPcSelector(
               activePc: activePc,
               availablePcs: availablePcs,
