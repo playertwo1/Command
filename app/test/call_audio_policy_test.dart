@@ -288,6 +288,247 @@ void main() {
       expect(find.text(tr('Permissão de estado do telefone necessária')),
           findsOneWidget);
       expect(find.byKey(const Key('call_audio_pc_update_card')), findsOneWidget);
+
+      // Dependent controls must be dimmed and non-interactive when PC update is required.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('call_audio_dependent_controls')),
+        200,
+      );
+      final dimmed = tester.widget<AnimatedOpacity>(
+        find.byKey(const Key('call_audio_dependent_controls')),
+      );
+      expect(dimmed.opacity, lessThan(1.0));
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('segmented_call_audio_trigger')),
+        200,
+      );
+      final segmented = tester.widget<SegmentedButton<CallAudioTrigger>>(
+        find.byKey(const Key('segmented_call_audio_trigger')),
+      );
+      expect(segmented.onSelectionChanged, isNull);
+
+      for (final keyName in [
+        'switch_call_audio_pause_media',
+        'switch_call_audio_mute_system',
+        'switch_call_audio_auto_resume',
+      ]) {
+        await tester.scrollUntilVisible(find.byKey(Key(keyName)), 200);
+        final tile = tester.widget<SwitchListTile>(find.byKey(Key(keyName)));
+        expect(tile.onChanged, isNull);
+      }
+
+      // Tapping dependent controls must be ignored.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('segmented_call_audio_trigger')),
+        -200,
+      );
+      await tester.tap(find.text(tr('Ao atender')), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(service.trigger, CallAudioTrigger.ringing);
+    });
+
+    testWidgets(
+        'dims and disables dependent controls when master switch is off',
+        (tester) async {
+      final adapter = _FakeCallAudioPlatformAdapter()..permissionGranted = true;
+      final service = CallAudioService(
+        adapter: adapter,
+        loadCurrentPc: () async => null,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: CallAudioSettingsPage(service: service),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(service.isEnabled, isFalse);
+
+      final dimmed = tester.widget<AnimatedOpacity>(
+        find.byKey(const Key('call_audio_dependent_controls')),
+      );
+      expect(dimmed.opacity, lessThan(1.0));
+
+      final segmented = tester.widget<SegmentedButton<CallAudioTrigger>>(
+        find.byKey(const Key('segmented_call_audio_trigger')),
+      );
+      expect(segmented.onSelectionChanged, isNull);
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('switch_call_audio_pause_media')),
+        200,
+      );
+      final pauseTile = tester.widget<SwitchListTile>(
+        find.byKey(const Key('switch_call_audio_pause_media')),
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('switch_call_audio_mute_system')),
+        200,
+      );
+      final muteTile = tester.widget<SwitchListTile>(
+        find.byKey(const Key('switch_call_audio_mute_system')),
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('switch_call_audio_auto_resume')),
+        200,
+      );
+      final autoResumeTile = tester.widget<SwitchListTile>(
+        find.byKey(const Key('switch_call_audio_auto_resume')),
+      );
+      expect(pauseTile.onChanged, isNull);
+      expect(muteTile.onChanged, isNull);
+      expect(autoResumeTile.onChanged, isNull);
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('call_audio_controls_disabled_hint')),
+        200,
+      );
+      expect(
+        find.byKey(const Key('call_audio_controls_disabled_hint')),
+        findsOneWidget,
+      );
+
+      // Tapping controls while disabled must not mutate service state.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('segmented_call_audio_trigger')),
+        -200,
+      );
+      await tester.tap(find.text(tr('Ao atender')), warnIfMissed: false);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('switch_call_audio_mute_system')),
+        200,
+      );
+      await tester.tap(
+        find.byKey(const Key('switch_call_audio_mute_system')),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      expect(service.trigger, CallAudioTrigger.ringing);
+      expect(service.muteSystemAudio, isFalse);
+    });
+
+    testWidgets(
+        'guards turning off the sole active audio action while enabled and shows inline guidance',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        CallAudioService.enabledPrefKey: true,
+        CallAudioService.pauseMediaPrefKey: true,
+        CallAudioService.muteSystemAudioPrefKey: false,
+      });
+      final adapter = _FakeCallAudioPlatformAdapter()..permissionGranted = true;
+      final service = CallAudioService(
+        adapter: adapter,
+        loadCurrentPc: () async => null,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: CallAudioSettingsPage(service: service),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Attempt to disable pauseMedia while muteSystemAudio is off.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('switch_call_audio_pause_media')),
+        200,
+      );
+      await tester.tap(find.byKey(const Key('switch_call_audio_pause_media')));
+      await tester.pumpAndSettle();
+
+      expect(service.pauseMedia, isTrue);
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.byKey(const Key('switch_call_audio_pause_media')),
+            )
+            .value,
+        isTrue,
+      );
+      expect(find.byKey(const Key('call_audio_min_action_hint')), findsOneWidget);
+
+      // Enable muteSystemAudio -> clears hint, now pauseMedia can be turned off.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('switch_call_audio_mute_system')),
+        200,
+      );
+      await tester.tap(find.byKey(const Key('switch_call_audio_mute_system')));
+      await tester.pumpAndSettle();
+      expect(service.muteSystemAudio, isTrue);
+      expect(find.byKey(const Key('call_audio_min_action_hint')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('switch_call_audio_pause_media')));
+      await tester.pumpAndSettle();
+      expect(service.pauseMedia, isFalse);
+
+      // Now attempting to disable muteSystemAudio (sole remaining action) is blocked.
+      await tester.tap(find.byKey(const Key('switch_call_audio_mute_system')));
+      await tester.pumpAndSettle();
+      expect(service.muteSystemAudio, isTrue);
+      expect(find.byKey(const Key('call_audio_min_action_hint')), findsOneWidget);
+    });
+
+    testWidgets(
+        'shows inline warning card for legacy no-op state and restores media pause in one tap',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        CallAudioService.enabledPrefKey: true,
+        CallAudioService.pauseMediaPrefKey: false,
+        CallAudioService.muteSystemAudioPrefKey: false,
+      });
+      final adapter = _FakeCallAudioPlatformAdapter()..permissionGranted = true;
+      final service = CallAudioService(
+        adapter: adapter,
+        loadCurrentPc: () async => null,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: CallAudioSettingsPage(service: service),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('btn_call_audio_restore_pause_media')),
+        200,
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('btn_call_audio_restore_pause_media')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('call_audio_noop_warning_card')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('btn_call_audio_restore_pause_media')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const Key('btn_call_audio_restore_pause_media')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(service.pauseMedia, isTrue);
+      expect(
+        find.byKey(const Key('call_audio_noop_warning_card')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.byKey(const Key('switch_call_audio_pause_media')),
+            )
+            .value,
+        isTrue,
+      );
     });
   });
 
@@ -360,6 +601,122 @@ void main() {
 
       verify(() => mockClient.dismissCallAudio()).called(1);
       expect(find.byKey(const Key('active_call_audio_banner')), findsNothing);
+    });
+
+    testWidgets(
+        'stacks Resume now on a second row at 360x800 and 1.3x text scale without overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final mockClient = _MockCommandClient();
+      when(() => mockClient.getMediaSessions()).thenAnswer((_) async => []);
+      when(() => mockClient.getOutputs()).thenAnswer((_) async => []);
+
+      final signalR = SignalRService();
+      signalR.callAudioState.value = const CallAudioPolicyState(
+        active: true,
+        callState: 'offhook',
+        pausedMediaCount: 1,
+        mutedOutputCount: 1,
+      );
+
+      final controller = HomeController(
+        client: mockClient,
+        signalR: signalR,
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: AudioPage(
+            controller: controller,
+            isFullscreen: false,
+            onToggleFullscreen: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('active_call_audio_banner')), findsOneWidget);
+      expect(find.text(tr('Áudio do PC pausado pela ligação')), findsOneWidget);
+      expect(find.byKey(const Key('btn_call_audio_resume_now')), findsOneWidget);
+      expect(find.byKey(const Key('btn_call_audio_dismiss')), findsOneWidget);
+
+      final titleRect =
+          tester.getRect(find.text(tr('Áudio do PC pausado pela ligação')));
+      final resumeRect =
+          tester.getRect(find.byKey(const Key('btn_call_audio_resume_now')));
+      final dismissRect =
+          tester.getRect(find.byKey(const Key('btn_call_audio_dismiss')));
+
+      // Row 2: Resume now sits below the top row's title.
+      expect(resumeRect.top, greaterThanOrEqualTo(titleRect.bottom));
+      // Dismiss button sits on Row 1 to the right of the title.
+      expect(dismissRect.left, greaterThanOrEqualTo(titleRect.right));
+      // Everything stays within the 360dp viewport width.
+      expect(resumeRect.right, lessThanOrEqualTo(360));
+      expect(dismissRect.right, lessThanOrEqualTo(360));
+    });
+
+    testWidgets('keeps single-row banner layout when width is 480dp or wider',
+        (tester) async {
+      tester.view.physicalSize = const Size(600, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final mockClient = _MockCommandClient();
+      when(() => mockClient.getMediaSessions()).thenAnswer((_) async => []);
+      when(() => mockClient.getOutputs()).thenAnswer((_) async => []);
+
+      final signalR = SignalRService();
+      signalR.callAudioState.value = const CallAudioPolicyState(
+        active: true,
+        callState: 'offhook',
+        pausedMediaCount: 1,
+        mutedOutputCount: 1,
+      );
+
+      final controller = HomeController(
+        client: mockClient,
+        signalR: signalR,
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: AudioPage(
+            controller: controller,
+            isFullscreen: false,
+            onToggleFullscreen: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final titleRect =
+          tester.getRect(find.text(tr('Áudio do PC pausado pela ligação')));
+      final resumeRect =
+          tester.getRect(find.byKey(const Key('btn_call_audio_resume_now')));
+
+      // Single-row: Resume now sits to the right of the title.
+      expect(resumeRect.left, greaterThanOrEqualTo(titleRect.right));
     });
   });
 

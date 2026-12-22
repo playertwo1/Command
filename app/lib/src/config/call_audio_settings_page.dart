@@ -29,6 +29,7 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
   bool _muteSystemAudio = false;
   bool _autoResume = true;
   bool _pcUpdateRequired = false;
+  bool _showMinActionHint = false;
 
   @override
   void initState() {
@@ -64,6 +65,7 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
       _autoResume = _service.autoResume;
       _permissionGranted = granted;
       _pcUpdateRequired = _service.pcUpdateRequired;
+      _showMinActionHint = false;
       _loading = false;
     });
   }
@@ -138,6 +140,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
     if (!mounted) return;
     setState(() {
       _enabled = _service.isEnabled;
+      if (!_enabled) {
+        _showMinActionHint = false;
+      }
     });
   }
 
@@ -150,18 +155,32 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
   }
 
   Future<void> _setPauseMedia(bool value) async {
+    if (_enabled && !value && !_muteSystemAudio) {
+      setState(() {
+        _showMinActionHint = true;
+      });
+      return;
+    }
     await _service.setPauseMedia(value);
     if (!mounted) return;
     setState(() {
       _pauseMedia = _service.pauseMedia;
+      _showMinActionHint = false;
     });
   }
 
   Future<void> _setMuteSystemAudio(bool value) async {
+    if (_enabled && !value && !_pauseMedia) {
+      setState(() {
+        _showMinActionHint = true;
+      });
+      return;
+    }
     await _service.setMuteSystemAudio(value);
     if (!mounted) return;
     setState(() {
       _muteSystemAudio = _service.muteSystemAudio;
+      _showMinActionHint = false;
     });
   }
 
@@ -177,6 +196,20 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final statusTheme = StatusTheme.of(context);
+    final controlsEnabled = _enabled && !_pcUpdateRequired;
+    final hasNoOpActions = _enabled && !_pauseMedia && !_muteSystemAudio;
+
+    Widget dimWhenInactive(
+      Widget child, {
+      Key? opacityKey,
+      double disabledOpacity = 0.75,
+    }) =>
+        AnimatedOpacity(
+          key: opacityKey,
+          opacity: controlsEnabled ? 1.0 : disabledOpacity,
+          duration: const Duration(milliseconds: 200),
+          child: child,
+        );
 
     return Scaffold(
       appBar: AppBar(
@@ -351,71 +384,192 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                   onChanged: _toggleEnabled,
                 ),
                 const Divider(height: 24),
-                Text(
-                  tr('Quando pausar o áudio'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                dimWhenInactive(
+                  opacityKey: const Key('call_audio_dependent_controls'),
+                  disabledOpacity: 0.5,
+                  Text(
+                    tr('Quando pausar o áudio'),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
-                SegmentedButton<CallAudioTrigger>(
-                  key: const Key('segmented_call_audio_trigger'),
-                  segments: [
-                    ButtonSegment<CallAudioTrigger>(
-                      value: CallAudioTrigger.ringing,
-                      label: Text(tr('Ao tocar')),
-                      icon: const Icon(Icons.ring_volume_outlined, size: 18),
-                    ),
-                    ButtonSegment<CallAudioTrigger>(
-                      value: CallAudioTrigger.answered,
-                      label: Text(tr('Ao atender')),
-                      icon: const Icon(Icons.call_outlined, size: 18),
-                    ),
-                  ],
-                  selected: {_trigger},
-                  onSelectionChanged: (selection) {
-                    if (selection.isNotEmpty) {
-                      _setTrigger(selection.first);
-                    }
-                  },
+                dimWhenInactive(
+                  SegmentedButton<CallAudioTrigger>(
+                    key: const Key('segmented_call_audio_trigger'),
+                    segments: [
+                      ButtonSegment<CallAudioTrigger>(
+                        value: CallAudioTrigger.ringing,
+                        label: Text(tr('Ao tocar')),
+                        icon: const Icon(
+                          Icons.ring_volume_outlined,
+                          size: 18,
+                        ),
+                      ),
+                      ButtonSegment<CallAudioTrigger>(
+                        value: CallAudioTrigger.answered,
+                        label: Text(tr('Ao atender')),
+                        icon: const Icon(Icons.call_outlined, size: 18),
+                      ),
+                    ],
+                    selected: {_trigger},
+                    onSelectionChanged: controlsEnabled
+                        ? (selection) {
+                            if (selection.isNotEmpty) {
+                              _setTrigger(selection.first);
+                            }
+                          }
+                        : null,
+                  ),
                 ),
                 const SizedBox(height: 16),
-                SwitchListTile(
-                  key: const Key('switch_call_audio_pause_media'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(tr('Pausar mídia em reprodução')),
-                  subtitle: Text(
-                    tr(
-                      'Pausa players ativos no Windows (como Spotify e YouTube) sem alterar sessões já pausadas.',
+                if (hasNoOpActions) ...[
+                  Card(
+                    key: const Key('call_audio_noop_warning_card'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.warning_amber_outlined,
+                                color: statusTheme.warning,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      tr('Nenhuma ação de áudio selecionada'),
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      tr(
+                                        'Ative pausar mídia ou mutar o PC para que o áudio seja alterado durante ligações.',
+                                      ),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: FilledButton.tonal(
+                              key: const Key(
+                                'btn_call_audio_restore_pause_media',
+                              ),
+                              onPressed: controlsEnabled
+                                  ? () => _setPauseMedia(true)
+                                  : null,
+                              child: Text(tr('Ativar pausa de mídia')),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  value: _pauseMedia,
-                  onChanged: _setPauseMedia,
-                ),
-                SwitchListTile(
-                  key: const Key('switch_call_audio_mute_system'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(tr('Mutar saídas de áudio do PC')),
-                  subtitle: Text(
-                    tr(
-                      'Silencia saídas de áudio ativas durante a ligação e desmuta apenas as que estavam ativas.',
+                  const SizedBox(height: 8),
+                ] else if (_showMinActionHint && controlsEnabled) ...[
+                  Card(
+                    key: const Key('call_audio_min_action_hint'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            color: statusTheme.info,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              tr(
+                                'Mantenha pelo menos uma ação ativada (pausar mídia ou mutar o PC) enquanto o recurso estiver ligado.',
+                              ),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  value: _muteSystemAudio,
-                  onChanged: _setMuteSystemAudio,
+                  const SizedBox(height: 8),
+                ],
+                dimWhenInactive(
+                  SwitchListTile(
+                    key: const Key('switch_call_audio_pause_media'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Pausar mídia em reprodução')),
+                    subtitle: Text(
+                      tr(
+                        'Pausa players ativos no Windows (como Spotify e YouTube) sem alterar sessões já pausadas.',
+                      ),
+                    ),
+                    value: _pauseMedia,
+                    onChanged: controlsEnabled ? _setPauseMedia : null,
+                  ),
                 ),
-                SwitchListTile(
-                  key: const Key('switch_call_audio_auto_resume'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(tr('Retomar ao encerrar a ligação')),
-                  subtitle: Text(
-                    tr(
-                      'Restaura automaticamente apenas as sessões pausadas e saídas mutadas pelo Command.',
+                dimWhenInactive(
+                  SwitchListTile(
+                    key: const Key('switch_call_audio_mute_system'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Mutar saídas de áudio do PC')),
+                    subtitle: Text(
+                      tr(
+                        'Silencia saídas de áudio ativas durante a ligação e desmuta apenas as que estavam ativas.',
+                      ),
+                    ),
+                    value: _muteSystemAudio,
+                    onChanged: controlsEnabled ? _setMuteSystemAudio : null,
+                  ),
+                ),
+                dimWhenInactive(
+                  SwitchListTile(
+                    key: const Key('switch_call_audio_auto_resume'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Retomar ao encerrar a ligação')),
+                    subtitle: Text(
+                      tr(
+                        'Restaura automaticamente apenas as sessões pausadas e saídas mutadas pelo Command.',
+                      ),
+                    ),
+                    value: _autoResume,
+                    onChanged: controlsEnabled ? _setAutoResume : null,
+                  ),
+                ),
+                if (!controlsEnabled) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    key: const Key('call_audio_controls_disabled_hint'),
+                    _pcUpdateRequired
+                        ? tr('Atualize o Command no PC para editar estas regras.')
+                        : tr('Ative a opção acima para editar estas regras.'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: statusTheme.mutedText,
                     ),
                   ),
-                  value: _autoResume,
-                  onChanged: _setAutoResume,
-                ),
+                ],
               ],
             ),
     );

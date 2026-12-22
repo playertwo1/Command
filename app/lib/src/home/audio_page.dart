@@ -322,59 +322,104 @@ class AudioPage extends StatelessWidget {
 
     final subtitle = _describeCallAudioSummary(state);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Card(
-        key: const Key('active_call_audio_banner'),
-        color: theme.colorScheme.secondaryContainer,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.phone_in_talk_outlined,
-                color: statusTheme.warning,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      tr('Áudio do PC pausado pela ligação'),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSecondaryContainer,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSecondaryContainer,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.tonal(
-                key: const Key('btn_call_audio_resume_now'),
-                onPressed: isUpdating ? null : controller.resumeCallAudio,
-                child: Text(tr('Retomar agora')),
-              ),
-              IconButton(
-                key: const Key('btn_call_audio_dismiss'),
-                icon: const Icon(Icons.close, size: 20),
-                tooltip: tr('Dispensar aviso'),
-                onPressed: isUpdating ? null : controller.dismissCallAudio,
-              ),
-            ],
+    final icon = Icon(
+      Icons.phone_in_talk_outlined,
+      color: statusTheme.warning,
+    );
+
+    final textColumn = Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            tr('Áudio do PC pausado pela ligação'),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.onSecondaryContainer,
+            ),
           ),
-        ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSecondaryContainer,
+            ),
+          ),
+        ],
       ),
+    );
+
+    final resumeButton = FilledButton.tonal(
+      key: const Key('btn_call_audio_resume_now'),
+      style: FilledButton.styleFrom(
+        backgroundColor: theme.colorScheme.primaryContainer,
+        foregroundColor: theme.colorScheme.onPrimaryContainer,
+      ),
+      onPressed: isUpdating ? null : controller.resumeCallAudio,
+      child: Text(tr('Retomar agora')),
+    );
+
+    final dismissButton = IconButton(
+      key: const Key('btn_call_audio_dismiss'),
+      icon: const Icon(Icons.close, size: 20),
+      color: theme.colorScheme.onSecondaryContainer,
+      tooltip: tr('Dispensar aviso'),
+      onPressed: isUpdating ? null : controller.dismissCallAudio,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isNarrow = constraints.maxWidth < 480;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Card(
+            key: const Key('active_call_audio_banner'),
+            color: theme.colorScheme.secondaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+              child: isNarrow
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: icon,
+                            ),
+                            const SizedBox(width: 12),
+                            textColumn,
+                            dismissButton,
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: resumeButton,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        icon,
+                        const SizedBox(width: 12),
+                        textColumn,
+                        const SizedBox(width: 8),
+                        resumeButton,
+                        dismissButton,
+                      ],
+                    ),
+            ),
+          ),
+        );
+      },
     );
   }
 
