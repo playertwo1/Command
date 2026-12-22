@@ -430,7 +430,25 @@ const Map<String, String> enConfig = {
   'Atualizar IP': 'Update IP',
   'Informe o novo IP local ou Tailscale de "{pcName}". O app validará o certificado fixado antes de salvar.':
       'Enter the new local or Tailscale IP for "{pcName}". The app will verify the pinned certificate before saving.',
+  'Atualize ou limpe os endereços LAN e Tailscale de "{pcName}". Novos endereços têm o certificado fixado verificado antes de salvar.':
+      'Update or clear the LAN and Tailscale addresses for "{pcName}". New addresses are verified against the pinned certificate before saving.',
   'Novo IP do PC': 'New PC IP',
+  'LAN': 'LAN',
+  'Tailscale': 'Tailscale',
+  'Ativo': 'Active',
+  'Não configurado': 'Not set',
+  'IP LAN': 'LAN IP',
+  'IP Tailscale': 'Tailscale IP',
+  'Limpar IP LAN': 'Clear LAN IP',
+  'Limpar IP Tailscale': 'Clear Tailscale IP',
+  'Informe pelo menos um endereço (LAN ou Tailscale).':
+      'Enter at least one address (LAN or Tailscale).',
+  'Endereços Tailscale (100.64.0.0/10) devem ir no campo Tailscale.':
+      'Tailscale addresses (100.64.0.0/10) must be entered in the Tailscale field.',
+  'Informe um endereço Tailscale válido (faixa 100.64.0.0/10).':
+      'Enter a valid Tailscale address (100.64.0.0/10 range).',
+  'Endereços de "{pcName}" atualizados com sucesso.':
+      'Addresses for "{pcName}" updated successfully.',
   'Verificar e salvar': 'Verify and save',
   'Não foi possível verificar o certificado em {ip}. O perfil não foi alterado. Se o PC foi reinstalado, pareie novamente pelo QR.':
       'Could not verify the certificate at {ip}. The profile was not changed. If the PC was reinstalled, pair again via QR.',
