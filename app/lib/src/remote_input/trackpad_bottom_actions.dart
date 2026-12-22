@@ -10,6 +10,7 @@ class TrackpadBottomActions extends StatefulWidget {
 
   final bool showKeyboardPanel;
   final bool isDragLocked;
+  final bool directTouchMode;
   final VoidCallback onLeftClick;
   final VoidCallback onToggleDragLock;
   final VoidCallback onMiddleClick;
@@ -21,6 +22,7 @@ class TrackpadBottomActions extends StatefulWidget {
     super.key,
     required this.showKeyboardPanel,
     required this.isDragLocked,
+    this.directTouchMode = false,
     required this.onLeftClick,
     required this.onToggleDragLock,
     required this.onMiddleClick,
@@ -205,12 +207,48 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
     );
   }
 
+  Widget _buildDragLockButton({
+    required ColorScheme scheme,
+    required CommandTheme cmd,
+  }) {
+    return AccessibleIconButton.filled(
+      key: const Key('toggle-drag-lock-button'),
+      toggled: widget.isDragLocked,
+      style: IconButton.styleFrom(
+        backgroundColor: widget.isDragLocked ? scheme.primary : cmd.elevated,
+        foregroundColor: widget.isDragLocked
+            ? scheme.onPrimary
+            : scheme.onSurface,
+        disabledBackgroundColor: cmd.elevated.withValues(alpha: 0.5),
+        disabledForegroundColor: cmd.muted,
+        minimumSize: const Size(44, 44),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: widget.isDragLocked ? scheme.primary : cmd.border,
+          ),
+        ),
+        padding: const EdgeInsets.all(10),
+      ),
+      tooltip: widget.isDragLocked
+          ? tr('Soltar arraste')
+          : tr('Travar arraste'),
+      icon: Icon(
+        widget.isDragLocked ? Icons.lock : Icons.lock_open,
+        size: 20,
+      ),
+      onPressed: widget.directTouchMode ? null : widget.onToggleDragLock,
+    );
+  }
+
   Widget _buildKeyboardToggleButton({
     required ColorScheme scheme,
     required CommandTheme cmd,
   }) {
-    return IconButton.filled(
+    return AccessibleIconButton.filled(
       key: const Key('toggle-keyboard-button'),
+      toggled: widget.showKeyboardPanel,
       style: IconButton.styleFrom(
         backgroundColor: widget.showKeyboardPanel
             ? scheme.primary
@@ -246,6 +284,7 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
         final isCompact =
             constraints.maxWidth < TrackpadBottomActions.compactWidthBreakpoint;
 
+        final dragLockButton = _buildDragLockButton(scheme: scheme, cmd: cmd);
         final middleButton = _buildMiddleClickButton(scheme: scheme, cmd: cmd);
         final scrollUpButton = _buildScrollActionButton(
           buttonKey: const Key('scroll-up-button'),
@@ -284,6 +323,14 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
               children: [
                 Row(
                   children: [
+                    Expanded(
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: dragLockButton,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: SizedBox(
                         width: double.infinity,
@@ -336,6 +383,8 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
           child: Row(
             children: [
               Expanded(child: leftButton),
+              const SizedBox(width: 4),
+              dragLockButton,
               const SizedBox(width: 4),
               middleButton,
               const SizedBox(width: 4),

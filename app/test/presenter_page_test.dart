@@ -510,7 +510,7 @@ void main() {
     });
 
     testWidgets(
-      'TrackpadPage AppBar opens PresenterPage and restores landscape orientation on return',
+      'TrackpadPage AppBar opens PresenterPage and returns without locking orientation',
       variant: TargetPlatformVariant.only(TargetPlatform.android),
       (tester) async {
         installChannelMocks(tester);
@@ -540,14 +540,13 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(PresenterPage), findsOneWidget);
-        // TrackpadPage cleared landscape orientation when PresenterPage was pushed on top.
+        // TrackpadPage does not lock device orientation (WCAG 2.2 SC 1.3.4).
         final orientationCallsOnPush = platformChannelCalls
             .where((c) => c.method == 'SystemChrome.setPreferredOrientations')
             .toList();
-        expect(orientationCallsOnPush, isNotEmpty);
-        expect(orientationCallsOnPush.last.arguments, isEmpty);
+        expect(orientationCallsOnPush, isEmpty);
 
-        // Popping PresenterPage restores TrackpadPage landscape orientation.
+        // Popping PresenterPage returns to TrackpadPage without forcing landscape.
         platformChannelCalls.clear();
         await tester.pageBack();
         await tester.pumpAndSettle();
@@ -556,14 +555,7 @@ void main() {
         final orientationCallsOnPop = platformChannelCalls
             .where((c) => c.method == 'SystemChrome.setPreferredOrientations')
             .toList();
-        expect(orientationCallsOnPop, isNotEmpty);
-        expect(
-          orientationCallsOnPop.last.arguments,
-          containsAll(<String>[
-            'DeviceOrientation.landscapeLeft',
-            'DeviceOrientation.landscapeRight',
-          ]),
-        );
+        expect(orientationCallsOnPop, isEmpty);
       },
     );
   });
