@@ -19,6 +19,8 @@ class HomeController {
   late final error = signal<String?>(null);
   late final commandError = signal<String?>(null);
   late final isFullscreen = signal(false);
+  late final callAudioState = signal<CallAudioPolicyState?>(null);
+  late final isUpdatingCallAudio = signal(false);
 
   int _pendingInitialLoads = 0;
 
@@ -29,6 +31,7 @@ class HomeController {
   void Function()? _mediaSubDispose;
   void Function()? _connectionSubDispose;
   void Function()? _mediaSessionsSubDispose;
+  void Function()? _callAudioSubDispose;
   String? _activeMediaNotificationSessionId;
   void Function()? _windowsStateSubDispose;
 
@@ -71,6 +74,11 @@ class HomeController {
       if (ws == null) return;
       _applyDefaultDevices(ws);
     });
+
+    callAudioState.value = _signalR.callAudioState.value;
+    _callAudioSubDispose = _signalR.callAudioState.subscribe((state) {
+      callAudioState.value = state;
+    });
   }
 
   void _applyDefaultDevices(Map<String, dynamic> state) {
@@ -96,6 +104,7 @@ class HomeController {
     fetchInputs();
     fetchDefaultDevices();
     fetchMediaSessions();
+    fetchCallAudioState();
 
     // Poll every 60 seconds (SignalR handles real-time updates)
     _pollingTimer = Timer.periodic(const Duration(seconds: 60), (_) {
@@ -103,7 +112,50 @@ class HomeController {
       fetchInputs();
       fetchDefaultDevices();
       fetchMediaSessions();
+      fetchCallAudioState();
     });
+  }
+
+  Future<void> fetchCallAudioState() async {
+    try {
+      callAudioState.value = await _client.getCallAudioState();
+    } on CallAudioUnsupportedException {
+      // Servidor PC anterior ao recurso de call-audio: degrada em silêncio na tela de áudio.
+    } catch (e) {
+      debugPrint('DEBUG ERROR (call audio state): $e');
+    }
+  }
+
+  Future<bool> resumeCallAudio() async {
+    if (isUpdatingCallAudio.value) return false;
+    isUpdatingCallAudio.value = true;
+    try {
+      final result = await _client.resumeCallAudio();
+      callAudioState.value = result.state;
+      unawaited(fetchMediaSessions());
+      unawaited(fetchOutputs());
+      return true;
+    } catch (e) {
+      debugPrint('DEBUG ERROR (resume call audio): $e');
+      return false;
+    } finally {
+      isUpdatingCallAudio.value = false;
+    }
+  }
+
+  Future<bool> dismissCallAudio() async {
+    if (isUpdatingCallAudio.value) return false;
+    isUpdatingCallAudio.value = true;
+    try {
+      final result = await _client.dismissCallAudio();
+      callAudioState.value = result.state;
+      return true;
+    } catch (e) {
+      debugPrint('DEBUG ERROR (dismiss call audio): $e');
+      return false;
+    } finally {
+      isUpdatingCallAudio.value = false;
+    }
   }
 
   void stopPolling() {
@@ -439,6 +491,8 @@ class HomeController {
     unawaited(_notifications.cancelMediaControlsNotification());
     _windowsStateSubDispose?.call();
     _windowsStateSubDispose = null;
+    _callAudioSubDispose?.call();
+    _callAudioSubDispose = null;
   }
 
   MediaSession? _pickActiveMediaSession() {

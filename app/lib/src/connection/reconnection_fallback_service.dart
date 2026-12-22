@@ -70,13 +70,17 @@ class ReconnectionFallbackService {
       }
     }
 
-    // 2. LAN IP atual do perfil (se não for Tailscale)
-    if (!isTailscaleIp(pc.ip)) {
+    // 2. LAN IP configurado no perfil (ou pc.ip se não for Tailscale)
+    if (pc.lanIp != null && !isTailscaleIp(pc.lanIp!)) {
+      addCandidate(pc.lanIp);
+    } else if (!isTailscaleIp(pc.ip)) {
       addCandidate(pc.ip);
     }
 
-    // 3. Tailscale (se o IP atual for Tailscale ou se houver rota configurada)
-    if (isTailscaleIp(pc.ip)) {
+    // 3. Tailscale IP configurado no perfil (ou pc.ip se for Tailscale)
+    if (pc.tailscaleIp != null && isTailscaleIp(pc.tailscaleIp!)) {
+      addCandidate(pc.tailscaleIp);
+    } else if (isTailscaleIp(pc.ip)) {
       addCandidate(pc.ip);
     }
 
