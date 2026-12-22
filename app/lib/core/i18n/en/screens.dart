@@ -555,6 +555,9 @@ const Map<String, String> enScreens = {
   'Copiar para a área de transferência do PC': 'Copy to PC clipboard',
   'Pareie um PC e compartilhe o texto novamente.': 'Pair a PC and share the text again.',
   'Área de Transferência': 'Clipboard',
+  'Sincronização automática do PC': 'Automatic PC clipboard sync',
+  'Copia textos do PC automaticamente (senhas e textos > 64 KiB são ignorados)':
+      'Automatically copies PC text to this phone (passwords and text > 64 KiB are skipped)',
   'Envie ou traga texto sob demanda (até 64 KiB)': 'Send or pull text on demand (up to 64 KiB)',
   'Enviar área de transferência': 'Send clipboard',
   'Trazer do PC': 'Pull PC clipboard',

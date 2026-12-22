@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../connection/pc_store.dart';
 import '../desktop_stream/desktop_live_stream_viewer.dart';
@@ -63,6 +64,7 @@ class ActionsPage extends StatefulWidget {
 class _ActionsPageState extends State<ActionsPage>
     with PcOverviewControllerOwnerMixin<ActionsPage> {
   bool _clipboardBusy = false;
+  bool _autoClipboardSyncEnabled = false;
   int _routinesRefreshTick = 0;
   final GlobalKey<PowerControlCardState> _powerCardKey =
       GlobalKey<PowerControlCardState>();
@@ -102,8 +104,36 @@ class _ActionsPageState extends State<ActionsPage>
 
   Future<void> _initialize() async {
     await overviewController.initialize();
+    await _loadAutoClipboardSyncPreference();
     _shortcutReady = true;
     _consumePendingShortcutRequest();
+  }
+
+  Future<void> _loadAutoClipboardSyncPreference() async {
+    if (kIsWeb) return;
+    final signalR = overviewController.signalR;
+    bool enabled;
+    if (signalR != null) {
+      enabled = await signalR.loadAutoClipboardSyncPreference();
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      enabled = prefs.getBool(SignalRService.autoClipboardSyncPrefsKey) ?? false;
+    }
+    if (mounted && _autoClipboardSyncEnabled != enabled) {
+      setState(() => _autoClipboardSyncEnabled = enabled);
+    }
+  }
+
+  Future<void> _toggleAutoClipboardSync(bool enabled) async {
+    if (kIsWeb) return;
+    setState(() => _autoClipboardSyncEnabled = enabled);
+    final signalR = overviewController.signalR;
+    if (signalR != null) {
+      await signalR.setAutoClipboardSyncEnabled(enabled);
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(SignalRService.autoClipboardSyncPrefsKey, enabled);
+    }
   }
 
   @override
@@ -472,6 +502,32 @@ class _ActionsPageState extends State<ActionsPage>
                 ),
               ],
             ),
+            if (!kIsWeb) ...[
+              const SizedBox(height: 8),
+              Divider(
+                height: 1,
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+              ),
+              SwitchListTile(
+                key: const Key('home-auto-clipboard-sync-switch'),
+                contentPadding: EdgeInsets.zero,
+                value: _autoClipboardSyncEnabled,
+                onChanged: _toggleAutoClipboardSync,
+                title: Text(
+                  tr('Sincronização automática do PC'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  tr('Copia textos do PC automaticamente (senhas e textos > 64 KiB são ignorados)'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
