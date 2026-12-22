@@ -34,6 +34,7 @@ import 'health_alert_settings_page.dart';
 import 'call_audio_settings_page.dart';
 import 'notification_mirroring_settings_page.dart';
 import '../home/friendly_pc_error.dart';
+import '../transfers/share_push_handler.dart';
 import '../welcome/welcome_page.dart';
 
 class ConfigPage extends StatefulWidget {
@@ -68,6 +69,7 @@ class ConfigPageState extends State<ConfigPage> {
   bool _isLoading = false;
   bool _isCheckingAppUpdate = false;
   String? _appUpdateStatus;
+  bool _autoOpenSharedUrls = false;
   List<DiscoveredCommandDevice> _discoveredDevices = [];
   bool _scanReturnedEmpty = false;
 
@@ -90,6 +92,14 @@ class ConfigPageState extends State<ConfigPage> {
   void initState() {
     super.initState();
     _loadIP();
+    _loadAutoOpenSharedUrls();
+  }
+
+  Future<void> _loadAutoOpenSharedUrls() async {
+    if (kIsWeb) return;
+    final enabled = await SharePushHandler.isAutoOpenUrlsEnabled();
+    if (!mounted) return;
+    setState(() => _autoOpenSharedUrls = enabled);
   }
 
   List<SavedPc> _pcs = [];
@@ -1236,6 +1246,21 @@ class ConfigPageState extends State<ConfigPage> {
                       builder: (_) => const CallAudioSettingsPage(),
                     ),
                   ),
+                ),
+              if (!kIsWeb)
+                SwitchListTile(
+                  key: const Key('config_auto_open_shared_urls_switch'),
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.open_in_browser_outlined),
+                  title: Text(tr('Abrir links recebidos automaticamente')),
+                  subtitle: Text(
+                    tr('Abre no navegador do celular assim que um link for enviado pelo PC'),
+                  ),
+                  value: _autoOpenSharedUrls,
+                  onChanged: (value) async {
+                    setState(() => _autoOpenSharedUrls = value);
+                    await SharePushHandler.setAutoOpenUrlsEnabled(value);
+                  },
                 ),
               const Divider(height: 32),
               Align(
