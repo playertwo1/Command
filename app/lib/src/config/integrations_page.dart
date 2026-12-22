@@ -170,7 +170,7 @@ class _IntegrationListState extends State<_IntegrationList> {
                               horizontal: 10,
                               vertical: 4,
                             ),
-                            minimumSize: Size.zero,
+                            minimumSize: const Size(24, 32),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
                           onPressed: _isLoading ? null : _load,
