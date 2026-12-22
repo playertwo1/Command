@@ -171,6 +171,32 @@ const fallbackActionCatalog = <ActionSchema>[
     ],
   ),
   ActionSchema(
+    type: 'type_text',
+    title: 'Digitar texto',
+    icon: 'keyboard',
+    category: 'Sistema',
+    description: 'Digita um texto ou comando na janela em foco.',
+    privileged: true,
+    fields: [
+      ActionField(
+        key: 'text',
+        label: 'Texto',
+        kind: 'multiline',
+        hint: 'Olá!\nTudo bem?',
+        help: 'Máximo de 500 caracteres. Quebras de linha viram Enter.',
+        required: true,
+        max: 500,
+      ),
+      ActionField(
+        key: 'pressEnter',
+        label: 'Pressionar Enter ao final',
+        kind: 'toggle',
+        defaultValue: 'false',
+        help: 'Envia a tecla Enter depois de digitar o texto.',
+      ),
+    ],
+  ),
+  ActionSchema(
     type: 'launch_app',
     title: 'Abrir programa',
     icon: 'launch',

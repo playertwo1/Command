@@ -15,7 +15,6 @@ import '../power/power_control_card.dart';
 import '../remote_input/remote_input_card.dart';
 import '../remote_input/trackpad_page.dart';
 import '../routines/pc_routines_card.dart';
-import '../security/security_center_card.dart';
 import '../services/android_shortcut_service.dart';
 import '../services/biometric_guard_service.dart';
 import '../services/signalr_service.dart';
@@ -28,8 +27,8 @@ import 'pc_switcher_modal.dart';
 import 'status_screenshot_card.dart';
 import 'status_transfer_card.dart';
 
-/// Dedicated Ações tab containing quick commands, power controls, remote input,
-/// live stream, manual screenshot, restricted file transfer, and security center.
+/// Dedicated Ações tab containing quick controls, screen/file tools, and
+/// automation routines grouped into clear operational sections.
 class ActionsPage extends StatefulWidget {
   const ActionsPage({
     super.key,
@@ -174,6 +173,7 @@ class _ActionsPageState extends State<ActionsPage>
       case AndroidShortcutAction.workMode:
       case AndroidShortcutAction.wakeOnLan:
       case AndroidShortcutAction.openAudio:
+      case AndroidShortcutAction.deckButton:
         return;
     }
   }
@@ -258,11 +258,7 @@ class _ActionsPageState extends State<ActionsPage>
       await client.setClipboardText(text);
       if (mounted) {
         final status = StatusTheme.of(context);
-        final snackFg =
-            contrastRatio(Colors.white, status.success) >=
-                contrastRatio(Colors.black, status.success)
-            ? Colors.white
-            : Colors.black;
+        final snackFg = bestForegroundColor(status.success);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -327,11 +323,7 @@ class _ActionsPageState extends State<ActionsPage>
       await Clipboard.setData(ClipboardData(text: payload.text!));
       if (mounted) {
         final status = StatusTheme.of(context);
-        final snackFg =
-            contrastRatio(Colors.white, status.success) >=
-                contrastRatio(Colors.black, status.success)
-            ? Colors.white
-            : Colors.black;
+        final snackFg = bestForegroundColor(status.success);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -373,11 +365,7 @@ class _ActionsPageState extends State<ActionsPage>
   Widget _buildClipboardCard(ThemeData theme) {
     final status = StatusTheme.of(context);
     final ctaBg = status.accent;
-    final ctaFg =
-        contrastRatio(Colors.white, ctaBg) >=
-            contrastRatio(Colors.black, ctaBg)
-        ? Colors.white
-        : Colors.black;
+    final ctaFg = bestForegroundColor(ctaBg);
     return Card(
       key: const Key('clipboard-sync-card'),
       elevation: 0,
@@ -415,7 +403,7 @@ class _ActionsPageState extends State<ActionsPage>
                         tr('Envie ou traga texto sob demanda (até 64 KiB)'),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
-                          fontSize: 11,
+                          fontSize: 12,
                         ),
                       ),
                     ],
@@ -691,41 +679,43 @@ class _ActionsPageState extends State<ActionsPage>
               ? null
               : AppBar(
                   title: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(tr('Ações')),
                       if (targetPc != null ||
                           overviewController.savedPcs.isNotEmpty)
-                        Semantics(
-                          button: true,
-                          label: tr('Alternar PC ativo'),
-                          child: InkWell(
-                            key: const ValueKey('actions_pc_switcher_button'),
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () => _openPcSwitcher(context),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      targetPc?.name ?? tr('Selecione um PC'),
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: theme.colorScheme.primary,
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                        AccessibleSurface(
+                          key: const ValueKey('actions_pc_switcher_button'),
+                          minWidth: 24,
+                          minHeight: 24,
+                          alignment: Alignment.centerLeft,
+                          borderRadius: BorderRadius.circular(8),
+                          enableInkSplash: true,
+                          semanticLabel: tr('Alternar PC ativo'),
+                          onTap: () => _openPcSwitcher(context),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    targetPc?.name ?? tr('Selecione um PC'),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.primary,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  const SizedBox(width: 2),
-                                  Icon(
-                                    Icons.keyboard_arrow_down,
-                                    size: 16,
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                ],
-                              ),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.keyboard_arrow_down,
+                                  size: 16,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -750,6 +740,11 @@ class _ActionsPageState extends State<ActionsPage>
               cacheExtent: 3000,
               padding: const EdgeInsets.all(16),
               children: [
+                _ActionsSectionHeader(
+                  key: const Key('actions_section_quick_controls'),
+                  title: tr('Controles rápidos'),
+                ),
+                const SizedBox(height: 8),
                 LocalQuickCommandBar(
                   targetPcName: targetPc?.name ?? tr('Nenhum PC selecionado'),
                   onTriggerAction:
@@ -804,7 +799,12 @@ class _ActionsPageState extends State<ActionsPage>
                     );
                   },
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 24),
+                _ActionsSectionHeader(
+                  key: const Key('actions_section_screen_and_files'),
+                  title: tr('Tela e arquivos'),
+                ),
+                const SizedBox(height: 8),
                 _buildLiveStreamCard(),
                 const SizedBox(height: 12),
                 StatusScreenshotCard(
@@ -857,7 +857,12 @@ class _ActionsPageState extends State<ActionsPage>
                 ),
                 const SizedBox(height: 12),
                 _buildClipboardCard(theme),
-                const SizedBox(height: 12),
+                const SizedBox(height: 24),
+                _ActionsSectionHeader(
+                  key: const Key('actions_section_automation'),
+                  title: tr('Automação'),
+                ),
+                const SizedBox(height: 8),
                 PcRoutinesCard(
                   client: overviewController.targetClient,
                   targetPc: targetPc,
@@ -868,17 +873,36 @@ class _ActionsPageState extends State<ActionsPage>
                   onRoutineExecuted: () =>
                       unawaited(overviewController.fetchJobs()),
                 ),
-                const SizedBox(height: 12),
-                SecurityCenterCard(
-                  client: overviewController.targetClient,
-                  guardService: widget.guardService,
-                  currentDeviceId: targetPc?.controlDeviceId,
-                ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _ActionsSectionHeader extends StatelessWidget {
+  const _ActionsSectionHeader({super.key, required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Text(
+          title.toUpperCase(),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 }

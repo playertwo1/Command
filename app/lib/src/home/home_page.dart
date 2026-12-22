@@ -8,9 +8,11 @@ import 'package:flutter/services.dart';
 import '../routines/routine_shortcut_store.dart';
 import '../services/android_shortcut_service.dart';
 import '../services/biometric_guard_service.dart';
+import '../services/hardware_volume_service.dart';
 import '../services/mobile_notification_service.dart';
 import '../services/signalr_service.dart';
 import '../stream_deck/stream_deck_page.dart';
+import '../transfers/share_push_handler.dart';
 import 'actions_page.dart';
 import 'activity_page.dart';
 import 'audio_page.dart';
@@ -23,6 +25,7 @@ class HomePage extends StatefulWidget {
     super.key,
     this.controller,
     this.shortcutService,
+    this.hardwareVolumeService,
     this.notificationService,
     this.overviewController,
     this.signalRService,
@@ -32,6 +35,7 @@ class HomePage extends StatefulWidget {
 
   final HomeController? controller;
   final AndroidShortcutService? shortcutService;
+  final HardwareVolumeService? hardwareVolumeService;
   final MobileNotificationService? notificationService;
   final PcOverviewController? overviewController;
   final SignalRService? signalRService;
@@ -45,6 +49,7 @@ class HomePage extends StatefulWidget {
         AndroidShortcutAction.wolSetup ||
         AndroidShortcutAction.openActions =>
           1,
+        AndroidShortcutAction.deckButton => 2,
         AndroidShortcutAction.openAudio => 3,
         AndroidShortcutAction.statusPc ||
         AndroidShortcutAction.workMode ||
@@ -56,19 +61,30 @@ class HomePage extends StatefulWidget {
   HomePageState createState() => HomePageState();
 }
 
-class HomePageState extends State<HomePage> {
+class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final HomeController controller;
   late final bool _ownsController;
   late final AndroidShortcutService _shortcutService;
+  late final HardwareVolumeService _hardwareVolumeService;
   late final MobileNotificationService _notificationService;
   final PageController _pageController = PageController();
   final ValueNotifier<AndroidShortcutRequest?> _shortcutRequestNotifier =
       ValueNotifier<AndroidShortcutRequest?>(null);
   PcOverviewController? _ownedOverviewController;
   int selectedIndex = 0;
+  bool _isForeground = true;
+  bool _isCurrentRoute = true;
+  bool _hardwareVolumeInterceptEnabled = false;
   bool _showRoutineBindingPrompt = false;
   void Function()? _deckOnlyCleanup;
+  void Function()? _ringDialogCleanup;
+  bool _ringDialogOpen = false;
   StreamSubscription<AndroidShortcutRequest>? _shortcutSub;
+  StreamSubscription<SharePushPayload>? _sharePushSub;
+  SharePushHandler? _sharePushHandler;
+
+  static const int _audioTabIndex = 3;
+  static const int _hardwareVolumeStep = 5;
 
   PcOverviewController get overviewController =>
       widget.overviewController ?? _ownedOverviewController!;
@@ -79,6 +95,8 @@ class HomePageState extends State<HomePage> {
     _ownsController = widget.controller == null;
     controller = widget.controller ?? HomeController();
     _shortcutService = widget.shortcutService ?? AndroidShortcutService.instance;
+    _hardwareVolumeService =
+        widget.hardwareVolumeService ?? HardwareVolumeService.instance;
     _notificationService =
         widget.notificationService ?? MobileNotificationService.instance;
     if (widget.overviewController == null) {
@@ -87,32 +105,208 @@ class HomePageState extends State<HomePage> {
         clientOverride: widget.client,
       );
     }
+    if (!kIsWeb) {
+      WidgetsBinding.instance.addObserver(this);
+      _hardwareVolumeService.setVolumeKeyHandler(_handleHardwareVolumeKey);
+    }
     // Modo só deck abre em tela cheia (e sai dela quando é desligado). Roda já na
     // primeira vez, com o valor carregado no startup.
     _deckOnlyCleanup = effect(() {
       final deckOnly = ThemeController.instance.deckOnly.value;
-      untracked(() => controller.isFullscreen.value = deckOnly);
+      untracked(() {
+        controller.isFullscreen.value = deckOnly;
+        _syncHardwareVolumeIntercept(deckOnly: deckOnly);
+      });
     });
     // No web o foco é configurar o deck; não precisa do polling de mixer.
     if (!kIsWeb) {
-      controller.startPolling();
+      if (_ownsController) controller.startPolling();
       overviewController.initialize();
       _initAndroidBridges();
+      final signalR = _resolveSignalRService();
+      if (signalR != null) {
+        _ringDialogCleanup = effect(() {
+          final ringing = signalR.isPhoneRinging.value;
+          untracked(() => _syncRingDialog(signalR, ringing));
+        });
+      }
+    }
+  }
+
+  SignalRService? _resolveSignalRService() {
+    if (widget.signalRService != null) return widget.signalRService;
+    try {
+      return Injector.get<SignalRService>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _syncRingDialog(SignalRService signalR, bool ringing) {
+    if (!mounted) return;
+    if (ringing && !_ringDialogOpen) {
+      _ringDialogOpen = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !signalR.isPhoneRinging.value) {
+          _ringDialogOpen = false;
+          return;
+        }
+        unawaited(_showRingDialog(signalR));
+      });
+    } else if (!ringing && _ringDialogOpen) {
+      _ringDialogOpen = false;
+      Navigator.of(context, rootNavigator: true).maybePop();
+    }
+  }
+
+  Future<void> _showRingDialog(SignalRService signalR) async {
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        useRootNavigator: true,
+        builder: (dialogContext) => AlertDialog(
+          icon: const Icon(Icons.notifications_active, size: 36),
+          title: Text(tr('Encontrando este dispositivo')),
+          content: Text(tr('O PC acionou o alarme deste celular.')),
+          actions: [
+            FilledButton.icon(
+              onPressed: () {
+                unawaited(signalR.stopPhoneRing());
+              },
+              icon: const Icon(Icons.alarm_off),
+              label: Text(tr('Parar alarme')),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _ringDialogOpen = false;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (kIsWeb) return;
+    _isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    _syncHardwareVolumeIntercept();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (kIsWeb) return;
+    _isForeground = state == AppLifecycleState.resumed;
+    _syncHardwareVolumeIntercept();
+  }
+
+  bool _shouldInterceptHardwareVolume({bool? deckOnly}) {
+    final isDeckOnly = deckOnly ?? ThemeController.instance.deckOnly.value;
+    return !kIsWeb &&
+        _isForeground &&
+        _isCurrentRoute &&
+        !isDeckOnly &&
+        selectedIndex == _audioTabIndex;
+  }
+
+  void _syncHardwareVolumeIntercept({bool? deckOnly}) {
+    if (kIsWeb) return;
+    final shouldIntercept = _shouldInterceptHardwareVolume(deckOnly: deckOnly);
+    if (_hardwareVolumeInterceptEnabled == shouldIntercept) return;
+    _hardwareVolumeInterceptEnabled = shouldIntercept;
+    unawaited(_hardwareVolumeService.setInterceptEnabled(shouldIntercept));
+  }
+
+  void _handleHardwareVolumeKey(String direction) {
+    if (!mounted || !_shouldInterceptHardwareVolume()) return;
+    if (direction == 'up') {
+      unawaited(controller.stepDefaultOutputVolume(_hardwareVolumeStep));
+    } else if (direction == 'down') {
+      unawaited(controller.stepDefaultOutputVolume(-_hardwareVolumeStep));
     }
   }
 
   void _initAndroidBridges() {
+    _sharePushHandler = SharePushHandler(
+      clientProvider: () =>
+          widget.client ?? overviewController.client ?? Injector.get<CommandClient>(),
+      notificationService: _notificationService,
+    );
+
     _notificationService.onNotificationTap = (payload) {
+      if (payload != null &&
+          payload.startsWith(MobileNotificationService.sharePushPayloadPrefix)) {
+        unawaited(_handleSharePushNotification(payloadUri: payload));
+        return;
+      }
       _shortcutService.emitUri(
         payload ?? MobileNotificationService.statusTapPayload,
       );
     };
+    _notificationService.onSharePushAction = (actionId, payload) {
+      if (payload != null &&
+          payload.startsWith(MobileNotificationService.sharePushPayloadPrefix)) {
+        unawaited(
+          _handleSharePushNotification(payloadUri: payload, actionId: actionId),
+        );
+      }
+    };
     unawaited(_notificationService.initialize(requestPermission: true));
+
+    SignalRService? signalR = widget.signalRService;
+    if (signalR == null) {
+      try {
+        signalR = Injector.get<SignalRService>();
+      } catch (_) {
+        signalR = null;
+      }
+    }
+    if (signalR != null) {
+      _sharePushSub = signalR.sharePushStream.listen((push) {
+        if (!push.isUrl || !push.hasValidHttpUrl) return;
+        unawaited(_maybeAutoOpenSharedUrl(push));
+      });
+    }
 
     _shortcutService.startListening();
     _shortcutSub = _shortcutService.requests.listen(_handleShortcutRequest);
     unawaited(_consumeInitialShortcut());
     unawaited(RoutineShortcutStore.syncAndroidWidget());
+  }
+
+  Future<void> _maybeAutoOpenSharedUrl(SharePushPayload push) async {
+    final autoOpen = await SharePushHandler.isAutoOpenUrlsEnabled();
+    if (!autoOpen || !mounted) return;
+    await _sharePushHandler?.handleSharePush(
+      push,
+      actionId: MobileNotificationService.sharePushActionOpenUrl,
+    );
+  }
+
+  Future<void> _handleSharePushNotification({
+    required String payloadUri,
+    String? actionId,
+  }) async {
+    final handler = _sharePushHandler;
+    if (handler == null) return;
+    final result = await handler.handlePayloadUri(
+      payloadUri: payloadUri,
+      actionId: actionId,
+    );
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final status = StatusTheme.of(context);
+    final bg = result.success ? status.success : status.error;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          result.message,
+          style: TextStyle(color: bestForegroundColor(bg)),
+        ),
+        backgroundColor: bg,
+      ),
+    );
   }
 
   void _openActionsTab({bool promptRoutineBinding = false}) {
@@ -126,6 +320,7 @@ class HomePageState extends State<HomePage> {
         _showRoutineBindingPrompt = true;
       }
     });
+    _syncHardwareVolumeIntercept();
   }
 
   Future<void> _consumeInitialShortcut() async {
@@ -152,6 +347,7 @@ class HomePageState extends State<HomePage> {
         });
       }
       setState(() => selectedIndex = targetIndex);
+      _syncHardwareVolumeIntercept();
     }
     _shortcutRequestNotifier.value =
         request.action == AndroidShortcutAction.openAudio ? null : request;
@@ -159,9 +355,19 @@ class HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    if (!kIsWeb) {
+      WidgetsBinding.instance.removeObserver(this);
+      _hardwareVolumeService.setVolumeKeyHandler(null);
+      if (_hardwareVolumeInterceptEnabled) {
+        _hardwareVolumeInterceptEnabled = false;
+        unawaited(_hardwareVolumeService.setInterceptEnabled(false));
+      }
+    }
+    _sharePushSub?.cancel();
     _shortcutSub?.cancel();
     _shortcutRequestNotifier.dispose();
     _deckOnlyCleanup?.call();
+    _ringDialogCleanup?.call();
     if (_ownsController) controller.dispose();
     _ownedOverviewController?.dispose();
     _pageController.dispose();
@@ -179,8 +385,9 @@ class HomePageState extends State<HomePage> {
     }
     final pageBody = Watch((context) {
       final deckOnly = ThemeController.instance.deckOnly.value;
-      final isAudioLoading =
-          controller.isLoading.value && controller.outputs.value.isEmpty;
+      final isAudioLoading = controller.isLoading.value &&
+          controller.outputs.value.isEmpty &&
+          controller.inputs.value.isEmpty;
       final err = controller.error.value ?? '';
       // 401/403 = pareamento invalido: retry so falha de novo. Oferece voltar
       // ao pareamento pra nao prender o usuario nesta tela. Outros erros (PC
@@ -194,19 +401,12 @@ class HomePageState extends State<HomePage> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  isAuthError
-                      ? tr(
-                          'O PC não reconheceu este aparelho (a chave mudou ou é de outro PC).\nPareie de novo pelo QR.',
-                        )
-                      : tr('Erro: {error}', {'error': err}),
+                  tr(
+                    'O PC não reconheceu este aparelho (a chave mudou ou é de outro PC).\nPareie de novo pelo QR.',
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
-                if (!isAuthError)
-                  ElevatedButton(
-                    onPressed: controller.fetchOutputs,
-                    child: Text(tr('Tentar novamente')),
-                  ),
                 TextButton.icon(
                   onPressed: () =>
                       Navigator.of(context).pushReplacementNamed('/config'),
@@ -230,6 +430,8 @@ class HomePageState extends State<HomePage> {
         return StreamDeckPage(
           onToggleFullscreen: controller.toggleFullscreen,
           isFullscreen: controller.isFullscreen.value,
+          guardService: widget.guardService,
+          shortcutRequestNotifier: _shortcutRequestNotifier,
         );
       }
 
@@ -239,6 +441,7 @@ class HomePageState extends State<HomePage> {
           setState(() {
             selectedIndex = index;
           });
+          _syncHardwareVolumeIntercept();
         },
         children: [
           StatusPage(
@@ -265,6 +468,8 @@ class HomePageState extends State<HomePage> {
           StreamDeckPage(
             onToggleFullscreen: controller.toggleFullscreen,
             isFullscreen: controller.isFullscreen.value,
+            guardService: widget.guardService,
+            shortcutRequestNotifier: _shortcutRequestNotifier,
           ),
           Column(
             children: [
@@ -278,7 +483,7 @@ class HomePageState extends State<HomePage> {
                   ),
                   actions: [
                     TextButton(
-                      onPressed: controller.fetchOutputs,
+                      onPressed: controller.refreshAudio,
                       child: Text(tr('Tentar novamente')),
                     ),
                   ],
@@ -404,5 +609,6 @@ class HomePageState extends State<HomePage> {
       curve: Curves.easeInOut,
     );
     setState(() => selectedIndex = index);
+    _syncHardwareVolumeIntercept();
   }
 }

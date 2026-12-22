@@ -441,6 +441,7 @@ void main() {
           ),
           findsOneWidget,
         );
+        expect(find.textContaining('digite o IP'), findsNothing);
       },
     );
 
@@ -567,6 +568,8 @@ void main() {
         final pcs = await PcStore.load();
         expect(pcs, hasLength(1));
         expect(pcs.single.ip, equals('100.64.12.34'));
+        expect(pcs.single.lanIp, equals('192.168.1.50'));
+        expect(pcs.single.tailscaleIp, equals('100.64.12.34'));
         expect(pcs.single.hasPinnedControl, isTrue);
         expect(client.currentBaseUrl, equals('https://100.64.12.34:4788'));
         expect(client.bearerToken, equals('pinned-bearer-token'));

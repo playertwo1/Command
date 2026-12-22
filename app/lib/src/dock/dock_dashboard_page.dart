@@ -130,17 +130,18 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
         final confirmed = await showDialog<bool>(
           context: dialogHostContext,
           builder: (ctx) {
-            final colors = CommandColors.of(ctx);
-            final scheme = Theme.of(ctx).colorScheme;
+            final dialogScheme = Theme.of(ctx).colorScheme;
+            final dialogCmd = CommandTheme.of(ctx);
             return AlertDialog(
-              backgroundColor: colors.surface,
+              backgroundColor: dialogCmd.surface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: dialogCmd.border),
               ),
               title: Text(
                 tr('Confirmar Controle de Sessão'),
                 style: TextStyle(
-                  color: colors.foreground,
+                  color: dialogScheme.onSurface,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -154,7 +155,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                       {'pcName': _effectivePcName, 'actionName': actionName},
                     ),
                     style: TextStyle(
-                      color: scheme.primary,
+                      color: dialogScheme.primary,
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
                     ),
@@ -165,7 +166,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                       'Atenção: Ao bloquear ou suspender o PC, a captura de tela ficará indisponível até o desbloqueio local.',
                     ),
                     style: TextStyle(
-                      color: colors.muted,
+                      color: dialogCmd.muted,
                       fontSize: 13,
                       height: 1.3,
                     ),
@@ -177,13 +178,13 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                   onPressed: () => Navigator.of(ctx).pop(false),
                   child: Text(
                     tr('Cancelar'),
-                    style: TextStyle(color: colors.muted),
+                    style: TextStyle(color: dialogCmd.muted),
                   ),
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: scheme.primary,
-                    foregroundColor: scheme.onPrimary,
+                    backgroundColor: dialogScheme.primary,
+                    foregroundColor: dialogScheme.onPrimary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -276,12 +277,12 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = CommandColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final primary = scheme.primary;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cmd = CommandTheme.of(context);
 
     return Scaffold(
-      backgroundColor: colors.canvas,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Watch((context) {
           final fallbackStats = widget.initialStats ?? widget._stats;
@@ -365,15 +366,15 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                     Container(
                       padding: const EdgeInsets.all(7),
                       decoration: BoxDecoration(
-                        color: primary.withValues(alpha: 0.16),
+                        color: scheme.primary.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: primary.withValues(alpha: 0.35),
+                          color: scheme.primary.withValues(alpha: 0.35),
                         ),
                       ),
                       child: Icon(
                         Icons.dock_outlined,
-                        color: primary,
+                        color: scheme.primary,
                         size: 20,
                       ),
                     ),
@@ -388,7 +389,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: colors.foreground,
+                              color: scheme.onSurface,
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
                             ),
@@ -397,19 +398,16 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                             'Uptime: ${stats.formattedUptime}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: colors.muted,
+                            style: cmd.telemetryStyle.copyWith(
+                              color: cmd.muted,
                               fontSize: 12,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    _buildFreshnessPill(colors, freshnessState, sampleAge),
+                    _buildFreshnessPill(cmd, freshnessState, sampleAge),
                     const SizedBox(width: 8),
                     Container(
                       key: const ValueKey('dock_clock_pill'),
@@ -418,29 +416,26 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: colors.surface,
+                        color: cmd.surface,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: colors.border),
+                        border: Border.all(color: cmd.border),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             Icons.schedule,
-                            color: colors.muted,
+                            color: cmd.muted,
                             size: 14,
                           ),
                           const SizedBox(width: 5),
                           Text(
                             timeStr,
                             key: const ValueKey('dock_clock_text'),
-                            style: TextStyle(
-                              color: colors.foreground,
+                            style: cmd.telemetryStyle.copyWith(
+                              color: scheme.onSurface,
                               fontWeight: FontWeight.w600,
                               fontSize: 13,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
                             ),
                           ),
                         ],
@@ -450,15 +445,15 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                     IconButton(
                       icon: Icon(
                         Icons.fullscreen_exit,
-                        color: colors.muted,
+                        color: cmd.muted,
                         size: 20,
                       ),
                       tooltip: tr('Sair do Dock'),
                       style: IconButton.styleFrom(
-                        backgroundColor: colors.surface,
+                        backgroundColor: cmd.surface,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(color: colors.border),
+                          side: BorderSide(color: cmd.border),
                         ),
                       ),
                       onPressed: () => Navigator.of(context).maybePop(),
@@ -473,9 +468,8 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                     children: [
                       Expanded(
                         child: _buildMetricTile(
+                          context: context,
                           key: const ValueKey('dock_tile_cpu'),
-                          colors: colors,
-                          primary: primary,
                           label: 'CPU',
                           value: '${stats.cpuUsage.toStringAsFixed(1)}%',
                           icon: Icons.memory,
@@ -487,9 +481,8 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _buildMetricTile(
+                          context: context,
                           key: const ValueKey('dock_tile_ram'),
-                          colors: colors,
-                          primary: primary,
                           label: 'RAM',
                           value: '${stats.ramUsedPercent.toStringAsFixed(1)}%',
                           icon: Icons.storage,
@@ -501,9 +494,8 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _buildMetricTile(
+                          context: context,
                           key: const ValueKey('dock_tile_gpu'),
-                          colors: colors,
-                          primary: primary,
                           label: 'GPU',
                           value: '${stats.gpuUsage.toStringAsFixed(1)}%',
                           icon: Icons.monitor,
@@ -515,9 +507,8 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _buildMetricTile(
+                          context: context,
                           key: const ValueKey('dock_tile_temp'),
-                          colors: colors,
-                          primary: primary,
                           label: 'TEMP',
                           value: tempValue,
                           icon: Icons.thermostat,
@@ -537,8 +528,8 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                     disabledReason != null) ...[
                   const SizedBox(height: 10),
                   _buildStatusStrip(
-                    colors: colors,
-                    primary: primary,
+                    scheme: scheme,
+                    cmd: cmd,
                     disabledReason: disabledReason,
                   ),
                 ],
@@ -556,7 +547,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                                 height: 16,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: primary,
+                                  color: scheme.primary,
                                 ),
                               )
                             : const Icon(Icons.lock_outline, size: 18),
@@ -568,12 +559,12 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: colors.elevated,
-                          foregroundColor: colors.foreground,
-                          disabledBackgroundColor: colors.surface,
-                          disabledForegroundColor: colors.muted.withValues(
-                            alpha: 0.45,
-                          ),
+                          backgroundColor: cmd.elevated,
+                          foregroundColor: scheme.onSurface,
+                          disabledBackgroundColor: cmd.surface,
+                          disabledForegroundColor:
+                              cmd.muted.withValues(alpha: 0.5),
+                          elevation: 0,
                           padding: const EdgeInsets.symmetric(
                             vertical: 12,
                             horizontal: 8,
@@ -581,7 +572,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                             side: BorderSide(
-                              color: canLock ? primary : colors.border,
+                              color: canLock ? scheme.primary : cmd.border,
                             ),
                           ),
                           textStyle: const TextStyle(
@@ -602,7 +593,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                                 height: 16,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: primary,
+                                  color: scheme.primary,
                                 ),
                               )
                             : const Icon(Icons.screenshot_monitor, size: 18),
@@ -614,19 +605,19 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: colors.elevated,
-                          foregroundColor: colors.foreground,
-                          disabledBackgroundColor: colors.surface,
-                          disabledForegroundColor: colors.muted.withValues(
-                            alpha: 0.45,
-                          ),
+                          backgroundColor: cmd.elevated,
+                          foregroundColor: scheme.onSurface,
+                          disabledBackgroundColor: cmd.surface,
+                          disabledForegroundColor:
+                              cmd.muted.withValues(alpha: 0.5),
+                          elevation: 0,
                           padding: const EdgeInsets.symmetric(
                             vertical: 12,
                             horizontal: 8,
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
-                            side: BorderSide(color: colors.border),
+                            side: BorderSide(color: cmd.border),
                           ),
                           textStyle: const TextStyle(
                             fontWeight: FontWeight.w600,
@@ -647,8 +638,9 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: colors.surface,
-                          foregroundColor: colors.muted,
+                          backgroundColor: cmd.surface,
+                          foregroundColor: cmd.muted,
+                          elevation: 0,
                           padding: const EdgeInsets.symmetric(
                             vertical: 12,
                             horizontal: 8,
@@ -656,7 +648,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                             side: BorderSide(
-                              color: colors.border.withValues(alpha: 0.7),
+                              color: cmd.border.withValues(alpha: 0.7),
                             ),
                           ),
                           textStyle: const TextStyle(
@@ -696,7 +688,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
   }
 
   Widget _buildFreshnessPill(
-    CommandColors colors,
+    CommandTheme cmd,
     _FreshnessState state,
     Duration? age,
   ) {
@@ -706,26 +698,26 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
 
     switch (state) {
       case _FreshnessState.live:
-        accent = colors.success;
+        accent = cmd.success;
         icon = Icons.check_circle;
         final secs = age?.inSeconds ?? 0;
         label = secs == 0
             ? tr('Ao vivo · agora')
             : tr('Ao vivo · há {s}s', {'s': secs});
       case _FreshnessState.stale:
-        accent = colors.warning;
+        accent = cmd.warning;
         icon = Icons.warning_amber_rounded;
         label = age != null
             ? tr('Desatualizado · há {s}s', {'s': age.inSeconds})
             : tr('Aguardando dados');
       case _FreshnessState.offline:
-        accent = colors.danger;
+        accent = cmd.danger;
         icon = Icons.cloud_off_rounded;
         label = age != null
             ? tr('Offline · há {s}s', {'s': age.inSeconds})
             : tr('Offline');
       case _FreshnessState.staticMode:
-        accent = colors.muted;
+        accent = cmd.muted;
         icon = Icons.sensors_off_outlined;
         label = tr('Modo estático');
     }
@@ -734,7 +726,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
       key: const ValueKey('dock_freshness_pill'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: colors.surface,
+        color: cmd.surface,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: accent.withValues(alpha: 0.4)),
       ),
@@ -745,11 +737,10 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
           const SizedBox(width: 5),
           Text(
             label,
-            style: TextStyle(
+            style: cmd.telemetryStyle.copyWith(
               color: accent,
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -758,8 +749,8 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
   }
 
   Widget _buildStatusStrip({
-    required CommandColors colors,
-    required Color primary,
+    required ColorScheme scheme,
+    required CommandTheme cmd,
     String? disabledReason,
   }) {
     final String announcement;
@@ -775,9 +766,9 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
         key: const ValueKey('dock_feedback_strip'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: colors.surface,
+          color: cmd.surface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: primary.withValues(alpha: 0.45)),
+          border: Border.all(color: scheme.primary.withValues(alpha: 0.45)),
         ),
         child: Row(
           children: [
@@ -786,7 +777,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               height: 14,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: primary,
+                color: scheme.primary,
               ),
             ),
             const SizedBox(width: 8),
@@ -796,7 +787,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: colors.foreground,
+                  color: scheme.onSurface,
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                 ),
@@ -808,7 +799,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
     } else if (_feedback != null) {
       final feedback = _feedback!;
       final isSuccess = feedback.tone == _DockFeedbackTone.success;
-      final accent = isSuccess ? colors.success : colors.danger;
+      final accent = isSuccess ? cmd.success : cmd.danger;
       final icon = isSuccess ? Icons.check_circle : Icons.error_outline;
       announcement = feedback.message;
       assertiveness = isSuccess ? Assertiveness.polite : Assertiveness.assertive;
@@ -816,7 +807,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
         key: const ValueKey('dock_feedback_strip'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: colors.surface,
+          color: cmd.surface,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: accent.withValues(alpha: 0.45)),
         ),
@@ -830,7 +821,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: colors.foreground,
+                  color: scheme.onSurface,
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                 ),
@@ -841,7 +832,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               key: const ValueKey('dock_feedback_dismiss'),
               icon: Icon(
                 Icons.close,
-                color: colors.muted,
+                color: cmd.muted,
               ),
               iconSize: 18,
               tooltip: tr('Fechar aviso'),
@@ -866,17 +857,17 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
         key: const ValueKey('dock_feedback_strip'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: colors.surface,
+          color: cmd.surface,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: colors.warning.withValues(alpha: 0.45),
+            color: cmd.warning.withValues(alpha: 0.45),
           ),
         ),
         child: Row(
           children: [
             Icon(
               Icons.info_outline,
-              color: colors.warning,
+              color: cmd.warning,
               size: 16,
             ),
             const SizedBox(width: 8),
@@ -886,7 +877,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: colors.muted,
+                  color: cmd.muted,
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                 ),
@@ -905,10 +896,9 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
   }
 
   Widget _buildMetricTile({
+    required BuildContext context,
     Key? key,
     Key? progressKey,
-    required CommandColors colors,
-    required Color primary,
     required String label,
     required String value,
     required IconData icon,
@@ -916,29 +906,32 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
     required String footer,
     required bool isStale,
   }) {
+    final cmd = CommandTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+
     final Color barColor = isStale
-        ? colors.muted.withValues(alpha: 0.4)
+        ? cmd.muted.withValues(alpha: 0.4)
         : ratio > 0.85
-        ? colors.danger
+        ? cmd.danger
         : ratio > 0.7
-        ? colors.warning
-        : primary;
+        ? cmd.warning
+        : scheme.primary;
 
     final Color iconColor = isStale
-        ? colors.muted.withValues(alpha: 0.55)
-        : primary;
+        ? cmd.muted.withValues(alpha: 0.55)
+        : scheme.primary;
 
-    final Color valueColor = isStale ? colors.muted : colors.foreground;
+    final Color valueColor = isStale ? cmd.muted : scheme.onSurface;
 
     final Color tileBorderColor = isStale
-        ? colors.border.withValues(alpha: 0.5)
-        : colors.border;
+        ? cmd.border.withValues(alpha: 0.5)
+        : cmd.border;
 
     return Container(
       key: key,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: isStale ? colors.surface.withValues(alpha: 0.55) : colors.surface,
+        color: isStale ? cmd.surface.withValues(alpha: 0.55) : cmd.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: tileBorderColor),
       ),
@@ -955,7 +948,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: colors.muted,
+                    color: cmd.muted,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 1.0,
@@ -974,11 +967,10 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   value,
-                  style: TextStyle(
+                  style: cmd.telemetryStyle.copyWith(
                     color: valueColor,
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
-                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
@@ -986,7 +978,7 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               LinearProgressIndicator(
                 key: progressKey,
                 value: ratio,
-                backgroundColor: colors.border.withValues(alpha: 0.5),
+                backgroundColor: cmd.elevated,
                 color: barColor,
                 minHeight: 5,
                 borderRadius: BorderRadius.circular(3),
@@ -997,10 +989,9 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
             footer,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: isStale ? colors.muted.withValues(alpha: 0.7) : colors.muted,
+            style: cmd.telemetryStyle.copyWith(
+              color: isStale ? cmd.muted.withValues(alpha: 0.7) : cmd.muted,
               fontSize: 12,
-              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],

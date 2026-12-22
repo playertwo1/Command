@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/home/media_command_error.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -16,7 +17,12 @@ class HomeController {
   late final defaultInputId = signal<String?>(null);
   late final isLoading = signal(false);
   late final error = signal<String?>(null);
+  late final commandError = signal<String?>(null);
   late final isFullscreen = signal(false);
+  late final callAudioState = signal<CallAudioPolicyState?>(null);
+  late final isUpdatingCallAudio = signal(false);
+
+  int _pendingInitialLoads = 0;
 
   Timer? _pollingTimer;
   Timer? _mediaRefreshDebounce;
@@ -25,6 +31,7 @@ class HomeController {
   void Function()? _mediaSubDispose;
   void Function()? _connectionSubDispose;
   void Function()? _mediaSessionsSubDispose;
+  void Function()? _callAudioSubDispose;
   String? _activeMediaNotificationSessionId;
   void Function()? _windowsStateSubDispose;
 
@@ -67,6 +74,11 @@ class HomeController {
       if (ws == null) return;
       _applyDefaultDevices(ws);
     });
+
+    callAudioState.value = _signalR.callAudioState.value;
+    _callAudioSubDispose = _signalR.callAudioState.subscribe((state) {
+      callAudioState.value = state;
+    });
   }
 
   void _applyDefaultDevices(Map<String, dynamic> state) {
@@ -78,12 +90,21 @@ class HomeController {
     }
   }
 
+  void clearCommandError() {
+    commandError.value = null;
+  }
+
+  Future<void> refreshAudio() async {
+    await Future.wait([fetchOutputs(), fetchInputs()]);
+  }
+
   void startPolling() {
     // Initial fetch
     fetchOutputs();
     fetchInputs();
     fetchDefaultDevices();
     fetchMediaSessions();
+    fetchCallAudioState();
 
     // Poll every 60 seconds (SignalR handles real-time updates)
     _pollingTimer = Timer.periodic(const Duration(seconds: 60), (_) {
@@ -91,7 +112,50 @@ class HomeController {
       fetchInputs();
       fetchDefaultDevices();
       fetchMediaSessions();
+      fetchCallAudioState();
     });
+  }
+
+  Future<void> fetchCallAudioState() async {
+    try {
+      callAudioState.value = await _client.getCallAudioState();
+    } on CallAudioUnsupportedException {
+      // Servidor PC anterior ao recurso de call-audio: degrada em silêncio na tela de áudio.
+    } catch (e) {
+      debugPrint('DEBUG ERROR (call audio state): $e');
+    }
+  }
+
+  Future<bool> resumeCallAudio() async {
+    if (isUpdatingCallAudio.value) return false;
+    isUpdatingCallAudio.value = true;
+    try {
+      final result = await _client.resumeCallAudio();
+      callAudioState.value = result.state;
+      unawaited(fetchMediaSessions());
+      unawaited(fetchOutputs());
+      return true;
+    } catch (e) {
+      debugPrint('DEBUG ERROR (resume call audio): $e');
+      return false;
+    } finally {
+      isUpdatingCallAudio.value = false;
+    }
+  }
+
+  Future<bool> dismissCallAudio() async {
+    if (isUpdatingCallAudio.value) return false;
+    isUpdatingCallAudio.value = true;
+    try {
+      final result = await _client.dismissCallAudio();
+      callAudioState.value = result.state;
+      return true;
+    } catch (e) {
+      debugPrint('DEBUG ERROR (dismiss call audio): $e');
+      return false;
+    } finally {
+      isUpdatingCallAudio.value = false;
+    }
   }
 
   void stopPolling() {
@@ -122,6 +186,7 @@ class HomeController {
     // Don't show loading on periodic refresh
     final isInitialLoad = outputs.value.isEmpty;
     if (isInitialLoad) {
+      _pendingInitialLoads++;
       isLoading.value = true;
     }
 
@@ -134,7 +199,8 @@ class HomeController {
       debugPrint('DEBUG ERROR (outputs): $e');
     } finally {
       if (isInitialLoad) {
-        isLoading.value = false;
+        _pendingInitialLoads = (_pendingInitialLoads - 1).clamp(0, 999);
+        isLoading.value = _pendingInitialLoads > 0;
       }
     }
   }
@@ -143,6 +209,7 @@ class HomeController {
     // Don't show loading on periodic refresh
     final isInitialLoad = inputs.value.isEmpty;
     if (isInitialLoad) {
+      _pendingInitialLoads++;
       isLoading.value = true;
     }
 
@@ -164,7 +231,8 @@ class HomeController {
       debugPrint('DEBUG ERROR (inputs): $e');
     } finally {
       if (isInitialLoad) {
-        isLoading.value = false;
+        _pendingInitialLoads = (_pendingInitialLoads - 1).clamp(0, 999);
+        isLoading.value = _pendingInitialLoads > 0;
       }
     }
   }
@@ -317,12 +385,41 @@ class HomeController {
       final updated = isInput
           ? await _client.setInput(id, data)
           : await _client.setOutput(id, data);
+      commandError.value = null;
       if (!_applyMixerMaster(id, updated, isInput: isInput)) {
         unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
+  }
+
+  /// Ajusta o volume da saída padrão do PC em `delta` pontos percentuais (0..100).
+  /// Faz fallback para a primeira saída disponível quando `defaultOutputId` não está definido
+  /// ou não corresponde a nenhuma saída atual, e evita chamadas de rede em lista vazia ou nos limites.
+  Future<void> stepDefaultOutputVolume(int delta) async {
+    final list = outputs.value;
+    if (list.isEmpty || delta == 0) return;
+
+    final preferredId = defaultOutputId.value;
+    var target = list.first;
+    if (preferredId != null && preferredId.isNotEmpty) {
+      for (final entity in list) {
+        if (entity.id == preferredId || entity.device.id == preferredId) {
+          target = entity;
+          break;
+        }
+      }
+    }
+
+    final targetId = target.id ?? target.device.id;
+    if (targetId == null || targetId.isEmpty) return;
+
+    final currentVolume = target.volume;
+    final nextVolume = (currentVolume + delta).clamp(0, 100);
+    if (nextVolume == currentVolume) return;
+
+    await setVolume(targetId, nextVolume);
   }
 
   Future<void> toggleMute(String id, bool currentMute,
@@ -332,11 +429,12 @@ class HomeController {
       final updated = isInput
           ? await _client.setInput(id, data)
           : await _client.setOutput(id, data);
+      commandError.value = null;
       if (!_applyMixerMaster(id, updated, isInput: isInput)) {
         unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
@@ -348,11 +446,12 @@ class HomeController {
       final updated = isInput
           ? await _client.setInput(deviceId, data)
           : await _client.setOutput(deviceId, data);
+      commandError.value = null;
       if (!_applyMixerMaster(deviceId, updated, isInput: isInput)) {
         unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
@@ -364,11 +463,12 @@ class HomeController {
       final updated = isInput
           ? await _client.setInput(deviceId, data)
           : await _client.setOutput(deviceId, data);
+      commandError.value = null;
       if (!_applyMixerMaster(deviceId, updated, isInput: isInput)) {
         unawaited(isInput ? fetchInputs() : fetchOutputs());
       }
     } catch (e) {
-      error.value = e.toString();
+      commandError.value = friendlyPcError(e);
     }
   }
 
@@ -391,6 +491,8 @@ class HomeController {
     unawaited(_notifications.cancelMediaControlsNotification());
     _windowsStateSubDispose?.call();
     _windowsStateSubDispose = null;
+    _callAudioSubDispose?.call();
+    _callAudioSubDispose = null;
   }
 
   MediaSession? _pickActiveMediaSession() {

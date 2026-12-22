@@ -14,15 +14,18 @@ namespace Command.Controllers
         private readonly MediaControlService _mediaService;
         private readonly ILogger<MediaController> _logger;
         private readonly IHubContext<DeckHub> _hubContext;
+        private readonly ICallAudioPolicyService? _callAudioPolicy;
 
         public MediaController(
             MediaControlService mediaService,
             ILogger<MediaController> logger,
-            IHubContext<DeckHub> hubContext)
+            IHubContext<DeckHub> hubContext,
+            ICallAudioPolicyService? callAudioPolicy = null)
         {
             _mediaService = mediaService;
             _logger = logger;
             _hubContext = hubContext;
+            _callAudioPolicy = callAudioPolicy;
         }
 
         [HttpGet("sessions")]
@@ -68,6 +71,11 @@ namespace Command.Controllers
                 if (result.Playing.HasValue)
                     await _hubContext.Clients.All.SendAsync("ReceiveMediaStatus",
                         new { playing = result.Playing.Value });
+
+                if (_callAudioPolicy != null && !string.IsNullOrWhiteSpace(result.SessionId))
+                {
+                    await _callAudioPolicy.NotifyManualMediaCommandAsync(result.SessionId, command.Command);
+                }
 
                 return Ok(new { sessionId = result.SessionId, playing = result.Playing });
             }

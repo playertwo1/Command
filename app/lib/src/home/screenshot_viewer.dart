@@ -375,7 +375,10 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr('Ferramentas'), style: theme.textTheme.titleSmall),
+                    AccessibleSectionHeader.section(
+                      title: tr('Ferramentas'),
+                      titleStyle: theme.textTheme.titleSmall,
+                    ),
                     const SizedBox(height: 8),
                     SegmentedButton<AnnotationMode>(
                       segments: [
@@ -409,7 +412,10 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                           setState(() => _activeMode = selection.first),
                     ),
                     const SizedBox(height: 12),
-                    Text(tr('Cor do traço'), style: theme.textTheme.titleSmall),
+                    AccessibleSectionHeader.section(
+                      title: tr('Cor do traço'),
+                      titleStyle: theme.textTheme.titleSmall,
+                    ),
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 4,
