@@ -134,6 +134,7 @@ class _PresenterPageState extends State<PresenterPage>
       _ownsGyroController = true;
     }
 
+    _sessionCoordinator.addListener(_handleSessionChanged);
     _activatePlatformControls();
     unawaited(_loadPresenterPreferences());
     unawaited(_gyroController.probeAvailability());
@@ -406,6 +407,18 @@ class _PresenterPageState extends State<PresenterPage>
     _sessionCoordinator.sendKey(key);
   }
 
+  void _handleSessionChanged() {
+    if (_sessionCoordinator.isInputBlocked && _gyroController.isPointing) {
+      _gyroController.stopPointing();
+    }
+  }
+
+  void _startGyroPointing() {
+    if (_sessionCoordinator.isInputBlocked) return;
+    unawaited(HapticFeedback.selectionClick());
+    _gyroController.startPointing();
+  }
+
   void _sendActionKey(String key) {
     if (_sessionCoordinator.isInputBlocked) return;
     unawaited(HapticFeedback.lightImpact());
@@ -437,6 +450,7 @@ class _PresenterPageState extends State<PresenterPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     trackpadRouteObserver.unsubscribe(this);
+    _sessionCoordinator.removeListener(_handleSessionChanged);
     _deactivatePlatformControls();
     _platformControls.setVolumeKeyHandler(null);
     if (_ownsGyroController) {
@@ -460,6 +474,9 @@ class _PresenterPageState extends State<PresenterPage>
     final colors = CommandColors.of(context);
     final accent = Theme.of(context).colorScheme.primary;
     final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final maxPcSelectorWidth = screenWidth < 400 ? 104.0 : 130.0;
+    final maxStatusBadgeWidth = screenWidth < 400 ? 104.0 : 140.0;
 
     return ListenableBuilder(
       listenable: _sessionCoordinator,
@@ -486,7 +503,7 @@ class _PresenterPageState extends State<PresenterPage>
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4.0),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 112),
+                  constraints: BoxConstraints(maxWidth: maxPcSelectorWidth),
                   child: TrackpadPcSelector(
                     activePc: _sessionCoordinator.activePc,
                     availablePcs: _sessionCoordinator.availablePcs,
@@ -499,7 +516,7 @@ class _PresenterPageState extends State<PresenterPage>
                 padding: const EdgeInsets.only(right: 4.0),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 124),
+                    constraints: BoxConstraints(maxWidth: maxStatusBadgeWidth),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: TrackpadStatusBadge(
@@ -524,34 +541,259 @@ class _PresenterPageState extends State<PresenterPage>
           body: SafeArea(
             child: LayoutBuilder(
               builder: (context, viewportConstraints) {
+                final textScale =
+                    MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
                 final contentWidth =
                     math.max(0.0, viewportConstraints.maxWidth - 32.0);
                 final minContentHeight =
                     math.max(0.0, viewportConstraints.maxHeight - 28.0);
-                final wideActionRow = contentWidth >= 520.0;
-                final sideBySideNav = contentWidth >= 560.0 &&
+                final isLandscapeTwoPane =
+                    viewportConstraints.maxWidth >= 560.0 &&
                     viewportConstraints.maxHeight < 480.0;
+                final actionAreaWidth = isLandscapeTwoPane
+                    ? math.max(0.0, (contentWidth - 16.0) * 5 / 9)
+                    : contentWidth;
+                final wideActionRow =
+                    actionAreaWidth >= 520.0 && textScale <= 1.2;
 
-                final prevButton = _SlideNavButton(
-                  key: const Key('presenter-prev-button'),
-                  label: tr('Anterior'),
-                  semanticLabel: tr('Slide anterior'),
-                  icon: Icons.arrow_back_rounded,
-                  enabled: !blocked,
-                  isPrimary: false,
-                  accent: accent,
-                  onPressed: () => _sendSlideKey(PresenterKeys.previousSlide),
+                final topChrome = <Widget>[
+                  if (_sessionCoordinator.shouldShowStatusBanner) ...[
+                    TrackpadErrorBanner(
+                      status: _sessionCoordinator.status,
+                      statusMessage: _sessionCoordinator.statusMessage,
+                      visible: _sessionCoordinator.shouldShowStatusBanner,
+                      onReconnect: () =>
+                          unawaited(_sessionCoordinator.startSession()),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  _PresenterTimerBar(
+                    controller: _timerController,
+                    accent: accent,
+                  ),
+                  const SizedBox(height: 12),
+                  _SlideshowActionRow(
+                    wideLayout: wideActionRow,
+                    enabled: !blocked,
+                    accent: accent,
+                    onStartBeginning: () =>
+                        _sendActionKey(PresenterKeys.startFromBeginning),
+                    onStartCurrent: () =>
+                        _sendActionKey(PresenterKeys.startFromCurrent),
+                    onBlankScreen: () =>
+                        _sendActionKey(PresenterKeys.blankScreen),
+                    onEndSlideshow: () =>
+                        _sendActionKey(PresenterKeys.endSlideshow),
+                  ),
+                  const SizedBox(height: 12),
+                  ListenableBuilder(
+                    listenable: _gyroController,
+                    builder: (context, _) {
+                      final showGyroButton =
+                          _gyroController.isAvailable && _motionPointerEnabled;
+                      final showNudgePad = !showGyroButton || _nudgePadExpanded;
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (showGyroButton)
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _GyroPointerButton(
+                                      key: const Key(
+                                        'presenter-pointer-button',
+                                      ),
+                                      enabled: !blocked,
+                                      isPointing: _gyroController.isPointing,
+                                      accent: accent,
+                                      onStartPointing: _startGyroPointing,
+                                      onStopPointing:
+                                          _gyroController.stopPointing,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  AccessibleIconButton(
+                                    key: const Key(
+                                      'presenter-nudge-pad-toggle',
+                                    ),
+                                    tooltip: _nudgePadExpanded
+                                        ? tr(
+                                            'Ocultar controle direcional do ponteiro',
+                                          )
+                                        : tr(
+                                            'Mostrar controle direcional do ponteiro',
+                                          ),
+                                    toggled: _nudgePadExpanded,
+                                    icon: Icon(
+                                      Icons.gamepad_outlined,
+                                      color: _nudgePadExpanded
+                                          ? accent
+                                          : colors.foreground,
+                                    ),
+                                    onPressed: () {
+                                      setState(() {
+                                        _nudgePadExpanded = !_nudgePadExpanded;
+                                      });
+                                    },
+                                  ),
+                                ],
+                              ),
+                            if (showNudgePad) ...[
+                              if (showGyroButton) const SizedBox(height: 8),
+                              _PointerNudgePad(
+                                key: const Key('presenter-nudge-pad'),
+                                enabled: !blocked,
+                                accent: accent,
+                                onNudge: _sendPointerNudge,
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ];
+
+                final volumeHint = Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.volume_up_outlined,
+                        size: 14,
+                        color: colors.muted,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          tr('Botões de volume navegam os slides'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: colors.muted,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 );
-                final nextButton = _SlideNavButton(
-                  key: const Key('presenter-next-button'),
-                  label: tr('Próximo'),
-                  semanticLabel: tr('Próximo slide'),
-                  icon: Icons.arrow_forward_rounded,
-                  enabled: !blocked,
-                  isPrimary: true,
-                  accent: accent,
-                  onPressed: () => _sendSlideKey(PresenterKeys.nextSlide),
-                );
+
+                Widget buildPrevButton({required bool compact}) {
+                  return _SlideNavButton(
+                    key: const Key('presenter-prev-button'),
+                    label: tr('Anterior'),
+                    semanticLabel: tr('Slide anterior'),
+                    icon: Icons.arrow_back_rounded,
+                    enabled: !blocked,
+                    isPrimary: false,
+                    compact: compact,
+                    accent: accent,
+                    onPressed: () => _sendSlideKey(PresenterKeys.previousSlide),
+                  );
+                }
+
+                Widget buildNextButton({required bool compact}) {
+                  return _SlideNavButton(
+                    key: const Key('presenter-next-button'),
+                    label: tr('Próximo'),
+                    semanticLabel: tr('Próximo slide'),
+                    icon: Icons.arrow_forward_rounded,
+                    enabled: !blocked,
+                    isPrimary: true,
+                    compact: compact,
+                    accent: accent,
+                    onPressed: () => _sendSlideKey(PresenterKeys.nextSlide),
+                  );
+                }
+
+                if (isLandscapeTwoPane) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ...topChrome,
+                                if (isAndroid && _volumeKeysNavigateSlides)
+                                  volumeHint,
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          flex: 4,
+                          child: LayoutBuilder(
+                            builder: (context, rightConstraints) {
+                              final paneHeight = rightConstraints.maxHeight;
+                              if (paneHeight < 188) {
+                                final compact = paneHeight < 96;
+                                return Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(
+                                      flex: 2,
+                                      child: buildPrevButton(compact: compact),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      flex: 3,
+                                      child: buildNextButton(compact: compact),
+                                    ),
+                                  ],
+                                );
+                              }
+
+                              final useEqualFlex = paneHeight < 232;
+                              final prevFlex = useEqualFlex ? 1 : 2;
+                              final nextFlex = useEqualFlex ? 1 : 3;
+                              final totalFlex = prevFlex + nextFlex;
+                              final usableHeight = paneHeight - 12;
+                              final prevHeight =
+                                  usableHeight * prevFlex / totalFlex;
+                              final nextHeight =
+                                  usableHeight * nextFlex / totalFlex;
+
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    flex: prevFlex,
+                                    child: buildPrevButton(
+                                      compact: prevHeight < 96,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Expanded(
+                                    flex: nextFlex,
+                                    child: buildNextButton(
+                                      compact: nextHeight < 96,
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                final compactPortraitPrev =
+                    viewportConstraints.maxHeight < 520.0;
+                final widePortraitButtons = contentWidth >= 560.0;
 
                 return SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -561,164 +803,46 @@ class _PresenterPageState extends State<PresenterPage>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (_sessionCoordinator.shouldShowStatusBanner) ...[
-                            TrackpadErrorBanner(
-                              status: _sessionCoordinator.status,
-                              statusMessage: _sessionCoordinator.statusMessage,
-                              visible:
-                                  _sessionCoordinator.shouldShowStatusBanner,
-                              onReconnect: () =>
-                                  unawaited(_sessionCoordinator.startSession()),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          _PresenterTimerBar(
-                            controller: _timerController,
-                            accent: accent,
-                          ),
-                          const SizedBox(height: 12),
-                          _SlideshowActionRow(
-                            wideLayout: wideActionRow,
-                            enabled: !blocked,
-                            accent: accent,
-                            onStartBeginning: () => _sendActionKey(
-                              PresenterKeys.startFromBeginning,
-                            ),
-                            onStartCurrent: () =>
-                                _sendActionKey(PresenterKeys.startFromCurrent),
-                            onBlankScreen: () =>
-                                _sendActionKey(PresenterKeys.blankScreen),
-                            onEndSlideshow: () =>
-                                _sendActionKey(PresenterKeys.endSlideshow),
-                          ),
-                          const SizedBox(height: 12),
-                          ListenableBuilder(
-                            listenable: _gyroController,
-                            builder: (context, _) {
-                              final showGyroButton =
-                                  _gyroController.isAvailable &&
-                                  _motionPointerEnabled;
-                              final showNudgePad =
-                                  !showGyroButton || _nudgePadExpanded;
-
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (showGyroButton)
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: _GyroPointerButton(
-                                              key: const Key(
-                                                'presenter-pointer-button',
-                                              ),
-                                              enabled: !blocked,
-                                              isPointing:
-                                                  _gyroController.isPointing,
-                                              accent: accent,
-                                              onStartPointing: () {
-                                                if (blocked) return;
-                                                unawaited(
-                                                  HapticFeedback.selectionClick(),
-                                                );
-                                                _gyroController.startPointing();
-                                              },
-                                              onStopPointing:
-                                                  _gyroController.stopPointing,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          AccessibleIconButton(
-                                            key: const Key(
-                                              'presenter-nudge-pad-toggle',
-                                            ),
-                                            tooltip: _nudgePadExpanded
-                                                ? tr(
-                                                    'Ocultar controle direcional do ponteiro',
-                                                  )
-                                                : tr(
-                                                    'Mostrar controle direcional do ponteiro',
-                                                  ),
-                                            toggled: _nudgePadExpanded,
-                                            icon: Icon(
-                                              Icons.gamepad_outlined,
-                                              color: _nudgePadExpanded
-                                                  ? accent
-                                                  : colors.foreground,
-                                            ),
-                                            onPressed: () {
-                                              setState(() {
-                                                _nudgePadExpanded =
-                                                    !_nudgePadExpanded;
-                                              });
-                                            },
-                                          ),
-                                        ],
-                                      ),
-                                    if (showNudgePad) ...[
-                                      if (showGyroButton)
-                                        const SizedBox(height: 8),
-                                      _PointerNudgePad(
-                                        key: const Key('presenter-nudge-pad'),
-                                        enabled: !blocked,
-                                        accent: accent,
-                                        onNudge: _sendPointerNudge,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
+                          ...topChrome,
                           Expanded(
-                            child: sideBySideNav
+                            child: widePortraitButtons
                                 ? Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
-                                      Expanded(flex: 2, child: prevButton),
+                                      Expanded(
+                                        flex: 2,
+                                        child: buildPrevButton(
+                                          compact: compactPortraitPrev,
+                                        ),
+                                      ),
                                       const SizedBox(width: 12),
-                                      Expanded(flex: 3, child: nextButton),
+                                      Expanded(
+                                        flex: 3,
+                                        child: buildNextButton(compact: false),
+                                      ),
                                     ],
                                   )
                                 : Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
-                                      Expanded(flex: 2, child: prevButton),
+                                      Expanded(
+                                        flex: 2,
+                                        child: buildPrevButton(
+                                          compact: compactPortraitPrev,
+                                        ),
+                                      ),
                                       const SizedBox(height: 12),
-                                      Expanded(flex: 3, child: nextButton),
+                                      Expanded(
+                                        flex: 3,
+                                        child: buildNextButton(compact: false),
+                                      ),
                                     ],
                                   ),
                           ),
-                          if (isAndroid && _volumeKeysNavigateSlides) ...[
-                            const SizedBox(height: 10),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.volume_up_outlined,
-                                  size: 14,
-                                  color: colors.muted,
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    tr('Botões de volume navegam os slides'),
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: colors.muted,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+                          if (isAndroid && _volumeKeysNavigateSlides)
+                            volumeHint,
                         ],
                       ),
                     ),
@@ -1140,6 +1264,9 @@ class _GyroPointerButtonState extends State<_GyroPointerButton> {
         : tr('Segure ou toque para apontar');
     final pillText = isPointing ? tr('Ativo') : tr('Pronto');
     final semanticText = '${tr('Ponteiro')} — $subtitleText';
+    final semanticHint = isPointing
+        ? tr('Ative novamente para parar de apontar')
+        : tr('Segure para apontar ou ative para alternar');
 
     final buttonBody = Listener(
       behavior: HitTestBehavior.opaque,
@@ -1237,6 +1364,7 @@ class _GyroPointerButtonState extends State<_GyroPointerButton> {
     return AccessibleSurface(
       onTap: enabled ? _handleAccessibleActivate : null,
       semanticLabel: semanticText,
+      semanticHint: semanticHint,
       toggled: isPointing,
       excludeSemantics: true,
       enableInkSplash: true,
@@ -1384,6 +1512,7 @@ class _SlideNavButton extends StatelessWidget {
   final IconData icon;
   final bool enabled;
   final bool isPrimary;
+  final bool compact;
   final Color accent;
   final VoidCallback onPressed;
 
@@ -1394,6 +1523,7 @@ class _SlideNavButton extends StatelessWidget {
     required this.icon,
     required this.enabled,
     required this.isPrimary,
+    this.compact = false,
     required this.accent,
     required this.onPressed,
   });
@@ -1401,7 +1531,10 @@ class _SlideNavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = CommandColors.of(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
+    final useCompact = compact || textScale > 1.2;
     final borderRadius = BorderRadius.circular(20);
+    final minHeight = isPrimary ? 92.0 : 88.0;
     final bgColor = isPrimary
         ? accent.withValues(alpha: 0.22)
         : colors.elevated;
@@ -1411,7 +1544,7 @@ class _SlideNavButton extends StatelessWidget {
 
     final buttonBody = Container(
       alignment: Alignment.center,
-      constraints: BoxConstraints(minHeight: isPrimary ? 92 : 76),
+      constraints: BoxConstraints(minHeight: minHeight),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: bgColor,
@@ -1423,27 +1556,55 @@ class _SlideNavButton extends StatelessWidget {
       ),
       child: Opacity(
         opacity: enabled ? 1.0 : 0.45,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: isPrimary ? 36 : 28,
-              color: isPrimary ? accent : colors.muted,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.foreground,
-                fontSize: isPrimary ? 22 : 18,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.3,
+        child: useCompact
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: isPrimary ? 28 : 24,
+                    color: isPrimary ? colors.foreground : accent,
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.foreground,
+                        fontSize: isPrimary ? 20 : 18,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: isPrimary ? 36 : 28,
+                    color: isPrimary ? accent : colors.muted,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: colors.foreground,
+                      fontSize: isPrimary ? 22 : 18,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
 
@@ -1452,7 +1613,7 @@ class _SlideNavButton extends StatelessWidget {
       semanticLabel: semanticLabel,
       excludeSemantics: true,
       enableInkSplash: true,
-      minHeight: isPrimary ? 92 : 76,
+      minHeight: minHeight,
       borderRadius: borderRadius,
       focusBackgroundColor: colors.canvas,
       child: buttonBody,
