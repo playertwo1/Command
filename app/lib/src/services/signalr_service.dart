@@ -5,6 +5,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/connection/connection_event_log.dart';
 import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/services/phone_companion_service.dart';
 
 import 'package:command/src/services/mobile_notification_service.dart';
@@ -21,6 +22,9 @@ import 'package:logging/logging.dart';
 class _InfiniteRetryPolicy implements IRetryPolicy {
   @override
   int? nextRetryDelayInMilliseconds(RetryContext retryContext) {
+    if (isTlsCertificateMismatchError(retryContext.retryReason)) {
+      return null;
+    }
     const steps = [0, 2000, 5000, 10000, 20000, 30000];
     final n = retryContext.previousRetryCount;
     return n < steps.length ? steps[n] : 30000; // depois, 30s pra sempre
@@ -250,6 +254,7 @@ class SignalRService {
   final lastStatsAt = signal<DateTime?>(null);
   final connectionStatus = signal<String>("Disconnected");
   final isRevoked = signal<bool>(false);
+  final isCertMismatch = signal<bool>(false);
   final lastSeen = signal<DateTime?>(null);
   final callAudioState = signal<CallAudioPolicyState?>(null);
   /// Updates [systemStats] and records the client-side collection timestamp.
@@ -570,8 +575,16 @@ class SignalRService {
   final Future<void> Function(String method, List<Object> args)?
   _invokeOverride;
   final bool Function()? _isConnectedOverride;
+  final HubConnection Function(String hubUrl, HttpConnectionOptions? options)?
+  _hubConnectionFactory;
   StreamSubscription<PhoneBatteryState>? _batterySub;
   PhoneBatteryState? _lastReportedBattery;
+
+  @visibleForTesting
+  static IRetryPolicy createRetryPolicy() => _InfiniteRetryPolicy();
+
+  @visibleForTesting
+  bool get hasPendingRetry => _retryTimer?.isActive ?? false;
 
   @visibleForTesting
   String? get lastBaseUrl => _lastBaseUrl;
@@ -591,6 +604,9 @@ class SignalRService {
     PhoneCompanionService? phoneCompanion,
     Future<void> Function(String method, List<Object> args)? invokeOverride,
     bool Function()? isConnectedOverride,
+    @visibleForTesting
+    HubConnection Function(String hubUrl, HttpConnectionOptions? options)?
+    hubConnectionFactory,
   }) : _addressResolver = addressResolver,
        _activePcLoader = activePcLoader,
        _onBaseUrlResolved = onBaseUrlResolved,
@@ -598,7 +614,8 @@ class SignalRService {
        _retryDelaysMs = retryDelaysMs,
        _phoneCompanion = phoneCompanion ?? PhoneCompanionService.instance,
        _invokeOverride = invokeOverride,
-       _isConnectedOverride = isConnectedOverride {
+       _isConnectedOverride = isConnectedOverride,
+       _hubConnectionFactory = hubConnectionFactory {
     _phoneCompanion.onRingStateChanged = handleNativeRingStateChanged;
   }
 
@@ -669,7 +686,10 @@ class SignalRService {
   }
 
   Future<String> _resolveRetryBaseUrl(String currentUrl) async {
-    if (kIsWeb || isRevoked.value || _addressResolver == null) {
+    if (kIsWeb ||
+        isRevoked.value ||
+        isCertMismatch.value ||
+        _addressResolver == null) {
       return currentUrl;
     }
     try {
@@ -740,7 +760,7 @@ class SignalRService {
   }
 
   void _scheduleRetry() {
-    if (_stopped) return;
+    if (_stopped || isCertMismatch.value) return;
     final url = _lastBaseUrl;
     if (url == null || url.isEmpty) return;
     if (_retryTimer?.isActive ?? false) return; // ja tem uma tentativa agendada
@@ -754,7 +774,7 @@ class SignalRService {
     connectionStatus.value = 'Reconnecting in ${delay ~/ 1000}s...';
 
     _retryTimer = Timer(Duration(milliseconds: delay), () async {
-      if (_stopped) return;
+      if (_stopped || isCertMismatch.value) return;
       // init() e no-op enquanto _hubConnection nao for null, entao a instancia
       // morta precisa sair da frente antes da nova tentativa.
       final dead = _hubConnection;
@@ -859,10 +879,12 @@ class SignalRService {
               logger: _logger,
             )
           : null;
-      _hubConnection = HubConnectionBuilder()
-          .withUrl(hubUrl, options: pinnedOptions)
-          .withAutomaticReconnect(reconnectPolicy: _InfiniteRetryPolicy())
-          .build();
+      _hubConnection = _hubConnectionFactory != null
+          ? _hubConnectionFactory(hubUrl, pinnedOptions)
+          : HubConnectionBuilder()
+              .withUrl(hubUrl, options: pinnedOptions)
+              .withAutomaticReconnect(reconnectPolicy: _InfiniteRetryPolicy())
+              .build();
     } catch (e) {
       final safeError = _redactUrl('$e');
       _logger.severe('Error building HubConnection: $safeError');
@@ -1083,14 +1105,21 @@ class SignalRService {
 
     conn.onclose(({error}) {
       if (_stopped || !identical(_hubConnection, conn)) return;
+      final certMismatch = isTlsCertificateMismatchError(error);
       connectionStatus.value = "Disconnected: $error";
       if ('$error'.contains('401')) isRevoked.value = true;
+      if (certMismatch) {
+        isCertMismatch.value = true;
+        _retryTimer?.cancel();
+        _retryTimer = null;
+      }
       ConnectionEventLog.instance.record(
         category: 'signalr',
         level: ConnectionEventLevel.warning,
         message: 'Conexão SignalR encerrada: ${_redactUrl('$error')}',
         targetHost: Uri.tryParse(currentUrl.value)?.host,
       );
+      if (certMismatch) return;
       // Cai aqui quando o servidor fecha a conexao ou o reconnect automatico
       // desiste. Sem reagendar, o estado ao vivo nunca mais voltava.
       _scheduleRetry();
@@ -1111,6 +1140,7 @@ class SignalRService {
       if (_stopped || !identical(_hubConnection, conn)) return;
       connectionStatus.value = "Connected";
       isRevoked.value = false;
+      isCertMismatch.value = false;
       _retryCount = 0;
       ConnectionEventLog.instance.record(
         category: 'signalr',
@@ -1130,6 +1160,7 @@ class SignalRService {
       _logger.info('SignalR Connected');
       connectionStatus.value = "Connected";
       isRevoked.value = false;
+      isCertMismatch.value = false;
       _retryCount = 0;
       _retryTimer?.cancel();
       ConnectionEventLog.instance.record(
@@ -1141,16 +1172,23 @@ class SignalRService {
       unawaited(syncPhoneBattery(force: true));
     } catch (e) {
       if (_stopped || !identical(_hubConnection, conn)) return;
+      final certMismatch = isTlsCertificateMismatchError(e);
       final safeError = _redactUrl('$e');
       _logger.severe('SignalR Connection Failed: $safeError');
       connectionStatus.value = "Conn Error: $safeError";
       if (safeError.contains('401')) isRevoked.value = true;
+      if (certMismatch) {
+        isCertMismatch.value = true;
+        _retryTimer?.cancel();
+        _retryTimer = null;
+      }
       ConnectionEventLog.instance.record(
         category: 'signalr',
         level: ConnectionEventLevel.error,
         message: 'Falha ao conectar SignalR: $safeError',
         targetHost: Uri.tryParse(currentUrl.value)?.host,
       );
+      if (certMismatch) return;
       _scheduleRetry();
     }
   }
@@ -1163,6 +1201,7 @@ class SignalRService {
   }) async {
     lastSeen.value = null;
     isRevoked.value = false;
+    isCertMismatch.value = false;
     _historyBuffer.clear();
     if (systemStats.value.history.isNotEmpty) {
       systemStats.value = systemStats.value.withHistory(const []);

@@ -208,5 +208,82 @@ void main() {
 
       controller.dispose();
     });
+
+    testWidgets(
+      'HomePage exibe banner inline de certificado TLS e navega para /config ao tocar Refazer pareamento',
+      (tester) async {
+        await GetIt.I.reset();
+        final client = FakeAudioCommandClient();
+        final signalR = SignalRService();
+        signalR.isCertMismatch.value = true;
+        GetIt.I.registerSingleton<CommandClient>(client);
+        GetIt.I.registerSingleton<SignalRService>(signalR);
+        addTearDown(GetIt.I.reset);
+
+        final controller = HomeController(client: client, signalR: signalR);
+        addTearDown(controller.dispose);
+
+        var navigatedToConfig = false;
+        await tester.pumpWidget(
+          MaterialApp(
+            routes: {
+              '/config': (_) {
+                navigatedToConfig = true;
+                return const Scaffold(body: Text('Config Page'));
+              },
+            },
+            home: HomePage(controller: controller, signalRService: signalR),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byKey(const Key('tls_cert_mismatch_banner')), findsOneWidget);
+        expect(find.textContaining('certificado TLS'), findsOneWidget);
+        expect(find.byKey(const Key('btn_repair_tls_mismatch')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('btn_repair_tls_mismatch')));
+        await tester.pumpAndSettle();
+
+        expect(navigatedToConfig, isTrue);
+        expect(find.text('Config Page'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'HomePage exibe banner inline quando controller.error reporta HandshakeException e oculta ao limpar',
+      (tester) async {
+        await GetIt.I.reset();
+        final client = FakeAudioCommandClient();
+        final signalR = SignalRService();
+        GetIt.I.registerSingleton<CommandClient>(client);
+        GetIt.I.registerSingleton<SignalRService>(signalR);
+        addTearDown(GetIt.I.reset);
+
+        final controller = HomeController(client: client, signalR: signalR);
+        addTearDown(controller.dispose);
+
+        controller.error.value =
+            'HandshakeException: Handshake error in client (CERTIFICATE_VERIFY_FAILED)';
+
+        await tester.pumpWidget(
+          MaterialApp(
+            routes: {
+              '/config': (_) => const Scaffold(body: Text('Config Page')),
+            },
+            home: HomePage(controller: controller, signalRService: signalR),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byKey(const Key('tls_cert_mismatch_banner')), findsOneWidget);
+        expect(find.text('Refazer pareamento'), findsOneWidget);
+
+        // Clearing error hides the inline TLS banner.
+        controller.error.value = null;
+        await tester.pump();
+
+        expect(find.byKey(const Key('tls_cert_mismatch_banner')), findsNothing);
+      },
+    );
   });
 }
