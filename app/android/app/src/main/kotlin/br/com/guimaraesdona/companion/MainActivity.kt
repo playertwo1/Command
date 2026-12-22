@@ -1,12 +1,21 @@
 package br.com.guimaraesdona.companion
 
+import android.Manifest
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import android.system.Os
 import android.system.OsConstants
+import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -21,7 +30,10 @@ class MainActivity : FlutterFragmentActivity() {
         // Lote por leitura: limita a memória (1 MiB) e reduz as idas e voltas pelo canal da plataforma.
         const val MAX_READ = 1024 * 1024
         const val SHORTCUTS_CHANNEL = "command/android_shortcuts"
+        const val PRESENTER_CONTROLS_CHANNEL = "command/presenter_controls"
+        const val HARDWARE_VOLUME_CHANNEL = "command/hardware_volume"
         const val NOTIFICATION_MIRROR_CHANNEL = "command/notification_mirror"
+        const val CALL_AUDIO_CHANNEL = "command/call_audio"
     }
 
     private sealed class PendingShare {
@@ -36,9 +48,23 @@ class MainActivity : FlutterFragmentActivity() {
     private val pending = ArrayDeque<PendingShare>()
     private var channel: MethodChannel? = null
     private var shortcutChannel: MethodChannel? = null
+    private var presenterChannel: MethodChannel? = null
+    private var presenterVolumeInterceptEnabled = false
+    private var hardwareVolumeChannel: MethodChannel? = null
+    private var audioVolumeInterceptEnabled = false
+    private var phoneCompanionPlugin: PhoneCompanionPlugin? = null
     private var notificationMirrorChannel: MethodChannel? = null
+    private var callAudioChannel: MethodChannel? = null
     private var pendingShortcutUri: String? = null
     private var picker: MethodChannel.Result? = null
+    private var pendingPhoneStatePermissionResult: MethodChannel.Result? = null
+    private val phoneStatePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val pendingResult = pendingPhoneStatePermissionResult
+            pendingPhoneStatePermissionResult = null
+            CommandCallStateMonitor.sync(this)
+            pendingResult?.success(granted)
+        }
     private val pickUploadLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { activityResult ->
             val result = picker ?: return@registerForActivityResult
@@ -57,10 +83,113 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/share_upload")
         shortcutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHORTCUTS_CHANNEL)
+        presenterChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PRESENTER_CONTROLS_CHANNEL)
+        presenterChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setKeepScreenOn" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    runOnUiThread {
+                        if (enabled) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                    }
+                    result.success(null)
+                }
+                "setVolumeKeyIntercept" -> {
+                    presenterVolumeInterceptEnabled = call.argument<Boolean>("enabled") ?: false
+                    result.success(null)
+                }
+                "hasGyroscope" -> {
+                    val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+                    val hasGyro = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
+                    result.success(hasGyro)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        hardwareVolumeChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            HARDWARE_VOLUME_CHANNEL,
+        )
+        hardwareVolumeChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setVolumeKeyIntercept" -> {
+                    audioVolumeInterceptEnabled = call.argument<Boolean>("enabled") ?: false
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        phoneCompanionPlugin?.dispose()
+        phoneCompanionPlugin = PhoneCompanionPlugin(this, flutterEngine.dartExecutor.binaryMessenger)
         notificationMirrorChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             NOTIFICATION_MIRROR_CHANNEL,
         )
+        callAudioChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            CALL_AUDIO_CHANNEL,
+        )
+        callAudioChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isPermissionGranted" -> {
+                    result.success(CallAudioConfigStore.isPermissionGranted(this))
+                }
+                "requestPermission" -> {
+                    if (CallAudioConfigStore.isPermissionGranted(this)) {
+                        CommandCallStateMonitor.sync(this)
+                        result.success(true)
+                    } else if (pendingPhoneStatePermissionResult != null) {
+                        result.success(false)
+                    } else {
+                        pendingPhoneStatePermissionResult = result
+                        phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+                    }
+                }
+                "openAppSettings" -> {
+                    try {
+                        val intent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", packageName, null),
+                        ).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+                "getConfig" -> {
+                    result.success(CallAudioConfigStore.getConfig(this).toMap())
+                }
+                "setConfig" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    val trigger = call.argument<String>("trigger")
+                        ?: CallAudioConfigStore.TRIGGER_RINGING
+                    val pauseMedia = call.argument<Boolean>("pauseMedia") ?: true
+                    val muteSystemAudio = call.argument<Boolean>("muteSystemAudio") ?: false
+                    val autoResume = call.argument<Boolean>("autoResume") ?: true
+                    CallAudioConfigStore.saveConfig(
+                        context = this,
+                        enabled = enabled,
+                        trigger = trigger,
+                        pauseMedia = pauseMedia,
+                        muteSystemAudio = muteSystemAudio,
+                        autoResume = autoResume,
+                    )
+                    CommandCallStateMonitor.sync(this)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        CommandCallStateMonitor.setForegroundListener { payload ->
+            callAudioChannel?.invokeMethod("onCallStateChanged", payload)
+        }
+        CommandCallStateMonitor.sync(this)
         notificationMirrorChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "isPermissionGranted" -> {
@@ -79,8 +208,18 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "getInstalledApps" -> {
                     worker.execute {
-                        val apps = NotificationMirrorConfigStore.getInstalledLaunchableApps(this)
-                        runOnUiThread { result.success(apps) }
+                        try {
+                            val apps = NotificationMirrorConfigStore.getInstalledLaunchableApps(this)
+                            runOnUiThread { result.success(apps) }
+                        } catch (e: Exception) {
+                            runOnUiThread {
+                                result.error(
+                                    "GET_INSTALLED_APPS_FAILED",
+                                    e.message ?: "Failed to query installed apps",
+                                    null,
+                                )
+                            }
+                        }
                     }
                 }
                 "getConfig" -> {
@@ -92,12 +231,55 @@ class MainActivity : FlutterFragmentActivity() {
                     )
                 }
                 "setConfig" -> {
-                    val enabled = call.argument<Boolean>("enabled") ?: false
-                    val packages = call.argument<List<*>>("allowedPackages")
-                        ?.mapNotNull { it as? String }
-                        ?: emptyList()
-                    NotificationMirrorConfigStore.saveConfig(this, enabled, packages)
-                    result.success(null)
+                    try {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        val packages = call.argument<List<*>>("allowedPackages")
+                            ?.mapNotNull { it as? String }
+                            ?: emptyList()
+                        NotificationMirrorConfigStore.saveConfig(this, enabled, packages)
+                        if (!enabled) {
+                            NativeNotificationForwarder.resetConnectionAndCache()
+                        }
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error(
+                            "SET_CONFIG_FAILED",
+                            e.message ?: "Failed to save notification mirror config",
+                            null,
+                        )
+                    }
+                }
+                "setTarget" -> {
+                    val baseUrl = call.argument<String>("baseUrl")?.trim().orEmpty()
+                    val certPin = call.argument<String>("controlCertificatePin")
+                    val apiKey = call.argument<String>("apiKey")
+                    val acceptLanguage = call.argument<String>("acceptLanguage")?.trim().orEmpty()
+                    val controlCredential = call.argument<String>("controlCredential")
+                    val appContext = applicationContext
+                    worker.execute {
+                        if (baseUrl.isEmpty()) {
+                            NativeNotificationForwarder.clearTarget(appContext)
+                        } else {
+                            NativeNotificationForwarder.updateTarget(
+                                appContext,
+                                MirrorTargetConfig(
+                                    baseUrl = baseUrl,
+                                    controlCertificatePin = certPin,
+                                    apiKey = apiKey,
+                                    acceptLanguage = acceptLanguage.ifEmpty { "pt-BR" },
+                                    controlCredential = controlCredential,
+                                ),
+                            )
+                        }
+                        runOnUiThread { result.success(null) }
+                    }
+                }
+                "clearTarget" -> {
+                    val appContext = applicationContext
+                    worker.execute {
+                        NativeNotificationForwarder.clearTarget(appContext)
+                        runOnUiThread { result.success(null) }
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -124,6 +306,18 @@ class MainActivity : FlutterFragmentActivity() {
                         pinGuardEnabled = pinGuardEnabled,
                     )
                     CommandWidgetProvider.updateWidgets(this)
+                    result.success(null)
+                }
+                "syncDeckCatalog" -> {
+                    val payload = call.arguments as? Map<*, *>
+                    DeckCatalogStore.saveCatalogFromMethodCall(this, payload)
+                    DeckWidgetProvider.updateAllWidgets(this)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        TileService.requestListeningState(
+                            applicationContext,
+                            ComponentName(applicationContext, CommandQuickTileService::class.java),
+                        )
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -290,10 +484,56 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (presenterVolumeInterceptEnabled &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val direction = if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) "up" else "down"
+                presenterChannel?.invokeMethod("onVolumeKey", direction)
+            }
+            return true
+        }
+        if (audioVolumeInterceptEnabled &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                val direction = if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) "up" else "down"
+                hardwareVolumeChannel?.invokeMethod("onVolumeKey", direction)
+            }
+            if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        CommandCallStateMonitor.sync(this)
+    }
+
+    override fun onPause() {
+        presenterVolumeInterceptEnabled = false
+        audioVolumeInterceptEnabled = false
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        presenterVolumeInterceptEnabled = false
+        audioVolumeInterceptEnabled = false
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        CommandCallStateMonitor.setForegroundListener(null)
+        CommandCallStateMonitor.unregister()
+        phoneCompanionPlugin?.dispose()
+        phoneCompanionPlugin = null
         channel?.setMethodCallHandler(null)
         shortcutChannel?.setMethodCallHandler(null)
+        presenterChannel?.setMethodCallHandler(null)
+        hardwareVolumeChannel?.setMethodCallHandler(null)
         notificationMirrorChannel?.setMethodCallHandler(null)
+        callAudioChannel?.setMethodCallHandler(null)
         worker.execute {
             descriptors.keys.toList().forEach(::closeDescriptor)
         }

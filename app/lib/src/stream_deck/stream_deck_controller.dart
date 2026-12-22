@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/core/core.dart'; // Contains CommandClient, DeckProfile, etc.
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
+import 'package:command/src/stream_deck/deck_shortcut_sync.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -162,6 +163,7 @@ class StreamDeckController {
       final json = jsonEncode(list.map((p) => p.toJson()).toList());
       await (await SharedPreferences.getInstance()).setString(_cacheKey, json);
     } catch (_) {}
+    unawaited(DeckShortcutSyncStore.syncProfiles(list));
   }
 
   Future<List<DeckProfile>> _loadCache() async {
@@ -272,6 +274,7 @@ class StreamDeckController {
         profiles.value[profileIndex] = updatedProfile;
         profiles.value = List.from(profiles.value); // Trigger notify
       }
+      unawaited(_saveCache(profiles.value));
     } catch (e) {
       if (e is DioException && e.response?.statusCode == 409) {
         await loadProfiles();

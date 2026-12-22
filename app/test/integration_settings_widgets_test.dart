@@ -227,4 +227,121 @@ void main() {
       },
     );
   });
+
+  group('IntegrationSettingsScaffold', () {
+    testWidgets(
+      'renders SectionStateView loading state when loading is true',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: IntegrationSettingsScaffold(
+              title: 'Discord',
+              loading: true,
+              children: [Text('Conteúdo')],
+            ),
+          ),
+        );
+
+        expect(find.text('Discord'), findsOneWidget);
+        final stateView =
+            tester.widget<SectionStateView>(find.byType(SectionStateView));
+        expect(stateView.kind, SectionStateKind.loading);
+        expect(find.text('Conteúdo'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'renders SectionStateView error state with retry callback when errorMessage is set',
+      (tester) async {
+        var retries = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: IntegrationSettingsScaffold(
+              title: 'OBS',
+              errorMessage: 'O PC não respondeu.',
+              onRetry: () => retries++,
+              children: const [Text('Conteúdo')],
+            ),
+          ),
+        );
+
+        final stateView =
+            tester.widget<SectionStateView>(find.byType(SectionStateView));
+        expect(stateView.kind, SectionStateKind.error);
+        expect(find.text('O PC não respondeu.'), findsOneWidget);
+        expect(find.text('Conteúdo'), findsNothing);
+
+        await tester.tap(find.text('Tentar novamente'));
+        await tester.pump();
+        expect(retries, 1);
+      },
+    );
+
+    testWidgets(
+      'centers ListView content at maxWidth 560 when loaded',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: IntegrationSettingsScaffold(
+              title: 'Tuya',
+              children: [Text('Conteúdo carregado')],
+            ),
+          ),
+        );
+
+        expect(find.byType(SectionStateView), findsNothing);
+        expect(find.text('Conteúdo carregado'), findsOneWidget);
+        final constrained = tester.widget<ConstrainedBox>(
+          find
+              .ancestor(
+                of: find.byType(ListView),
+                matching: find.byType(ConstrainedBox),
+              )
+              .first,
+        );
+        expect(constrained.constraints.maxWidth, 560);
+      },
+    );
+  });
+
+  group('IntegrationSecretField', () {
+    testWidgets(
+      'wraps LabeledTextField with AccessibleIconButton visibility toggle',
+      (tester) async {
+        final ctrl = TextEditingController(text: 's3cr3t');
+        addTearDown(ctrl.dispose);
+
+        await tester.pumpWidget(
+          _wrap(
+            IntegrationSecretField(
+              controller: ctrl,
+              labelText: 'Client Secret',
+              showTooltip: 'Mostrar segredo',
+              hideTooltip: 'Ocultar segredo',
+            ),
+          ),
+        );
+
+        expect(find.byType(LabeledTextField), findsOneWidget);
+        expect(find.byType(AccessibleIconButton), findsOneWidget);
+
+        var field = tester.widget<TextField>(find.byType(TextField));
+        expect(field.obscureText, isTrue);
+        var toggle = tester
+            .widget<AccessibleIconButton>(find.byType(AccessibleIconButton));
+        expect(toggle.tooltip, 'Mostrar segredo');
+        expect(toggle.toggled, isFalse);
+
+        await tester.tap(find.byType(AccessibleIconButton));
+        await tester.pump();
+
+        field = tester.widget<TextField>(find.byType(TextField));
+        expect(field.obscureText, isFalse);
+        toggle = tester
+            .widget<AccessibleIconButton>(find.byType(AccessibleIconButton));
+        expect(toggle.tooltip, 'Ocultar segredo');
+        expect(toggle.toggled, isTrue);
+      },
+    );
+  });
 }
