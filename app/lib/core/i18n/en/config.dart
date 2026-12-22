@@ -542,4 +542,11 @@ const Map<String, String> enConfig = {
   'Nenhuma ação de áudio selecionada': 'No audio action selected',
   'Ative "Pausar mídia em reprodução" ou "Mutar saídas de áudio do PC" para que ligações tenham efeito no computador.':
       'Enable "Pause playing media" or "Mute PC output audio" so incoming calls take effect on your PC.',
+  'Ativar pausa de mídia': 'Enable pause media',
+  'Mantenha pelo menos uma ação ativada (pausar mídia ou mutar o PC) enquanto o recurso estiver ligado.':
+      'Keep at least one action enabled (pause media or mute PC audio) while this feature is on.',
+  'Ative a opção acima para editar estas regras.':
+      'Turn on the option above to edit these rules.',
+  'Atualize o Command no PC para editar estas regras.':
+      'Update Command on your PC to edit these rules.',
 };
