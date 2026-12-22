@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.service.quicksettings.TileService
 import android.system.Os
 import android.system.OsConstants
+import android.view.KeyEvent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -25,6 +26,7 @@ class MainActivity : FlutterFragmentActivity() {
         // Lote por leitura: limita a memória (1 MiB) e reduz as idas e voltas pelo canal da plataforma.
         const val MAX_READ = 1024 * 1024
         const val SHORTCUTS_CHANNEL = "command/android_shortcuts"
+        const val HARDWARE_VOLUME_CHANNEL = "command/hardware_volume"
         const val NOTIFICATION_MIRROR_CHANNEL = "command/notification_mirror"
         const val CALL_AUDIO_CHANNEL = "command/call_audio"
     }
@@ -41,6 +43,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val pending = ArrayDeque<PendingShare>()
     private var channel: MethodChannel? = null
     private var shortcutChannel: MethodChannel? = null
+    private var hardwareVolumeChannel: MethodChannel? = null
+    private var audioVolumeInterceptEnabled = false
     private var phoneCompanionPlugin: PhoneCompanionPlugin? = null
     private var notificationMirrorChannel: MethodChannel? = null
     private var callAudioChannel: MethodChannel? = null
@@ -72,6 +76,19 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "command/share_upload")
         shortcutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHORTCUTS_CHANNEL)
+        hardwareVolumeChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            HARDWARE_VOLUME_CHANNEL,
+        )
+        hardwareVolumeChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setVolumeKeyIntercept" -> {
+                    audioVolumeInterceptEnabled = call.argument<Boolean>("enabled") ?: false
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         phoneCompanionPlugin?.dispose()
         phoneCompanionPlugin = PhoneCompanionPlugin(this, flutterEngine.dartExecutor.binaryMessenger)
         notificationMirrorChannel = MethodChannel(
@@ -416,18 +433,41 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // If Presenter Mode interception is also present, keep presenter priority before audio volume.
+        if (audioVolumeInterceptEnabled &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                val direction = if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) "up" else "down"
+                hardwareVolumeChannel?.invokeMethod("onVolumeKey", direction)
+            }
+            if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onResume() {
         super.onResume()
         CommandCallStateMonitor.sync(this)
     }
 
+    override fun onPause() {
+        audioVolumeInterceptEnabled = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        audioVolumeInterceptEnabled = false
         CommandCallStateMonitor.setForegroundListener(null)
         CommandCallStateMonitor.unregister()
         phoneCompanionPlugin?.dispose()
         phoneCompanionPlugin = null
         channel?.setMethodCallHandler(null)
         shortcutChannel?.setMethodCallHandler(null)
+        hardwareVolumeChannel?.setMethodCallHandler(null)
         notificationMirrorChannel?.setMethodCallHandler(null)
         callAudioChannel?.setMethodCallHandler(null)
         worker.execute {
