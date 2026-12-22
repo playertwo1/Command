@@ -1053,6 +1053,29 @@ const Map<String, String> enScreens = {
       '{targetName} is responding again on the paired connection.',
   'Pedido enviado para {targetName}, mas sem confirmação após {maxAttempts} verificações. Enviar o pacote não garante que o PC acordou.':
       'Request sent to {targetName}, with no confirmation after {maxAttempts} checks. Sending the packet does not guarantee the PC woke up.',
+  'Controles rápidos': 'Quick controls',
+  'Tela e arquivos': 'Screen and files',
+  'Automação': 'Automation',
+
+  // Modo Apresentador
+  'Apresentador': 'Presenter',
+  'Modo Apresentador': 'Presenter Mode',
+  'Abrir Modo Apresentador': 'Open Presenter Mode',
+  'Cronômetro da apresentação': 'Presentation timer',
+  'Iniciar cronômetro': 'Start timer',
+  'Pausar cronômetro': 'Pause timer',
+  'Zerar cronômetro': 'Reset timer',
+  'Iniciar do início': 'Start from beginning',
+  'Slide atual': 'Current slide',
+  'Tela preta': 'Blank screen',
+  'Encerrar': 'End slideshow',
+  'Segure para apontar': 'Hold to point',
+  'Apontando…': 'Pointing…',
+  'Ponteiro': 'Pointer',
+  'Slide anterior': 'Previous slide',
+  'Próximo slide': 'Next slide',
+  'Próximo': 'Next',
+  'Botões de volume navegam os slides': 'Volume keys navigate slides',
 
   // Share Push (PC -> Celular)
   'Arquivo recebido de {host}': 'File received from {host}',
@@ -1087,6 +1110,7 @@ const Map<String, String> enScreens = {
   'Link enviado para o celular.': 'Link sent to phone.',
   'Não foi possível enviar para o celular.': 'Could not send to phone.',
   'O envio para o celular só pode ser iniciado localmente neste PC.': 'Send to phone can only be started locally on this PC.',
+
 
   // Multi-monitor display switcher
   'Selecionar monitor': 'Select display',

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/config/config_page.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/reconnection_fallback_service.dart';
 import 'package:command/src/home/actions_page.dart';
@@ -497,7 +498,7 @@ void main() {
   );
 
   testWidgets(
-    'SecurityCenterCard alinha horizontalmente a 16dp das bordas na aba Ações',
+    'SecurityCenterCard alinha horizontalmente a 16dp das bordas em ConfigPage e não aparece na aba Ações',
     (tester) async {
       tester.view.physicalSize = const Size(824, 1830); // 412 x 915 lógico
       tester.view.devicePixelRatio = 2.0;
@@ -516,6 +517,16 @@ void main() {
             onToggleFullscreen: () {},
             signalRService: signalR,
           ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SecurityCenterCard), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+          home: const ConfigPage(),
         ),
       );
       await tester.pumpAndSettle();

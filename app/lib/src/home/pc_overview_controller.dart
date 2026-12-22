@@ -9,6 +9,7 @@ import '../connection/pc_connections.dart';
 import '../connection/pc_store.dart';
 import '../connection/reconnection_fallback_service.dart';
 import '../desktop_stream/desktop_stream_controller.dart';
+import '../power/wake_info_provisioner.dart';
 import '../services/health_alert_service.dart';
 import '../services/signalr_service.dart';
 import 'friendly_pc_error.dart';
@@ -55,6 +56,7 @@ class PcOverviewController extends ChangeNotifier {
     this.clientForPc,
     HealthAlertService? healthAlertService,
     this.fallbackServiceOverride,
+    this.wakeInfoProvisioner,
   }) : healthAlertService = healthAlertService ?? HealthAlertService.instance;
 
   final SignalRService? signalRServiceOverride;
@@ -62,10 +64,12 @@ class PcOverviewController extends ChangeNotifier {
   final CommandClient Function(SavedPc pc)? clientForPc;
   final HealthAlertService healthAlertService;
   final ReconnectionFallbackService? fallbackServiceOverride;
+  final Future<bool> Function(SavedPc pc)? wakeInfoProvisioner;
 
   final DesktopStreamController streamController = DesktopStreamController();
   final Map<String, CommandClient> _targetClients = {};
   final Set<String> _pendingDownloads = {};
+  final Set<String> _provisioningWakeInfoPcIds = {};
 
   SavedPc? _currentPc;
   List<SavedPc> _savedPcs = [];
@@ -508,7 +512,11 @@ class PcOverviewController extends ChangeNotifier {
     final entries = <ActivityEntry>[];
     final unavailable = <String>{};
     for (final result in results) {
-      if (!result.available) unavailable.add(result.pc.id);
+      if (!result.available) {
+        unavailable.add(result.pc.id);
+      } else if (!result.pc.hasWakeOnLan && result.pc.id != 'current') {
+        unawaited(provisionWakeInfoIfMissing(result.pc));
+      }
       entries.addAll(
         result.jobs.map((job) => ActivityEntry(pc: result.pc, job: job)),
       );
@@ -809,6 +817,10 @@ class PcOverviewController extends ChangeNotifier {
         _jitterMs = jitter;
         _previousLatencyMs = currentLatency;
         _notify();
+        final activePc = _currentPc;
+        if (activePc != null && !activePc.hasWakeOnLan) {
+          unawaited(provisionWakeInfoIfMissing(activePc));
+        }
       }
     } catch (e) {
       // Silent latency measurement failure when offline.
@@ -817,6 +829,41 @@ class PcOverviewController extends ChangeNotifier {
       if (!_disposed) {
         _measuringLatency = false;
       }
+    }
+  }
+
+  /// Silently fetches and persists Wake-on-LAN parameters for an online [pc]
+  /// when `hasWakeOnLan` is `false`, then refreshes cached [savedPcs].
+  Future<bool> provisionWakeInfoIfMissing(SavedPc pc) async {
+    if (_disposed ||
+        pc.id == 'current' ||
+        pc.hasWakeOnLan ||
+        _provisioningWakeInfoPcIds.contains(pc.id)) {
+      return false;
+    }
+
+    _provisioningWakeInfoPcIds.add(pc.id);
+    try {
+      final provisioned = wakeInfoProvisioner != null
+          ? await wakeInfoProvisioner!(pc)
+          : await provisionWakeInfoForPc(
+              pc,
+              fetchWakeInfo: (target) async {
+                final c = activityClientFor(target);
+                if (c != null) {
+                  return c.getWakeInfo().timeout(wakeInfoProvisionTimeout);
+                }
+                return fetchPcWakeInfo(target);
+              },
+            );
+      if (provisioned && !_disposed) {
+        await loadPc();
+      }
+      return provisioned;
+    } catch (_) {
+      return false;
+    } finally {
+      _provisioningWakeInfoPcIds.remove(pc.id);
     }
   }
 

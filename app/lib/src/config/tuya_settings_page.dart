@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'integration_settings_widgets.dart';
 
 /// Configuração do plugin Tuya / Smart Life — cobre também as marcas que são rebrand
 /// da Tuya (Nova Digital, Positivo, RSmart, Elgin, Geonav...).
@@ -20,6 +23,8 @@ class TuyaSettingsPage extends StatefulWidget {
 class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
   final _userCodeCtrl = TextEditingController();
 
+  bool _loading = true;
+  String? _loadError;
   bool _busy = false;
   String? _qrBase64;
   int _secondsLeft = 0;
@@ -28,13 +33,36 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
   @override
   void initState() {
     super.initState();
-    Injector.get<CommandClient>().getTuyaState().then((s) {
-      if (s != null && mounted) {
+    _loadState();
+  }
+
+  Future<void> _loadState() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
+    try {
+      final s = await Injector.get<CommandClient>()
+          .getTuyaState(throwOnError: true);
+      if (!mounted) return;
+      if (s != null) {
         Injector.get<SignalRService>().tuyaState.value =
             Map<String, dynamic>.from(s);
-        setState(() => _userCodeCtrl.text = (s['userCode'] ?? '') as String);
+        _userCodeCtrl.text = (s['userCode'] ?? '') as String;
       }
-    }).catchError((_) {});
+      setState(() {
+        _loading = false;
+        _loadError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = friendlyPcError(e);
+      });
+    }
   }
 
   @override
@@ -66,7 +94,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
       });
       _startPolling();
     } catch (e) {
-      _snack(e.toString().replaceFirst('Exception: ', ''));
+      _snack(friendlyPcError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -99,7 +127,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
         // 410 = QR expirado: para o laço e deixa o usuário gerar outro.
         timer.cancel();
         if (mounted) setState(() => _qrBase64 = null);
-        _snack(e.toString().replaceFirst('Exception: ', ''));
+        _snack(friendlyPcError(e));
       }
     });
   }
@@ -112,7 +140,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
           Map<String, dynamic>.from(state);
       _snack(tr('Dispositivos atualizados.'));
     } catch (e) {
-      _snack(e.toString().replaceFirst('Exception: ', ''));
+      _snack(friendlyPcError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -149,7 +177,7 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
       });
       _snack(tr('Conta desvinculada.'));
     } catch (e) {
-      _snack(e.toString().replaceFirst('Exception: ', ''));
+      _snack(friendlyPcError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -162,56 +190,54 @@ class _TuyaSettingsPageState extends State<TuyaSettingsPage> {
     final pushOn = state['push'] == true;
     final devices = (state['devices'] as List? ?? const []);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Tuya / Smart Life')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _statusCard(paired, pushOn, devices.length),
-              const SizedBox(height: 16),
-              if (!paired || _qrBase64 != null) ...[
-                _guideCard(),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _userCodeCtrl,
-                  decoration: InputDecoration(
-                    labelText: tr('Código de usuário'),
-                    hintText: tr('ex.: BxYZNPJ'),
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ElevatedButton.icon(
-                  onPressed: _busy ? null : _startPairing,
-                  icon: const Icon(Icons.qr_code_2),
-                  label: Text(_qrBase64 == null ? tr('Gerar QR') : tr('Gerar outro QR')),
-                  style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48)),
-                ),
-              ],
-              if (_qrBase64 != null) ...[
-                const SizedBox(height: 16),
-                _qrCard(),
-              ],
-              if (paired) ...[
-                const SizedBox(height: 16),
-                _devicesCard(devices),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : _revokeAccount,
-                  icon: const Icon(Icons.link_off),
-                  label: Text(tr('Desvincular conta')),
-                ),
-              ],
-              const SizedBox(height: 16),
-              _oemWarningCard(),
-            ],
+    return IntegrationSettingsScaffold(
+      title: 'Tuya / Smart Life',
+      loading: _loading,
+      errorMessage: _loadError,
+      onRetry: _loadState,
+      children: [
+        _statusCard(paired, pushOn, devices.length),
+        const SizedBox(height: 16),
+        if (!paired || _qrBase64 != null) ...[
+          _guideCard(),
+          const SizedBox(height: 16),
+          LabeledTextField(
+            controller: _userCodeCtrl,
+            labelText: tr('Código de usuário'),
+            hintText: tr('ex.: BxYZNPJ'),
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+            ),
           ),
-        ),
-      ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            onPressed: _busy ? null : _startPairing,
+            icon: const Icon(Icons.qr_code_2),
+            label: Text(
+              _qrBase64 == null ? tr('Gerar QR') : tr('Gerar outro QR'),
+            ),
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+          ),
+        ],
+        if (_qrBase64 != null) ...[
+          const SizedBox(height: 16),
+          _qrCard(),
+        ],
+        if (paired) ...[
+          const SizedBox(height: 16),
+          _devicesCard(devices),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _revokeAccount,
+            icon: const Icon(Icons.link_off),
+            label: Text(tr('Desvincular conta')),
+          ),
+        ],
+        const SizedBox(height: 16),
+        _oemWarningCard(),
+      ],
     );
   }
 
