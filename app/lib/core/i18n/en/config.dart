@@ -321,6 +321,8 @@ const Map<String, String> enConfig = {
       'Authentication failed (invalid or expired key).\nPair again.',
   'O PC não reconheceu este aparelho (a chave mudou ou é de outro PC).\nPareie de novo pelo QR.':
       'The PC didn\'t recognize this device (the key changed or it\'s from another PC).\nPair again with the QR.',
+  'O certificado TLS do PC mudou e não corresponde ao pareamento salvo.\nRefaça o pareamento pelo QR.':
+      'The PC\'s TLS certificate changed and no longer matches the saved pairing.\nPair again via QR.',
   'Esse QR não é de pareamento do Command. Use o da janela "Parear dispositivo (QR)" do PC.':
       'That QR isn\'t a Command pairing code. Use the one in the PC\'s "Pair device (QR)" window.',
   'O PC não respondeu. Confira se o Command está aberto nele e se os dois estão na mesma rede.':
