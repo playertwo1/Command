@@ -57,12 +57,32 @@ class AccessibleIconButton extends StatelessWidget {
   })  : filled = true,
         assert(tooltip != '', 'AccessibleIconButton requires a non-empty tooltip.');
 
+  static const double minTargetSize = 24.0;
+
+  static BoxConstraints? _normalizeConstraints(BoxConstraints? raw) {
+    if (raw == null) return null;
+    final minWidth =
+        raw.minWidth < minTargetSize ? minTargetSize : raw.minWidth;
+    final minHeight =
+        raw.minHeight < minTargetSize ? minTargetSize : raw.minHeight;
+    final maxWidth = raw.maxWidth < minWidth ? minWidth : raw.maxWidth;
+    final maxHeight = raw.maxHeight < minHeight ? minHeight : raw.maxHeight;
+    return BoxConstraints(
+      minWidth: minWidth,
+      maxWidth: maxWidth,
+      minHeight: minHeight,
+      maxHeight: maxHeight,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     assert(
       tooltip.trim().isNotEmpty,
       'AccessibleIconButton requires a non-empty tooltip.',
     );
+
+    final effectiveConstraints = _normalizeConstraints(constraints);
 
     final Widget button = filled
         ? IconButton.filled(
@@ -71,7 +91,7 @@ class AccessibleIconButton extends StatelessWidget {
             onPressed: onPressed,
             iconSize: iconSize,
             padding: padding,
-            constraints: constraints,
+            constraints: effectiveConstraints,
             color: color,
             style: style,
             visualDensity: visualDensity,
@@ -85,7 +105,7 @@ class AccessibleIconButton extends StatelessWidget {
             onPressed: onPressed,
             iconSize: iconSize,
             padding: padding,
-            constraints: constraints,
+            constraints: effectiveConstraints,
             splashRadius: splashRadius,
             color: color,
             style: style,

@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockPresenterClient extends CommandClient {
   _MockPresenterClient({super.baseUrl = 'https://test.deck'});
@@ -489,6 +490,7 @@ void main() {
       '360x640 portrait renders 2x2 action grid without ellipsis or overflow at 1.0x and 2.0x text scale in EN and PT',
       (tester) async {
         installChannelMocks(tester);
+        SharedPreferences.setMockInitialValues({});
         final previousLang = AppLanguage.choice.value;
         addTearDown(() => AppLanguage.choice.value = previousLang);
 
@@ -567,6 +569,7 @@ void main() {
       'wide viewport (>=520dp) renders four slideshow actions in one row',
       (tester) async {
         installChannelMocks(tester);
+        SharedPreferences.setMockInitialValues({});
         tester.view.physicalSize = const Size(600, 800);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() {
@@ -612,6 +615,7 @@ void main() {
       'landscape and short viewports with TrackpadErrorBanner stay scrollable and reachable without overflow',
       (tester) async {
         installChannelMocks(tester);
+        SharedPreferences.setMockInitialValues({});
 
         for (final size in const [Size(640, 360), Size(360, 480)]) {
           tester.view.physicalSize = size;
@@ -656,6 +660,7 @@ void main() {
       'presenter controls use AccessibleSurface with focus rings, keyboard activation, and accurate semantics',
       (tester) async {
         installChannelMocks(tester);
+        SharedPreferences.setMockInitialValues({});
         final previousLang = AppLanguage.choice.value;
         AppLanguage.choice.value = 'en';
         addTearDown(() => AppLanguage.choice.value = previousLang);
@@ -777,6 +782,7 @@ void main() {
       'dual-mode gyro pointer toggles via tap, keyboard, and semantic tap, and stops on pause or disconnect',
       (tester) async {
         installChannelMocks(tester);
+        SharedPreferences.setMockInitialValues({});
         final previousLang = AppLanguage.choice.value;
         AppLanguage.choice.value = 'en';
         addTearDown(() => AppLanguage.choice.value = previousLang);
@@ -881,6 +887,387 @@ void main() {
         await tester.pumpAndSettle();
         expect(gyroStream.hasListener, isFalse);
         semanticsHandle.dispose();
+      },
+    );
+
+    testWidgets(
+      'supports Tab focus traversal with visible 2.5px focus ring and Enter/Space activation across slideshow, pointer toggle, nudge pad, and slide controls',
+      (tester) async {
+        installChannelMocks(tester);
+        SharedPreferences.setMockInitialValues({});
+        AppLanguage.choice.value = 'en';
+        addTearDown(() => AppLanguage.choice.value = 'auto');
+
+        final client = _MockPresenterClient();
+        final gyroStream = StreamController<GyroscopeEvent>.broadcast();
+        addTearDown(gyroStream.close);
+
+        await tester.pumpWidget(
+          wrap(
+            PresenterPage(
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+              gyroStreamFactory: () => gyroStream.stream,
+              initialGyroAvailability: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        Future<void> tabToControl(Key key) async {
+          final target = find.byKey(key);
+          expect(target, findsOneWidget);
+          for (var i = 0; i < 30; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+            final focusNode = FocusManager.instance.primaryFocus;
+            final ctx = focusNode?.context;
+            if (ctx != null) {
+              var matched = false;
+              ctx.visitAncestorElements((ancestor) {
+                if (ancestor.widget.key == key) {
+                  matched = true;
+                  return false;
+                }
+                return true;
+              });
+              if (matched || ctx.widget.key == key) {
+                return;
+              }
+            }
+          }
+          fail('Could not reach $key via Tab traversal');
+        }
+
+        // Verify Tab reaches slideshow action tile, shows 2.5px outer focus ring, and Enter activates it.
+        await tabToControl(const Key('presenter-action-start'));
+        final actionRingBox = tester.widget<DecoratedBox>(
+          find.descendant(
+            of: find.byKey(const Key('presenter-action-start')),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is DecoratedBox &&
+                  w.position == DecorationPosition.foreground,
+            ),
+          ),
+        );
+        final actionBorder =
+            (actionRingBox.decoration as BoxDecoration).border as Border?;
+        expect(actionBorder, isNotNull);
+        expect(actionBorder!.top.width, 2.5);
+        expect(actionBorder.top.strokeAlign, BorderSide.strokeAlignOutside);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(client.keyCalls, contains(PresenterKeys.startFromBeginning));
+
+        // Tab to pointer button and toggle on/off via Space and Enter.
+        await tabToControl(const Key('presenter-pointer-button'));
+        expect(gyroStream.hasListener, isFalse);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(gyroStream.hasListener, isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(gyroStream.hasListener, isFalse);
+
+        // Tab to nudge pad expand toggle and expand with Space.
+        await tabToControl(const Key('presenter-nudge-pad-toggle'));
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('presenter-nudge-pad')), findsOneWidget);
+
+        // Tab to nudge-left and nudge-up buttons and activate with Enter / Space.
+        await tabToControl(const Key('presenter-nudge-left'));
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump(const Duration(milliseconds: 30));
+
+        await tabToControl(const Key('presenter-nudge-up'));
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump(const Duration(milliseconds: 30));
+
+        expect(client.moveCalls, hasLength(2));
+        expect(client.moveCalls[0]['dx'], -PresenterPage.pointerNudgeStep);
+        expect(client.moveCalls[0]['dy'], 0.0);
+        expect(client.moveCalls[1]['dx'], 0.0);
+        expect(client.moveCalls[1]['dy'], -PresenterPage.pointerNudgeStep);
+
+        // Tab to Next slide button and activate with Space.
+        await tabToControl(const Key('presenter-next-button'));
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(client.keyCalls, contains(PresenterKeys.nextSlide));
+      },
+    );
+
+    testWidgets(
+      'exposes single concise semantic labels without duplicate child text nodes, plus accurate enabled and toggled states',
+      (tester) async {
+        installChannelMocks(tester);
+        SharedPreferences.setMockInitialValues({});
+        AppLanguage.choice.value = 'en';
+        addTearDown(() => AppLanguage.choice.value = 'auto');
+
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          final client = _MockPresenterClient();
+          final gyroStream = StreamController<GyroscopeEvent>.broadcast();
+          addTearDown(gyroStream.close);
+
+          await tester.pumpWidget(
+            wrap(
+              PresenterPage(
+                client: client,
+                initialPc: pcA,
+                availablePcs: const [pcA],
+                gyroStreamFactory: () => gyroStream.stream,
+                initialGyroAvailability: true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Slide navigation button: single label, button role, enabled, no child text nodes.
+          final nextNode = tester.getSemantics(
+            find.byKey(const Key('presenter-next-button')),
+          );
+          expect(nextNode.label, 'Next slide');
+          expect(nextNode.flagsCollection.isButton, isTrue);
+          expect(nextNode.flagsCollection.isEnabled, Tristate.isTrue);
+          expect(nextNode.childrenCount, 0);
+
+          // Slideshow action tile: single label with shortcut, button role, no child text nodes.
+          final startNode = tester.getSemantics(
+            find.byKey(const Key('presenter-action-start')),
+          );
+          expect(startNode.label, 'Start from beginning (F5)');
+          expect(startNode.flagsCollection.isButton, isTrue);
+          expect(startNode.flagsCollection.isEnabled, Tristate.isTrue);
+          expect(startNode.childrenCount, 0);
+
+          // Pointer button: single label, button role, toggled=false initially, toggled=true after toggle.
+          final pointerNodeBefore = tester.getSemantics(
+            find.byKey(const Key('presenter-pointer-button')),
+          );
+          expect(pointerNodeBefore.label, 'Pointer — Hold or tap to point');
+          expect(pointerNodeBefore.flagsCollection.isButton, isTrue);
+          expect(pointerNodeBefore.flagsCollection.isEnabled, Tristate.isTrue);
+          expect(pointerNodeBefore.flagsCollection.isToggled, Tristate.isFalse);
+          expect(pointerNodeBefore.childrenCount, 0);
+
+          // Toggle pointer via semantics action (as TalkBack/VoiceOver/Switch Access does).
+          tester.semantics.tap(
+            find.semantics.byLabel('Pointer — Hold or tap to point'),
+          );
+          await tester.pump();
+
+          final pointerNodeAfter = tester.getSemantics(
+            find.byKey(const Key('presenter-pointer-button')),
+          );
+          expect(pointerNodeAfter.label, 'Pointer — Pointing…');
+          expect(pointerNodeAfter.flagsCollection.isToggled, Tristate.isTrue);
+          expect(pointerNodeAfter.childrenCount, 0);
+
+          // Verify disabled semantics when session is locked (423).
+          final lockedClient = _MockPresenterClient()
+            ..startException =
+                const RemoteInputLockedException('Windows session locked');
+          await tester.pumpWidget(
+            wrap(
+              PresenterPage(
+                key: const ValueKey('locked-presenter'),
+                client: lockedClient,
+                initialPc: pcA,
+                availablePcs: const [pcA],
+                initialGyroAvailability: false,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final disabledNextNode = tester.getSemantics(
+            find.byKey(const Key('presenter-next-button')),
+          );
+          expect(disabledNextNode.label, 'Next slide');
+          expect(disabledNextNode.flagsCollection.isButton, isTrue);
+          expect(disabledNextNode.flagsCollection.isEnabled, Tristate.isFalse);
+          expect(disabledNextNode.childrenCount, 0);
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'disabling motion pointer in Presenter Options stops gyro stream, shows directional nudge pad, and persists across route re-entry',
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      (tester) async {
+        installChannelMocks(tester);
+        SharedPreferences.setMockInitialValues({});
+        AppLanguage.choice.value = 'en';
+        addTearDown(() => AppLanguage.choice.value = 'auto');
+
+        final client = _MockPresenterClient();
+        final gyroStream = StreamController<GyroscopeEvent>.broadcast();
+        addTearDown(gyroStream.close);
+
+        await tester.pumpWidget(
+          wrap(
+            PresenterPage(
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+              gyroStreamFactory: () => gyroStream.stream,
+              initialGyroAvailability: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('presenter-pointer-button')), findsOneWidget);
+        expect(find.byKey(const Key('presenter-nudge-pad')), findsNothing);
+
+        // Open Presenter Options sheet and turn off motion pointer.
+        await tester.tap(find.byKey(const Key('presenter-options-button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Presenter options'), findsOneWidget);
+        expect(
+          find.byKey(const Key('presenter-option-motion-switch')),
+          findsOneWidget,
+        );
+        // Non-Android host hides the Android-only volume toggle.
+        expect(
+          find.byKey(const Key('presenter-option-volume-switch')),
+          findsNothing,
+        );
+
+        await tester.tap(find.byKey(const Key('presenter-option-motion-switch')));
+        await tester.pumpAndSettle();
+
+        // Dismiss sheet.
+        await tester.tap(find.byKey(const Key('presenter-options-close')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('presenter-pointer-button')), findsNothing);
+        expect(find.byKey(const Key('presenter-nudge-pad')), findsOneWidget);
+
+        // Directional nudge buttons send clamped relative moves.
+        await tester.tap(find.byKey(const Key('presenter-nudge-right')));
+        await tester.pump(const Duration(milliseconds: 30));
+        await tester.tap(find.byKey(const Key('presenter-nudge-down')));
+        await tester.pump(const Duration(milliseconds: 30));
+
+        expect(client.moveCalls, hasLength(2));
+        expect(client.moveCalls[0]['dx'], PresenterPage.pointerNudgeStep);
+        expect(client.moveCalls[0]['dy'], 0.0);
+        expect(client.moveCalls[1]['dx'], 0.0);
+        expect(client.moveCalls[1]['dy'], PresenterPage.pointerNudgeStep);
+
+        // Re-entering PresenterPage preserves motion-disabled state.
+        await tester.pumpWidget(
+          wrap(
+            PresenterPage(
+              key: const ValueKey('reentered-presenter'),
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+              gyroStreamFactory: () => gyroStream.stream,
+              initialGyroAvailability: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('presenter-pointer-button')), findsNothing);
+        expect(find.byKey(const Key('presenter-nudge-pad')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'disabling Android volume-key navigation immediately calls setVolumeKeyIntercept(false), ignores volume keys, and persists across route re-entry',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        installChannelMocks(tester);
+        SharedPreferences.setMockInitialValues({});
+        AppLanguage.choice.value = 'en';
+        addTearDown(() => AppLanguage.choice.value = 'auto');
+
+        final client = _MockPresenterClient();
+
+        await tester.pumpWidget(
+          wrap(
+            PresenterPage(
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+              initialGyroAvailability: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Volume keys navigate slides'), findsOneWidget);
+
+        // Open Presenter Options sheet and turn off Android volume-key navigation.
+        await tester.tap(find.byKey(const Key('presenter-options-button')));
+        await tester.pumpAndSettle();
+
+        final volumeSwitch = find.byKey(
+          const Key('presenter-option-volume-switch'),
+        );
+        expect(volumeSwitch, findsOneWidget);
+
+        presenterChannelCalls.clear();
+        await tester.tap(volumeSwitch);
+        await tester.pumpAndSettle();
+
+        expect(
+          presenterChannelCalls.any(
+            (c) =>
+                c.method == 'setVolumeKeyIntercept' &&
+                c.arguments['enabled'] == false,
+          ),
+          isTrue,
+        );
+
+        // Close sheet.
+        await tester.tap(find.byKey(const Key('presenter-options-close')));
+        await tester.pumpAndSettle();
+
+        // Hint text is hidden and volume keys no longer advance slides.
+        expect(find.text('Volume keys navigate slides'), findsNothing);
+        await sendNativeVolumeKey(tester, 'down');
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(client.keyCalls, isEmpty);
+
+        // Re-entering PresenterPage restores disabled volume-key intercept.
+        presenterChannelCalls.clear();
+        await tester.pumpWidget(
+          wrap(
+            PresenterPage(
+              key: const ValueKey('reentered-android-presenter'),
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+              initialGyroAvailability: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final interceptCalls = presenterChannelCalls
+            .where((c) => c.method == 'setVolumeKeyIntercept')
+            .toList();
+        expect(interceptCalls, isNotEmpty);
+        expect(interceptCalls.last.arguments['enabled'], isFalse);
+
+        await sendNativeVolumeKey(tester, 'down');
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(client.keyCalls, isEmpty);
       },
     );
   });

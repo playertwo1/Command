@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Allowlisted keys sent by [PresenterPage] via `POST /api/v1/input/key`.
 abstract final class PresenterKeys {
@@ -28,6 +29,10 @@ abstract final class PresenterKeys {
 /// slideshow actions, elapsed timer, Android keep-awake + volume-key navigation,
 /// and hold-to-point gyroscope pointer.
 class PresenterPage extends StatefulWidget {
+  static const String motionPointerPrefKey = 'presenter.motionPointerEnabled';
+  static const String volumeKeysPrefKey = 'presenter.volumeKeysNavigateSlides';
+  static const double pointerNudgeStep = 36.0;
+
   final CommandClient? client;
   final SavedPc? initialPc;
   final List<SavedPc>? availablePcs;
@@ -71,6 +76,9 @@ class _PresenterPageState extends State<PresenterPage>
   bool _ownsTimerController = false;
   bool _ownsGyroController = false;
   bool _platformActive = false;
+  bool _motionPointerEnabled = true;
+  bool _volumeKeysNavigateSlides = true;
+  bool _nudgePadExpanded = false;
 
   @override
   void initState() {
@@ -127,8 +135,70 @@ class _PresenterPageState extends State<PresenterPage>
     }
 
     _activatePlatformControls();
+    unawaited(_loadPresenterPreferences());
     unawaited(_gyroController.probeAvailability());
     unawaited(_sessionCoordinator.bootstrapAndStartSession());
+  }
+
+  Future<void> _loadPresenterPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      final motionEnabled =
+          prefs.getBool(PresenterPage.motionPointerPrefKey) ?? true;
+      final volumeKeysEnabled =
+          prefs.getBool(PresenterPage.volumeKeysPrefKey) ?? true;
+      final changed =
+          _motionPointerEnabled != motionEnabled ||
+          _volumeKeysNavigateSlides != volumeKeysEnabled;
+      _gyroController.setMotionEnabled(motionEnabled);
+      if (_volumeKeysNavigateSlides != volumeKeysEnabled && _platformActive) {
+        unawaited(
+          _platformControls.setVolumeKeyIntercept(volumeKeysEnabled),
+        );
+      }
+      if (changed) {
+        setState(() {
+          _motionPointerEnabled = motionEnabled;
+          _volumeKeysNavigateSlides = volumeKeysEnabled;
+        });
+      }
+    } catch (_) {
+      // Widget tests or environments without SharedPreferences keep defaults.
+    }
+  }
+
+  Future<void> _persistBoolPreference(String key, bool value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(key, value);
+    } catch (_) {
+      // Keep UI responsive if SharedPreferences is unavailable.
+    }
+  }
+
+  void _setMotionPointerEnabled(bool enabled) {
+    if (_motionPointerEnabled == enabled) return;
+    setState(() {
+      _motionPointerEnabled = enabled;
+    });
+    _gyroController.setMotionEnabled(enabled);
+    unawaited(
+      _persistBoolPreference(PresenterPage.motionPointerPrefKey, enabled),
+    );
+  }
+
+  void _setVolumeKeysNavigateSlides(bool enabled) {
+    if (_volumeKeysNavigateSlides == enabled) return;
+    setState(() {
+      _volumeKeysNavigateSlides = enabled;
+    });
+    if (_platformActive) {
+      unawaited(_platformControls.setVolumeKeyIntercept(enabled));
+    }
+    unawaited(
+      _persistBoolPreference(PresenterPage.volumeKeysPrefKey, enabled),
+    );
   }
 
   @override
@@ -179,7 +249,9 @@ class _PresenterPageState extends State<PresenterPage>
     if (_platformActive) return;
     _platformActive = true;
     unawaited(_platformControls.setKeepScreenOn(true));
-    unawaited(_platformControls.setVolumeKeyIntercept(true));
+    unawaited(
+      _platformControls.setVolumeKeyIntercept(_volumeKeysNavigateSlides),
+    );
   }
 
   void _deactivatePlatformControls() {
@@ -191,7 +263,7 @@ class _PresenterPageState extends State<PresenterPage>
   }
 
   void _handleVolumeKey(PresenterVolumeKey key) {
-    if (!mounted || !_platformActive) return;
+    if (!mounted || !_platformActive || !_volumeKeysNavigateSlides) return;
     switch (key) {
       case PresenterVolumeKey.up:
         _sendSlideKey(PresenterKeys.previousSlide);
@@ -200,6 +272,132 @@ class _PresenterPageState extends State<PresenterPage>
         _sendSlideKey(PresenterKeys.nextSlide);
         break;
     }
+  }
+
+  void _sendPointerNudge(double dx, double dy) {
+    if (_sessionCoordinator.isInputBlocked) return;
+    final clampedDx = dx
+        .clamp(
+          -PresenterGyroController.maxAxisDelta,
+          PresenterGyroController.maxAxisDelta,
+        )
+        .toDouble();
+    final clampedDy = dy
+        .clamp(
+          -PresenterGyroController.maxAxisDelta,
+          PresenterGyroController.maxAxisDelta,
+        )
+        .toDouble();
+    unawaited(HapticFeedback.selectionClick());
+    _sessionCoordinator.sendMouseMove(clampedDx, clampedDy);
+  }
+
+  Future<void> _openPresenterOptionsSheet() async {
+    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final colors = CommandColors.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            tr('Opções do apresentador'),
+                            style: TextStyle(
+                              color: colors.foreground,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        AccessibleIconButton(
+                          key: const Key('presenter-options-close'),
+                          tooltip: tr('Fechar opções do apresentador'),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            color: colors.muted,
+                          ),
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    LabeledSwitchRow(
+                      switchKey: const Key('presenter-option-motion-switch'),
+                      label: tr('Ponteiro por movimento (giroscópio)'),
+                      labelStyle: TextStyle(
+                        color: colors.foreground,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      subtitle: Text(
+                        tr(
+                          'Permite apontar movendo o celular. Desative para usar apenas os botões direcionais.',
+                        ),
+                        style: TextStyle(
+                          color: colors.muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                      activeThumbColor: accent,
+                      value: _motionPointerEnabled,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      onChanged: (value) {
+                        _setMotionPointerEnabled(value);
+                        setSheetState(() {});
+                      },
+                    ),
+                    if (isAndroid) ...[
+                      Divider(color: colors.border, height: 16),
+                      LabeledSwitchRow(
+                        switchKey: const Key('presenter-option-volume-switch'),
+                        label: tr('Botões de volume navegam os slides'),
+                        labelStyle: TextStyle(
+                          color: colors.foreground,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        subtitle: Text(
+                          tr(
+                            'Desative para usar as teclas de volume no volume do sistema e do TalkBack.',
+                          ),
+                          style: TextStyle(
+                            color: colors.muted,
+                            fontSize: 12,
+                          ),
+                        ),
+                        activeThumbColor: accent,
+                        value: _volumeKeysNavigateSlides,
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        onChanged: (value) {
+                          _setVolumeKeysNavigateSlides(value);
+                          setSheetState(() {});
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   void _sendSlideKey(String key) {
@@ -298,7 +496,7 @@ class _PresenterPageState extends State<PresenterPage>
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.only(right: 8.0),
+                padding: const EdgeInsets.only(right: 4.0),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 124),
@@ -310,6 +508,16 @@ class _PresenterPageState extends State<PresenterPage>
                     ),
                   ),
                 ),
+              ),
+              AccessibleIconButton(
+                key: const Key('presenter-options-button'),
+                tooltip: tr('Opções do apresentador'),
+                icon: Icon(
+                  Icons.tune_rounded,
+                  color: colors.foreground,
+                  size: 20,
+                ),
+                onPressed: () => unawaited(_openPresenterOptionsSheet()),
               ),
             ],
           ),
@@ -387,22 +595,81 @@ class _PresenterPageState extends State<PresenterPage>
                           ListenableBuilder(
                             listenable: _gyroController,
                             builder: (context, _) {
-                              if (!_gyroController.isAvailable) {
-                                return const SizedBox.shrink();
-                              }
+                              final showGyroButton =
+                                  _gyroController.isAvailable &&
+                                  _motionPointerEnabled;
+                              final showNudgePad =
+                                  !showGyroButton || _nudgePadExpanded;
+
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 12),
-                                child: _GyroPointerButton(
-                                  key: const Key('presenter-pointer-button'),
-                                  enabled: !blocked,
-                                  isPointing: _gyroController.isPointing,
-                                  accent: accent,
-                                  onStartPointing: () {
-                                    if (blocked) return;
-                                    unawaited(HapticFeedback.selectionClick());
-                                    _gyroController.startPointing();
-                                  },
-                                  onStopPointing: _gyroController.stopPointing,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (showGyroButton)
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: _GyroPointerButton(
+                                              key: const Key(
+                                                'presenter-pointer-button',
+                                              ),
+                                              enabled: !blocked,
+                                              isPointing:
+                                                  _gyroController.isPointing,
+                                              accent: accent,
+                                              onStartPointing: () {
+                                                if (blocked) return;
+                                                unawaited(
+                                                  HapticFeedback.selectionClick(),
+                                                );
+                                                _gyroController.startPointing();
+                                              },
+                                              onStopPointing:
+                                                  _gyroController.stopPointing,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          AccessibleIconButton(
+                                            key: const Key(
+                                              'presenter-nudge-pad-toggle',
+                                            ),
+                                            tooltip: _nudgePadExpanded
+                                                ? tr(
+                                                    'Ocultar controle direcional do ponteiro',
+                                                  )
+                                                : tr(
+                                                    'Mostrar controle direcional do ponteiro',
+                                                  ),
+                                            toggled: _nudgePadExpanded,
+                                            icon: Icon(
+                                              Icons.gamepad_outlined,
+                                              color: _nudgePadExpanded
+                                                  ? accent
+                                                  : colors.foreground,
+                                            ),
+                                            onPressed: () {
+                                              setState(() {
+                                                _nudgePadExpanded =
+                                                    !_nudgePadExpanded;
+                                              });
+                                            },
+                                          ),
+                                        ],
+                                      ),
+                                    if (showNudgePad) ...[
+                                      if (showGyroButton)
+                                        const SizedBox(height: 8),
+                                      _PointerNudgePad(
+                                        key: const Key('presenter-nudge-pad'),
+                                        enabled: !blocked,
+                                        accent: accent,
+                                        onNudge: _sendPointerNudge,
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               );
                             },
@@ -428,7 +695,7 @@ class _PresenterPageState extends State<PresenterPage>
                                     ],
                                   ),
                           ),
-                          if (isAndroid) ...[
+                          if (isAndroid && _volumeKeysNavigateSlides) ...[
                             const SizedBox(height: 10),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -736,7 +1003,7 @@ class _SecondaryActionTile extends StatelessWidget {
       ),
     );
 
-    final surface = AccessibleSurface(
+    return AccessibleSurface(
       onTap: enabled ? onPressed : null,
       semanticLabel: semanticText,
       excludeSemantics: true,
@@ -746,18 +1013,6 @@ class _SecondaryActionTile extends StatelessWidget {
       focusBackgroundColor: colors.canvas,
       child: tileContent,
     );
-
-    if (!enabled) {
-      return Semantics(
-        container: true,
-        button: true,
-        enabled: false,
-        label: semanticText,
-        child: ExcludeSemantics(child: surface),
-      );
-    }
-
-    return surface;
   }
 }
 
@@ -979,7 +1234,7 @@ class _GyroPointerButtonState extends State<_GyroPointerButton> {
       ),
     );
 
-    final surface = AccessibleSurface(
+    return AccessibleSurface(
       onTap: enabled ? _handleAccessibleActivate : null,
       semanticLabel: semanticText,
       toggled: isPointing,
@@ -990,19 +1245,136 @@ class _GyroPointerButtonState extends State<_GyroPointerButton> {
       focusBackgroundColor: colors.canvas,
       child: buttonBody,
     );
+  }
+}
 
-    if (!enabled) {
-      return Semantics(
-        container: true,
-        button: true,
-        enabled: false,
-        toggled: isPointing,
-        label: semanticText,
-        child: ExcludeSemantics(child: surface),
-      );
-    }
+class _PointerNudgePad extends StatelessWidget {
+  final bool enabled;
+  final Color accent;
+  final void Function(double dx, double dy) onNudge;
 
-    return surface;
+  const _PointerNudgePad({
+    super.key,
+    required this.enabled,
+    required this.accent,
+    required this.onNudge,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
+    const step = PresenterPage.pointerNudgeStep;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.open_with_rounded,
+            size: 18,
+            color: enabled ? accent : colors.muted,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              tr('Mover ponteiro'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: colors.foreground,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          _PointerNudgeButton(
+            key: const Key('presenter-nudge-left'),
+            icon: Icons.keyboard_arrow_left_rounded,
+            semanticLabel: tr('Mover ponteiro para a esquerda'),
+            enabled: enabled,
+            accent: accent,
+            onPressed: () => onNudge(-step, 0),
+          ),
+          const SizedBox(width: 6),
+          _PointerNudgeButton(
+            key: const Key('presenter-nudge-up'),
+            icon: Icons.keyboard_arrow_up_rounded,
+            semanticLabel: tr('Mover ponteiro para cima'),
+            enabled: enabled,
+            accent: accent,
+            onPressed: () => onNudge(0, -step),
+          ),
+          const SizedBox(width: 6),
+          _PointerNudgeButton(
+            key: const Key('presenter-nudge-down'),
+            icon: Icons.keyboard_arrow_down_rounded,
+            semanticLabel: tr('Mover ponteiro para baixo'),
+            enabled: enabled,
+            accent: accent,
+            onPressed: () => onNudge(0, step),
+          ),
+          const SizedBox(width: 6),
+          _PointerNudgeButton(
+            key: const Key('presenter-nudge-right'),
+            icon: Icons.keyboard_arrow_right_rounded,
+            semanticLabel: tr('Mover ponteiro para a direita'),
+            enabled: enabled,
+            accent: accent,
+            onPressed: () => onNudge(step, 0),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PointerNudgeButton extends StatelessWidget {
+  final IconData icon;
+  final String semanticLabel;
+  final bool enabled;
+  final Color accent;
+  final VoidCallback onPressed;
+
+  const _PointerNudgeButton({
+    super.key,
+    required this.icon,
+    required this.semanticLabel,
+    required this.enabled,
+    required this.accent,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
+    return AccessibleSurface(
+      semanticLabel: semanticLabel,
+      excludeSemantics: true,
+      enableInkSplash: true,
+      minWidth: 44,
+      minHeight: 44,
+      borderRadius: BorderRadius.circular(10),
+      focusBackgroundColor: colors.surface,
+      onTap: enabled ? onPressed : null,
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: colors.elevated,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: colors.border),
+        ),
+        child: Opacity(
+          opacity: enabled ? 1.0 : 0.45,
+          child: Icon(icon, size: 22, color: accent),
+        ),
+      ),
+    );
   }
 }
 
@@ -1075,7 +1447,7 @@ class _SlideNavButton extends StatelessWidget {
       ),
     );
 
-    final surface = AccessibleSurface(
+    return AccessibleSurface(
       onTap: enabled ? onPressed : null,
       semanticLabel: semanticLabel,
       excludeSemantics: true,
@@ -1085,17 +1457,5 @@ class _SlideNavButton extends StatelessWidget {
       focusBackgroundColor: colors.canvas,
       child: buttonBody,
     );
-
-    if (!enabled) {
-      return Semantics(
-        container: true,
-        button: true,
-        enabled: false,
-        label: semanticLabel,
-        child: ExcludeSemantics(child: surface),
-      );
-    }
-
-    return surface;
   }
 }
