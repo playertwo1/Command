@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Net;
+using System.Threading;
+using System.Threading.Tasks;
 using Command.Auth;
 using Command.Lib;
 using Command.Services;
@@ -20,15 +22,18 @@ namespace Command.Controllers
         private readonly PairedDeviceCredentialStore _credentials;
         private readonly Func<string> _apiKeyProvider;
         private readonly IRemoteControlSessionService? _sessionService;
+        private readonly ConnectedDeviceRegistry? _deviceRegistry;
         private readonly Func<string> _lanIpProvider;
         private readonly Func<string> _pinProvider;
+        private readonly Func<string?> _tailscaleIpProvider;
 
         [ActivatorUtilitiesConstructor]
         public PairingController(
             ControlPairingTicketStore tickets,
             PairedDeviceCredentialStore credentials,
-            IRemoteControlSessionService? sessionService = null)
-            : this(tickets, credentials, ApiKeyProvider.GetKey, sessionService, NetworkInfo.GetLanIp, BridgeCertificateProvider.GetSha256Pin)
+            IRemoteControlSessionService? sessionService = null,
+            ConnectedDeviceRegistry? deviceRegistry = null)
+            : this(tickets, credentials, ApiKeyProvider.GetKey, sessionService, NetworkInfo.GetLanIp, BridgeCertificateProvider.GetSha256Pin, deviceRegistry, NetworkInfo.GetTailscaleIp)
         {
         }
 
@@ -38,14 +43,18 @@ namespace Command.Controllers
             Func<string> apiKeyProvider,
             IRemoteControlSessionService? sessionService = null,
             Func<string>? lanIpProvider = null,
-            Func<string>? pinProvider = null)
+            Func<string>? pinProvider = null,
+            ConnectedDeviceRegistry? deviceRegistry = null,
+            Func<string?>? tailscaleIpProvider = null)
         {
             _tickets = tickets;
             _credentials = credentials;
             _apiKeyProvider = apiKeyProvider;
             _sessionService = sessionService;
+            _deviceRegistry = deviceRegistry;
             _lanIpProvider = lanIpProvider ?? NetworkInfo.GetLanIp;
             _pinProvider = pinProvider ?? BridgeCertificateProvider.GetSha256Pin;
+            _tailscaleIpProvider = tailscaleIpProvider ?? NetworkInfo.GetTailscaleIp;
         }
 
         [Authorize(AuthenticationSchemes = "ApiKey")]
@@ -55,9 +64,11 @@ namespace Command.Controllers
             if (!IsLoopbackBrowserRequest()) return StatusCode(403);
 
             var lanIp = _lanIpProvider();
+            var rawTailscaleIp = _tailscaleIpProvider();
+            var tailscaleIp = string.IsNullOrWhiteSpace(rawTailscaleIp) ? null : rawTailscaleIp.Trim();
             var pin = _pinProvider();
             var issued = _tickets.IssueSession();
-            var uri = PairingInfo.BuildControlUri(lanIp, issued.Ticket, pin, PairingInfo.Port, PairingInfo.ControlPort);
+            var uri = PairingInfo.BuildControlUri(lanIp, issued.Ticket, pin, PairingInfo.Port, PairingInfo.ControlPort, tailscaleIp);
             var qrPngBase64 = Convert.ToBase64String(PairingInfo.BuildQrPng(uri));
 
             return Ok(new CreatePairingSessionResponse(
@@ -66,7 +77,8 @@ namespace Command.Controllers
                 issued.ExpiresAtUtc,
                 lanIp,
                 PairingInfo.Port,
-                PairingInfo.ControlPort));
+                PairingInfo.ControlPort,
+                tailscaleIp));
         }
 
         [Authorize(AuthenticationSchemes = "ApiKey")]
@@ -132,17 +144,43 @@ namespace Command.Controllers
         {
             var activeDeviceId = _sessionService?.ActiveSession?.DeviceId;
             var devices = _credentials.List()
-                .Select(r => new PairedDeviceDto(
-                    r.DeviceId,
-                    r.DeviceName,
-                    r.Platform,
-                    r.Role,
-                    r.CreatedAtUtc,
-                    r.LastSeenAtUtc,
-                    IsSessionActive: activeDeviceId is not null &&
-                        string.Equals(activeDeviceId, r.DeviceId, StringComparison.OrdinalIgnoreCase)))
+                .Select(r =>
+                {
+                    var state = _deviceRegistry?.GetDeviceState(r.DeviceId);
+                    return new PairedDeviceDto(
+                        r.DeviceId,
+                        r.DeviceName,
+                        r.Platform,
+                        r.Role,
+                        r.CreatedAtUtc,
+                        r.LastSeenAtUtc,
+                        IsSessionActive: activeDeviceId is not null &&
+                            string.Equals(activeDeviceId, r.DeviceId, StringComparison.OrdinalIgnoreCase),
+                        IsConnected: state is not null && state.ActiveConnections > 0,
+                        BatteryPercent: state?.Battery?.Percent,
+                        IsCharging: state?.Battery?.IsCharging);
+                })
                 .ToList();
             return Ok(devices);
+        }
+
+        [Authorize(AuthenticationSchemes = "ApiKey")]
+        [HttpPost("devices/{deviceId}/ring")]
+        [HttpPost("/api/pairing/devices/{deviceId}/ring")]
+        public async Task<IActionResult> RingDevice(string deviceId, CancellationToken cancellationToken = default)
+        {
+            if (!_credentials.TryGetById(deviceId, out _)) return NotFound();
+
+            if (_deviceRegistry is null || !await _deviceRegistry.RingDeviceAsync(deviceId, cancellationToken))
+            {
+                return Conflict(new
+                {
+                    error = "DEVICE_OFFLINE",
+                    message = L.T("O dispositivo não está conectado no momento."),
+                });
+            }
+
+            return Ok(new { ok = true, deviceId });
         }
 
         [Authorize(AuthenticationSchemes = "ApiKey")]
@@ -216,7 +254,8 @@ namespace Command.Controllers
         DateTimeOffset ExpiresAtUtc,
         string LanIp,
         int HttpPort,
-        int HttpsPort);
+        int HttpsPort,
+        string? TailscaleIp = null);
 
     public sealed record PairingSessionStatusResponse(
         string SessionId,
@@ -238,5 +277,8 @@ namespace Command.Controllers
         string Role,
         DateTimeOffset CreatedAtUtc,
         DateTimeOffset? LastSeenAtUtc,
-        bool IsSessionActive);
+        bool IsSessionActive,
+        bool IsConnected = false,
+        int? BatteryPercent = null,
+        bool? IsCharging = null);
 }

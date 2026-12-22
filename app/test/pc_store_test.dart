@@ -1,5 +1,6 @@
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/services/notification_mirroring_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
+    NotificationMirroringService.targetSyncOverride = null;
+  });
+
+  tearDown(() {
+    NotificationMirroringService.targetSyncOverride = null;
   });
 
   test('migra o PC único das versões antigas, com o deck guardado', () async {
@@ -95,6 +101,163 @@ void main() {
         ),
         isNull,
       );
+    },
+  );
+
+  test('SavedPc.fromJson migra perfis legados para lanIp ou tailscaleIp', () {
+    final lanPc = SavedPc.fromJson({
+      'id': 'pc-lan',
+      'name': 'Home-PC',
+      'ip': '192.168.1.25',
+      'port': '4787',
+    });
+    expect(lanPc.ip, '192.168.1.25');
+    expect(lanPc.lanIp, '192.168.1.25');
+    expect(lanPc.tailscaleIp, isNull);
+
+    final tsPc = SavedPc.fromJson({
+      'id': 'pc-ts',
+      'name': 'Remote-PC',
+      'ip': '100.88.12.34',
+      'port': '4787',
+    });
+    expect(tsPc.ip, '100.88.12.34');
+    expect(tsPc.lanIp, isNull);
+    expect(tsPc.tailscaleIp, '100.88.12.34');
+
+    final dualPc = SavedPc.fromJson({
+      'id': 'pc-dual',
+      'name': 'Dual-PC',
+      'ip': '100.88.12.34',
+      'lanIp': '192.168.1.25',
+      'tailscaleIp': '100.88.12.34',
+      'port': '4787',
+    });
+    expect(dualPc.lanIp, '192.168.1.25');
+    expect(dualPc.tailscaleIp, '100.88.12.34');
+  });
+
+  test(
+    'updateIpIfIdentityMatches e refreshAddressesIfIdentityMatches preservam slots LAN e Tailscale',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final pin = List.filled(64, 'c').join();
+      final pc = await PcStore.upsert(
+        ip: '192.168.1.20',
+        port: '4787',
+        lanIp: '192.168.1.20',
+        tailscaleIp: '100.70.1.5',
+        name: 'Gaming-PC',
+      );
+      await PcStore.setControlCredential(
+        pcId: pc.id,
+        deviceId: 'dev-1',
+        certificatePin: pin,
+        credential: 'cred-1',
+      );
+
+      // Troca para Tailscale preserva lanIp
+      final switchedToTs = await PcStore.updateIpIfIdentityMatches(
+        pcId: pc.id,
+        newIp: '100.70.1.9',
+        certPin: pin,
+      );
+      expect(switchedToTs, isTrue);
+      var loaded = (await PcStore.load()).single;
+      expect(loaded.ip, '100.70.1.9');
+      expect(loaded.lanIp, '192.168.1.20');
+      expect(loaded.tailscaleIp, '100.70.1.9');
+
+      // Volta para LAN (novo IP DHCP) preserva tailscaleIp
+      final switchedToLan = await PcStore.updateIpIfIdentityMatches(
+        pcId: pc.id,
+        newIp: '192.168.1.55',
+        certPin: pin,
+      );
+      expect(switchedToLan, isTrue);
+      loaded = (await PcStore.load()).single;
+      expect(loaded.ip, '192.168.1.55');
+      expect(loaded.lanIp, '192.168.1.55');
+      expect(loaded.tailscaleIp, '100.70.1.9');
+
+      // refreshAddressesIfIdentityMatches exige pin correspondente e não muda ip ativo
+      expect(
+        await PcStore.refreshAddressesIfIdentityMatches(
+          pcId: pc.id,
+          certPin: List.filled(64, 'f').join(),
+          tailscaleIp: '100.99.9.9',
+        ),
+        isFalse,
+      );
+      expect(
+        await PcStore.refreshAddressesIfIdentityMatches(
+          pcId: pc.id,
+          certPin: pin,
+          tailscaleIp: '100.70.1.12',
+        ),
+        isTrue,
+      );
+      loaded = (await PcStore.load()).single;
+      expect(loaded.ip, '192.168.1.55');
+      expect(loaded.lanIp, '192.168.1.55');
+      expect(loaded.tailscaleIp, '100.70.1.12');
+    },
+  );
+
+  test(
+    'sincroniza e limpa o alvo nativo em select, setControlCredential, updateIpIfIdentityMatches e remove',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final synced = <SavedPc?>[];
+      NotificationMirroringService.targetSyncOverride = (pc) async {
+        synced.add(pc);
+      };
+
+      final pcA = await PcStore.upsert(
+        ip: '192.168.1.10',
+        port: '4787',
+        apiKey: 'key-a',
+      );
+      expect(synced.last?.baseUrl, 'http://192.168.1.10:4787');
+
+      final pinA = List.filled(64, 'b').join();
+      await PcStore.setControlCredential(
+        pcId: pcA.id,
+        deviceId: 'dev-a',
+        certificatePin: pinA,
+        credential: 'cred-a',
+      );
+      expect(synced.last?.baseUrl, 'https://192.168.1.10:4788');
+      expect(synced.last?.controlCredential, 'cred-a');
+      expect(synced.last?.controlCertificatePin, pinA);
+
+      final updatedIp = await PcStore.updateIpIfIdentityMatches(
+        pcId: pcA.id,
+        newIp: '192.168.1.25',
+        certPin: pinA,
+      );
+      expect(updatedIp, isTrue);
+      expect(synced.last?.baseUrl, 'https://192.168.1.25:4788');
+      expect(synced.last?.controlCredential, 'cred-a');
+
+      final pcB = await PcStore.upsert(
+        ip: '192.168.1.30',
+        port: '4787',
+        apiKey: 'key-b',
+      );
+      expect(synced.last?.baseUrl, 'http://192.168.1.30:4787');
+
+      await PcStore.select(pcA);
+      expect(synced.last?.id, pcA.id);
+      expect(synced.last?.controlCredential, 'cred-a');
+
+      // Removing active PC switches to remaining PC B and syncs B.
+      await PcStore.remove(pcA.id);
+      expect(synced.last?.id, pcB.id);
+
+      // Removing last PC clears native target.
+      await PcStore.remove(pcB.id);
+      expect(synced.last, isNull);
     },
   );
 }

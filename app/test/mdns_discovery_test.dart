@@ -298,6 +298,83 @@ void main() {
       expect(candidates.toSet().length, equals(candidates.length)); // Sem duplicatas
     });
 
+    test('getCandidates emits mDNS -> lanIp -> tailscaleIp -> ip in strict deduplicated order', () async {
+      const pc = SavedPc(
+        id: 'pc-dual',
+        name: 'DualPC',
+        ip: '100.80.10.20',
+        lanIp: '192.168.1.20',
+        tailscaleIp: '100.80.10.20',
+        port: '4787',
+        controlCertificatePin: 'cert-123',
+      );
+
+      const discovered = [
+        DiscoveredCommandDevice(
+          name: 'DualPC',
+          ip: '192.168.1.55',
+          certPin: 'cert-123',
+        ),
+      ];
+
+      final service = ReconnectionFallbackService();
+      final candidates = await service.getCandidates(pc, discoveredDevices: discovered);
+
+      expect(candidates, equals(['192.168.1.55', '192.168.1.20', '100.80.10.20']));
+    });
+
+    test('falls back from Wi-Fi LAN to Tailscale and recovers back to LAN without erasing tailscaleIp', () async {
+      final pc = await PcStore.upsert(
+        name: 'HomePC',
+        ip: '192.168.1.20',
+        lanIp: '192.168.1.20',
+        tailscaleIp: '100.80.10.20',
+        port: '4787',
+      );
+      await PcStore.setControlCredential(
+        pcId: pc.id,
+        deviceId: 'dev-1',
+        certificatePin: 'cert-pin-home',
+        credential: 'cred-1',
+      );
+
+      // 1) Mobile data: mDNS empty, LAN unreachable (504), Tailscale responds 200
+      final mobileHttp = MockProbeHttpClient({
+        '192.168.1.20': 504,
+        '100.80.10.20': 200,
+      });
+      final mobileService = ReconnectionFallbackService(httpClient: mobileHttp);
+      final onMobilePc = (await PcStore.load()).single;
+      final resolvedTailscale = await mobileService.resolveWorkingAddress(
+        onMobilePc,
+        discoveredDevices: const [],
+      );
+
+      expect(resolvedTailscale, equals('100.80.10.20'));
+      var stored = (await PcStore.load()).single;
+      expect(stored.ip, equals('100.80.10.20'));
+      expect(stored.lanIp, equals('192.168.1.20'));
+      expect(stored.tailscaleIp, equals('100.80.10.20'));
+
+      // 2) Return to home Wi-Fi: LAN responds 200 and Tailscale is still preserved
+      final wifiHttp = MockProbeHttpClient({
+        '192.168.1.20': 200,
+        '100.80.10.20': 200,
+      });
+      final wifiService = ReconnectionFallbackService(httpClient: wifiHttp);
+      final resolvedLan = await wifiService.resolveWorkingAddress(
+        stored,
+        discoveredDevices: const [],
+      );
+
+      expect(resolvedLan, equals('192.168.1.20'));
+      expect(wifiHttp.requestedUris.first.host, equals('192.168.1.20'));
+      stored = (await PcStore.load()).single;
+      expect(stored.ip, equals('192.168.1.20'));
+      expect(stored.lanIp, equals('192.168.1.20'));
+      expect(stored.tailscaleIp, equals('100.80.10.20'));
+    });
+
     test('probeAddress targets /api/ping and accepts only 2xx responses', () async {
       final mockHttp = MockProbeHttpClient({
         '192.168.1.55': 200,
