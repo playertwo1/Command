@@ -679,41 +679,43 @@ class _ActionsPageState extends State<ActionsPage>
               ? null
               : AppBar(
                   title: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(tr('Ações')),
                       if (targetPc != null ||
                           overviewController.savedPcs.isNotEmpty)
-                        Semantics(
-                          button: true,
-                          label: tr('Alternar PC ativo'),
-                          child: InkWell(
-                            key: const ValueKey('actions_pc_switcher_button'),
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () => _openPcSwitcher(context),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      targetPc?.name ?? tr('Selecione um PC'),
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: theme.colorScheme.primary,
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                        AccessibleSurface(
+                          key: const ValueKey('actions_pc_switcher_button'),
+                          minWidth: 24,
+                          minHeight: 24,
+                          alignment: Alignment.centerLeft,
+                          borderRadius: BorderRadius.circular(8),
+                          enableInkSplash: true,
+                          semanticLabel: tr('Alternar PC ativo'),
+                          onTap: () => _openPcSwitcher(context),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    targetPc?.name ?? tr('Selecione um PC'),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.primary,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  const SizedBox(width: 2),
-                                  Icon(
-                                    Icons.keyboard_arrow_down,
-                                    size: 16,
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                ],
-                              ),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.keyboard_arrow_down,
+                                  size: 16,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ],
                             ),
                           ),
                         ),

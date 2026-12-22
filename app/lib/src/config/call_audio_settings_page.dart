@@ -191,7 +191,10 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? SectionStateView(
+              kind: SectionStateKind.loading,
+              title: tr('Carregando configurações de áudio em ligações…'),
+            )
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [

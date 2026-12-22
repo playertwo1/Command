@@ -967,7 +967,20 @@ void main() {
         expect(find.byType(AccessibleStatusRegion), findsOneWidget);
 
         // Section heading uses AccessibleSectionHeader with Semantics(header: true).
-        expect(find.byType(AccessibleSectionHeader), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.text('Apps permitidos'),
+            matching: find.byType(AccessibleSectionHeader),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.ancestor(
+            of: find.text('Acesso às notificações desativado'),
+            matching: find.byType(AccessibleSectionHeader),
+          ),
+          findsOneWidget,
+        );
         final headerSemantics = tester.getSemantics(find.text('Apps permitidos'));
         expect(headerSemantics.flagsCollection.isHeader, isTrue);
 

@@ -55,12 +55,13 @@ class IntegrationsClient {
   // ---- Discord ----
 
   /// Estado atual do Discord ou null se indisponível.
-  Future<DiscordState?> getDiscordState() async {
+  Future<DiscordState?> getDiscordState({bool throwOnError = false}) async {
     try {
       final response = await _transport.dio.get('/api/discord/state');
       return DiscordState.fromJson(Map<String, dynamic>.from(response.data as Map));
     } catch (e) {
       _transport.logWarning('getDiscordState', e);
+      if (throwOnError) rethrow;
       return null;
     }
   }
@@ -98,17 +99,16 @@ class IntegrationsClient {
   }
 
   /// Conecta ao Discord (abre o popup de autorização no PC na 1ª vez).
-  /// Lança [Exception] com mensagem legível em caso de erro.
+  /// Preserva [DioException] ou lança [StateError] com mensagem legível para `friendlyPcError`.
   Future<DiscordState> connectDiscord() async {
     try {
       final r = await _transport.dio.post('/api/discord/connect');
       return DiscordState.fromJson(Map<String, dynamic>.from(r.data as Map));
     } on DioException catch (e) {
-      final data = e.response?.data;
-      final msg = (data is Map && data['error'] != null)
-          ? '${data['error']}'
-          : tr('Falha ao conectar — o Discord está aberto no PC?');
-      throw Exception(msg);
+      _rethrowOrStateError(
+        e,
+        tr('Falha ao conectar — o Discord está aberto no PC?'),
+      );
     }
   }
 
@@ -135,12 +135,13 @@ class IntegrationsClient {
   // ---- OBS ----
 
   /// Estado do OBS ou null se indisponível.
-  Future<ObsState?> getObsState() async {
+  Future<ObsState?> getObsState({bool throwOnError = false}) async {
     try {
       final r = await _transport.dio.get('/api/obs/state');
       return ObsState.fromJson(Map<String, dynamic>.from(r.data as Map));
     } catch (e) {
       _transport.logWarning('getObsState', e);
+      if (throwOnError) rethrow;
       return null;
     }
   }
@@ -151,29 +152,29 @@ class IntegrationsClient {
         data: {'host': host, 'port': port, 'password': password});
   }
 
-  /// Conecta no OBS (obs-websocket). Lança [Exception] legível em caso de erro.
+  /// Conecta no OBS (obs-websocket). Preserva [DioException] ou lança [StateError] legível.
   Future<ObsState> connectObs() async {
     try {
       final r = await _transport.dio.post('/api/obs/connect');
       return ObsState.fromJson(Map<String, dynamic>.from(r.data as Map));
     } on DioException catch (e) {
-      final data = e.response?.data;
-      final msg = (data is Map && data['error'] != null)
-          ? '${data['error']}'
-          : tr('Falha ao conectar no OBS (obs-websocket ativo?)');
-      throw Exception(msg);
+      _rethrowOrStateError(
+        e,
+        tr('Falha ao conectar no OBS (obs-websocket ativo?)'),
+      );
     }
   }
 
   // ---- Tuya / Smart Life ----
 
   /// Estado do plugin: paired/connected/push + os dispositivos com status e funções.
-  Future<TuyaState?> getTuyaState() async {
+  Future<TuyaState?> getTuyaState({bool throwOnError = false}) async {
     try {
       final r = await _transport.dio.get('/api/tuya/state');
       return TuyaState.fromJson(Map<String, dynamic>.from(r.data as Map));
     } catch (e) {
       _transport.logWarning('getTuyaState', e);
+      if (throwOnError) rethrow;
       return null;
     }
   }
@@ -186,18 +187,18 @@ class IntegrationsClient {
       return TuyaPairingStartResult.fromJson(
           Map<String, dynamic>.from(r.data as Map));
     } on DioException catch (e) {
-      throw Exception(_tuyaError(e, tr('Falha ao gerar o QR de pareamento')));
+      _rethrowOrStateError(e, tr('Falha ao gerar o QR de pareamento'));
     }
   }
 
   /// Passo 2: chamar em laço. `false` = ainda não escaneado (não é erro).
-  /// Lança [Exception] quando o QR expirou (HTTP 410) e outro precisa ser gerado.
+  /// Preserva [DioException] quando o QR expirou (HTTP 410) e outro precisa ser gerado.
   Future<bool> pollTuyaPairing() async {
     try {
       final r = await _transport.dio.post('/api/tuya/pair/poll');
       return (r.data as Map)['scanned'] == true;
     } on DioException catch (e) {
-      throw Exception(_tuyaError(e, tr('Falha ao verificar o pareamento')));
+      _rethrowOrStateError(e, tr('Falha ao verificar o pareamento'));
     }
   }
 
@@ -207,7 +208,7 @@ class IntegrationsClient {
       final r = await _transport.dio.post('/api/tuya/devices/refresh');
       return TuyaState.fromJson(Map<String, dynamic>.from(r.data as Map));
     } on DioException catch (e) {
-      throw Exception(_tuyaError(e, tr('Falha ao atualizar os dispositivos')));
+      _rethrowOrStateError(e, tr('Falha ao atualizar os dispositivos'));
     }
   }
 
@@ -218,7 +219,7 @@ class IntegrationsClient {
       await _transport.dio.post('/api/tuya/command',
           data: {'deviceId': deviceId, 'code': code, 'value': value});
     } on DioException catch (e) {
-      throw Exception(_tuyaError(e, tr('Falha ao enviar o comando')));
+      _rethrowOrStateError(e, tr('Falha ao enviar o comando'));
     }
   }
 
@@ -228,12 +229,19 @@ class IntegrationsClient {
       final r = await _transport.dio.post('/api/tuya/revoke');
       return TuyaState.fromJson(Map<String, dynamic>.from(r.data as Map));
     } on DioException catch (e) {
-      throw Exception(_tuyaError(e, tr('Falha ao desvincular conta')));
+      _rethrowOrStateError(e, tr('Falha ao desvincular conta'));
     }
   }
 
-  static String _tuyaError(DioException e, String fallback) {
+  static Never _rethrowOrStateError(DioException e, String fallback) {
+    final status = e.response?.statusCode;
     final data = e.response?.data;
-    return (data is Map && data['error'] != null) ? '${data['error']}' : fallback;
+    if (e.response == null ||
+        status == 401 ||
+        status == 403 ||
+        (data is Map && data['error'] != null)) {
+      throw e;
+    }
+    throw StateError(fallback);
   }
 }

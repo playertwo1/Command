@@ -25,6 +25,7 @@ const Map<String, String> enConfig = {
   'Continue o login no navegador do PC.':
       'Finish signing in in the browser on the PC.',
   'Não foi possível falar com o PC.': 'Could not reach the PC.',
+  'Não foi possível carregar a integração': 'Could not load integration',
   'Como configurar': 'How to set up',
   'Endereço de retorno (Redirect URI)': 'Redirect URI',
   'Copiar': 'Copy',
@@ -170,6 +171,7 @@ const Map<String, String> enConfig = {
   'Ainda em OAuth2 → Redirects, adicione o endereço abaixo e Salve:':
       'Still in OAuth2 → Redirects, add the address below and Save:',
   'Redirect copiado.': 'Redirect copied.',
+  'Copiar endereço de redirecionamento {uri}': 'Copy redirect URI {uri}',
   'Cada usuário usa o próprio app — o RPC do Discord só libera o dono do app, sem precisar de aprovação. Não compartilhe o seu Secret.':
       'Each user uses their own app — Discord RPC only allows the app owner, with no approval needed. Do not share your Secret.',
   'Discord': 'Discord',
