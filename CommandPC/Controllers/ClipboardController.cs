@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using Command.Auth;
 using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -7,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Command.Controllers
 {
-    [Authorize(AuthenticationSchemes = "PairedDevice,ApiKey")]
+    [Authorize(Policy = AuthPolicies.FullControl, AuthenticationSchemes = "PairedDevice,ApiKey")]
     [ApiController]
     [Route("api/v1/clipboard")]
     public class ClipboardController : ControllerBase

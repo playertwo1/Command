@@ -62,6 +62,16 @@ void main() {
       RegExp(r'\blabelText\s*:\s*(?!null\b|""|\x27\x27)');
   final minTargetDimPattern =
       RegExp(r'\b(minWidth|minHeight)\s*:\s*([0-9]+(?:\.[0-9]+)?)');
+  final emptyBoxConstraintsPattern = RegExp(r'^BoxConstraints\s*\(\s*\)$');
+  final shrinkWrapPattern = RegExp(r'\bMaterialTapTargetSize\.shrinkWrap\b');
+  final minimumSizeZeroPattern =
+      RegExp(r'\bminimumSize\s*:\s*(?:const\s+)?Size\.zero\b');
+  final minimumSizeLiteralPattern = RegExp(
+    r'\bminimumSize\s*:\s*(?:const\s+)?Size\s*\(\s*([0-9]+(?:\.[0-9]+)?)\s*,\s*([0-9]+(?:\.[0-9]+)?)\s*,?\s*\)',
+  );
+  final minimumSizeSquarePattern = RegExp(
+    r'\bminimumSize\s*:\s*(?:const\s+)?Size\.square\s*\(\s*([0-9]+(?:\.[0-9]+)?)\s*,?\s*\)',
+  );
   final bareFullBodyLoaderPattern = RegExp(
     r'\bbody\s*:\s*[^,;]*?\bCenter\s*\(\s*child\s*:\s*(?:const\s+)?CircularProgressIndicator\s*\(\s*\)\s*\)',
     dotAll: true,
@@ -97,6 +107,55 @@ void main() {
         }
       }
     }
+
+    for (final widgetName in const ['AccessibleIconButton', 'IconButton']) {
+      final ignored = widgetName == 'IconButton'
+          ? const {'styleFrom'}
+          : const <String>{};
+      for (final call in findWidgetCalls(
+        source,
+        widgetName,
+        ignoredConstructors: ignored,
+      )) {
+        for (final bcCall in findWidgetCalls(call.snippet, 'BoxConstraints')) {
+          if (emptyBoxConstraintsPattern.hasMatch(bcCall.snippet)) {
+            violations.add(
+              '$filePath:${call.line} $widgetName uses empty BoxConstraints()',
+            );
+          }
+        }
+      }
+    }
+
+    for (final call in findWidgetCalls(source, 'styleFrom')) {
+      if (!shrinkWrapPattern.hasMatch(call.snippet)) continue;
+      if (minimumSizeZeroPattern.hasMatch(call.snippet)) {
+        violations.add(
+          '$filePath:${call.line} styleFrom pairs shrinkWrap with minimumSize: Size.zero',
+        );
+      }
+      for (final match in minimumSizeLiteralPattern.allMatches(call.snippet)) {
+        final rawW = match.group(1)!;
+        final rawH = match.group(2)!;
+        final w = double.tryParse(rawW);
+        final h = double.tryParse(rawH);
+        if (w != null && h != null && (h < 24 || (w > 0 && w < 24))) {
+          violations.add(
+            '$filePath:${call.line} styleFrom pairs shrinkWrap with undersized minimumSize: Size($rawW, $rawH)',
+          );
+        }
+      }
+      for (final match in minimumSizeSquarePattern.allMatches(call.snippet)) {
+        final rawSide = match.group(1)!;
+        final side = double.tryParse(rawSide);
+        if (side != null && side < 24) {
+          violations.add(
+            '$filePath:${call.line} styleFrom pairs shrinkWrap with undersized minimumSize: Size.square($rawSide)',
+          );
+        }
+      }
+    }
+
     return violations;
   }
 
@@ -212,6 +271,7 @@ void main() {
   final hasExcludeSemanticsTrue = RegExp(r'\bexcludeSemantics\s*:\s*true\b');
   final hasExcludingFalse = RegExp(r'\bexcluding\s*:\s*false\b');
   final hasNonNullOnTap = RegExp(r'\bonTap\s*:\s*(?!null\b)');
+  final hasButtonTrue = RegExp(r'\bbutton\s*:\s*true\b');
 
   List<String> findExcludedInteractiveViolations(
     String source,
@@ -235,6 +295,25 @@ void main() {
 
     for (final call in findWidgetCalls(source, 'Semantics')) {
       final args = topLevelArgs(call.snippet);
+      final hasAccessibleSurface =
+          findWidgetCalls(call.snippet, 'AccessibleSurface').isNotEmpty;
+
+      if (hasButtonTrue.hasMatch(args) &&
+          findWidgetCalls(call.snippet, 'Listener').isNotEmpty &&
+          !hasAccessibleSurface) {
+        violations.add(
+          '$fileLabel:${call.line} Semantics(button: true) wraps raw Listener without AccessibleSurface (use AccessibleSurface)',
+        );
+      }
+
+      if (findWidgetCalls(call.snippet, 'InkWell').isNotEmpty &&
+          !hasExcludeSemanticsTrue.hasMatch(args) &&
+          !hasAccessibleSurface) {
+        violations.add(
+          '$fileLabel:${call.line} Semantics wraps InkWell without excludeSemantics: true or AccessibleSurface (use AccessibleSurface)',
+        );
+      }
+
       if (!hasExcludeSemanticsTrue.hasMatch(args)) continue;
       if (!wrapsInteractiveControl(call.snippet)) continue;
       if (!hasNonNullOnTap.hasMatch(args)) {
@@ -344,6 +423,70 @@ Widget build() {
     expect(
       findExcludedInteractiveViolations(
         decorativeExcludeFixture,
+        'fixture.dart',
+      ),
+      isEmpty,
+    );
+
+    const semanticsButtonListenerFixture = '''
+Widget build() {
+  return Semantics(
+    button: true,
+    enabled: true,
+    label: 'Pointer',
+    child: Listener(
+      onPointerDown: (_) {},
+      child: const Text('Pointer'),
+    ),
+  );
+}
+''';
+    expect(
+      findExcludedInteractiveViolations(
+        semanticsButtonListenerFixture,
+        'fixture.dart',
+      ),
+      isNotEmpty,
+    );
+
+    const semanticsUnexcludedInkWellFixture = '''
+Widget build() {
+  return Semantics(
+    button: true,
+    enabled: true,
+    label: 'Next slide',
+    child: Material(
+      child: InkWell(
+        onTap: () {},
+        child: const Text('Next'),
+      ),
+    ),
+  );
+}
+''';
+    expect(
+      findExcludedInteractiveViolations(
+        semanticsUnexcludedInkWellFixture,
+        'fixture.dart',
+      ),
+      isNotEmpty,
+    );
+
+    const semanticsNonButtonListenerFixture = '''
+Widget build() {
+  return Semantics(
+    container: true,
+    label: 'Trackpad surface',
+    child: Listener(
+      onPointerDown: (_) {},
+      child: const SizedBox.expand(),
+    ),
+  );
+}
+''';
+    expect(
+      findExcludedInteractiveViolations(
+        semanticsNonButtonListenerFixture,
         'fixture.dart',
       ),
       isEmpty,
@@ -470,6 +613,120 @@ Widget build(BuildContext context) {
       );
       expect(
         findUndersizedTargets(syntheticValidTarget, 'synthetic.dart'),
+        isEmpty,
+      );
+
+      const syntheticEmptyIconButtonConstraints = '''
+Widget build(BuildContext context) {
+  return AccessibleIconButton(
+    tooltip: 'Close',
+    icon: const Icon(Icons.close, size: 18),
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints(),
+    onPressed: () {},
+  );
+}
+''';
+      const syntheticEmptyRawIconButtonConstraints = '''
+Widget build(BuildContext context) {
+  return IconButton(
+    tooltip: 'Close',
+    icon: const Icon(Icons.close, size: 18),
+    constraints: BoxConstraints(),
+    onPressed: () {},
+  );
+}
+''';
+      const syntheticShrinkWrapSizeZero = '''
+Widget build(BuildContext context) {
+  return TextButton.icon(
+    style: TextButton.styleFrom(
+      minimumSize: Size.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    onPressed: () {},
+    icon: const Icon(Icons.refresh, size: 16),
+    label: const Text('Retry'),
+  );
+}
+''';
+      const syntheticShrinkWrapUndersizedHeight = '''
+Widget build(BuildContext context) {
+  return TextButton(
+    style: TextButton.styleFrom(
+      minimumSize: const Size(24, 18),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    onPressed: () {},
+    child: const Text('Retry'),
+  );
+}
+''';
+      const syntheticShrinkWrapUndersizedWidth = '''
+Widget build(BuildContext context) {
+  return TextButton(
+    style: TextButton.styleFrom(
+      minimumSize: const Size(20, 32),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    onPressed: () {},
+    child: const Text('Retry'),
+  );
+}
+''';
+      const syntheticValidShrinkWrapAndMaxWidth = '''
+Widget build(BuildContext context) {
+  return ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 180),
+    child: TextButton.icon(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(24, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: () {},
+      icon: const Icon(Icons.refresh, size: 16),
+      label: const Text('Retry'),
+    ),
+  );
+}
+''';
+      expect(
+        findUndersizedTargets(
+          syntheticEmptyIconButtonConstraints,
+          'synthetic.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findUndersizedTargets(
+          syntheticEmptyRawIconButtonConstraints,
+          'synthetic.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findUndersizedTargets(syntheticShrinkWrapSizeZero, 'synthetic.dart'),
+        hasLength(1),
+      );
+      expect(
+        findUndersizedTargets(
+          syntheticShrinkWrapUndersizedHeight,
+          'synthetic.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findUndersizedTargets(
+          syntheticShrinkWrapUndersizedWidth,
+          'synthetic.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findUndersizedTargets(
+          syntheticValidShrinkWrapAndMaxWidth,
+          'synthetic.dart',
+        ),
         isEmpty,
       );
 

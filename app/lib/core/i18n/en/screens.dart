@@ -289,6 +289,7 @@ const Map<String, String> enScreens = {
   'Arraste travado. Toque para soltar o botão esquerdo': 'Drag locked. Tap to release left mouse button',
   'Clique do Meio': 'Middle Click',
   'Alternar Teclado': 'Toggle Keyboard',
+  'Falha ao enviar entrada de teclado': 'Failed to send keyboard input',
   'Clique Direito': 'Right Click',
   'Digite o texto para enviar ao PC...': 'Type text to send to the PC...',
   'Digite aqui — enviado em tempo real ao PC...': 'Type here — sent live to the PC...',
@@ -555,6 +556,9 @@ const Map<String, String> enScreens = {
   'Copiar para a área de transferência do PC': 'Copy to PC clipboard',
   'Pareie um PC e compartilhe o texto novamente.': 'Pair a PC and share the text again.',
   'Área de Transferência': 'Clipboard',
+  'Sincronização automática do PC': 'Automatic PC clipboard sync',
+  'Copia textos do PC automaticamente (senhas e textos > 64 KiB são ignorados)':
+      'Automatically copies PC text to this phone (passwords and text > 64 KiB are skipped)',
   'Envie ou traga texto sob demanda (até 64 KiB)': 'Send or pull text on demand (up to 64 KiB)',
   'Enviar área de transferência': 'Send clipboard',
   'Trazer do PC': 'Pull PC clipboard',
@@ -1081,6 +1085,20 @@ const Map<String, String> enScreens = {
   'Próximo slide': 'Next slide',
   'Próximo': 'Next',
   'Botões de volume navegam os slides': 'Volume keys navigate slides',
+  'Opções do apresentador': 'Presenter options',
+  'Fechar opções do apresentador': 'Close presenter options',
+  'Ponteiro por movimento (giroscópio)': 'Motion pointer (gyroscope)',
+  'Permite apontar movendo o celular. Desative para usar apenas os botões direcionais.':
+      'Lets you point by moving your phone. Turn off to use directional buttons only.',
+  'Desative para usar as teclas de volume no volume do sistema e do TalkBack.':
+      'Turn off to use hardware volume keys for system and TalkBack volume.',
+  'Mostrar controle direcional do ponteiro': 'Show directional pointer pad',
+  'Ocultar controle direcional do ponteiro': 'Hide directional pointer pad',
+  'Mover ponteiro': 'Move pointer',
+  'Mover ponteiro para cima': 'Move pointer up',
+  'Mover ponteiro para baixo': 'Move pointer down',
+  'Mover ponteiro para a esquerda': 'Move pointer left',
+  'Mover ponteiro para a direita': 'Move pointer right',
 
   // Share Push (PC -> Celular)
   'Arquivo recebido de {host}': 'File received from {host}',
@@ -1202,4 +1220,11 @@ const Map<String, String> enScreens = {
   'Desafixar snapshot': 'Unpin snapshot',
   'Fixar snapshot': 'Pin snapshot',
   'Excluir snapshot': 'Delete snapshot',
+
+  // Reachability & inline Wake-on-LAN
+  'Verificando': 'Checking',
+  'Acordar': 'Wake',
+  'Acordar (WoL)': 'Wake (WoL)',
+  'Acordando...': 'Waking...',
+  'Configurar WoL': 'Configure WoL',
 };

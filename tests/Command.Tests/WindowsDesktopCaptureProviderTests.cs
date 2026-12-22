@@ -1,13 +1,18 @@
 using System;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Command.Lib.Input;
 using Command.Models;
 using Command.Services;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Command.Tests
@@ -279,11 +284,239 @@ namespace Command.Tests
                 new Point(0, 476), logicalBounds, physicalSize, out _));
         }
 
+        [Fact]
+        public async Task DisplayCache_RepeatedGetDisplaysCapturesAndClicks_ReusesCachedSnapshotUntilInvalidated()
+        {
+            var backend = new FakeCaptureBackend();
+            var clock = new FakeTimeProvider();
+            using var provider = new WindowsDesktopCaptureProvider(backend, clock, TimeSpan.FromSeconds(2));
+
+            for (int i = 0; i < 10; i++)
+            {
+                var displays = provider.GetDisplays();
+                Assert.Single(displays);
+                Assert.NotNull(WindowsRemoteInputInjector.ResolveTargetDisplay(displays, "DISPLAY1"));
+                Assert.NotEqual(Rectangle.Empty, WindowsRemoteInputInjector.ComputeVirtualDesktopBounds(displays));
+                await provider.CapturePreviewAsync(1.0, 70, 720);
+            }
+
+            provider.CapturePrimaryScreen(out _, out _);
+
+            Assert.Equal(1, backend.GetDisplaysCallCount);
+        }
+
+        [Fact]
+        public async Task DisplayCache_InvalidatesOnDisplaySettingsChangedTtlUnknownDisplayAndCaptureFailure()
+        {
+            var display1 = new DisplayDescriptor(
+                new DisplayInfo { Id = "DISPLAY1", Index = 1, Name = "Monitor 1", IsPrimary = true, X = 0, Y = 0, Width = 1920, Height = 1080 },
+                new Rectangle(0, 0, 1920, 1080),
+                new Rectangle(0, 0, 1920, 1080));
+            var display2 = new DisplayDescriptor(
+                new DisplayInfo { Id = "DISPLAY2", Index = 2, Name = "Monitor 2", IsPrimary = false, X = 1920, Y = 0, Width = 2560, Height = 1440 },
+                new Rectangle(1920, 0, 2560, 1440),
+                new Rectangle(1920, 0, 2560, 1440));
+            var display3 = new DisplayDescriptor(
+                new DisplayInfo { Id = "DISPLAY3", Index = 3, Name = "Monitor 3", IsPrimary = false, X = -1920, Y = 0, Width = 1920, Height = 1080 },
+                new Rectangle(-1920, 0, 1920, 1080),
+                new Rectangle(-1920, 0, 1920, 1080));
+
+            var backend = new FakeCaptureBackend { Displays = new[] { display1 } };
+            var clock = new FakeTimeProvider();
+            using var provider = new WindowsDesktopCaptureProvider(backend, clock, TimeSpan.FromSeconds(2));
+
+            // 1. Initial warm-up
+            Assert.Single(provider.GetDisplays());
+            Assert.Equal(1, backend.GetDisplaysCallCount);
+
+            // 2. Within TTL -> still cached even if backend topology changed
+            backend.Displays = new[] { display1, display2 };
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.Single(provider.GetDisplays());
+            Assert.Equal(1, backend.GetDisplaysCallCount);
+
+            // 3. TTL expiry -> refreshes topology
+            clock.Advance(TimeSpan.FromSeconds(1.5));
+            Assert.Equal(2, provider.GetDisplays().Count);
+            Assert.Equal(2, backend.GetDisplaysCallCount);
+
+            // 4. DisplaySettingsChanged -> invalidates immediately
+            backend.Displays = new[] { display1 };
+            provider.NotifyDisplaySettingsChanged();
+            Assert.Single(provider.GetDisplays());
+            Assert.Equal(3, backend.GetDisplaysCallCount);
+
+            // 5. Unknown displayId lookup -> invalidates and refreshes once
+            backend.Displays = new[] { display1, display3 };
+            await provider.CapturePreviewAsync(1.0, 70, 720, "DISPLAY3");
+            Assert.Equal(4, backend.GetDisplaysCallCount);
+            Assert.Equal(new Rectangle(-1920, 0, 1920, 1080), backend.LastCapturedPhysicalBounds);
+
+            // 6. Capture failure -> invalidates cache for subsequent call
+            backend.OnCapture = () => throw new InvalidOperationException("Simulated device error");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => provider.CapturePreviewAsync(1.0, 70, 720));
+            backend.OnCapture = null;
+            Assert.Equal(2, provider.GetDisplays().Count);
+            Assert.Equal(5, backend.GetDisplaysCallCount);
+        }
+
+        [Fact]
+        public async Task StreamCapture_SingleWorkerTrip_CallsOpenInputDesktopOnceAndSkipsCheckSessionState()
+        {
+            var backend = new FakeCaptureBackend { UsePooledStreamBuffer = true };
+            var clock = new FakeTimeProvider();
+            var provider = new WindowsDesktopCaptureProvider(backend, clock, TimeSpan.FromSeconds(2));
+            var service = new ScreenStreamService(provider, NullLogger<ScreenStreamService>.Instance);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var output = new CountingFlushStream(targetFlushes: 5, cts);
+
+            await service.WriteStreamAsync(output, fps: 20, quality: 70, scale: 1.0, cts.Token, maxShortSide: 720);
+
+            Assert.Equal(5, output.FlushCount);
+            Assert.Equal(0, backend.CheckSessionStateCallCount);
+            Assert.Equal(5, backend.OpenInputDesktopCallCount);
+            Assert.Equal(5, backend.CaptureThreadIds.Count);
+            Assert.Equal(1, backend.GetDisplaysCallCount);
+            Assert.Equal(0, backend.BusyCloseViolations);
+            Assert.Equal(0, backend.InitialDesktopCloseViolations);
+            Assert.Equal(1, backend.OpenHandleCount);
+
+            string mjpeg = Encoding.ASCII.GetString(output.ToArray());
+            Assert.Contains("--frame", mjpeg);
+            Assert.Contains("Content-Type: image/jpeg", mjpeg);
+            Assert.Contains("Content-Length: 4", mjpeg);
+
+            provider.Dispose();
+            Assert.Equal(0, backend.OpenHandleCount);
+            Assert.Equal(1, backend.ReleaseCaptureResourcesCallCount);
+        }
+
+        [Fact]
+        public async Task StreamCapture_LockedAndNotInteractive_ReleaseDesktopHandleAndRecoverAutomatically()
+        {
+            var backend = new FakeCaptureBackend { UsePooledStreamBuffer = true };
+            using var provider = new WindowsDesktopCaptureProvider(backend);
+            IStreamingDesktopCaptureProvider streaming = provider;
+
+            // 1. Ready frame
+            using (var ready1 = await streaming.CaptureStreamFrameAsync(1.0, 70, 720, null))
+            {
+                Assert.Equal(DesktopSessionState.Ready, ready1.SessionState);
+                Assert.Equal(4, ready1.FrameBytes.Length);
+            }
+            int workerId = provider.WorkerThreadId!.Value;
+            Assert.Equal(1, backend.OpenHandleCount);
+            Assert.Equal(1, backend.OpenInputDesktopCallCount);
+
+            // 2. SessionLocked (ERROR_ACCESS_DENIED = 5)
+            backend.OpenDesktopError = 5;
+            using (var locked = await streaming.CaptureStreamFrameAsync(1.0, 70, 720, null))
+            {
+                Assert.Equal(DesktopSessionState.SessionLocked, locked.SessionState);
+                Assert.True(locked.FrameBytes.IsEmpty);
+            }
+            Assert.Equal(0, backend.OpenHandleCount);
+            Assert.Equal(backend.InitialDesktopHandle, backend.CurrentBoundDesktop);
+
+            // 3. NotInteractive (other Win32 error)
+            backend.OpenDesktopError = 2;
+            using (var nonInteractive = await streaming.CaptureStreamFrameAsync(1.0, 70, 720, null))
+            {
+                Assert.Equal(DesktopSessionState.NotInteractive, nonInteractive.SessionState);
+                Assert.True(nonInteractive.FrameBytes.IsEmpty);
+            }
+            Assert.Equal(0, backend.OpenHandleCount);
+
+            // 4. Recovery back to Ready on same worker thread
+            backend.OpenDesktopError = 0;
+            using (var ready2 = await streaming.CaptureStreamFrameAsync(1.0, 70, 720, null))
+            {
+                Assert.Equal(DesktopSessionState.Ready, ready2.SessionState);
+                Assert.Equal(4, ready2.FrameBytes.Length);
+            }
+            Assert.Equal(workerId, provider.WorkerThreadId);
+            Assert.Equal(0, backend.BusyCloseViolations);
+            Assert.Equal(0, backend.InitialDesktopCloseViolations);
+            Assert.Equal(1, backend.OpenHandleCount);
+            Assert.Equal(4, backend.OpenInputDesktopCallCount);
+        }
+
+        [Fact]
+        public async Task StreamCapture_SteadyState_KeepsManagedAllocationsLowAndSkipsDisplayReenumeration()
+        {
+            var backend = new FakeCaptureBackend { UsePooledStreamBuffer = true };
+            var clock = new FakeTimeProvider();
+            using var provider = new WindowsDesktopCaptureProvider(backend, clock, TimeSpan.FromSeconds(2));
+            IStreamingDesktopCaptureProvider streaming = provider;
+
+            // Warm-up
+            for (int i = 0; i < 5; i++)
+            {
+                using var warmup = await streaming.CaptureStreamFrameAsync(1.0, 70, 720, null);
+                Assert.Equal(DesktopSessionState.Ready, warmup.SessionState);
+            }
+
+            const int iterations = 50;
+            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < iterations; i++)
+            {
+                using var result = await streaming.CaptureStreamFrameAsync(1.0, 70, 720, null);
+                Assert.Equal(DesktopSessionState.Ready, result.SessionState);
+                Assert.Equal(4, result.FrameBytes.Length);
+            }
+            long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+            double bytesPerFrame = (double)(allocatedAfter - allocatedBefore) / iterations;
+
+            Assert.Equal(1, backend.GetDisplaysCallCount);
+            Assert.Equal(5 + iterations, backend.OpenInputDesktopCallCount);
+            Assert.True(bytesPerFrame < 4096, $"Expected < 4096 bytes/frame on caller thread, got {bytesPerFrame:F1} bytes/frame");
+        }
+
+        private sealed class CountingFlushStream : MemoryStream
+        {
+            private readonly int _targetFlushes;
+            private readonly CancellationTokenSource _cts;
+
+            public CountingFlushStream(int targetFlushes, CancellationTokenSource cts)
+            {
+                _targetFlushes = targetFlushes;
+                _cts = cts;
+            }
+
+            public int FlushCount { get; private set; }
+
+            public override Task FlushAsync(CancellationToken cancellationToken)
+            {
+                FlushCount++;
+                if (FlushCount >= _targetFlushes)
+                {
+                    _cts.Cancel();
+                }
+                return Task.CompletedTask;
+            }
+        }
+
+        private sealed class FakeTimeProvider : TimeProvider
+        {
+            private long _ticks;
+
+            public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+            public override long GetTimestamp() => Volatile.Read(ref _ticks);
+
+            public void Advance(TimeSpan delta) => Interlocked.Add(ref _ticks, delta.Ticks);
+        }
+
         private sealed class FakeCaptureBackend : IDesktopCaptureBackend
         {
             private readonly object _handleLock = new();
             private readonly HashSet<IntPtr> _openHandles = new();
             private long _nextHandle = 100;
+            private int _getDisplaysCallCount;
+            private int _openInputDesktopCallCount;
+            private int _checkSessionStateCallCount;
+            private int _releaseCaptureResourcesCallCount;
 
             public IntPtr InitialDesktopHandle { get; } = new(1);
             public IntPtr CurrentBoundDesktop { get; private set; } = new(1);
@@ -291,7 +524,13 @@ namespace Command.Tests
             public int OpenDesktopError { get; set; }
             public int BusyCloseViolations { get; private set; }
             public int InitialDesktopCloseViolations { get; private set; }
+            public bool UsePooledStreamBuffer { get; set; }
             public Action? OnCapture { get; set; }
+
+            public int GetDisplaysCallCount => Volatile.Read(ref _getDisplaysCallCount);
+            public int OpenInputDesktopCallCount => Volatile.Read(ref _openInputDesktopCallCount);
+            public int CheckSessionStateCallCount => Volatile.Read(ref _checkSessionStateCallCount);
+            public int ReleaseCaptureResourcesCallCount => Volatile.Read(ref _releaseCaptureResourcesCallCount);
 
             public ConcurrentQueue<int> CaptureThreadIds { get; } = new();
             public ConcurrentQueue<bool> CaptureThreadIsBackground { get; } = new();
@@ -319,14 +558,23 @@ namespace Command.Tests
             public Rectangle LastCapturedLogicalBounds { get; private set; }
             public Rectangle LastCapturedPhysicalBounds { get; private set; }
 
-            public DesktopSessionState CheckSessionState() => SessionState;
+            public DesktopSessionState CheckSessionState()
+            {
+                Interlocked.Increment(ref _checkSessionStateCallCount);
+                return SessionState;
+            }
 
-            public IReadOnlyList<DisplayDescriptor> GetDisplays() => Displays;
+            public IReadOnlyList<DisplayDescriptor> GetDisplays()
+            {
+                Interlocked.Increment(ref _getDisplaysCallCount);
+                return Displays;
+            }
 
             public IntPtr GetCurrentThreadDesktop() => InitialDesktopHandle;
 
             public IntPtr OpenInputDesktop(uint desiredAccess, out int win32Error)
             {
+                Interlocked.Increment(ref _openInputDesktopCallCount);
                 if (OpenDesktopError != 0)
                 {
                     win32Error = OpenDesktopError;
@@ -381,6 +629,34 @@ namespace Command.Tests
                 CaptureThreadIsBackground.Enqueue(Thread.CurrentThread.IsBackground);
                 CaptureThreadIsThreadPool.Enqueue(Thread.CurrentThread.IsThreadPoolThread);
                 return new CapturedFrame(new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 }, physicalBounds.Width, physicalBounds.Height);
+            }
+
+            public PooledCapturedFrame CapturePooledFromBoundDesktop(Rectangle logicalBounds, Rectangle physicalBounds, double scale, int? quality, int maxShortSide)
+            {
+                if (!UsePooledStreamBuffer)
+                {
+                    var frame = CaptureFromBoundDesktop(logicalBounds, physicalBounds, scale, quality, maxShortSide);
+                    return new PooledCapturedFrame(frame.Bytes, frame.Bytes.Length, frame.Width, frame.Height, ReturnToPool: false);
+                }
+
+                OnCapture?.Invoke();
+                LastCapturedLogicalBounds = logicalBounds;
+                LastCapturedPhysicalBounds = physicalBounds;
+                CaptureThreadIds.Enqueue(Environment.CurrentManagedThreadId);
+                CaptureThreadIsBackground.Enqueue(Thread.CurrentThread.IsBackground);
+                CaptureThreadIsThreadPool.Enqueue(Thread.CurrentThread.IsThreadPoolThread);
+
+                byte[] rented = ArrayPool<byte>.Shared.Rent(4);
+                rented[0] = 0xFF;
+                rented[1] = 0xD8;
+                rented[2] = 0xFF;
+                rented[3] = 0xD9;
+                return new PooledCapturedFrame(rented, 4, physicalBounds.Width, physicalBounds.Height, ReturnToPool: true);
+            }
+
+            public void ReleaseCaptureResources()
+            {
+                Interlocked.Increment(ref _releaseCaptureResourcesCallCount);
             }
         }
     }

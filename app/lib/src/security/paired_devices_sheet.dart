@@ -646,40 +646,37 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
     required Color activeFg,
   }) {
     final colors = CommandColors.of(context);
-    return Semantics(
-      button: true,
+    return AccessibleSurface(
+      key: Key('role_option_${device.deviceId}_$wireValue'),
+      semanticLabel: label,
       selected: selected,
-      enabled: !isBusy,
-      label: label,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: Key('role_option_${device.deviceId}_$wireValue'),
+      excludeSemantics: true,
+      enableInkSplash: true,
+      borderRadius: BorderRadius.circular(7),
+      focusBackgroundColor: colors.elevated,
+      onTap: isBusy ? null : () => _handleChangeRole(device, wireValue),
+      child: AnimatedContainer(
+        width: double.infinity,
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? activeBg : Colors.transparent,
           borderRadius: BorderRadius.circular(7),
-          onTap: isBusy ? null : () => _handleChangeRole(device, wireValue),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            decoration: BoxDecoration(
-              color: selected ? activeBg : Colors.transparent,
-              borderRadius: BorderRadius.circular(7),
-              border: Border.all(
-                color: selected ? activeBorder : Colors.transparent,
-              ),
-            ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: selected
-                    ? activeFg
-                    : colors.muted.withValues(alpha: isBusy ? 0.5 : 1.0),
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
+          border: Border.all(
+            color: selected ? activeBorder : Colors.transparent,
+          ),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: selected
+                ? activeFg
+                : colors.muted.withValues(alpha: isBusy ? 0.5 : 1.0),
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
       ),

@@ -382,7 +382,7 @@ class PcOverviewController extends ChangeNotifier {
     final activePc = _currentPc;
     if (sr != null && activePc != null) {
       var targetIp = activePc.ip;
-      if (!kIsWeb && !sr.isRevoked.value) {
+      if (!kIsWeb && !sr.isRevoked.value && !sr.isCertMismatch.value) {
         try {
           final resolvedIp =
               await _fallbackService.resolveWorkingAddress(activePc);

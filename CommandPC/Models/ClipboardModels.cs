@@ -18,4 +18,10 @@ namespace Command.Models
         bool Success,
         int ByteLength,
         bool OpenedUrl);
+
+    public sealed record ClipboardUpdatePayload(
+        string Text,
+        int ByteLength,
+        string ContentHash,
+        DateTimeOffset TimestampUtc);
 }
