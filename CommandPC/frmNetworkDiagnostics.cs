@@ -86,7 +86,7 @@ namespace Command
 
             _copySummaryButton.Text = L.Ui("Copiar resumo de suporte");
             _copySummaryButton.Enabled = false;
-            _copySummaryButton.Click += (_, _) => CopySupportSummary();
+            _copySummaryButton.Click += async (_, _) => await CopySupportSummaryAsync();
 
             _closeButton.Text = L.Ui("Fechar");
             _closeButton.Click += (_, _) => Close();
@@ -215,12 +215,17 @@ namespace Command
             }
         }
 
-        private void CopySupportSummary()
+        private async Task CopySupportSummaryAsync()
         {
-            if (_lastReport == null) return;
+            var report = _lastReport;
+            if (report == null) return;
+
+            _copySummaryButton.Enabled = false;
             try
             {
-                var summary = _service.FormatSanitizedSupportSummary(_lastReport);
+                var summary = await Task.Run(() => _service.FormatSanitizedSupportSummary(report));
+                if (IsDisposed) return;
+
                 Clipboard.SetText(summary);
                 MessageBox.Show(
                     this,
@@ -233,6 +238,7 @@ namespace Command
             catch (Exception ex)
             {
                 Lib.Log.Debug(ex, "frmNetworkDiagnostics: falha ao copiar resumo de suporte");
+                if (IsDisposed) return;
                 MessageBox.Show(
                     this,
                     L.Ui("Não foi possível copiar o resumo: {error}", ("error", ex.Message)),
@@ -241,6 +247,13 @@ namespace Command
                     MessageBoxIcon.Warning);
             }
 #pragma warning restore CA1031
+            finally
+            {
+                if (!IsDisposed)
+                {
+                    _copySummaryButton.Enabled = _lastReport != null;
+                }
+            }
         }
     }
 }
