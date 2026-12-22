@@ -445,5 +445,206 @@ void main() {
       verify(() => client.getClipboardText()).called(1);
       expect(mockDeviceClipboard, 'Copied on Windows');
     });
+
+    testWidgets(
+      'ActionsPage auto clipboard sync switch persists across restarts and gates ReceiveClipboardUpdate',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final invokedHubCalls = <(String, List<Object>)>[];
+        final signalR = SignalRService(
+          isConnectedOverride: () => true,
+          invokeOverride: (method, args) async {
+            invokedHubCalls.add((method, args));
+          },
+        );
+        signalR.connectionStatus.value = 'Connected';
+
+        when(() => client.getClipboardText()).thenAnswer(
+          (_) async => const ClipboardPayload(
+            hasText: true,
+            text: 'manual-pull-still-works',
+            byteLength: 23,
+          ),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ActionsPage(
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+              signalRService: signalR,
+              client: client,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final switchFinder = find.byKey(
+          const Key('home-auto-clipboard-sync-switch'),
+        );
+        await tester.scrollUntilVisible(
+          switchFinder,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        // Disabled by default
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+
+        // Incoming event while disabled does nothing
+        final ignored = await signalR.handleReceiveClipboardUpdate([
+          {
+            'text': 'should-not-write',
+            'byteLength': 16,
+            'contentHash': 'hash-ignored',
+            'timestampUtc': '2026-12-22T08:00:00Z',
+          },
+        ]);
+        expect(ignored, isFalse);
+        expect(mockDeviceClipboard, isNull);
+
+        // Enable switch -> persists and notifies hub
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+        expect(signalR.autoClipboardSyncEnabled.value, isTrue);
+        expect(
+          invokedHubCalls.any(
+            (call) =>
+                call.$1 == 'SetClipboardAutoSync' &&
+                call.$2.length == 1 &&
+                call.$2.first == true,
+          ),
+          isTrue,
+        );
+
+        // Incoming event while enabled writes to phone clipboard
+        final applied = await signalR.handleReceiveClipboardUpdate([
+          {
+            'text': 'https://command.dev/copied-on-pc',
+            'byteLength': 32,
+            'contentHash': 'hash-1',
+            'timestampUtc': '2026-12-22T08:00:01Z',
+          },
+        ]);
+        expect(applied, isTrue);
+        expect(mockDeviceClipboard, 'https://command.dev/copied-on-pc');
+
+        // Simulate app restart with a fresh SignalRService instance
+        final restartedSignalR = SignalRService();
+        restartedSignalR.connectionStatus.value = 'Connected';
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ActionsPage(
+              key: const ValueKey('restarted-actions-page'),
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+              signalRService: restartedSignalR,
+              client: client,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          switchFinder,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        // Persisted as enabled across restart
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+        expect(restartedSignalR.autoClipboardSyncEnabled.value, isTrue);
+
+        // Disable switch -> stops auto clipboard writes, manual pull still works
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+
+        final afterDisable = await restartedSignalR.handleReceiveClipboardUpdate([
+          {
+            'text': 'should-be-blocked-after-disable',
+            'byteLength': 31,
+            'contentHash': 'hash-2',
+            'timestampUtc': '2026-12-22T08:00:02Z',
+          },
+        ]);
+        expect(afterDisable, isFalse);
+        expect(mockDeviceClipboard, 'https://command.dev/copied-on-pc');
+
+        await tester.tap(find.byKey(const Key('home-pull-clipboard-button')));
+        await tester.pumpAndSettle();
+        expect(mockDeviceClipboard, 'manual-pull-still-works');
+      },
+    );
+  });
+
+  group('SignalRService ReceiveClipboardUpdate', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    test('deduplicates consecutive identical hashes and rejects oversized payloads', () async {
+      final written = <String>[];
+      final signalR = SignalRService()
+        ..clipboardWriter = (text) async => written.add(text);
+
+      await signalR.setAutoClipboardSyncEnabled(true);
+
+      final first = await signalR.handleReceiveClipboardUpdate([
+        {
+          'text': 'hello from PC',
+          'byteLength': 13,
+          'contentHash': 'abc123',
+          'timestampUtc': '2026-12-22T08:00:00Z',
+        },
+      ]);
+      expect(first, isTrue);
+      expect(written, ['hello from PC']);
+
+      // Consecutive duplicate hash is skipped
+      final duplicate = await signalR.handleReceiveClipboardUpdate([
+        {
+          'text': 'hello from PC',
+          'byteLength': 13,
+          'contentHash': 'ABC123',
+          'timestampUtc': '2026-12-22T08:00:01Z',
+        },
+      ]);
+      expect(duplicate, isFalse);
+      expect(written, ['hello from PC']);
+
+      // Oversized payload (> 64 KiB) is silently skipped
+      final oversized = await signalR.handleReceiveClipboardUpdate([
+        {
+          'text': 'x' * (kMaxClipboardUtf8Bytes + 1),
+          'byteLength': kMaxClipboardUtf8Bytes + 1,
+          'contentHash': 'oversized-hash',
+          'timestampUtc': '2026-12-22T08:00:02Z',
+        },
+      ]);
+      expect(oversized, isFalse);
+      expect(written, ['hello from PC']);
+
+      // Different payload is applied
+      final second = await signalR.handleReceiveClipboardUpdate([
+        {
+          'text': 'second copy',
+          'byteLength': 11,
+          'contentHash': 'def456',
+          'timestampUtc': '2026-12-22T08:00:03Z',
+        },
+      ]);
+      expect(second, isTrue);
+      expect(written, ['hello from PC', 'second copy']);
+    });
   });
 }

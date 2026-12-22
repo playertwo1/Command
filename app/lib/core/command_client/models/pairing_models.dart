@@ -6,6 +6,10 @@ class PairingSession {
   final String lanIp;
   final int httpPort;
   final int httpsPort;
+  final String? tailscaleIp;
+  final String pin;
+  final String certificateCheckCode;
+  final String pairingUri;
 
   const PairingSession({
     required this.sessionId,
@@ -14,6 +18,10 @@ class PairingSession {
     required this.lanIp,
     required this.httpPort,
     required this.httpsPort,
+    this.tailscaleIp,
+    this.pin = '',
+    this.certificateCheckCode = '',
+    this.pairingUri = '',
   });
 
   factory PairingSession.fromJson(Map<String, dynamic> json) {
@@ -27,6 +35,10 @@ class PairingSession {
       lanIp: json['lanIp']?.toString() ?? '',
       httpPort: (json['httpPort'] as num?)?.toInt() ?? 4787,
       httpsPort: (json['httpsPort'] as num?)?.toInt() ?? 4788,
+      tailscaleIp: json['tailscaleIp']?.toString(),
+      pin: json['pin']?.toString() ?? '',
+      certificateCheckCode: json['certificateCheckCode']?.toString() ?? '',
+      pairingUri: json['pairingUri']?.toString() ?? '',
     );
   }
 }

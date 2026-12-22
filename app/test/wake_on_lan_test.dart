@@ -6,6 +6,7 @@ import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/pc_dashboard_card.dart';
 import 'package:command/src/home/pc_overview_controller.dart';
 import 'package:command/src/power/wake_info_provisioner.dart';
+import 'package:command/src/power/wake_on_lan_section.dart';
 import 'package:command/src/services/android_background_bridge.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
@@ -587,6 +588,49 @@ void main() {
           sentPackets.single,
           WakeOnLanService.buildMagicPacket('02:44:55:66:77:88'),
         );
+      },
+    );
+  });
+
+  group('WakeConfigSummaryCard Touch Targets', () {
+    testWidgets(
+      'wol-configure-icon measures at least 48x48dp and invokes onConfigure',
+      (tester) async {
+        var tapped = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: WakeConfigSummaryCard(
+                  config: const WakeOnLanConfig(
+                    macAddress: '02:44:55:66:77:88',
+                    broadcastIp: '192.168.1.255',
+                    wolPort: 9,
+                    interfaceType: 'ethernet',
+                  ),
+                  effectivePcName: 'Workstation',
+                  isDisabled: false,
+                  onConfigure: () => tapped++,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+
+        final iconFinder = find.byKey(const ValueKey('wol-configure-icon'));
+        expect(iconFinder, findsOneWidget);
+        final size = tester.getSize(iconFinder);
+        expect(size.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+        expect(size.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+
+        await tester.tap(iconFinder);
+        await tester.pump();
+        expect(tapped, 1);
       },
     );
   });

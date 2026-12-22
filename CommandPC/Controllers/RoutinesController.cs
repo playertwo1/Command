@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Command.Auth;
 using Command.Models;
 using Command.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Command.Controllers
@@ -52,6 +54,7 @@ namespace Command.Controllers
         /// Retorna 400 BadRequest caso algum passo viole a política de segurança.
         /// </summary>
         [HttpPost]
+        [Authorize(Policy = AuthPolicies.FullControl)]
         public ActionResult<RoutineDefinitionDto> SaveCustomRoutine([FromBody] RoutineDefinitionDto routine)
         {
             try
@@ -75,6 +78,7 @@ namespace Command.Controllers
         /// Remove uma rotina personalizada ou predefinida (preset).
         /// </summary>
         [HttpDelete("{id}")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
         public IActionResult DeleteCustomRoutine(string id)
         {
             var routine = _routineService.GetRoutine(id);
@@ -96,13 +100,14 @@ namespace Command.Controllers
         /// Executa uma rotina encadeada passo a passo sequencialmente com confirmação explícita.
         /// </summary>
         [HttpPost("{id}/execute")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
         public async Task<ActionResult<RoutineExecutionResponse>> ExecuteRoutine(
             string id,
             [FromQuery] bool confirmed = true,
-            [FromHeader(Name = "X-Device-Id")] string? deviceId = null,
             CancellationToken ct = default)
         {
-            var result = await _routineService.ExecuteRoutineAsync(id, confirmed, deviceId, ct);
+            var callerId = CallerIdentityHelper.GetAuditCallerId(User);
+            var result = await _routineService.ExecuteRoutineAsync(id, confirmed, callerId, ct);
             return Ok(result);
         }
 
@@ -119,6 +124,7 @@ namespace Command.Controllers
         /// Atualiza as configurações e URL do webhook de notificação.
         /// </summary>
         [HttpPost("webhook")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
         public ActionResult<WebhookConfigDto> UpdateWebhookConfig([FromBody] WebhookUpdateConfigRequest request)
         {
             var updated = _webhookService.UpdateConfig(

@@ -2014,7 +2014,7 @@ void main() {
     );
 
     testWidgets('pinching TrackpadSurface zooms, maps zoomed direct taps accurately, and resets via 100% chip', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(600, 600));
+      await tester.binding.setSurfaceSize(const Size(640, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final dummyJpeg = base64Decode(
@@ -2952,5 +2952,151 @@ void main() {
         isTrue,
       );
     });
+  });
+
+  group('TrackpadAppBar Responsive Breakpoint & 48dp Touch Targets', () {
+    const multiDisplays = [
+      DisplayInfo(
+        id: 'DISPLAY1',
+        name: 'Monitor 1',
+        index: 1,
+        isPrimary: true,
+        width: 1920,
+        height: 1080,
+      ),
+      DisplayInfo(
+        id: 'DISPLAY2',
+        name: 'Monitor 2',
+        index: 2,
+        isPrimary: false,
+        width: 2560,
+        height: 1440,
+      ),
+    ];
+
+    testWidgets(
+      'wide TrackpadAppBar actions all measure at least 48x48dp without overflow at 640dp breakpoint',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(
+          const Size(TrackpadAppBar.compactWidthBreakpoint, 800),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              appBar: TrackpadAppBar(
+                streamEnabled: true,
+                directTouchMode: false,
+                streamPreset: StreamQualityPreset.medium,
+                activePc: pcA,
+                availablePcs: const [pcA, pcB],
+                displays: multiDisplays,
+                selectedDisplayId: 'DISPLAY1',
+                status: RemoteInputStatus.connected,
+                onSelectPreset: (_) {},
+                onToggleStream: () {},
+                onToggleInputMode: () {},
+                onOpenPresenter: () {},
+                onOpenTrackpadSettings: () {},
+                onSelectPc: (_) {},
+                onSelectDisplay: (_) {},
+              ),
+              body: const SizedBox.shrink(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const Key('trackpad-overflow-menu-button')),
+          findsNothing,
+        );
+
+        final qualityFinder =
+            find.byType(PopupMenuButton<StreamQualityPreset>);
+        final toggleStreamFinder = find.byKey(const Key('toggle-stream-button'));
+        final toggleInputFinder =
+            find.byKey(const Key('toggle-input-mode-button'));
+        final presenterFinder =
+            find.byKey(const Key('open-presenter-appbar-button'));
+        final settingsFinder =
+            find.byKey(const Key('open-trackpad-settings-appbar-button'));
+
+        for (final entry in [
+          ('quality', qualityFinder),
+          ('toggle-stream-button', toggleStreamFinder),
+          ('toggle-input-mode-button', toggleInputFinder),
+          ('open-presenter-appbar-button', presenterFinder),
+          ('open-trackpad-settings-appbar-button', settingsFinder),
+        ]) {
+          expect(entry.$2, findsOneWidget, reason: '${entry.$1} visible');
+          final size = tester.getSize(entry.$2);
+          expect(
+            size.width,
+            greaterThanOrEqualTo(kMinInteractiveDimension),
+            reason: '${entry.$1} width >= 48dp',
+          );
+          expect(
+            size.height,
+            greaterThanOrEqualTo(kMinInteractiveDimension),
+            reason: '${entry.$1} height >= 48dp',
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'TrackpadAppBar switches to overflow menu below 640dp breakpoint with zero clipping',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        for (final width in [560.0, 639.0]) {
+          await tester.binding.setSurfaceSize(Size(width, 800));
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                appBar: TrackpadAppBar(
+                  streamEnabled: true,
+                  directTouchMode: false,
+                  streamPreset: StreamQualityPreset.medium,
+                  activePc: pcA,
+                  availablePcs: const [pcA, pcB],
+                  displays: multiDisplays,
+                  selectedDisplayId: 'DISPLAY1',
+                  status: RemoteInputStatus.connected,
+                  onSelectPreset: (_) {},
+                  onToggleStream: () {},
+                  onToggleInputMode: () {},
+                  onOpenPresenter: () {},
+                  onSelectPc: (_) {},
+                  onSelectDisplay: (_) {},
+                ),
+                body: const SizedBox.shrink(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull, reason: 'width $width');
+          expect(
+            find.byKey(const Key('trackpad-overflow-menu-button')),
+            findsOneWidget,
+            reason: 'overflow menu at width $width',
+          );
+          expect(find.byKey(const Key('toggle-stream-button')), findsNothing);
+          expect(
+            find.byKey(const Key('toggle-input-mode-button')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('open-presenter-appbar-button')),
+            findsNothing,
+          );
+        }
+      },
+    );
   });
 }
