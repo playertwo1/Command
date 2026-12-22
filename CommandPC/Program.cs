@@ -189,14 +189,7 @@ namespace Command
                                 .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Command.Auth.PairedDeviceAuthenticationHandler>("PairedDevice", null);
                         services.AddSingleton(Command.Auth.ControlPairingTicketStore.Shared);
                         services.AddSingleton(Command.Auth.PairedDeviceCredentialStore.Shared);
-                        services.AddAuthorization(options =>
-                        {
-                            // Exige dispositivo pareado (HTTPS) ou API key em TODOS os endpoints,
-                            // exceto os marcados [AllowAnonymous].
-                            options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder("PairedDevice", "ApiKey")
-                                .RequireAuthenticatedUser()
-                                .Build();
-                        });
+                        services.AddAuthorization(Command.Auth.AuthPolicies.Configure);
 
                         services.AddSingleton<Command.Audio.IAudioDeviceEnumerator, Command.Audio.NAudioDeviceEnumerator>();
                         services.AddSingleton<Command.Services.MixerService>();
