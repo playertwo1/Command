@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
@@ -102,6 +103,7 @@ class _PresenterPageState extends State<PresenterPage>
       streamController: _streamController,
       initialStreamEnabled: false,
       onFeedback: _handleFeedback,
+      onInputBlocked: () => _gyroController.stopPointing(),
     );
 
     if (widget.platformControls != null) {
@@ -417,14 +419,6 @@ class _PresenterPageState extends State<PresenterPage>
     _gyroController.startPointing();
   }
 
-  void _toggleGyroPointing() {
-    if (_gyroController.isPointing) {
-      _gyroController.stopPointing();
-      return;
-    }
-    _startGyroPointing();
-  }
-
   void _sendActionKey(String key) {
     if (_sessionCoordinator.isInputBlocked) return;
     unawaited(HapticFeedback.lightImpact());
@@ -523,8 +517,11 @@ class _PresenterPageState extends State<PresenterPage>
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: maxStatusBadgeWidth),
-                    child: TrackpadStatusBadge(
-                      status: _sessionCoordinator.status,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: TrackpadStatusBadge(
+                        status: _sessionCoordinator.status,
+                      ),
                     ),
                   ),
                 ),
@@ -542,172 +539,182 @@ class _PresenterPageState extends State<PresenterPage>
             ],
           ),
           body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final isLandscapeTwoPane =
-                      constraints.maxWidth >= 560 && constraints.maxHeight < 480;
+            child: LayoutBuilder(
+              builder: (context, viewportConstraints) {
+                final textScale =
+                    MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
+                final contentWidth =
+                    math.max(0.0, viewportConstraints.maxWidth - 32.0);
+                final minContentHeight =
+                    math.max(0.0, viewportConstraints.maxHeight - 28.0);
+                final isLandscapeTwoPane =
+                    viewportConstraints.maxWidth >= 560.0 &&
+                    viewportConstraints.maxHeight < 480.0;
+                final actionAreaWidth = isLandscapeTwoPane
+                    ? math.max(0.0, (contentWidth - 16.0) * 5 / 9)
+                    : contentWidth;
+                final wideActionRow =
+                    actionAreaWidth >= 520.0 && textScale <= 1.2;
 
-                  final topChrome = <Widget>[
-                    if (_sessionCoordinator.shouldShowStatusBanner) ...[
-                      TrackpadErrorBanner(
-                        status: _sessionCoordinator.status,
-                        statusMessage: _sessionCoordinator.statusMessage,
-                        visible: _sessionCoordinator.shouldShowStatusBanner,
-                        onReconnect: () =>
-                            unawaited(_sessionCoordinator.startSession()),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                    _PresenterTimerBar(
-                      controller: _timerController,
-                      accent: accent,
+                final topChrome = <Widget>[
+                  if (_sessionCoordinator.shouldShowStatusBanner) ...[
+                    TrackpadErrorBanner(
+                      status: _sessionCoordinator.status,
+                      statusMessage: _sessionCoordinator.statusMessage,
+                      visible: _sessionCoordinator.shouldShowStatusBanner,
+                      onReconnect: () =>
+                          unawaited(_sessionCoordinator.startSession()),
                     ),
-                    const SizedBox(height: 12),
-                    _SlideshowActionRow(
-                      enabled: !blocked,
-                      accent: accent,
-                      onStartBeginning: () =>
-                          _sendActionKey(PresenterKeys.startFromBeginning),
-                      onStartCurrent: () =>
-                          _sendActionKey(PresenterKeys.startFromCurrent),
-                      onBlankScreen: () =>
-                          _sendActionKey(PresenterKeys.blankScreen),
-                      onEndSlideshow: () =>
-                          _sendActionKey(PresenterKeys.endSlideshow),
-                    ),
-                    const SizedBox(height: 12),
-                    ListenableBuilder(
-                      listenable: _gyroController,
-                      builder: (context, _) {
-                        final showGyroButton =
-                            _gyroController.isAvailable &&
-                            _motionPointerEnabled;
-                        final showNudgePad =
-                            !showGyroButton || _nudgePadExpanded;
+                    const SizedBox(height: 8),
+                  ],
+                  _PresenterTimerBar(
+                    controller: _timerController,
+                    accent: accent,
+                  ),
+                  const SizedBox(height: 12),
+                  _SlideshowActionRow(
+                    wideLayout: wideActionRow,
+                    enabled: !blocked,
+                    accent: accent,
+                    onStartBeginning: () =>
+                        _sendActionKey(PresenterKeys.startFromBeginning),
+                    onStartCurrent: () =>
+                        _sendActionKey(PresenterKeys.startFromCurrent),
+                    onBlankScreen: () =>
+                        _sendActionKey(PresenterKeys.blankScreen),
+                    onEndSlideshow: () =>
+                        _sendActionKey(PresenterKeys.endSlideshow),
+                  ),
+                  const SizedBox(height: 12),
+                  ListenableBuilder(
+                    listenable: _gyroController,
+                    builder: (context, _) {
+                      final showGyroButton =
+                          _gyroController.isAvailable && _motionPointerEnabled;
+                      final showNudgePad = !showGyroButton || _nudgePadExpanded;
 
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (showGyroButton)
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: _GyroPointerButton(
-                                        enabled: !blocked,
-                                        isPointing: _gyroController.isPointing,
-                                        accent: accent,
-                                        onStartPointing: _startGyroPointing,
-                                        onStopPointing:
-                                            _gyroController.stopPointing,
-                                        onTogglePointing: _toggleGyroPointing,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    AccessibleIconButton(
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (showGyroButton)
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _GyroPointerButton(
                                       key: const Key(
-                                        'presenter-nudge-pad-toggle',
+                                        'presenter-pointer-button',
                                       ),
-                                      tooltip: _nudgePadExpanded
-                                          ? tr(
-                                              'Ocultar controle direcional do ponteiro',
-                                            )
-                                          : tr(
-                                              'Mostrar controle direcional do ponteiro',
-                                            ),
-                                      toggled: _nudgePadExpanded,
-                                      icon: Icon(
-                                        Icons.gamepad_outlined,
-                                        color: _nudgePadExpanded
-                                            ? accent
-                                            : colors.foreground,
-                                      ),
-                                      onPressed: () {
-                                        setState(() {
-                                          _nudgePadExpanded =
-                                              !_nudgePadExpanded;
-                                        });
-                                      },
+                                      enabled: !blocked,
+                                      isPointing: _gyroController.isPointing,
+                                      accent: accent,
+                                      onStartPointing: _startGyroPointing,
+                                      onStopPointing:
+                                          _gyroController.stopPointing,
                                     ),
-                                  ],
-                                ),
-                              if (showNudgePad) ...[
-                                if (showGyroButton) const SizedBox(height: 8),
-                                _PointerNudgePad(
-                                  key: const Key('presenter-nudge-pad'),
-                                  enabled: !blocked,
-                                  accent: accent,
-                                  onNudge: _sendPointerNudge,
-                                ),
-                              ],
+                                  ),
+                                  const SizedBox(width: 8),
+                                  AccessibleIconButton(
+                                    key: const Key(
+                                      'presenter-nudge-pad-toggle',
+                                    ),
+                                    tooltip: _nudgePadExpanded
+                                        ? tr(
+                                            'Ocultar controle direcional do ponteiro',
+                                          )
+                                        : tr(
+                                            'Mostrar controle direcional do ponteiro',
+                                          ),
+                                    toggled: _nudgePadExpanded,
+                                    icon: Icon(
+                                      Icons.gamepad_outlined,
+                                      color: _nudgePadExpanded
+                                          ? accent
+                                          : colors.foreground,
+                                    ),
+                                    onPressed: () {
+                                      setState(() {
+                                        _nudgePadExpanded = !_nudgePadExpanded;
+                                      });
+                                    },
+                                  ),
+                                ],
+                              ),
+                            if (showNudgePad) ...[
+                              if (showGyroButton) const SizedBox(height: 8),
+                              _PointerNudgePad(
+                                key: const Key('presenter-nudge-pad'),
+                                enabled: !blocked,
+                                accent: accent,
+                                onNudge: _sendPointerNudge,
+                              ),
                             ],
-                          ),
-                        );
-                      },
-                    ),
-                  ];
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ];
 
-                  final volumeHint = Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.volume_up_outlined,
-                          size: 14,
-                          color: colors.muted,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            tr('Botões de volume navegam os slides'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: colors.muted,
-                              fontSize: 12,
-                            ),
+                final volumeHint = Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.volume_up_outlined,
+                        size: 14,
+                        color: colors.muted,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          tr('Botões de volume navegam os slides'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: colors.muted,
+                            fontSize: 12,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
+                  ),
+                );
+
+                Widget buildPrevButton({required bool compact}) {
+                  return _SlideNavButton(
+                    key: const Key('presenter-prev-button'),
+                    label: tr('Anterior'),
+                    semanticLabel: tr('Slide anterior'),
+                    icon: Icons.arrow_back_rounded,
+                    enabled: !blocked,
+                    isPrimary: false,
+                    compact: compact,
+                    accent: accent,
+                    onPressed: () => _sendSlideKey(PresenterKeys.previousSlide),
                   );
+                }
 
-                  Widget buildPrevButton({required bool compact}) {
-                    return _SlideNavButton(
-                      key: const Key('presenter-prev-button'),
-                      label: tr('Anterior'),
-                      semanticLabel: tr('Slide anterior'),
-                      icon: Icons.arrow_back_rounded,
-                      enabled: !blocked,
-                      isPrimary: false,
-                      compact: compact,
-                      accent: accent,
-                      onPressed: () =>
-                          _sendSlideKey(PresenterKeys.previousSlide),
-                    );
-                  }
+                Widget buildNextButton({required bool compact}) {
+                  return _SlideNavButton(
+                    key: const Key('presenter-next-button'),
+                    label: tr('Próximo'),
+                    semanticLabel: tr('Próximo slide'),
+                    icon: Icons.arrow_forward_rounded,
+                    enabled: !blocked,
+                    isPrimary: true,
+                    compact: compact,
+                    accent: accent,
+                    onPressed: () => _sendSlideKey(PresenterKeys.nextSlide),
+                  );
+                }
 
-                  Widget buildNextButton({required bool compact}) {
-                    return _SlideNavButton(
-                      key: const Key('presenter-next-button'),
-                      label: tr('Próximo'),
-                      semanticLabel: tr('Próximo slide'),
-                      icon: Icons.arrow_forward_rounded,
-                      enabled: !blocked,
-                      isPrimary: true,
-                      compact: compact,
-                      accent: accent,
-                      onPressed: () => _sendSlideKey(PresenterKeys.nextSlide),
-                    );
-                  }
-
-                  if (isLandscapeTwoPane) {
-                    return Row(
+                if (isLandscapeTwoPane) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
@@ -780,66 +787,68 @@ class _PresenterPageState extends State<PresenterPage>
                           ),
                         ),
                       ],
-                    );
-                  }
-
-                  final compactPortraitPrev = constraints.maxHeight < 520;
-                  final widePortraitButtons = constraints.maxWidth >= 560;
-                  return CustomScrollView(
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: topChrome,
-                        ),
-                      ),
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (widePortraitButtons)
-                              Expanded(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(
-                                      flex: 2,
-                                      child: buildPrevButton(
-                                        compact: compactPortraitPrev,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      flex: 3,
-                                      child: buildNextButton(compact: false),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else ...[
-                              Expanded(
-                                flex: 2,
-                                child: buildPrevButton(
-                                  compact: compactPortraitPrev,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Expanded(
-                                flex: 3,
-                                child: buildNextButton(compact: false),
-                              ),
-                            ],
-                            if (isAndroid && _volumeKeysNavigateSlides)
-                              volumeHint,
-                          ],
-                        ),
-                      ),
-                    ],
+                    ),
                   );
-                },
-              ),
+                }
+
+                final compactPortraitPrev =
+                    viewportConstraints.maxHeight < 520.0;
+                final widePortraitButtons = contentWidth >= 560.0;
+
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: minContentHeight),
+                    child: IntrinsicHeight(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ...topChrome,
+                          Expanded(
+                            child: widePortraitButtons
+                                ? Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(
+                                        flex: 2,
+                                        child: buildPrevButton(
+                                          compact: compactPortraitPrev,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        flex: 3,
+                                        child: buildNextButton(compact: false),
+                                      ),
+                                    ],
+                                  )
+                                : Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(
+                                        flex: 2,
+                                        child: buildPrevButton(
+                                          compact: compactPortraitPrev,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Expanded(
+                                        flex: 3,
+                                        child: buildNextButton(compact: false),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                          if (isAndroid && _volumeKeysNavigateSlides)
+                            volumeHint,
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         );
@@ -873,12 +882,21 @@ class _PresenterTimerBar extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(
-                Icons.timer_outlined,
-                color: running ? accent : colors.muted,
-                size: 20,
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: colors.elevated,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.timer_outlined,
+                  color: running ? accent : colors.muted,
+                  size: 22,
+                ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -886,8 +904,6 @@ class _PresenterTimerBar extends StatelessWidget {
                   children: [
                     Text(
                       tr('Cronômetro da apresentação'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.muted,
                         fontSize: 12,
@@ -899,7 +915,7 @@ class _PresenterTimerBar extends StatelessWidget {
                       key: const Key('presenter-timer-display'),
                       style: TextStyle(
                         color: colors.foreground,
-                        fontSize: 26,
+                        fontSize: 28,
                         fontWeight: FontWeight.bold,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -937,6 +953,7 @@ class _PresenterTimerBar extends StatelessWidget {
 }
 
 class _SlideshowActionRow extends StatelessWidget {
+  final bool wideLayout;
   final bool enabled;
   final Color accent;
   final VoidCallback onStartBeginning;
@@ -945,6 +962,7 @@ class _SlideshowActionRow extends StatelessWidget {
   final VoidCallback onEndSlideshow;
 
   const _SlideshowActionRow({
+    required this.wideLayout,
     required this.enabled,
     required this.accent,
     required this.onStartBeginning,
@@ -957,7 +975,7 @@ class _SlideshowActionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final startTile = _SecondaryActionTile(
       key: const Key('presenter-action-start'),
-      icon: Icons.play_circle_outline_rounded,
+      icon: Icons.play_arrow_rounded,
       label: tr('Iniciar do início'),
       shortcut: PresenterKeys.startFromBeginning,
       enabled: enabled,
@@ -992,55 +1010,48 @@ class _SlideshowActionRow extends StatelessWidget {
       onPressed: onEndSlideshow,
     );
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final textScale = MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
-        final useGrid = constraints.maxWidth < 440 || textScale > 1.2;
+    if (wideLayout) {
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: startTile),
+            const SizedBox(width: 8),
+            Expanded(child: currentTile),
+            const SizedBox(width: 8),
+            Expanded(child: blankTile),
+            const SizedBox(width: 8),
+            Expanded(child: endTile),
+          ],
+        ),
+      );
+    }
 
-        if (useGrid) {
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: startTile),
-                    const SizedBox(width: 8),
-                    Expanded(child: currentTile),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: blankTile),
-                    const SizedBox(width: 8),
-                    Expanded(child: endTile),
-                  ],
-                ),
-              ),
-            ],
-          );
-        }
-
-        return IntrinsicHeight(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(child: startTile),
               const SizedBox(width: 8),
               Expanded(child: currentTile),
-              const SizedBox(width: 8),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Expanded(child: blankTile),
               const SizedBox(width: 8),
               Expanded(child: endTile),
             ],
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 }
@@ -1066,75 +1077,85 @@ class _SecondaryActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = CommandColors.of(context);
-    return AccessibleSurface(
-      semanticLabel: '$label ($shortcut)',
-      excludeSemantics: true,
-      enableInkSplash: true,
-      minHeight: 48,
-      borderRadius: BorderRadius.circular(12),
-      focusBackgroundColor: colors.canvas,
-      onTap: enabled ? onPressed : null,
-      child: Container(
-        width: double.infinity,
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-        decoration: BoxDecoration(
-          color: colors.elevated,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: colors.border),
-        ),
-        child: Opacity(
-          opacity: enabled ? 1.0 : 0.45,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 20, color: accent),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: colors.foreground,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
+    final semanticText = '$label ($shortcut)';
+    final borderRadius = BorderRadius.circular(12);
+
+    final tileContent = Container(
+      alignment: Alignment.centerLeft,
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: colors.elevated,
+        borderRadius: borderRadius,
+        border: Border.all(color: colors.border),
+      ),
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.45,
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    softWrap: true,
+                    style: TextStyle(
+                      color: colors.foreground,
+                      fontSize: 13,
+                      height: 1.2,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    shortcut,
+                    style: TextStyle(
+                      color: colors.muted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 2),
-              Text(
-                shortcut,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.muted,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
+    );
+
+    return AccessibleSurface(
+      onTap: enabled ? onPressed : null,
+      semanticLabel: semanticText,
+      excludeSemantics: true,
+      enableInkSplash: true,
+      minHeight: 56,
+      borderRadius: borderRadius,
+      focusBackgroundColor: colors.canvas,
+      child: tileContent,
     );
   }
 }
 
 class _GyroPointerButton extends StatefulWidget {
+  static const Duration holdThreshold = Duration(milliseconds: 250);
+
   final bool enabled;
   final bool isPointing;
   final Color accent;
   final VoidCallback onStartPointing;
   final VoidCallback onStopPointing;
-  final VoidCallback onTogglePointing;
 
   const _GyroPointerButton({
+    super.key,
     required this.enabled,
     required this.isPointing,
     required this.accent,
     required this.onStartPointing,
     required this.onStopPointing,
-    required this.onTogglePointing,
   });
 
   @override
@@ -1142,129 +1163,215 @@ class _GyroPointerButton extends StatefulWidget {
 }
 
 class _GyroPointerButtonState extends State<_GyroPointerButton> {
-  bool _suppressNextTap = false;
+  Timer? _holdTimer;
+  bool _pointerDown = false;
+  bool _wasPointingOnDown = false;
+  bool _heldLongEnough = false;
+  bool _handledByPointer = false;
 
   @override
   void didUpdateWidget(covariant _GyroPointerButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.enabled && _suppressNextTap) {
-      _suppressNextTap = false;
+    if (!widget.enabled && oldWidget.enabled) {
+      _cancelHoldTimer();
+      _pointerDown = false;
+      _heldLongEnough = false;
+      _handledByPointer = false;
     }
   }
 
-  void _handlePointerDown(PointerDownEvent _) {
+  @override
+  void dispose() {
+    _cancelHoldTimer();
+    super.dispose();
+  }
+
+  void _cancelHoldTimer() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
     if (!widget.enabled) return;
-    _suppressNextTap = true;
-    widget.onStartPointing();
+    _cancelHoldTimer();
+    _pointerDown = true;
+    _wasPointingOnDown = widget.isPointing;
+    _heldLongEnough = false;
+    _handledByPointer = false;
+
+    if (!_wasPointingOnDown) {
+      widget.onStartPointing();
+      _holdTimer = Timer(_GyroPointerButton.holdThreshold, () {
+        if (_pointerDown) {
+          _heldLongEnough = true;
+        }
+      });
+    }
   }
 
-  void _handlePointerEnd() {
-    widget.onStopPointing();
+  void _handlePointerUp(PointerUpEvent event) {
+    if (!_pointerDown) return;
+    _cancelHoldTimer();
+    _pointerDown = false;
+    _handledByPointer = true;
     Future<void>.microtask(() {
-      _suppressNextTap = false;
+      _handledByPointer = false;
     });
+
+    if (_wasPointingOnDown || _heldLongEnough) {
+      widget.onStopPointing();
+    }
   }
 
-  void _handleActivate() {
-    if (_suppressNextTap) {
-      _suppressNextTap = false;
+  void _handlePointerCancel(PointerCancelEvent event) {
+    if (!_pointerDown) return;
+    _cancelHoldTimer();
+    _pointerDown = false;
+    _handledByPointer = false;
+    if (!_wasPointingOnDown) {
+      widget.onStopPointing();
+    }
+  }
+
+  void _handleAccessibleActivate() {
+    if (!widget.enabled) return;
+    if (_handledByPointer) {
+      _handledByPointer = false;
       return;
     }
-    if (!widget.enabled) return;
-    widget.onTogglePointing();
+    if (widget.isPointing) {
+      widget.onStopPointing();
+    } else {
+      widget.onStartPointing();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = CommandColors.of(context);
-    final bgColor = widget.isPointing
-        ? widget.accent.withValues(alpha: 0.24)
+    final scheme = Theme.of(context).colorScheme;
+    final isPointing = widget.isPointing;
+    final enabled = widget.enabled;
+    final accent = widget.accent;
+    final borderRadius = BorderRadius.circular(14);
+
+    final bgColor = isPointing
+        ? accent.withValues(alpha: 0.22)
         : colors.elevated;
-    final borderColor = widget.isPointing ? widget.accent : colors.border;
-    final semanticLabel = widget.isPointing
-        ? '${tr('Ponteiro')} — ${tr('Apontando…')}'
-        : '${tr('Ponteiro')} — ${tr('Segure para apontar')}';
-    final semanticHint = widget.isPointing
+    final borderColor = isPointing ? accent : colors.border;
+    final subtitleText = isPointing
+        ? tr('Apontando…')
+        : tr('Segure ou toque para apontar');
+    final pillText = isPointing ? tr('Ativo') : tr('Pronto');
+    final semanticText = '${tr('Ponteiro')} — $subtitleText';
+    final semanticHint = isPointing
         ? tr('Ative novamente para parar de apontar')
         : tr('Segure para apontar ou ative para alternar');
 
-    return AccessibleSurface(
-      key: const Key('presenter-pointer-button'),
-      semanticLabel: semanticLabel,
-      semanticHint: semanticHint,
-      toggled: widget.isPointing,
-      excludeSemantics: true,
-      enableInkSplash: true,
-      minHeight: 48,
-      borderRadius: BorderRadius.circular(14),
-      focusBackgroundColor: colors.canvas,
-      onTap: widget.enabled ? _handleActivate : null,
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: widget.enabled ? _handlePointerDown : null,
-        onPointerUp: (_) => _handlePointerEnd(),
-        onPointerCancel: (_) => _handlePointerEnd(),
-        child: AnimatedContainer(
-          width: double.infinity,
-          duration: const Duration(milliseconds: 120),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: borderColor,
-              width: widget.isPointing ? 2 : 1,
-            ),
+    final buttonBody = Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: enabled ? _handlePointerDown : null,
+      onPointerUp: _handlePointerUp,
+      onPointerCancel: _handlePointerCancel,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: borderRadius,
+          border: Border.all(
+            color: borderColor,
+            width: isPointing ? 2 : 1,
           ),
-          child: Opacity(
-            opacity: widget.enabled ? 1.0 : 0.45,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  widget.isPointing
+        ),
+        child: Opacity(
+          opacity: enabled ? 1.0 : 0.45,
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: isPointing
+                      ? accent
+                      : accent.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  isPointing
                       ? Icons.gps_fixed_rounded
-                      : Icons.adjust_rounded,
-                  color: widget.isPointing ? colors.foreground : widget.accent,
+                      : Icons.my_location_rounded,
+                  color: isPointing ? scheme.onPrimary : accent,
                   size: 22,
                 ),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        tr('Ponteiro'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.foreground,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      tr('Ponteiro'),
+                      style: TextStyle(
+                        color: colors.foreground,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
                       ),
-                      Text(
-                        widget.isPointing
-                            ? tr('Apontando…')
-                            : tr('Segure para apontar'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: widget.isPointing
-                              ? colors.foreground
-                              : colors.muted,
-                          fontSize: 12,
-                        ),
+                    ),
+                    Text(
+                      subtitleText,
+                      style: TextStyle(
+                        color: isPointing ? colors.foreground : colors.muted,
+                        fontSize: 12,
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isPointing
+                      ? accent.withValues(alpha: 0.2)
+                      : colors.surface,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: isPointing
+                        ? accent.withValues(alpha: 0.5)
+                        : colors.border,
                   ),
                 ),
-              ],
-            ),
+                child: Text(
+                  pillText,
+                  style: TextStyle(
+                    color: isPointing ? accent : colors.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+
+    return AccessibleSurface(
+      onTap: enabled ? _handleAccessibleActivate : null,
+      semanticLabel: semanticText,
+      semanticHint: semanticHint,
+      toggled: isPointing,
+      excludeSemantics: true,
+      enableInkSplash: true,
+      minHeight: 56,
+      borderRadius: borderRadius,
+      focusBackgroundColor: colors.canvas,
+      child: buttonBody,
     );
   }
 }
@@ -1426,6 +1533,8 @@ class _SlideNavButton extends StatelessWidget {
     final colors = CommandColors.of(context);
     final textScale = MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
     final useCompact = compact || textScale > 1.2;
+    final borderRadius = BorderRadius.circular(20);
+    final minHeight = isPrimary ? 92.0 : 88.0;
     final bgColor = isPrimary
         ? accent.withValues(alpha: 0.22)
         : colors.elevated;
@@ -1433,81 +1542,81 @@ class _SlideNavButton extends StatelessWidget {
         ? accent.withValues(alpha: 0.7)
         : colors.border;
 
+    final buttonBody = Container(
+      alignment: Alignment.center,
+      constraints: BoxConstraints(minHeight: minHeight),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: borderRadius,
+        border: Border.all(
+          color: borderColor,
+          width: isPrimary ? 2 : 1.5,
+        ),
+      ),
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.45,
+        child: useCompact
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: isPrimary ? 28 : 24,
+                    color: isPrimary ? colors.foreground : accent,
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.foreground,
+                        fontSize: isPrimary ? 20 : 18,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: isPrimary ? 36 : 28,
+                    color: isPrimary ? accent : colors.muted,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: colors.foreground,
+                      fontSize: isPrimary ? 22 : 18,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+
     return AccessibleSurface(
+      onTap: enabled ? onPressed : null,
       semanticLabel: semanticLabel,
       excludeSemantics: true,
       enableInkSplash: true,
-      minHeight: 88,
-      borderRadius: BorderRadius.circular(20),
+      minHeight: minHeight,
+      borderRadius: borderRadius,
       focusBackgroundColor: colors.canvas,
-      onTap: enabled ? onPressed : null,
-      child: Container(
-        width: double.infinity,
-        height: double.infinity,
-        constraints: const BoxConstraints(minHeight: 88),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: borderColor,
-            width: isPrimary ? 2 : 1.5,
-          ),
-        ),
-        child: Opacity(
-          opacity: enabled ? 1.0 : 0.45,
-          child: Center(
-            child: useCompact
-                ? Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        icon,
-                        size: isPrimary ? 28 : 24,
-                        color: isPrimary ? colors.foreground : accent,
-                      ),
-                      const SizedBox(width: 10),
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: colors.foreground,
-                            fontSize: isPrimary ? 20 : 18,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        icon,
-                        size: isPrimary ? 44 : 34,
-                        color: isPrimary ? colors.foreground : accent,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.foreground,
-                          fontSize: isPrimary ? 24 : 20,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-        ),
-      ),
+      child: buttonBody,
     );
   }
 }

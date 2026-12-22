@@ -178,5 +178,47 @@ namespace Command.Tests
             var adapterCheck = report.Checks.Single(c => c.Id == "adapters");
             Assert.Equal("warning", adapterCheck.Status);
         }
+
+        [Fact]
+        public async Task NetworkDiagnosticsService_FormatSanitizedSupportSummary_IncludesRedactedServerLogTail()
+        {
+            var tempLog = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"command-support-summary-{System.Guid.NewGuid():N}.log");
+            try
+            {
+                System.IO.File.WriteAllLines(tempLog, new[]
+                {
+                    "2026-12-22 10:00:01.0000|INFO|Startup|Bridge started|",
+                    "2026-12-22 10:00:02.0000|WARN|Hub|Slow ping from 192.168.1.55 Bearer secret-token-abc X-API-KEY: raw-key-123|",
+                    "2026-12-22 10:00:03.0000|ERROR|Audio|Failed to open endpoint /api?access_token=top-secret-999|System.Exception: Device lost",
+                });
+
+                var logService = new ServerLogDiagnosticsService(() => tempLog);
+                var service = new NetworkDiagnosticsService(
+                    tcpListenerCheck: (_, _) => Task.FromResult(true),
+                    mdnsStatusProvider: () => (true, null),
+                    adaptersProvider: () => new[]
+                    {
+                        new NetworkAdapterInfo("Wi-Fi", "Intel Wi-Fi 6", NetworkAdapterCategory.PhysicalLan, true, "192.168.*.***", true),
+                    },
+                    firewallRulesProvider: () => FirewallSetup.GetRuleStatuses(_ => true),
+                    serverLogDiagnostics: logService);
+
+                var report = await service.RunAsync();
+                var summary = service.FormatSanitizedSupportSummary(report);
+
+                Assert.Contains("Recent Server Logs (Sanitized):", summary);
+                Assert.Contains("[WARN]", summary);
+                Assert.Contains("[ERROR]", summary);
+                Assert.Contains("Failed to open endpoint", summary);
+                Assert.DoesNotContain("192.168.1.55", summary);
+                Assert.DoesNotContain("secret-token-abc", summary);
+                Assert.DoesNotContain("raw-key-123", summary);
+                Assert.DoesNotContain("top-secret-999", summary);
+            }
+            finally
+            {
+                if (System.IO.File.Exists(tempLog)) System.IO.File.Delete(tempLog);
+            }
+        }
     }
 }

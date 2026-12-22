@@ -31,6 +31,7 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
   bool _muteSystemAudio = false;
   bool _autoResume = true;
   bool _pcUpdateRequired = false;
+  bool _showMinActionHint = false;
   String? _probeError;
 
   @override
@@ -79,6 +80,7 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
         _autoResume = _service.autoResume;
         _permissionGranted = granted;
         _pcUpdateRequired = _service.pcUpdateRequired;
+        _showMinActionHint = false;
         _probeError = probeResult.isUnreachable
             ? friendlyPcError(
                 probeResult.error ?? StateError(tr('PC indisponível')),
@@ -167,6 +169,9 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
     if (!mounted) return;
     setState(() {
       _enabled = _service.isEnabled;
+      if (!_enabled) {
+        _showMinActionHint = false;
+      }
     });
   }
 
@@ -179,18 +184,32 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
   }
 
   Future<void> _setPauseMedia(bool value) async {
+    if (_enabled && !value && !_muteSystemAudio) {
+      setState(() {
+        _showMinActionHint = true;
+      });
+      return;
+    }
     await _service.setPauseMedia(value);
     if (!mounted) return;
     setState(() {
       _pauseMedia = _service.pauseMedia;
+      _showMinActionHint = false;
     });
   }
 
   Future<void> _setMuteSystemAudio(bool value) async {
+    if (_enabled && !value && !_pauseMedia) {
+      setState(() {
+        _showMinActionHint = true;
+      });
+      return;
+    }
     await _service.setMuteSystemAudio(value);
     if (!mounted) return;
     setState(() {
       _muteSystemAudio = _service.muteSystemAudio;
+      _showMinActionHint = false;
     });
   }
 
@@ -206,6 +225,20 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final statusTheme = StatusTheme.of(context);
+    final controlsEnabled = _enabled && !_pcUpdateRequired;
+    final hasNoOpActions = _enabled && !_pauseMedia && !_muteSystemAudio;
+
+    Widget dimWhenInactive(
+      Widget child, {
+      Key? opacityKey,
+      double disabledOpacity = 0.75,
+    }) =>
+        AnimatedOpacity(
+          key: opacityKey,
+          opacity: controlsEnabled ? 1.0 : disabledOpacity,
+          duration: const Duration(milliseconds: 200),
+          child: child,
+        );
 
     return Scaffold(
       appBar: AppBar(
@@ -295,111 +328,124 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                   ),
                 ),
                 const SizedBox(height: 12),
-                Card(
+                AccessibleStatusRegion(
                   key: const Key('call_audio_permission_card'),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              _permissionGranted
-                                  ? Icons.check_circle_outline
-                                  : Icons.warning_amber_outlined,
-                              color: _permissionGranted
-                                  ? statusTheme.success
-                                  : statusTheme.warning,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
+                  announceOnMount: false,
+                  announcement: _permissionGranted
+                      ? '${tr('Permissão de estado do telefone concedida')}. ${tr('O Android permite que o Command detecte quando uma ligação começa ou termina.')}'
+                      : '${tr('Permissão de estado do telefone necessária')}. ${tr('Conceda a permissão de telefone para detectar o início e o fim de ligações celulares.')}',
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
                                 _permissionGranted
-                                    ? tr('Permissão de estado do telefone concedida')
-                                    : tr('Permissão de estado do telefone necessária'),
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.bold,
+                                    ? Icons.check_circle_outline
+                                    : Icons.warning_amber_outlined,
+                                color: _permissionGranted
+                                    ? statusTheme.success
+                                    : statusTheme.warning,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _permissionGranted
+                                      ? tr(
+                                          'Permissão de estado do telefone concedida')
+                                      : tr(
+                                          'Permissão de estado do telefone necessária'),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _permissionGranted
-                              ? tr(
-                                  'O Android permite que o Command detecte quando uma ligação começa ou termina.',
-                                )
-                              : tr(
-                                  'Conceda a permissão de telefone para detectar o início e o fim de ligações celulares.',
-                                ),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton.tonalIcon(
-                            key: const Key('btn_request_call_audio_permission'),
-                            onPressed: _permissionGranted
-                                ? _openAppSettings
-                                : _requestPermission,
-                            icon: Icon(
-                              _permissionGranted
-                                  ? Icons.settings_outlined
-                                  : Icons.phone_in_talk_outlined,
-                              size: 18,
-                            ),
-                            label: Text(
-                              _permissionGranted
-                                  ? tr('Gerenciar permissão no Android')
-                                  : tr('Conceder permissão'),
+                          const SizedBox(height: 6),
+                          Text(
+                            _permissionGranted
+                                ? tr(
+                                    'O Android permite que o Command detecte quando uma ligação começa ou termina.',
+                                  )
+                                : tr(
+                                    'Conceda a permissão de telefone para detectar o início e o fim de ligações celulares.',
+                                  ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: FilledButton.tonalIcon(
+                              key:
+                                  const Key('btn_request_call_audio_permission'),
+                              onPressed: _permissionGranted
+                                  ? _openAppSettings
+                                  : _requestPermission,
+                              icon: Icon(
+                                _permissionGranted
+                                    ? Icons.settings_outlined
+                                    : Icons.phone_in_talk_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                _permissionGranted
+                                    ? tr('Gerenciar permissão no Android')
+                                    : tr('Conceder permissão'),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
                 if (_pcUpdateRequired) ...[
                   const SizedBox(height: 12),
-                  Card(
+                  AccessibleStatusRegion(
                     key: const Key('call_audio_pc_update_card'),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.system_update_alt_outlined,
-                            color: statusTheme.warning,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  tr('Atualização do Command no PC necessária'),
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  tr(
-                                    'O PC pareado está executando uma versão anterior sem suporte à política de áudio em ligações. Atualize o Command no Windows para usar este recurso.',
-                                  ),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
+                    announcement:
+                        '${tr('Atualização do Command no PC necessária')}. ${tr('O PC pareado está executando uma versão anterior sem suporte à política de áudio em ligações. Atualize o Command no Windows para usar este recurso.')}',
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.system_update_alt_outlined,
+                              color: statusTheme.warning,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    tr('Atualização do Command no PC necessária'),
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    tr(
+                                      'O PC pareado está executando uma versão anterior sem suporte à política de áudio em ligações. Atualize o Command no Windows para usar este recurso.',
+                                    ),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -421,7 +467,7 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                   value: _enabled,
                   onChanged: _toggleEnabled,
                 ),
-                if (_enabled && !_pauseMedia && !_muteSystemAudio) ...[
+                if (hasNoOpActions) ...[
                   const SizedBox(height: 12),
                   StatusBanner(
                     key: const Key('call_audio_noop_policy_banner'),
@@ -432,6 +478,7 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                     padding: const EdgeInsets.all(14),
                     crossAxisAlignment: CrossAxisAlignment.start,
                     child: Column(
+                      key: const Key('call_audio_noop_warning_card'),
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -447,76 +494,149 @@ class _CallAudioSettingsPageState extends State<CallAudioSettingsPage>
                           ),
                           style: theme.textTheme.bodySmall,
                         ),
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton.tonal(
+                            key: const Key(
+                              'btn_call_audio_restore_pause_media',
+                            ),
+                            onPressed: controlsEnabled
+                                ? () => _setPauseMedia(true)
+                                : null,
+                            child: Text(tr('Ativar pausa de mídia')),
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ],
                 const Divider(height: 24),
-                Text(
-                  tr('Quando pausar o áudio'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                dimWhenInactive(
+                  opacityKey: const Key('call_audio_dependent_controls'),
+                  disabledOpacity: 0.5,
+                  AccessibleSectionHeader.section(
+                    title: tr('Quando pausar o áudio'),
+                    headingLevel: 2,
+                    titleStyle: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
-                SegmentedButton<CallAudioTrigger>(
-                  key: const Key('segmented_call_audio_trigger'),
-                  segments: [
-                    ButtonSegment<CallAudioTrigger>(
-                      value: CallAudioTrigger.ringing,
-                      label: Text(tr('Ao tocar')),
-                      icon: const Icon(Icons.ring_volume_outlined, size: 18),
-                    ),
-                    ButtonSegment<CallAudioTrigger>(
-                      value: CallAudioTrigger.answered,
-                      label: Text(tr('Ao atender')),
-                      icon: const Icon(Icons.call_outlined, size: 18),
-                    ),
-                  ],
-                  selected: {_trigger},
-                  onSelectionChanged: (selection) {
-                    if (selection.isNotEmpty) {
-                      _setTrigger(selection.first);
-                    }
-                  },
+                dimWhenInactive(
+                  SegmentedButton<CallAudioTrigger>(
+                    key: const Key('segmented_call_audio_trigger'),
+                    segments: [
+                      ButtonSegment<CallAudioTrigger>(
+                        value: CallAudioTrigger.ringing,
+                        label: Text(tr('Ao tocar')),
+                        icon: const Icon(
+                          Icons.ring_volume_outlined,
+                          size: 18,
+                        ),
+                      ),
+                      ButtonSegment<CallAudioTrigger>(
+                        value: CallAudioTrigger.answered,
+                        label: Text(tr('Ao atender')),
+                        icon: const Icon(Icons.call_outlined, size: 18),
+                      ),
+                    ],
+                    selected: {_trigger},
+                    onSelectionChanged: controlsEnabled
+                        ? (selection) {
+                            if (selection.isNotEmpty) {
+                              _setTrigger(selection.first);
+                            }
+                          }
+                        : null,
+                  ),
                 ),
                 const SizedBox(height: 16),
-                SwitchListTile(
-                  key: const Key('switch_call_audio_pause_media'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(tr('Pausar mídia em reprodução')),
-                  subtitle: Text(
-                    tr(
-                      'Pausa players ativos no Windows (como Spotify e YouTube) sem alterar sessões já pausadas.',
+                if (_showMinActionHint && !hasNoOpActions && controlsEnabled) ...[
+                  Card(
+                    key: const Key('call_audio_min_action_hint'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            color: statusTheme.info,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              tr(
+                                'Mantenha pelo menos uma ação ativada (pausar mídia ou mutar o PC) enquanto o recurso estiver ligado.',
+                              ),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  value: _pauseMedia,
-                  onChanged: _setPauseMedia,
+                  const SizedBox(height: 8),
+                ],
+                dimWhenInactive(
+                  SwitchListTile(
+                    key: const Key('switch_call_audio_pause_media'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Pausar mídia em reprodução')),
+                    subtitle: Text(
+                      tr(
+                        'Pausa players ativos no Windows (como Spotify e YouTube) sem alterar sessões já pausadas.',
+                      ),
+                    ),
+                    value: _pauseMedia,
+                    onChanged: controlsEnabled ? _setPauseMedia : null,
+                  ),
                 ),
-                SwitchListTile(
-                  key: const Key('switch_call_audio_mute_system'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(tr('Mutar saídas de áudio do PC')),
-                  subtitle: Text(
-                    tr(
-                      'Silencia saídas de áudio ativas durante a ligação e desmuta apenas as que estavam ativas.',
+                dimWhenInactive(
+                  SwitchListTile(
+                    key: const Key('switch_call_audio_mute_system'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Mutar saídas de áudio do PC')),
+                    subtitle: Text(
+                      tr(
+                        'Silencia saídas de áudio ativas durante a ligação e desmuta apenas as que estavam ativas.',
+                      ),
+                    ),
+                    value: _muteSystemAudio,
+                    onChanged: controlsEnabled ? _setMuteSystemAudio : null,
+                  ),
+                ),
+                dimWhenInactive(
+                  SwitchListTile(
+                    key: const Key('switch_call_audio_auto_resume'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Retomar ao encerrar a ligação')),
+                    subtitle: Text(
+                      tr(
+                        'Restaura automaticamente apenas as sessões pausadas e saídas mutadas pelo Command.',
+                      ),
+                    ),
+                    value: _autoResume,
+                    onChanged: controlsEnabled ? _setAutoResume : null,
+                  ),
+                ),
+                if (!controlsEnabled) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    key: const Key('call_audio_controls_disabled_hint'),
+                    _pcUpdateRequired
+                        ? tr('Atualize o Command no PC para editar estas regras.')
+                        : tr('Ative a opção acima para editar estas regras.'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: statusTheme.mutedText,
                     ),
                   ),
-                  value: _muteSystemAudio,
-                  onChanged: _setMuteSystemAudio,
-                ),
-                SwitchListTile(
-                  key: const Key('switch_call_audio_auto_resume'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(tr('Retomar ao encerrar a ligação')),
-                  subtitle: Text(
-                    tr(
-                      'Restaura automaticamente apenas as sessões pausadas e saídas mutadas pelo Command.',
-                    ),
-                  ),
-                  value: _autoResume,
-                  onChanged: _setAutoResume,
-                ),
+                ],
               ],
             ),
     );

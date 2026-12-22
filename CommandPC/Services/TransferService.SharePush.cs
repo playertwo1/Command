@@ -32,6 +32,154 @@ namespace Command.Services
             public bool Consumed { get; set; }
         }
 
+        public Task<PushTokenRegistrationResult> RegisterPushedFileFromRootAsync(
+            string rootId,
+            string relativePath,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(rootId))
+            {
+                return Task.FromResult(new PushTokenRegistrationResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_ROOT",
+                    ErrorMessage = "Pasta raiz autorizada ausente ou inválida."
+                });
+            }
+
+            string trimmedRoot = rootId.Trim();
+            string? baseRoot;
+            if (string.Equals(trimmedRoot, "outbound", StringComparison.OrdinalIgnoreCase))
+            {
+                baseRoot = _outboundRoot;
+            }
+            else if (string.Equals(trimmedRoot, "inbound", StringComparison.OrdinalIgnoreCase))
+            {
+                baseRoot = _inboundRoot;
+            }
+            else
+            {
+                var customPath = _destinations?.TryGetPath(trimmedRoot);
+                baseRoot = customPath is not null && Directory.Exists(customPath)
+                    ? Path.GetFullPath(customPath)
+                    : null;
+            }
+
+            if (string.IsNullOrEmpty(baseRoot))
+            {
+                return Task.FromResult(new PushTokenRegistrationResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_ROOT",
+                    ErrorMessage = "Pasta raiz não autorizada."
+                });
+            }
+
+            if (string.IsNullOrWhiteSpace(relativePath))
+            {
+                return Task.FromResult(new PushTokenRegistrationResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_PATH",
+                    ErrorMessage = "Caminho relativo do arquivo ausente ou vazio."
+                });
+            }
+
+            string cleanRel = relativePath.Trim().Replace('\\', '/');
+            if (cleanRel.Contains("..", StringComparison.Ordinal) ||
+                cleanRel.Contains(':', StringComparison.Ordinal) ||
+                cleanRel.StartsWith('/'))
+            {
+                return Task.FromResult(new PushTokenRegistrationResult
+                {
+                    Success = false,
+                    ErrorCode = "PATH_TRAVERSAL",
+                    ErrorMessage = "Caminho relativo contém sequências proibidas."
+                });
+            }
+
+            var segments = cleanRel.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length == 0)
+            {
+                return Task.FromResult(new PushTokenRegistrationResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_PATH",
+                    ErrorMessage = "Caminho relativo do arquivo inválido."
+                });
+            }
+
+            string currentPath = baseRoot;
+            for (int i = 0; i < segments.Length; i++)
+            {
+                string segment = segments[i];
+                if (string.IsNullOrWhiteSpace(segment) || segment is "." or "..")
+                {
+                    return Task.FromResult(new PushTokenRegistrationResult
+                    {
+                        Success = false,
+                        ErrorCode = "PATH_TRAVERSAL",
+                        ErrorMessage = "Segmento de caminho inválido."
+                    });
+                }
+
+                string segWithoutExt = Path.GetFileNameWithoutExtension(segment).Trim();
+                if (TransferPathPolicy.ReservedWindowsNames.Contains(segWithoutExt) ||
+                    TransferPathPolicy.ReservedWindowsNames.Contains(segment))
+                {
+                    return Task.FromResult(new PushTokenRegistrationResult
+                    {
+                        Success = false,
+                        ErrorCode = "RESERVED_FILENAME",
+                        ErrorMessage = $"O segmento '{segment}' é um nome reservado do Windows."
+                    });
+                }
+
+                currentPath = Path.Combine(currentPath, segment);
+                // Rejeita links simbólicos em pastas intermediárias antes de chegar ao arquivo.
+                if (i < segments.Length - 1)
+                {
+                    var dirInfo = new DirectoryInfo(currentPath);
+                    if (dirInfo.Exists && ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0 || dirInfo.LinkTarget is not null))
+                    {
+                        return Task.FromResult(new PushTokenRegistrationResult
+                        {
+                            Success = false,
+                            ErrorCode = "ACCESS_DENIED",
+                            ErrorMessage = "Links simbólicos e reparse points não são autorizados para envio."
+                        });
+                    }
+                }
+            }
+
+            string canonicalPath;
+            try
+            {
+                canonicalPath = Path.GetFullPath(currentPath);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return Task.FromResult(new PushTokenRegistrationResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_PATH",
+                    ErrorMessage = "Caminho de arquivo inválido."
+                });
+            }
+
+            if (!TransferPathPolicy.IsPathWithinDirectory(canonicalPath, baseRoot))
+            {
+                return Task.FromResult(new PushTokenRegistrationResult
+                {
+                    Success = false,
+                    ErrorCode = "PATH_TRAVERSAL",
+                    ErrorMessage = "O arquivo selecionado está fora da pasta autorizada."
+                });
+            }
+
+            return RegisterPushedFileAsync(canonicalPath, cancellationToken);
+        }
+
         public async Task<PushTokenRegistrationResult> RegisterPushedFileAsync(
             string localFilePath,
             CancellationToken cancellationToken = default)

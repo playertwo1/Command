@@ -38,7 +38,6 @@ class AudioPage extends StatelessWidget {
               ],
             ),
       body: Watch((context) {
-        final status = StatusTheme.of(context);
         final outputs = controller.outputs.value;
         final inputs = controller.inputs.value;
         final commandErr = controller.commandError.value;
@@ -50,51 +49,31 @@ class AudioPage extends StatelessWidget {
         return Column(
           children: [
             if (commandErr != null && commandErr.isNotEmpty)
-              Container(
+              StatusBanner(
                 key: const Key('audio_command_error_banner'),
-                width: double.infinity,
+                tone: StatusBannerTone.error,
+                icon: Icons.error_outline,
+                iconSize: 18,
                 margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: status.error.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: status.error.withValues(alpha: 0.4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                borderRadius: 12,
+                liveRegion: true,
+                announcement: commandErr,
+                trailing: AccessibleIconButton(
+                  key: const Key('btn_dismiss_audio_command_error'),
+                  tooltip: tr('Fechar'),
+                  icon: const Icon(Icons.close, size: 18),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
                   ),
+                  onPressed: controller.clearCommandError,
                 ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      color: status.error,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        commandErr,
-                        style: TextStyle(
-                          color: status.error,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    AccessibleIconButton(
-                      key: const Key('btn_dismiss_audio_command_error'),
-                      tooltip: tr('Fechar'),
-                      icon: Icon(
-                        Icons.close,
-                        size: 18,
-                        color: status.error,
-                      ),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
-                      onPressed: controller.clearCommandError,
-                    ),
-                  ],
+                child: Text(
+                  commandErr,
+                  style: const TextStyle(fontSize: 12),
                 ),
               ),
             Expanded(
@@ -323,6 +302,7 @@ class AudioPage extends StatelessWidget {
     final theme = Theme.of(context);
     final statusTheme = StatusTheme.of(context);
 
+    final title = tr('Áudio do PC pausado pela ligação');
     final subtitle = _describeCallAudioSummary(state);
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
@@ -336,7 +316,7 @@ class AudioPage extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          tr('Áudio do PC pausado pela ligação'),
+          title,
           style: theme.textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.bold,
             color: theme.colorScheme.onSecondaryContainer,
@@ -354,6 +334,10 @@ class AudioPage extends StatelessWidget {
 
     final resumeButton = FilledButton.tonal(
       key: const Key('btn_call_audio_resume_now'),
+      style: FilledButton.styleFrom(
+        backgroundColor: theme.colorScheme.primaryContainer,
+        foregroundColor: theme.colorScheme.onPrimaryContainer,
+      ),
       onPressed: isUpdating ? null : controller.resumeCallAudio,
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -377,69 +361,66 @@ class AudioPage extends StatelessWidget {
     final dismissButton = IconButton(
       key: const Key('btn_call_audio_dismiss'),
       icon: const Icon(Icons.close, size: 20),
+      color: theme.colorScheme.onSecondaryContainer,
       tooltip: tr('Dispensar aviso'),
       onPressed: isUpdating ? null : controller.dismissCallAudio,
     );
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Card(
-        key: const Key('active_call_audio_banner'),
-        color: theme.colorScheme.secondaryContainer,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final stackActions = constraints.maxWidth < 480 || textScale > 1.15;
-            if (stackActions) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: leadingIcon,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(child: textColumn),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        resumeButton,
-                        dismissButton,
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }
-
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  leadingIcon,
-                  const SizedBox(width: 12),
-                  Expanded(child: textColumn),
-                  const SizedBox(width: 8),
-                  resumeButton,
-                  dismissButton,
-                ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackActions = constraints.maxWidth < 480 || textScale > 1.15;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: AccessibleStatusRegion(
+            key: const Key('active_call_audio_banner'),
+            announcement: '$title. $subtitle',
+            child: Card(
+              color: theme.colorScheme.secondaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+                child: stackActions
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: leadingIcon,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(child: textColumn),
+                              dismissButton,
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: resumeButton,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          leadingIcon,
+                          const SizedBox(width: 12),
+                          Expanded(child: textColumn),
+                          const SizedBox(width: 8),
+                          resumeButton,
+                          dismissButton,
+                        ],
+                      ),
               ),
-            );
-          },
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -481,22 +462,18 @@ class AudioPage extends StatelessWidget {
   Widget _header(String title, IconData icon) {
     return Builder(builder: (context) {
       final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-      return Padding(
+      return AccessibleSectionHeader.section(
+        title: tr(title),
+        headingLevel: 2,
+        uppercase: true,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: muted),
-            const SizedBox(width: 8),
-            Text(
-              tr(title).toUpperCase(),
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: muted,
-                fontSize: 12,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ],
+        leading: Icon(icon, size: 18, color: muted),
+        leadingSpacing: 8,
+        titleStyle: TextStyle(
+          fontWeight: FontWeight.bold,
+          color: muted,
+          fontSize: 12,
+          letterSpacing: 0.5,
         ),
       );
     });

@@ -323,8 +323,42 @@ void main() {
 
     // Non-connected PCs show live probed Online/Offline, never static Desconectado.
     expect(find.textContaining('Desconectado'), findsNothing);
-    expect(find.textContaining('192.168.1.11:4788 · Online'), findsOneWidget);
-    expect(find.textContaining('192.168.1.12:4788 · Offline'), findsOneWidget);
+    final notebookTile = find.ancestor(
+      of: find.text('Notebook'),
+      matching: find.byType(ListTile),
+    );
+    final mediaPcTile = find.ancestor(
+      of: find.text('Media PC'),
+      matching: find.byType(ListTile),
+    );
+    expect(
+      find.descendant(
+        of: notebookTile,
+        matching: find.textContaining('192.168.1.11:4788'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: notebookTile,
+        matching: find.textContaining('Online'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: mediaPcTile,
+        matching: find.textContaining('192.168.1.12:4788'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: mediaPcTile,
+        matching: find.textContaining('Offline'),
+      ),
+      findsOneWidget,
+    );
 
     // Open trailing menu on Media PC (3rd ListTile) and tap Acordar (WoL).
     final menuButtons = find.byType(PopupMenuButton<String>);
@@ -336,7 +370,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(wakeSent, isTrue);
-    expect(find.textContaining('192.168.1.12:4788 · Online'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: mediaPcTile,
+        matching: find.textContaining('Online'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('PcMenuButton refreshes on open, shows live badges, and wakes offline PC inline without switching', (tester) async {
