@@ -442,43 +442,43 @@ class _ScreenshotViewerPageState extends State<ScreenshotViewerPage> {
                             onColor: cmdColors.onDanger,
                           ),
                         ])
-                          Semantics(
-                            label: tr(swatch.label),
-                            button: true,
+                          AccessibleSurface(
+                            semanticLabel: tr(swatch.label),
+                            tooltip: tr(swatch.label),
                             selected: activeColor == swatch.color,
-                            child: ExcludeSemantics(
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(24),
-                                onTap: () => setState(
-                                  () => _selectedColor = swatch.color,
-                                ),
-                                child: SizedBox.square(
-                                  dimension: 48,
-                                  child: Center(
-                                    child: Container(
-                                      width: 28,
-                                      height: 28,
-                                      decoration: BoxDecoration(
-                                        color: swatch.color,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: activeColor == swatch.color
-                                              ? colors.onSurface
-                                              : colors.outline,
-                                          width: activeColor == swatch.color
-                                              ? 2
-                                              : 1,
-                                        ),
-                                      ),
-                                      child: activeColor == swatch.color
-                                          ? Icon(
-                                              Icons.check,
-                                              size: 16,
-                                              color: swatch.onColor,
-                                            )
-                                          : null,
+                            excludeSemantics: true,
+                            enableInkSplash: true,
+                            shape: BoxShape.circle,
+                            minWidth: 48,
+                            minHeight: 48,
+                            onTap: () => setState(
+                              () => _selectedColor = swatch.color,
+                            ),
+                            child: SizedBox.square(
+                              dimension: 48,
+                              child: Center(
+                                child: Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                    color: swatch.color,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: activeColor == swatch.color
+                                          ? colors.onSurface
+                                          : colors.outline,
+                                      width: activeColor == swatch.color
+                                          ? 2
+                                          : 1,
                                     ),
                                   ),
+                                  child: activeColor == swatch.color
+                                      ? Icon(
+                                          Icons.check,
+                                          size: 16,
+                                          color: swatch.onColor,
+                                        )
+                                      : null,
                                 ),
                               ),
                             ),

@@ -107,28 +107,16 @@ class ConnectionChip extends StatelessWidget {
       );
     }
 
-    return Semantics(
-      button: true,
-      label: label,
+    return AccessibleSurface(
+      onTap: onTap,
+      semanticLabel: label,
+      tooltip: label,
       excludeSemantics: true,
-      child: Tooltip(
-        message: label,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(999),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              child: Center(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: pill,
-              ),
-            ),
-          ),
-        ),
-      ),
+      enableInkSplash: true,
+      minWidth: 48,
+      minHeight: 48,
+      borderRadius: BorderRadius.circular(999),
+      child: pill,
     );
   }
 }
