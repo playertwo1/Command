@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
+import 'package:command/src/remote_input/presenter_page.dart';
 import 'package:command/src/remote_input/trackpad_bottom_actions.dart';
 import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
 import 'package:command/src/remote_input/trackpad_header_widgets.dart';
@@ -173,6 +174,22 @@ class _TrackpadPageState extends State<TrackpadPage>
     );
   }
 
+  Future<void> _openPresenter() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PresenterPage(
+          client: _sessionCoordinator.client,
+          initialPc: _sessionCoordinator.activePc,
+          availablePcs: _sessionCoordinator.availablePcs,
+          clientForPc: widget.clientForPc,
+        ),
+      ),
+    );
+    if (mounted) {
+      unawaited(_sessionCoordinator.startSession());
+    }
+  }
+
   String _clipboardPreview(String text) {
     final compact = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (compact.length <= 48) return compact;
@@ -313,6 +330,7 @@ class _TrackpadPageState extends State<TrackpadPage>
                   onSelectPreset: _sessionCoordinator.setStreamPreset,
                   onToggleStream: _sessionCoordinator.toggleStream,
                   onToggleInputMode: _gestureController.toggleDirectTouchMode,
+                  onOpenPresenter: () => unawaited(_openPresenter()),
                   onSelectPc: (pc) => unawaited(_sessionCoordinator.switchPc(pc)),
                   onSelectDisplay: (display) => _sessionCoordinator.selectDisplay(display.id),
                 ),

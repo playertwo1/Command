@@ -1,4 +1,5 @@
 import 'package:command/core/core.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -20,8 +21,9 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
 
   final _idCtrl = TextEditingController();
   final _secretCtrl = TextEditingController();
+  bool _loading = true;
+  String? _loadError;
   bool _busy = false;
-  bool _obscure = true;
 
   /// O PC já tem Client ID + Secret: não precisa preencher nada para reconectar.
   bool get _secretSaved =>
@@ -30,18 +32,40 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
   @override
   void initState() {
     super.initState();
+    _loadState();
+  }
+
+  Future<void> _loadState() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
     // Puxa o estado atual uma vez (o signal também reflete updates ao vivo).
-    Injector.get<CommandClient>().getDiscordState().then((s) {
-      if (s != null && mounted) {
+    try {
+      final s = await Injector.get<CommandClient>()
+          .getDiscordState(throwOnError: true);
+      if (!mounted) return;
+      if (s != null) {
         Injector.get<SignalRService>().discordState.value =
             Map<String, dynamic>.from(s);
         // Os campos abriam sempre vazios, e parecia que o PC tinha perdido as
         // credenciais. O Client ID vem do PC; o Secret fica lá e não é mostrado.
         final savedId = s['clientId'];
         if (savedId is String && _idCtrl.text.isEmpty) _idCtrl.text = savedId;
-        setState(() {}); // o hint do Secret depende do estado que acabou de chegar
       }
-    }).catchError((_) {});
+      setState(() {
+        _loading = false;
+        _loadError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = friendlyPcError(e);
+      });
+    }
   }
 
   @override
@@ -70,8 +94,8 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
       // Não limpa o campo: antes o secret sumia ao salvar e parecia que não
       // tinha salvo. Ele fica visível (mascarado) confirmando que foi enviado.
       _snack(tr('Credenciais salvas. Agora toque em "Conectar".'));
-    } catch (_) {
-      _snack(tr('Não foi possível salvar (servidor acessível?).'));
+    } catch (e) {
+      _snack(friendlyPcError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -85,7 +109,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
           Map<String, dynamic>.from(state);
       _snack(tr('Discord conectado!'));
     } catch (e) {
-      _snack(e.toString().replaceFirst('Exception: ', ''));
+      _snack(friendlyPcError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -93,63 +117,53 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Discord')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _statusCard(),
-          const SizedBox(height: 16),
-          _guideCard(),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _idCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Client ID',
-              border: OutlineInputBorder(),
-            ),
-            keyboardType: TextInputType.number,
+    return IntegrationSettingsScaffold(
+      title: 'Discord',
+      loading: _loading,
+      errorMessage: _loadError,
+      onRetry: _loadState,
+      children: [
+        _statusCard(),
+        const SizedBox(height: 16),
+        _guideCard(),
+        const SizedBox(height: 16),
+        LabeledTextField(
+          controller: _idCtrl,
+          labelText: tr('Client ID'),
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _secretCtrl,
-            obscureText: _obscure,
-            decoration: InputDecoration(
-              labelText: 'Client Secret',
-              hintText: _secretSaved
-                  ? tr('Salvo no PC (preencha só para trocar)')
-                  : null,
-              floatingLabelBehavior:
-                  _secretSaved ? FloatingLabelBehavior.always : null,
-              border: const OutlineInputBorder(),
-              suffixIcon: AccessibleIconButton(
-                icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
-                tooltip: _obscure ? tr('Mostrar segredo') : tr('Ocultar segredo'),
-                toggled: !_obscure,
-                onPressed: () => setState(() => _obscure = !_obscure),
-              ),
-            ),
+          keyboardType: TextInputType.number,
+        ),
+        const SizedBox(height: 12),
+        IntegrationSecretField(
+          controller: _secretCtrl,
+          labelText: tr('Client Secret'),
+          hintText: _secretSaved
+              ? tr('Salvo no PC (preencha só para trocar)')
+              : null,
+          floatingLabelBehavior:
+              _secretSaved ? FloatingLabelBehavior.always : null,
+        ),
+        const SizedBox(height: 16),
+        IntegrationActionRow(
+          busy: _busy,
+          secondaryLabel: tr('Salvar credenciais'),
+          secondaryIcon: Icons.save,
+          onSecondaryPressed: _save,
+          primaryLabel: tr('Conectar'),
+          primaryIcon: Icons.link,
+          onPrimaryPressed: _connect,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tr('Ao conectar pela 1ª vez, aprove a janela que abrir no Discord do PC.'),
+          style: TextStyle(
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(height: 16),
-          IntegrationActionRow(
-            busy: _busy,
-            secondaryLabel: tr('Salvar credenciais'),
-            secondaryIcon: Icons.save,
-            onSecondaryPressed: _save,
-            primaryLabel: tr('Conectar'),
-            primaryIcon: Icons.link,
-            onPrimaryPressed: _connect,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            tr('Ao conectar pela 1ª vez, aprove a janela que abrir no Discord do PC.'),
-            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
-          ),
-        ],
-      ))),
+        ),
+      ],
     );
   }
 
@@ -198,12 +212,24 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
       ],
       trailing: [
         const SizedBox(height: 8),
-        InkWell(
+        AccessibleSurface(
+          enableInkSplash: true,
+          excludeSemantics: true,
+          minHeight: 48,
+          borderRadius: BorderRadius.circular(6),
+          semanticLabel: tr(
+            'Copiar endereço de redirecionamento {uri}',
+            {'uri': redirectUri},
+          ),
+          tooltip: tr('Copiar'),
           onTap: () {
             Clipboard.setData(const ClipboardData(text: redirectUri));
             _snack(tr('Redirect copiado.'));
           },
           child: Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(minHeight: 48),
+            alignment: Alignment.centerLeft,
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: CommandColors.of(context).elevated,
@@ -212,7 +238,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
             child: const Row(
               children: [
                 Expanded(
-                  child: SelectableText(
+                  child: Text(
                     redirectUri,
                     style: TextStyle(fontFamily: 'monospace'),
                   ),

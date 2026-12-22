@@ -14,15 +14,18 @@ namespace Command.Controllers
         private readonly MixerService _mixerService;
         private readonly Microsoft.Extensions.Logging.ILogger<MixerController> _logger;
         private readonly IHubContext<DeckHub> _hubContext;
+        private readonly ICallAudioPolicyService? _callAudioPolicy;
 
         public MixerController(
             MixerService mixerService,
             Microsoft.Extensions.Logging.ILogger<MixerController> logger,
-            IHubContext<DeckHub> hubContext)
+            IHubContext<DeckHub> hubContext,
+            ICallAudioPolicyService? callAudioPolicy = null)
         {
             _mixerService = mixerService;
             _logger = logger;
             _hubContext = hubContext;
+            _callAudioPolicy = callAudioPolicy;
         }
 
         [HttpGet("out")]
@@ -75,6 +78,11 @@ namespace Command.Controllers
                 type = "output",
                 data = result
             });
+
+            if (_callAudioPolicy != null)
+            {
+                await _callAudioPolicy.NotifyManualOutputChangeAsync(id, result.Mute);
+            }
 
             return Ok(result);
         }

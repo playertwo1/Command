@@ -46,7 +46,7 @@ class SoundboardClient {
   }
 
   /// Dispositivos de saída de áudio disponíveis.
-  Future<List<SoundDevice>> getSoundDevices() async {
+  Future<List<SoundDevice>> getSoundDevices({bool throwOnError = false}) async {
     try {
       final r = await _transport.dio.get('/api/Soundboard/devices');
       return (r.data as List)
@@ -54,17 +54,21 @@ class SoundboardClient {
           .toList();
     } catch (e) {
       _transport.logWarning('getSoundDevices', e);
+      if (throwOnError) rethrow;
       return [];
     }
   }
 
   /// Config da soundboard.
-  Future<SoundboardConfig?> getSoundboardConfig() async {
+  Future<SoundboardConfig?> getSoundboardConfig({
+    bool throwOnError = false,
+  }) async {
     try {
       final r = await _transport.dio.get('/api/Soundboard/config');
       return SoundboardConfig.fromJson(Map<String, dynamic>.from(r.data as Map));
     } catch (e) {
       _transport.logWarning('getSoundboardConfig', e);
+      if (throwOnError) rethrow;
       return null;
     }
   }
