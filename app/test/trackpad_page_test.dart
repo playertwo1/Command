@@ -662,7 +662,7 @@ void main() {
           );
           expect(badgeRegion.announce, isFalse);
           expect(
-            announcements.where((a) => a['message'] == 'Bloqueado (423)'),
+            announcements.where((a) => a['message'] == 'Bloqueado'),
             isEmpty,
           );
           expect(
@@ -1212,7 +1212,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(client.textCalls, ['first']);
-      expect(find.text('Bloqueado (423)'), findsOneWidget);
+      expect(find.text('Bloqueado'), findsOneWidget);
       expect(find.text('Sessão bloqueada durante digitação.'), findsOneWidget);
     });
 
@@ -1328,14 +1328,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Bloqueado (423)'), findsOneWidget);
+      expect(find.text('Bloqueado'), findsOneWidget);
       expect(find.text('Sessão do Windows bloqueada.'), findsOneWidget);
     });
 
     testWidgets('forbidden session displays 403 banner and badge', (tester) async {
       final client = MockRemoteInputClient();
       client.throwOnStart = true;
-      client.startException = const RemoteInputForbiddenException('Permissão insuficiente (ViewerOnly).');
+      client.startException = const RemoteInputForbiddenException('Permissão insuficiente.');
 
       await tester.pumpWidget(
         buildTestableWidget(
@@ -1348,8 +1348,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('ViewerOnly (403)'), findsOneWidget);
-      expect(find.text('Permissão insuficiente (ViewerOnly).'), findsOneWidget);
+      expect(find.text('Somente leitura'), findsOneWidget);
+      expect(find.text('Permissão insuficiente.'), findsOneWidget);
     });
 
     testWidgets('conflict session displays 409 conflict banner and badge', (tester) async {
@@ -1368,7 +1368,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Conflito (409)'), findsOneWidget);
+      expect(find.text('Em uso'), findsOneWidget);
       expect(find.text('Outro dispositivo já está controlando esta sessão.'), findsOneWidget);
     });
 
@@ -1394,7 +1394,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Expirada'), findsOneWidget);
-      expect(find.text('Conflito (409)'), findsNothing);
+      expect(find.text('Em uso'), findsNothing);
       expect(find.text('Sessão expirada por inatividade (60s). Toque para reconectar.'), findsOneWidget);
 
       // Reconecta usando o botão do banner
@@ -2537,6 +2537,244 @@ void main() {
       navigator.currentState!.pop();
       await tester.pumpAndSettle();
       expect(client.clickCalls.last, {'button': 'left', 'action': 'up'});
+    });
+
+    testWidgets('360dp portrait uses two-tier bottom bar, untruncated labels, and overflow header menu', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final previousLang = AppLanguage.choice.value;
+      addTearDown(() => AppLanguage.choice.value = previousLang);
+      AppLanguage.choice.value = 'en';
+
+      final clientA = MockRemoteInputClient(baseUrl: 'https://pc-a.local');
+      final clientB = MockRemoteInputClient(baseUrl: 'https://pc-b.local');
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            initialPc: pcA,
+            availablePcs: const [pcA, pcB],
+            clientForPc: (pc) => pc.id == 'pc-1' ? clientA : clientB,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Trackpad & Keyboard'), findsOneWidget);
+      expect(find.text('Connected'), findsOneWidget);
+      expect(find.byKey(const Key('trackpad-overflow-menu-button')), findsOneWidget);
+      expect(find.byKey(const Key('toggle-stream-button')), findsNothing);
+      expect(find.byKey(const Key('toggle-input-mode-button')), findsNothing);
+
+      // Two-tier layout: utility row sits above primary mouse row.
+      final middleRect = tester.getRect(find.byKey(const Key('middle-click-button')));
+      final scrollUpRect = tester.getRect(find.byKey(const Key('scroll-up-button')));
+      final keyboardRect = tester.getRect(find.byKey(const Key('toggle-keyboard-button')));
+      final scrollDownRect = tester.getRect(find.byKey(const Key('scroll-down-button')));
+      final leftRect = tester.getRect(find.byKey(const Key('left-click-button')));
+      final rightRect = tester.getRect(find.byKey(const Key('right-click-button')));
+
+      expect(middleRect.bottom, lessThanOrEqualTo(leftRect.top));
+      expect(scrollUpRect.bottom, lessThanOrEqualTo(leftRect.top));
+      expect(keyboardRect.bottom, lessThanOrEqualTo(rightRect.top));
+      expect(scrollDownRect.bottom, lessThanOrEqualTo(rightRect.top));
+      expect(middleRect.height, greaterThanOrEqualTo(44.0));
+      expect(leftRect.height, greaterThanOrEqualTo(44.0));
+      expect(rightRect.height, greaterThanOrEqualTo(44.0));
+
+      // Verify Left Click and Right Click render completely without ellipsis.
+      bool isTruncated(String text) {
+        final finder = find.text(text);
+        expect(finder, findsOneWidget);
+        final textWidget = tester.widget<Text>(finder);
+        final size = tester.getSize(finder);
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: textWidget.style),
+          maxLines: 1,
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: size.width + 0.5);
+        return painter.didExceedMaxLines;
+      }
+
+      expect(isTruncated('Left Click'), isFalse);
+      expect(isTruncated('Right Click'), isFalse);
+
+      // Long-press left button and verify Dragging renders without ellipsis.
+      await tester.longPress(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+      expect(isTruncated('Dragging'), isFalse);
+
+      // Open overflow menu and switch PC.
+      await tester.tap(find.byKey(const Key('trackpad-overflow-menu-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Pause video'), findsOneWidget);
+      expect(find.text('Switch to Direct Touch'), findsOneWidget);
+      expect(find.text('Laptop Beta'), findsOneWidget);
+
+      await tester.tap(find.text('Laptop Beta').last);
+      await tester.pumpAndSettle();
+      expect(clientA.calls, contains('endRemoteInputSession'));
+      expect(clientB.calls, contains('startRemoteInputSession'));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('640x360 landscape with side keyboard uses two-tier bottom bar without label clipping', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(640, 360));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final previousLang = AppLanguage.choice.value;
+      addTearDown(() => AppLanguage.choice.value = previousLang);
+      AppLanguage.choice.value = 'en';
+
+      final client = MockRemoteInputClient();
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open side keyboard (reserves 268.8dp, leaving 371.2dp for trackpad column).
+      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+      await tester.pumpAndSettle();
+
+      final middleRect = tester.getRect(find.byKey(const Key('middle-click-button')));
+      final leftRect = tester.getRect(find.byKey(const Key('left-click-button')));
+      final rightRect = tester.getRect(find.byKey(const Key('right-click-button')));
+      final surfaceRect = tester.getRect(find.byKey(const Key('trackpad-gesture-area')));
+
+      expect(middleRect.bottom, lessThanOrEqualTo(leftRect.top));
+      expect(leftRect.height, greaterThanOrEqualTo(44.0));
+      expect(rightRect.height, greaterThanOrEqualTo(44.0));
+      expect(surfaceRect.height, greaterThan(100.0));
+
+      for (final label in ['Left Click', 'Right Click']) {
+        final finder = find.text(label);
+        expect(finder, findsOneWidget);
+        final textWidget = tester.widget<Text>(finder);
+        final size = tester.getSize(finder);
+        final painter = TextPainter(
+          text: TextSpan(text: label, style: textWidget.style),
+          maxLines: 1,
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: size.width + 0.5);
+        expect(painter.didExceedMaxLines, isFalse);
+      }
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('328dp trackpad surface wraps top overlay pills with zero overlap during drag-lock and streaming', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final client = MockRemoteInputClient();
+      final streamCtrl = DesktopStreamController();
+      addTearDown(streamCtrl.dispose);
+
+      final dummyImageBytes = Uint8List.fromList([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+        0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+        0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+        0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+        0x42, 0x60, 0x82,
+      ]);
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          TrackpadPage(
+            client: client,
+            initialPc: pcA,
+            availablePcs: const [pcA],
+            streamController: streamCtrl,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      streamCtrl.setStreamStateForTesting(
+        isPlaying: true,
+        frame: dummyImageBytes,
+        fps: 30,
+        aspectRatio: 16.0 / 9.0,
+      );
+      await tester.pump();
+
+      await tester.longPress(find.byKey(const Key('left-click-button')));
+      await tester.pumpAndSettle();
+
+      final dragLockRect = tester.getRect(find.byKey(const Key('drag-lock-pill')));
+      final fpsRect = tester.getRect(find.byKey(const Key('stream-fps-pill')));
+      final modeRect = tester.getRect(find.byKey(const Key('mode-pill-toggle')));
+
+      expect(find.text('30 FPS'), findsOneWidget);
+      expect(dragLockRect.overlaps(fpsRect), isFalse);
+      expect(dragLockRect.overlaps(modeRect), isFalse);
+      expect(fpsRect.overlaps(modeRect), isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('all RemoteInputStatus badges and banners render localized plain-language labels in PT and EN', (tester) async {
+      final previousLang = AppLanguage.choice.value;
+      addTearDown(() => AppLanguage.choice.value = previousLang);
+
+      const expectedPt = <RemoteInputStatus, String>{
+        RemoteInputStatus.connecting: 'Conectando',
+        RemoteInputStatus.connected: 'Conectado',
+        RemoteInputStatus.locked: 'Bloqueado',
+        RemoteInputStatus.forbidden: 'Somente leitura',
+        RemoteInputStatus.conflict: 'Em uso',
+        RemoteInputStatus.expired: 'Expirada',
+        RemoteInputStatus.error: 'Erro',
+      };
+
+      const expectedEn = <RemoteInputStatus, String>{
+        RemoteInputStatus.connecting: 'Connecting',
+        RemoteInputStatus.connected: 'Connected',
+        RemoteInputStatus.locked: 'Locked',
+        RemoteInputStatus.forbidden: 'Viewer only',
+        RemoteInputStatus.conflict: 'In use',
+        RemoteInputStatus.expired: 'Expired',
+        RemoteInputStatus.error: 'Error',
+      };
+
+      for (final entry in [('pt', expectedPt), ('en', expectedEn)]) {
+        AppLanguage.choice.value = entry.$1;
+        for (final status in RemoteInputStatus.values) {
+          await tester.pumpWidget(
+            buildTestableWidget(
+              Scaffold(
+                body: Column(
+                  children: [
+                    TrackpadStatusBadge(status: status),
+                    TrackpadErrorBanner(
+                      status: status,
+                      statusMessage: null,
+                      visible: true,
+                      onReconnect: () {},
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text(entry.$2[status]!), findsOneWidget);
+          expect(find.textContaining('423'), findsNothing);
+          expect(find.textContaining('403'), findsNothing);
+          expect(find.textContaining('409'), findsNothing);
+          expect(find.textContaining('ViewerOnly'), findsNothing);
+        }
+      }
     });
   });
 

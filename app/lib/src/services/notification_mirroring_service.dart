@@ -55,7 +55,7 @@ class MethodChannelNotificationMirrorAdapter
     try {
       final granted = await _channel.invokeMethod<bool>('isPermissionGranted');
       return granted == true;
-    } catch (_) {
+    } on MissingPluginException {
       return false;
     }
   }
@@ -67,7 +67,9 @@ class MethodChannelNotificationMirrorAdapter
       final opened =
           await _channel.invokeMethod<bool>('openPermissionSettings');
       return opened == true;
-    } catch (_) {
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
       return false;
     }
   }
@@ -98,7 +100,7 @@ class MethodChannelNotificationMirrorAdapter
         }
       }
       return apps;
-    } catch (_) {
+    } on MissingPluginException {
       return const [];
     }
   }
@@ -114,7 +116,7 @@ class MethodChannelNotificationMirrorAdapter
         'enabled': enabled,
         'allowedPackages': allowedPackages.toList()..sort(),
       });
-    } catch (_) {
+    } on MissingPluginException {
       // Degradação graciosa caso o canal nativo não esteja disponível.
     }
   }
@@ -174,11 +176,14 @@ class NotificationMirroringService {
 
   NotificationMirroringService({
     NotificationMirrorPlatformAdapter? adapter,
+    Future<SharedPreferences> Function()? prefsProvider,
     Future<SavedPc?> Function()? loadCurrentPc,
   })  : _adapter = adapter ?? const MethodChannelNotificationMirrorAdapter(),
+        _prefsProvider = prefsProvider ?? SharedPreferences.getInstance,
         _loadCurrentPc = loadCurrentPc ?? PcStore.current;
 
   final NotificationMirrorPlatformAdapter _adapter;
+  final Future<SharedPreferences> Function() _prefsProvider;
   final Future<SavedPc?> Function() _loadCurrentPc;
 
   bool _enabled = false;
@@ -214,7 +219,7 @@ class NotificationMirroringService {
   /// Carrega estado salvo (opt-in: false e allowlist vazia por padrão) e sincroniza com o Android.
   Future<void> load() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _prefsProvider();
       _enabled = prefs.getBool(enabledPrefKey) ?? false;
       final savedList =
           prefs.getStringList(allowedPackagesPrefKey) ?? const <String>[];
@@ -225,6 +230,7 @@ class NotificationMirroringService {
     } catch (_) {
       _enabled = false;
       _allowedPackages = <String>{};
+      rethrow;
     }
     await _adapter.syncConfig(
       enabled: _enabled,
@@ -250,8 +256,14 @@ class NotificationMirroringService {
   }
 
   Future<void> setEnabled(bool enabled) async {
+    final previousEnabled = _enabled;
     _enabled = enabled;
-    await _persistAndSync();
+    try {
+      await _persistAndSync();
+    } catch (_) {
+      _enabled = previousEnabled;
+      rethrow;
+    }
   }
 
   Future<void> setPackageAllowed(String packageName, bool allowed) async {
@@ -259,25 +271,27 @@ class NotificationMirroringService {
     if (cleaned.isEmpty || cleaned == commandPackageName) {
       return;
     }
+    final previousPackages = Set<String>.from(_allowedPackages);
     if (allowed) {
       _allowedPackages.add(cleaned);
     } else {
       _allowedPackages.remove(cleaned);
     }
-    await _persistAndSync();
+    try {
+      await _persistAndSync();
+    } catch (_) {
+      _allowedPackages = previousPackages;
+      rethrow;
+    }
   }
 
   Future<void> _persistAndSync() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(enabledPrefKey, _enabled);
-      await prefs.setStringList(
-        allowedPackagesPrefKey,
-        _allowedPackages.toList()..sort(),
-      );
-    } catch (_) {
-      // Não falhar a UI se SharedPreferences estiver indisponível.
-    }
+    final prefs = await _prefsProvider();
+    await prefs.setBool(enabledPrefKey, _enabled);
+    await prefs.setStringList(
+      allowedPackagesPrefKey,
+      _allowedPackages.toList()..sort(),
+    );
     await _adapter.syncConfig(
       enabled: _enabled,
       allowedPackages: _allowedPackages,

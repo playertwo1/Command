@@ -208,8 +208,18 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "getInstalledApps" -> {
                     worker.execute {
-                        val apps = NotificationMirrorConfigStore.getInstalledLaunchableApps(this)
-                        runOnUiThread { result.success(apps) }
+                        try {
+                            val apps = NotificationMirrorConfigStore.getInstalledLaunchableApps(this)
+                            runOnUiThread { result.success(apps) }
+                        } catch (e: Exception) {
+                            runOnUiThread {
+                                result.error(
+                                    "GET_INSTALLED_APPS_FAILED",
+                                    e.message ?: "Failed to query installed apps",
+                                    null,
+                                )
+                            }
+                        }
                     }
                 }
                 "getConfig" -> {
@@ -221,15 +231,23 @@ class MainActivity : FlutterFragmentActivity() {
                     )
                 }
                 "setConfig" -> {
-                    val enabled = call.argument<Boolean>("enabled") ?: false
-                    val packages = call.argument<List<*>>("allowedPackages")
-                        ?.mapNotNull { it as? String }
-                        ?: emptyList()
-                    NotificationMirrorConfigStore.saveConfig(this, enabled, packages)
-                    if (!enabled) {
-                        NativeNotificationForwarder.resetConnectionAndCache()
+                    try {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        val packages = call.argument<List<*>>("allowedPackages")
+                            ?.mapNotNull { it as? String }
+                            ?: emptyList()
+                        NotificationMirrorConfigStore.saveConfig(this, enabled, packages)
+                        if (!enabled) {
+                            NativeNotificationForwarder.resetConnectionAndCache()
+                        }
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error(
+                            "SET_CONFIG_FAILED",
+                            e.message ?: "Failed to save notification mirror config",
+                            null,
+                        )
                     }
-                    result.success(null)
                 }
                 "setTarget" -> {
                     val baseUrl = call.argument<String>("baseUrl")?.trim().orEmpty()

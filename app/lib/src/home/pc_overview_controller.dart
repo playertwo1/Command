@@ -66,7 +66,9 @@ class PcOverviewController extends ChangeNotifier {
   final ReconnectionFallbackService? fallbackServiceOverride;
   final Future<bool> Function(SavedPc pc)? wakeInfoProvisioner;
 
-  final DesktopStreamController streamController = DesktopStreamController();
+  final DesktopStreamController streamController = DesktopStreamController(
+    decodePreview: true,
+  );
   final Map<String, CommandClient> _targetClients = {};
   final Set<String> _pendingDownloads = {};
   final Set<String> _provisioningWakeInfoPcIds = {};

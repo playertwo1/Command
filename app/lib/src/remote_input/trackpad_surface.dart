@@ -350,143 +350,60 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                       ),
                     ),
                   ),
-                  if (isDragLocked)
-                    Positioned(
-                      top: 8,
-                      left: 8,
-                      child: AccessibleSurface(
-                        key: const Key('drag-lock-pill'),
-                        minHeight: 28,
-                        toggled: true,
-                        semanticLabel: tr(
-                          'Arraste travado. Toque para soltar o botão esquerdo',
-                        ),
-                        excludeSemantics: true,
-                        borderRadius: BorderRadius.circular(10),
-                        focusBackgroundColor: colors.mediaCanvas,
-                        onTap: () => unawaited(
-                          widget.gestureController.releaseDragLockIfActive(),
-                        ),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 28),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.mediaCanvas.withValues(alpha: 0.78),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: warningOnOverlay.withValues(alpha: 0.8),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.lock,
-                                size: 13,
-                                color: warningOnOverlay,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                tr('Arraste travado'),
-                                style: TextStyle(
-                                  color: warningOnOverlay,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  // Indicador de zoom, modo e FPS no canto superior direito
+                  // Indicador de arraste travado, zoom, modo e FPS na barra superior
                   Positioned(
                     top: 8,
                     left: 8,
                     right: 8,
-                    child: Align(
-                      alignment: Alignment.topRight,
-                      child: Wrap(
-                        alignment: WrapAlignment.end,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          if (widget.viewportController.isZoomed)
-                            LiveScreenZoomResetChip(
-                              key: const Key('trackpad-zoom-reset-chip'),
-                              scale: widget.viewportController.scale,
-                              onReset: widget.viewportController.reset,
-                            ),
-                          if (hasFrame && widget.streamController.fps > 0)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: cmd.surface.withValues(alpha: 0.85),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: cmd.success.withValues(alpha: 0.4),
-                                ),
-                              ),
-                              child: Text(
-                                widget.streamController.decodePreview
-                                    ? tr('{rendered} FPS exib. · {received} receb.', {
-                                        'rendered': widget.streamController.renderedFps,
-                                        'received': widget.streamController.fps,
-                                      })
-                                    : '${widget.streamController.fps} FPS',
-                                style: cmd.telemetryStyle.copyWith(
-                                  color: cmd.success,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
+                    child: Wrap(
+                      alignment: isDragLocked
+                          ? WrapAlignment.spaceBetween
+                          : WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (isDragLocked)
                           AccessibleSurface(
-                            key: const Key('mode-pill-toggle'),
+                            key: const Key('drag-lock-pill'),
                             minHeight: 28,
-                            toggled: directTouchMode,
-                            semanticLabel: directTouchMode
-                                ? tr('Modo: Toque Direto. Alternar para Trackpad')
-                                : tr('Modo: Trackpad. Alternar para Toque Direto'),
+                            toggled: true,
+                            semanticLabel: tr(
+                              'Arraste travado. Toque para soltar o botão esquerdo',
+                            ),
                             excludeSemantics: true,
                             borderRadius: BorderRadius.circular(10),
-                            focusBackgroundColor: cmd.surface,
-                            onTap: widget.gestureController.toggleDirectTouchMode,
+                            focusBackgroundColor: colors.mediaCanvas,
+                            onTap: () => unawaited(
+                              widget.gestureController.releaseDragLockIfActive(),
+                            ),
                             child: Container(
                               constraints: const BoxConstraints(minHeight: 28),
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
                               decoration: BoxDecoration(
-                                color: cmd.surface.withValues(alpha: 0.88),
+                                color: colors.mediaCanvas.withValues(alpha: 0.78),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: directTouchMode
-                                      ? cmd.success.withValues(alpha: 0.6)
-                                      : scheme.primary.withValues(alpha: 0.6),
+                                  color: warningOnOverlay.withValues(alpha: 0.8),
                                 ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    directTouchMode ? Icons.touch_app : Icons.mouse,
+                                    Icons.lock,
                                     size: 13,
-                                    color: directTouchMode
-                                        ? cmd.success
-                                        : scheme.primary,
+                                    color: warningOnOverlay,
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    directTouchMode ? tr('Toque Direto') : 'Trackpad',
+                                    tr('Arraste travado'),
                                     style: TextStyle(
-                                      color: directTouchMode
-                                          ? cmd.success
-                                          : scheme.primary,
+                                      color: warningOnOverlay,
                                       fontSize: 12,
-                                      letterSpacing: 0,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
@@ -494,8 +411,113 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (widget.viewportController.isZoomed)
+                              LiveScreenZoomResetChip(
+                                key: const Key('trackpad-zoom-reset-chip'),
+                                scale: widget.viewportController.scale,
+                                onReset: widget.viewportController.reset,
+                              ),
+                            if (hasFrame && widget.streamController.fps > 0)
+                              Container(
+                                key: const Key('stream-fps-pill'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: cmd.surface.withValues(alpha: 0.85),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: cmd.success.withValues(alpha: 0.4),
+                                  ),
+                                ),
+                                child: Text(
+                                  widget.streamController.decodePreview
+                                      ? (constraints.maxWidth < 440
+                                          ? '${widget.streamController.renderedFps} FPS'
+                                          : tr(
+                                              '{rendered} FPS exib. · {received} receb.',
+                                              {
+                                                'rendered': widget
+                                                    .streamController
+                                                    .renderedFps,
+                                                'received':
+                                                    widget.streamController.fps,
+                                              },
+                                            ))
+                                      : '${widget.streamController.fps} FPS',
+                                  style: cmd.telemetryStyle.copyWith(
+                                    color: cmd.success,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            AccessibleSurface(
+                              key: const Key('mode-pill-toggle'),
+                              minHeight: 28,
+                              toggled: directTouchMode,
+                              semanticLabel: directTouchMode
+                                  ? tr('Modo: Toque Direto. Alternar para Trackpad')
+                                  : tr('Modo: Trackpad. Alternar para Toque Direto'),
+                              excludeSemantics: true,
+                              borderRadius: BorderRadius.circular(10),
+                              focusBackgroundColor: cmd.surface,
+                              onTap:
+                                  widget.gestureController.toggleDirectTouchMode,
+                              child: Container(
+                                constraints: const BoxConstraints(minHeight: 28),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: cmd.surface.withValues(alpha: 0.88),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: directTouchMode
+                                        ? cmd.success.withValues(alpha: 0.6)
+                                        : scheme.primary.withValues(alpha: 0.6),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      directTouchMode
+                                          ? Icons.touch_app
+                                          : Icons.mouse,
+                                      size: 13,
+                                      color: directTouchMode
+                                          ? cmd.success
+                                          : scheme.primary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      directTouchMode
+                                          ? tr('Toque Direto')
+                                          : 'Trackpad',
+                                      style: TextStyle(
+                                        color: directTouchMode
+                                            ? cmd.success
+                                            : scheme.primary,
+                                        fontSize: 12,
+                                        letterSpacing: 0,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ],

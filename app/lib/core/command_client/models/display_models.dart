@@ -23,6 +23,26 @@ class DisplayInfo {
 
   String get resolutionLabel => '${width}x$height';
 
+  String menuLabel({required String primaryLabel}) => isPrimary
+      ? '$name ($primaryLabel) · $resolutionLabel'
+      : '$name · $resolutionLabel';
+
+  static DisplayInfo? resolveActive(
+    List<DisplayInfo> displays,
+    String? selectedDisplayId,
+  ) {
+    if (displays.isEmpty) return null;
+    if (selectedDisplayId != null && selectedDisplayId.isNotEmpty) {
+      for (final display in displays) {
+        if (display.id == selectedDisplayId) return display;
+      }
+    }
+    for (final display in displays) {
+      if (display.isPrimary) return display;
+    }
+    return displays.first;
+  }
+
   factory DisplayInfo.fromJson(Map<String, dynamic> json) {
     return DisplayInfo(
       id: json['id'] as String? ?? '',
