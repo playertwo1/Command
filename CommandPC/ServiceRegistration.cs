@@ -65,7 +65,13 @@ namespace Command
                 return registry;
             });
             services.AddSingleton<IClipboardService, WindowsClipboardService>();
+            services.AddHostedService<ClipboardAutoSyncService>();
             services.AddSingleton<INotificationMirrorService>(NotificationMirrorService.Shared);
+            services.AddSingleton<ICallAudioMediaAdapter, DefaultCallAudioMediaAdapter>();
+            services.AddSingleton<ICallAudioOutputAdapter, DefaultCallAudioOutputAdapter>();
+            services.AddSingleton<ICallAudioBroadcaster, SignalRCallAudioBroadcaster>();
+            services.AddHostedSingleton<CallAudioPolicyService>();
+            services.AddSingleton<ICallAudioPolicyService>(sp => sp.GetRequiredService<CallAudioPolicyService>());
             services.AddSingleton<OperationIdempotencyStore>();
             services.AddSingleton<IsolatedCollectorRunner>();
             services.AddSingleton<NotebookTelemetryService>();

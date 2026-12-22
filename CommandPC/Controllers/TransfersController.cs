@@ -62,16 +62,26 @@ namespace Command.Controllers
             string kind = (request.Kind ?? string.Empty).Trim().ToLowerInvariant();
             if (string.IsNullOrEmpty(kind))
             {
-                if (!string.IsNullOrWhiteSpace(request.FilePath)) kind = "file";
-                else if (!string.IsNullOrWhiteSpace(request.Url)) kind = "url";
+                if (!string.IsNullOrWhiteSpace(request.FilePath) ||
+                    !string.IsNullOrWhiteSpace(request.RootId) ||
+                    !string.IsNullOrWhiteSpace(request.RelativePath))
+                {
+                    kind = "file";
+                }
+                else if (!string.IsNullOrWhiteSpace(request.Url))
+                {
+                    kind = "url";
+                }
             }
 
             SharePushCreateResult result = kind switch
             {
                 "file" => await _sharePushService.PushFileAsync(
-                    request.FilePath ?? string.Empty,
+                    request.FilePath,
                     request.DeviceId,
-                    HttpContext.RequestAborted),
+                    HttpContext.RequestAborted,
+                    request.RootId,
+                    request.RelativePath),
                 "url" => await _sharePushService.PushUrlAsync(
                     request.Url ?? string.Empty,
                     request.DeviceId,
@@ -80,7 +90,7 @@ namespace Command.Controllers
                 {
                     Success = false,
                     ErrorCode = "INVALID_KIND",
-                    ErrorMessage = "Informe kind 'file' (com filePath) ou 'url' (com url)."
+                    ErrorMessage = "Informe kind 'file' (com filePath ou rootId/relativePath) ou 'url' (com url)."
                 }
             };
 

@@ -5,6 +5,7 @@ import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/routines/routine_shortcut_store.dart';
 import 'package:command/src/services/biometric_guard_service.dart';
+import 'package:command/src/services/call_audio_service.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/notification_mirroring_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
@@ -190,20 +191,24 @@ class BackgroundActionExecutor {
 
   Future<BackgroundActionResult> _executeCaptureScreen(SavedPc pc) async {
     final client = _clientFactory(pc);
-    final reqId = 'bg_sc_${DateTime.now().millisecondsSinceEpoch}';
-    await client.captureScreenshot(
-      requestId: reqId,
-      deviceId: pc.id,
-    );
-    final msg = MobileNotificationService.sanitizeNotificationText(
-      tr('Tela capturada em {name}.', {'name': pc.name}),
-    );
-    _notificationService.notifyJobCompleted(
-      title: tr('Captura de Tela'),
-      message: msg,
-      payload: MobileNotificationService.actionsTapPayload,
-    );
-    return BackgroundActionResult(ok: true, message: msg);
+    try {
+      final reqId = 'bg_sc_${DateTime.now().millisecondsSinceEpoch}';
+      await client.captureScreenshot(
+        requestId: reqId,
+        deviceId: pc.id,
+      );
+      final msg = MobileNotificationService.sanitizeNotificationText(
+        tr('Tela capturada em {name}.', {'name': pc.name}),
+      );
+      _notificationService.notifyJobCompleted(
+        title: tr('Captura de Tela'),
+        message: msg,
+        payload: MobileNotificationService.actionsTapPayload,
+      );
+      return BackgroundActionResult(ok: true, message: msg);
+    } finally {
+      client.close();
+    }
   }
 
   Future<BackgroundActionResult> _executeWorkModeRoutine(
@@ -266,69 +271,73 @@ class BackgroundActionExecutor {
     }
 
     final client = _clientFactory(pc);
-    final routines = await client.getRoutines();
-    final target = selectWorkModeRoutine(routines, preferredId: effectiveId);
-    if (target == null) {
+    try {
+      final routines = await client.getRoutines();
+      final target = selectWorkModeRoutine(routines, preferredId: effectiveId);
+      if (target == null) {
+        final msg = MobileNotificationService.sanitizeNotificationText(
+          tr('A rotina vinculada não foi encontrada em {name}. Escolha outra em Ações.', {
+            'name': pc.name,
+          }),
+        );
+        final launchUri = MobileNotificationService.workModePayload();
+        if (!suppressForegroundNotification) {
+          _notificationService.notifyJobCompleted(
+            title: tr('Atalho Android'),
+            message: msg,
+            payload: launchUri,
+          );
+        }
+        return BackgroundActionResult(
+          ok: false,
+          message: msg,
+          requiresForeground: true,
+          errorCode: 'routine_not_found',
+          launchUri: launchUri,
+        );
+      }
+
+      if (target.requiresConfirmation) {
+        final msg = MobileNotificationService.sanitizeNotificationText(
+          tr('Abra o Command para confirmar a execução de "{routine}".', {
+            'routine': target.name,
+          }),
+        );
+        final launchUri = MobileNotificationService.workModePayload(
+          routineId: target.id,
+        );
+        if (!suppressForegroundNotification) {
+          _notificationService.notifyJobCompleted(
+            title: tr('Confirmação necessária'),
+            message: msg,
+            payload: launchUri,
+          );
+        }
+        return BackgroundActionResult(
+          ok: false,
+          message: msg,
+          requiresForeground: true,
+          routineId: target.id,
+          errorCode: 'confirmation_required',
+          launchUri: launchUri,
+        );
+      }
+
+      await client.executeRoutine(
+        target.id,
+        confirmed: true,
+        deviceId: pc.id,
+      );
       final msg = MobileNotificationService.sanitizeNotificationText(
-        tr('A rotina vinculada não foi encontrada em {name}. Escolha outra em Ações.', {
+        tr('Rotina "{routine}" executada em {name}.', {
+          'routine': target.name,
           'name': pc.name,
         }),
       );
-      final launchUri = MobileNotificationService.workModePayload();
-      if (!suppressForegroundNotification) {
-        _notificationService.notifyJobCompleted(
-          title: tr('Atalho Android'),
-          message: msg,
-          payload: launchUri,
-        );
-      }
-      return BackgroundActionResult(
-        ok: false,
-        message: msg,
-        requiresForeground: true,
-        errorCode: 'routine_not_found',
-        launchUri: launchUri,
-      );
+      return BackgroundActionResult(ok: true, message: msg, routineId: target.id);
+    } finally {
+      client.close();
     }
-
-    if (target.requiresConfirmation) {
-      final msg = MobileNotificationService.sanitizeNotificationText(
-        tr('Abra o Command para confirmar a execução de "{routine}".', {
-          'routine': target.name,
-        }),
-      );
-      final launchUri = MobileNotificationService.workModePayload(
-        routineId: target.id,
-      );
-      if (!suppressForegroundNotification) {
-        _notificationService.notifyJobCompleted(
-          title: tr('Confirmação necessária'),
-          message: msg,
-          payload: launchUri,
-        );
-      }
-      return BackgroundActionResult(
-        ok: false,
-        message: msg,
-        requiresForeground: true,
-        routineId: target.id,
-        errorCode: 'confirmation_required',
-        launchUri: launchUri,
-      );
-    }
-
-    await client.executeRoutine(
-      target.id,
-      confirmed: true,
-      deviceId: pc.id,
-    );
-    final msg = MobileNotificationService.sanitizeNotificationText(
-      tr('Rotina "{routine}" executada em {name}.', {
-        'routine': target.name,
-        'name': pc.name,
-      }),
-    );
-    return BackgroundActionResult(ok: true, message: msg, routineId: target.id);
   }
 
   Future<BackgroundActionResult> _executeDeckButton(
@@ -529,8 +538,8 @@ class BackgroundActionExecutor {
       );
     }
 
+    final client = _clientFactory(pc);
     try {
-      final client = _clientFactory(pc);
       final response = await client.mirrorNotification(payload);
       return BackgroundActionResult(
         ok: response.accepted,
@@ -544,6 +553,64 @@ class BackgroundActionExecutor {
         message: '',
         errorCode: 'forward_failed',
       );
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Encaminha um evento sanitizado de estado de ligação (`ringing`, `offhook`, `idle`)
+  /// do Android para o PC pareado via HTTPS autenticado.
+  Future<BackgroundActionResult> forwardCallState(
+    Map<String, dynamic> args,
+  ) async {
+    final pc = await _loadCurrentPc();
+    if (pc == null) {
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'no_pc_paired',
+      );
+    }
+
+    final payload = CallAudioService.prepareCallStatePayload(args);
+    if (payload == null) {
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'invalid_call_state',
+      );
+    }
+
+    final client = _clientFactory(pc);
+    try {
+      final response = await client.sendCallState(payload);
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(CallAudioService.pcUpdateRequiredPrefKey, false);
+      } catch (_) {}
+      return BackgroundActionResult(
+        ok: response.accepted,
+        message: '',
+        errorCode: response.accepted ? null : response.action,
+      );
+    } on CallAudioUnsupportedException {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(CallAudioService.pcUpdateRequiredPrefKey, true);
+      } catch (_) {}
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'pc_update_required',
+      );
+    } catch (_) {
+      return const BackgroundActionResult(
+        ok: false,
+        message: '',
+        errorCode: 'forward_failed',
+      );
+    } finally {
+      client.close();
     }
   }
 }
@@ -585,6 +652,13 @@ Future<void> commandBackgroundEntryPoint() async {
           ? Map<String, dynamic>.from(call.arguments as Map)
           : const <String, dynamic>{};
       final result = await executor.forwardMirroredNotification(args);
+      return result.toMap();
+    }
+    if (call.method == 'callStateChanged') {
+      final args = call.arguments is Map
+          ? Map<String, dynamic>.from(call.arguments as Map)
+          : const <String, dynamic>{};
+      final result = await executor.forwardCallState(args);
       return result.toMap();
     }
     throw MissingPluginException('Method ${call.method} not implemented');

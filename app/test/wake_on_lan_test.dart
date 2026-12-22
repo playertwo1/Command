@@ -1,12 +1,46 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:command/core/command_client/models/power_models.dart';
+import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/home/pc_dashboard_card.dart';
+import 'package:command/src/home/pc_overview_controller.dart';
+import 'package:command/src/power/wake_info_provisioner.dart';
+import 'package:command/src/power/wake_on_lan_section.dart';
+import 'package:command/src/services/android_background_bridge.dart';
+import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/services/wake_on_lan_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeWakeInfoClient extends CommandClient {
+  _FakeWakeInfoClient({
+    required this.wakeInfo,
+  }) : super(baseUrl: 'http://127.0.0.1:4787');
+
+  final NetworkWakeInfo wakeInfo;
+  int wakeInfoCalls = 0;
+
+  @override
+  Future<PingResult> ping() async => PingResult(
+        hostName: wakeInfo.hostName,
+        status: 'ok',
+        serverTimeUtc: DateTime.utc(2026, 12, 21),
+        latencyMs: 12,
+      );
+
+  @override
+  Future<List<CommandJob>> getJobs({String? deviceId, int limit = 50}) async =>
+      const [];
+
+  @override
+  Future<NetworkWakeInfo> getWakeInfo() async {
+    wakeInfoCalls++;
+    return wakeInfo;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -318,5 +352,286 @@ void main() {
       expect(loadedNotebook.hasWakeOnLan, isFalse);
       expect(loadedNotebook.wolConfig, isNull);
     });
+  });
+
+  group('Auto-provisionamento de Wake-on-LAN (wake_info_provisioner)', () {
+    const secureChannel =
+        MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+    final secureMemory = <String, String>{};
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      PcStore.currentId = null;
+      secureMemory.clear();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(secureChannel, (call) async {
+        final args = Map<String, dynamic>.from(call.arguments as Map? ?? {});
+        final key = args['key'] as String?;
+        switch (call.method) {
+          case 'read':
+            return key == null ? null : secureMemory[key];
+          case 'write':
+            if (key != null && args['value'] != null) {
+              secureMemory[key] = args['value'].toString();
+            }
+            return null;
+          case 'delete':
+            if (key != null) secureMemory.remove(key);
+            return null;
+          default:
+            return null;
+        }
+      });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(secureChannel, null);
+    });
+
+    test('buildAutoWakeOnLanConfig mapeia campos físicos e mantém confirmedAt nulo', () {
+      final config = buildAutoWakeOnLanConfig(
+        const NetworkWakeInfo(
+          hostName: 'DESKTOP-MAIN',
+          macAddress: '02-aa-bb-cc-dd-ee',
+          localIp: '192.168.1.42',
+          broadcastIp: '192.168.1.255',
+          wolPort: 9,
+          supportsWakeOnLan: true,
+          interfaceName: 'Ethernet',
+          interfaceType: 'ethernet',
+          isEthernet: true,
+          isTailscaleOrVpn: false,
+        ),
+      );
+
+      expect(config, isNotNull);
+      expect(config!.macAddress, '02:AA:BB:CC:DD:EE');
+      expect(config.broadcastIp, '192.168.1.255');
+      expect(config.wolPort, 9);
+      expect(config.interfaceName, 'Ethernet');
+      expect(config.interfaceType, 'ethernet');
+      expect(config.expectedLocalIp, '192.168.1.42');
+      expect(config.confirmedAt, isNull);
+    });
+
+    test('buildAutoWakeOnLanConfig rejeita VPN, unsupported e MAC vazio ou inválido', () {
+      expect(
+        buildAutoWakeOnLanConfig(
+          const NetworkWakeInfo(
+            hostName: 'VPN',
+            macAddress: '02:AA:BB:CC:DD:EE',
+            localIp: '100.64.0.10',
+            supportsWakeOnLan: true,
+            isTailscaleOrVpn: true,
+          ),
+        ),
+        isNull,
+      );
+      expect(
+        buildAutoWakeOnLanConfig(
+          const NetworkWakeInfo(
+            hostName: 'NO-WOL',
+            macAddress: '02:AA:BB:CC:DD:EE',
+            localIp: '192.168.1.42',
+            supportsWakeOnLan: false,
+          ),
+        ),
+        isNull,
+      );
+      expect(
+        buildAutoWakeOnLanConfig(
+          const NetworkWakeInfo(
+            hostName: 'EMPTY-MAC',
+            macAddress: '',
+            localIp: '192.168.1.42',
+            supportsWakeOnLan: true,
+          ),
+        ),
+        isNull,
+      );
+      expect(
+        buildAutoWakeOnLanConfig(
+          const NetworkWakeInfo(
+            hostName: 'ZERO-MAC',
+            macAddress: '00:00:00:00:00:00',
+            localIp: '192.168.1.42',
+            supportsWakeOnLan: true,
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('provisionWakeInfoForPc captura erros silenciosamente e preserva edição manual', () async {
+      final pc = await PcStore.upsert(
+        ip: '192.168.1.55',
+        port: '4787',
+        name: 'Desktop',
+      );
+
+      final failedResult = await provisionWakeInfoForPc(
+        pc,
+        fetchWakeInfo: (_) async => throw TimeoutException('3s timeout'),
+      );
+      expect(failedResult, isFalse);
+      expect((await PcStore.load()).single.hasWakeOnLan, isFalse);
+
+      // Salva confirmação manual e verifica que o provisioner não sobrescreve.
+      final confirmedAt = DateTime.utc(2026, 12, 15);
+      await PcStore.setWakeOnLanConfig(
+        pc.id,
+        WakeOnLanConfig(
+          macAddress: '02:11:22:33:44:AA',
+          broadcastIp: '192.168.1.255',
+          wolPort: 9,
+          confirmedAt: confirmedAt,
+        ),
+      );
+
+      // Mesmo recebendo snapshot antigo do SavedPc (sem wolConfig), o store protege a edição manual.
+      final overwriteAttempt = await provisionWakeInfoForPc(
+        pc,
+        fetchWakeInfo: (_) async => const NetworkWakeInfo(
+          hostName: 'Desktop',
+          macAddress: '02:FF:EE:DD:CC:BB',
+          localIp: '192.168.1.55',
+          supportsWakeOnLan: true,
+        ),
+      );
+      expect(overwriteAttempt, isFalse);
+      final stored = (await PcStore.load()).single;
+      expect(stored.wolConfig!.macAddress, '02:11:22:33:44:AA');
+      expect(stored.wolConfig!.confirmedAt, confirmedAt);
+    });
+
+    testWidgets(
+      'PcOverviewController auto-provisiona PC online sem WoL e atualiza PcDashboardCard para WoL configurado',
+      (tester) async {
+        final pc = await PcStore.upsert(
+          ip: '192.168.1.70',
+          port: '4787',
+          apiKey: 'key-70',
+          name: 'Workstation',
+        );
+        expect(pc.hasWakeOnLan, isFalse);
+
+        final fakeClient = _FakeWakeInfoClient(
+          wakeInfo: const NetworkWakeInfo(
+            hostName: 'Workstation',
+            macAddress: '02:44:55:66:77:88',
+            localIp: '192.168.1.70',
+            broadcastIp: '192.168.1.255',
+            wolPort: 9,
+            supportsWakeOnLan: true,
+            interfaceName: 'Ethernet',
+            interfaceType: 'ethernet',
+            isEthernet: true,
+          ),
+        );
+        final signalR = SignalRService();
+        signalR.connectionStatus.value = 'Connected';
+
+        final controller = PcOverviewController(
+          clientOverride: fakeClient,
+          signalRServiceOverride: signalR,
+        );
+        addTearDown(controller.dispose);
+        await controller.loadPc();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) => PcDashboardCard(
+                  primaryPc: controller.currentPc,
+                  secondaryPc: null,
+                  primaryConnection: signalR,
+                  secondaryConnection: null,
+                  targetPcId: controller.targetPc?.id,
+                  onTargetSelected: (_) {},
+                  showInlineTelemetry: true,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('WoL não configurado'), findsOneWidget);
+
+        await controller.measureLatency();
+        await tester.pumpAndSettle();
+
+        expect(fakeClient.wakeInfoCalls, 1);
+        expect(controller.currentPc?.hasWakeOnLan, isTrue);
+        expect(
+          controller.currentPc?.wolConfig?.macAddress,
+          '02:44:55:66:77:88',
+        );
+        expect(controller.currentPc?.wolConfig?.confirmedAt, isNull);
+        expect(find.text('WoL configurado'), findsOneWidget);
+
+        // Valida que o BackgroundActionExecutor consegue enviar o Magic Packet imediatamente.
+        final sentPackets = <Uint8List>[];
+        final executor = BackgroundActionExecutor(
+          wakeSender: (packet, ip, port) async {
+            sentPackets.add(packet);
+            return packet.length;
+          },
+        );
+        final bgResult = await executor.execute('wake_on_lan');
+        expect(bgResult.ok, isTrue);
+        expect(bgResult.errorCode, isNull);
+        expect(sentPackets, hasLength(1));
+        expect(
+          sentPackets.single,
+          WakeOnLanService.buildMagicPacket('02:44:55:66:77:88'),
+        );
+      },
+    );
+  });
+
+  group('WakeConfigSummaryCard Touch Targets', () {
+    testWidgets(
+      'wol-configure-icon measures at least 48x48dp and invokes onConfigure',
+      (tester) async {
+        var tapped = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: WakeConfigSummaryCard(
+                  config: const WakeOnLanConfig(
+                    macAddress: '02:44:55:66:77:88',
+                    broadcastIp: '192.168.1.255',
+                    wolPort: 9,
+                    interfaceType: 'ethernet',
+                  ),
+                  effectivePcName: 'Workstation',
+                  isDisabled: false,
+                  onConfigure: () => tapped++,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+
+        final iconFinder = find.byKey(const ValueKey('wol-configure-icon'));
+        expect(iconFinder, findsOneWidget);
+        final size = tester.getSize(iconFinder);
+        expect(size.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+        expect(size.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+
+        await tester.tap(iconFinder);
+        await tester.pump();
+        expect(tapped, 1);
+      },
+    );
   });
 }

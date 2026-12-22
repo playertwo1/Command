@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -9,10 +12,12 @@ class InstalledAndroidApp {
   const InstalledAndroidApp({
     required this.packageName,
     required this.appLabel,
+    this.iconBytes,
   });
 
   final String packageName;
   final String appLabel;
+  final Uint8List? iconBytes;
 }
 
 /// Contrato da camada nativa (`command/notification_mirror`) para permitir testes isolados
@@ -25,6 +30,14 @@ abstract class NotificationMirrorPlatformAdapter {
     required bool enabled,
     required Set<String> allowedPackages,
   });
+  Future<void> syncTarget({
+    required String baseUrl,
+    String? controlCertificatePin,
+    String? apiKey,
+    required String acceptLanguage,
+    String? controlCredential,
+  });
+  Future<void> clearTarget();
 }
 
 class MethodChannelNotificationMirrorAdapter
@@ -34,8 +47,7 @@ class MethodChannelNotificationMirrorAdapter
   static const MethodChannel _channel =
       MethodChannel('command/notification_mirror');
 
-  bool get _isAndroid =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get _isAndroid => !kIsWeb && Platform.isAndroid;
 
   @override
   Future<bool> isPermissionGranted() async {
@@ -43,7 +55,7 @@ class MethodChannelNotificationMirrorAdapter
     try {
       final granted = await _channel.invokeMethod<bool>('isPermissionGranted');
       return granted == true;
-    } catch (_) {
+    } on MissingPluginException {
       return false;
     }
   }
@@ -55,7 +67,9 @@ class MethodChannelNotificationMirrorAdapter
       final opened =
           await _channel.invokeMethod<bool>('openPermissionSettings');
       return opened == true;
-    } catch (_) {
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
       return false;
     }
   }
@@ -71,18 +85,22 @@ class MethodChannelNotificationMirrorAdapter
         if (item is Map) {
           final pkg = item['packageName']?.toString().trim() ?? '';
           final label = item['appLabel']?.toString().trim() ?? '';
+          final rawIcon = item['iconBytes'];
+          final iconBytes =
+              rawIcon is Uint8List && rawIcon.isNotEmpty ? rawIcon : null;
           if (pkg.isNotEmpty) {
             apps.add(
               InstalledAndroidApp(
                 packageName: pkg,
                 appLabel: label.isEmpty ? pkg : label,
+                iconBytes: iconBytes,
               ),
             );
           }
         }
       }
       return apps;
-    } catch (_) {
+    } on MissingPluginException {
       return const [];
     }
   }
@@ -98,6 +116,38 @@ class MethodChannelNotificationMirrorAdapter
         'enabled': enabled,
         'allowedPackages': allowedPackages.toList()..sort(),
       });
+    } on MissingPluginException {
+      // Degradação graciosa caso o canal nativo não esteja disponível.
+    }
+  }
+
+  @override
+  Future<void> syncTarget({
+    required String baseUrl,
+    String? controlCertificatePin,
+    String? apiKey,
+    required String acceptLanguage,
+    String? controlCredential,
+  }) async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('setTarget', {
+        'baseUrl': baseUrl,
+        'controlCertificatePin': controlCertificatePin,
+        'apiKey': apiKey,
+        'acceptLanguage': acceptLanguage,
+        'controlCredential': controlCredential,
+      });
+    } catch (_) {
+      // Degradação graciosa caso o canal nativo não esteja disponível.
+    }
+  }
+
+  @override
+  Future<void> clearTarget() async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('clearTarget');
     } catch (_) {
       // Degradação graciosa caso o canal nativo não esteja disponível.
     }
@@ -109,6 +159,10 @@ class MethodChannelNotificationMirrorAdapter
 class NotificationMirroringService {
   static final NotificationMirroringService instance =
       NotificationMirroringService();
+
+  /// Hook opcional para testes interceptarem sincronizações de alvo disparadas por [PcStore].
+  @visibleForTesting
+  static Future<void> Function(SavedPc? pc)? targetSyncOverride;
 
   static const String enabledPrefKey = 'notification_mirror_enabled';
   static const String allowedPackagesPrefKey =
@@ -122,9 +176,15 @@ class NotificationMirroringService {
 
   NotificationMirroringService({
     NotificationMirrorPlatformAdapter? adapter,
-  }) : _adapter = adapter ?? const MethodChannelNotificationMirrorAdapter();
+    Future<SharedPreferences> Function()? prefsProvider,
+    Future<SavedPc?> Function()? loadCurrentPc,
+  })  : _adapter = adapter ?? const MethodChannelNotificationMirrorAdapter(),
+        _prefsProvider = prefsProvider ?? SharedPreferences.getInstance,
+        _loadCurrentPc = loadCurrentPc ?? PcStore.current;
 
   final NotificationMirrorPlatformAdapter _adapter;
+  final Future<SharedPreferences> Function() _prefsProvider;
+  final Future<SavedPc?> Function() _loadCurrentPc;
 
   bool _enabled = false;
   Set<String> _allowedPackages = <String>{};
@@ -132,10 +192,34 @@ class NotificationMirroringService {
   bool get isEnabled => _enabled;
   Set<String> get allowedPackages => Set<String>.unmodifiable(_allowedPackages);
 
+  /// Sincroniza o PC ativo (ou limpa o alvo quando `null`) com o forwarder nativo Android.
+  static Future<void> syncActivePcTarget(SavedPc? pc) async {
+    final override = targetSyncOverride;
+    if (override != null) {
+      await override(pc);
+      return;
+    }
+    await instance.syncTarget(pc);
+  }
+
+  Future<void> syncTarget(SavedPc? pc) async {
+    if (pc == null) {
+      await _adapter.clearTarget();
+      return;
+    }
+    await _adapter.syncTarget(
+      baseUrl: pc.baseUrl,
+      controlCertificatePin: pc.controlCertificatePin,
+      apiKey: pc.apiKey,
+      acceptLanguage: AppLanguage.header,
+      controlCredential: pc.controlCredential,
+    );
+  }
+
   /// Carrega estado salvo (opt-in: false e allowlist vazia por padrão) e sincroniza com o Android.
   Future<void> load() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _prefsProvider();
       _enabled = prefs.getBool(enabledPrefKey) ?? false;
       final savedList =
           prefs.getStringList(allowedPackagesPrefKey) ?? const <String>[];
@@ -146,11 +230,18 @@ class NotificationMirroringService {
     } catch (_) {
       _enabled = false;
       _allowedPackages = <String>{};
+      rethrow;
     }
     await _adapter.syncConfig(
       enabled: _enabled,
       allowedPackages: _allowedPackages,
     );
+    try {
+      final currentPc = await _loadCurrentPc();
+      await syncTarget(currentPc);
+    } catch (_) {
+      // Não falhar o carregamento se PcStore não estiver disponível.
+    }
   }
 
   Future<bool> isPermissionGranted() => _adapter.isPermissionGranted();
@@ -165,8 +256,14 @@ class NotificationMirroringService {
   }
 
   Future<void> setEnabled(bool enabled) async {
+    final previousEnabled = _enabled;
     _enabled = enabled;
-    await _persistAndSync();
+    try {
+      await _persistAndSync();
+    } catch (_) {
+      _enabled = previousEnabled;
+      rethrow;
+    }
   }
 
   Future<void> setPackageAllowed(String packageName, bool allowed) async {
@@ -174,25 +271,27 @@ class NotificationMirroringService {
     if (cleaned.isEmpty || cleaned == commandPackageName) {
       return;
     }
+    final previousPackages = Set<String>.from(_allowedPackages);
     if (allowed) {
       _allowedPackages.add(cleaned);
     } else {
       _allowedPackages.remove(cleaned);
     }
-    await _persistAndSync();
+    try {
+      await _persistAndSync();
+    } catch (_) {
+      _allowedPackages = previousPackages;
+      rethrow;
+    }
   }
 
   Future<void> _persistAndSync() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(enabledPrefKey, _enabled);
-      await prefs.setStringList(
-        allowedPackagesPrefKey,
-        _allowedPackages.toList()..sort(),
-      );
-    } catch (_) {
-      // Não falhar a UI se SharedPreferences estiver indisponível.
-    }
+    final prefs = await _prefsProvider();
+    await prefs.setBool(enabledPrefKey, _enabled);
+    await prefs.setStringList(
+      allowedPackagesPrefKey,
+      _allowedPackages.toList()..sort(),
+    );
     await _adapter.syncConfig(
       enabled: _enabled,
       allowedPackages: _allowedPackages,

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_theme.dart';
+import 'color_contrast.dart';
+import 'status_theme.dart';
 
 /// Tokens semânticos de superfície, texto, estado e sobreposição de mídia do Command.
 ///
@@ -134,67 +136,160 @@ class CommandColors extends ThemeExtension<CommandColors> {
         CommandColors.fromScheme(theme.colorScheme);
   }
 
+  /// Camada elevada padrão para um [ThemePreset] escuro, compartilhada com [buildAppTheme].
+  static Color elevatedForPreset(ThemePreset preset) {
+    if (preset.id == 'ametista') return const Color(0xFF271E35);
+    if (preset.id == 'oled') return const Color(0xFF141414);
+    return Color.lerp(preset.tile, preset.outline, 0.14)!;
+  }
+
+  static Color _worstCaseSurface(List<Color> surfaces, {required bool dark}) {
+    return surfaces.reduce(
+      (a, b) => dark
+          ? (a.computeLuminance() >= b.computeLuminance() ? a : b)
+          : (a.computeLuminance() <= b.computeLuminance() ? a : b),
+    );
+  }
+
+  static Color _guardBorder(Color seed, Color referenceSurface) {
+    final opaqueSeed = seed.a < 1.0
+        ? Color.alphaBlend(seed, referenceSurface)
+        : seed;
+    return ensureMinContrast(
+      opaqueSeed,
+      referenceSurface,
+      minRatio: kWcagMinNonTextContrast,
+    );
+  }
+
+  static Color _guardStatusToken(Color seed, Color referenceSurface) {
+    var token = seed;
+    for (var i = 0; i < 6; i++) {
+      final next = StatusTheme.onTintedSurface(
+        token,
+        referenceSurface,
+        tintAlpha: 0.15,
+        minRatio: kWcagMinNormalTextContrast,
+      );
+      if (next == token) break;
+      token = next;
+    }
+    return token;
+  }
+
   /// Deriva tokens para um [ThemePreset] escuro e [ColorScheme] atual.
   factory CommandColors.fromPreset(ThemePreset preset, ColorScheme scheme) {
     final isAmetista = preset.id == 'ametista';
-    final isOled = preset.id == 'oled';
-    final elevated = isAmetista
-        ? const Color(0xFF271E35)
-        : isOled
-            ? const Color(0xFF141414)
-            : Color.lerp(preset.tile, preset.outline, 0.14)!;
-    final border = isAmetista
-        ? preset.outline
-        : isOled
-            ? const Color(0xFF2E2E2E)
-            : preset.outline.withValues(alpha: 0.28);
+    final canvas = preset.background;
+    final shell = preset.surface;
+    final surface = preset.tile;
+    final elevated = elevatedForPreset(preset);
+    final referenceSurface = _worstCaseSurface(
+      [canvas, shell, surface, elevated],
+      dark: true,
+    );
+    final border = _guardBorder(scheme.outlineVariant, referenceSurface);
+    final rawMuted =
+        isAmetista ? const Color(0xFFA99FB8) : scheme.onSurfaceVariant;
+    final muted = ensureMinContrast(
+      rawMuted,
+      referenceSurface,
+      minRatio: kWcagMinNormalTextContrast,
+    );
+    final status = StatusTheme.fromScheme(
+      scheme,
+      referenceSurface: referenceSurface,
+    );
 
     return darkDefault.copyWith(
-      canvas: preset.background,
-      shell: preset.surface,
-      surface: preset.tile,
+      canvas: canvas,
+      shell: shell,
+      surface: surface,
       elevated: elevated,
       border: border,
       foreground: isAmetista ? const Color(0xFFF7F4FC) : scheme.onSurface,
-      muted: isAmetista ? const Color(0xFFA99FB8) : scheme.onSurfaceVariant,
+      muted: muted,
+      success: _guardStatusToken(status.success, referenceSurface),
+      warning: _guardStatusToken(status.warning, referenceSurface),
+      danger: _guardStatusToken(status.error, referenceSurface),
+      info: _guardStatusToken(status.info, referenceSurface),
+      neutral: _guardStatusToken(status.neutral, referenceSurface),
     );
   }
 
   /// Deriva tokens a partir de um [ColorScheme] (usado no Modo Claro e como fallback em testes).
   factory CommandColors.fromScheme(ColorScheme scheme) {
     if (scheme.brightness == Brightness.dark) {
+      final canvas = scheme.surfaceContainerLowest;
+      final shell = scheme.surface;
+      final surface = scheme.surfaceContainer;
+      final elevated = scheme.surfaceContainerHigh;
+      final referenceSurface = _worstCaseSurface(
+        [canvas, shell, surface, elevated],
+        dark: true,
+      );
+      final status = StatusTheme.fromScheme(
+        scheme,
+        referenceSurface: referenceSurface,
+      );
       return darkDefault.copyWith(
-        canvas: scheme.surfaceContainerLowest,
-        shell: scheme.surface,
-        surface: scheme.surfaceContainer,
-        elevated: scheme.surfaceContainerHigh,
-        border: scheme.outlineVariant,
+        canvas: canvas,
+        shell: shell,
+        surface: surface,
+        elevated: elevated,
+        border: _guardBorder(scheme.outlineVariant, referenceSurface),
         foreground: scheme.onSurface,
-        muted: scheme.onSurfaceVariant,
+        muted: ensureMinContrast(
+          scheme.onSurfaceVariant,
+          referenceSurface,
+          minRatio: kWcagMinNormalTextContrast,
+        ),
+        success: _guardStatusToken(status.success, referenceSurface),
+        warning: _guardStatusToken(status.warning, referenceSurface),
+        danger: _guardStatusToken(status.error, referenceSurface),
+        info: _guardStatusToken(status.info, referenceSurface),
+        neutral: _guardStatusToken(status.neutral, referenceSurface),
       );
     }
 
+    final canvas = scheme.surface;
+    final shell = scheme.surfaceContainerLow;
+    final surface = scheme.surfaceContainer;
+    final elevated = scheme.surfaceContainerHigh;
+    final referenceSurface = _worstCaseSurface(
+      [canvas, shell, surface, elevated],
+      dark: false,
+    );
+    final status = StatusTheme.fromScheme(
+      scheme,
+      referenceSurface: referenceSurface,
+    );
+
     return CommandColors(
-      canvas: scheme.surface,
-      shell: scheme.surfaceContainerLow,
-      surface: scheme.surfaceContainer,
-      elevated: scheme.surfaceContainerHigh,
-      border: scheme.outlineVariant,
+      canvas: canvas,
+      shell: shell,
+      surface: surface,
+      elevated: elevated,
+      border: _guardBorder(scheme.outlineVariant, referenceSurface),
       foreground: scheme.onSurface,
-      muted: scheme.onSurfaceVariant,
-      success: const Color(0xFF047857),
+      muted: ensureMinContrast(
+        scheme.onSurfaceVariant,
+        referenceSurface,
+        minRatio: kWcagMinNormalTextContrast,
+      ),
+      success: _guardStatusToken(status.success, referenceSurface),
       onSuccess: const Color(0xFFFFFFFF),
       successContainer: const Color(0xFFD1FAE5),
-      warning: const Color(0xFFB45309),
+      warning: _guardStatusToken(status.warning, referenceSurface),
       onWarning: const Color(0xFFFFFFFF),
       warningContainer: const Color(0xFFFEF3C7),
-      danger: const Color(0xFFB91C1C),
+      danger: _guardStatusToken(status.error, referenceSurface),
       onDanger: const Color(0xFFFFFFFF),
       dangerContainer: const Color(0xFFFEE2E2),
-      info: const Color(0xFF0369A1),
+      info: _guardStatusToken(status.info, referenceSurface),
       onInfo: const Color(0xFFFFFFFF),
       infoContainer: const Color(0xFFE0F2FE),
-      neutral: const Color(0xFF4B5563),
+      neutral: _guardStatusToken(status.neutral, referenceSurface),
       onNeutral: const Color(0xFFFFFFFF),
       neutralContainer: const Color(0xFFF3F4F6),
       mediaCanvas: const Color(0xFF000000),

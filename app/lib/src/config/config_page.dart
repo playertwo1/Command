@@ -11,10 +11,13 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/pc_client_config.dart';
+import 'package:command/src/connection/pc_reachability_controller.dart';
+import 'package:command/src/connection/pc_reachability_widgets.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
 import 'package:command/src/connection/reconnection_fallback_service.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
+import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart'
@@ -24,11 +27,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_update_checker.dart';
 import 'pairing_flow.dart';
+import 'pin_pairing_sheet.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
+import 'call_audio_settings_page.dart';
 import 'notification_mirroring_settings_page.dart';
 import '../home/friendly_pc_error.dart';
+import '../transfers/share_push_handler.dart';
 import '../welcome/welcome_page.dart';
 
 class ConfigPage extends StatefulWidget {
@@ -38,7 +44,9 @@ class ConfigPage extends StatefulWidget {
   final PairingFlow pairingFlow;
   final ConnectionTroubleshooterService? troubleshooterService;
   final BiometricGuardService? guardService;
+  final CommandClient? client;
   final ReconnectionFallbackService? reconnectionService;
+  final PcReachabilityController? reachabilityController;
 
   const ConfigPage({
     super.key,
@@ -47,7 +55,9 @@ class ConfigPage extends StatefulWidget {
     this.pairingFlow = const PairingFlow(),
     this.troubleshooterService,
     this.guardService,
+    this.client,
     this.reconnectionService,
+    this.reachabilityController,
   });
 
   @override
@@ -59,16 +69,37 @@ class ConfigPageState extends State<ConfigPage> {
   bool _isLoading = false;
   bool _isCheckingAppUpdate = false;
   String? _appUpdateStatus;
+  bool _autoOpenSharedUrls = false;
   List<DiscoveredCommandDevice> _discoveredDevices = [];
   bool _scanReturnedEmpty = false;
 
   BiometricGuardService get _guard =>
       widget.guardService ?? BiometricGuardService.instance;
 
+  CommandClient? _resolveCommandClient() {
+    if (widget.client != null) return widget.client;
+    try {
+      return Injector.get<CommandClient>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  PcReachabilityController? _resolveReachability() =>
+      widget.reachabilityController ?? tryResolvePcReachabilityController();
+
   @override
   void initState() {
     super.initState();
     _loadIP();
+    _loadAutoOpenSharedUrls();
+  }
+
+  Future<void> _loadAutoOpenSharedUrls() async {
+    if (kIsWeb) return;
+    final enabled = await SharePushHandler.isAutoOpenUrlsEnabled();
+    if (!mounted) return;
+    setState(() => _autoOpenSharedUrls = enabled);
   }
 
   List<SavedPc> _pcs = [];
@@ -88,11 +119,36 @@ class ConfigPageState extends State<ConfigPage> {
       _pcs = pcs;
       _ipController.text = prefs.getString(Constants.ipAddrKey) ?? '';
     });
+    unawaited(_resolveReachability()?.refresh(pcs));
   }
 
-  /// PCs pareados: tocar troca de PC; o menu renomeia ou esquece.
+  Future<void> _refreshPcs() async {
+    await _loadIP();
+    await _resolveReachability()?.refresh(_pcs, force: true);
+  }
+
+  Future<void> _wakeOrConfigurePc(SavedPc pc) async {
+    final reachability = _resolveReachability();
+    if (pc.hasWakeOnLan) {
+      await wakePcWithFeedback(
+        context: context,
+        pc: pc,
+        reachabilityController: reachability,
+      );
+      return;
+    }
+    await configureAndOptionallyWakePc(
+      context: context,
+      pc: pc,
+      reachabilityController: reachability,
+      onPcUpdated: (_) => _loadIP(),
+    );
+  }
+
+  /// PCs pareados: tocar troca de PC; o menu renomeia, acorda ou esquece.
   Widget _buildPcList() {
     final connections = Injector.get<PcConnections>();
+    final reachability = _resolveReachability();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -106,9 +162,22 @@ class ConfigPageState extends State<ConfigPage> {
             final lastSeen = service?.lastSeen.watch(context);
             final stats = service?.systemStats.watch(context);
             final revoked = service?.isRevoked.watch(context) == true;
-            final online = status == 'Connected';
-            final parallel = !isCurrent && service != null;
             final isLegacy = !kIsWeb && !pc.hasPinnedControl;
+            final parallel = !isCurrent && service != null;
+
+            final PcReachabilityStatus reachabilityStatus;
+            if (reachability != null) {
+              reachabilityStatus = reachability.statusFor(pc);
+            } else {
+              reachabilityStatus = status == 'Connected'
+                  ? PcReachabilityStatus.online
+                  : revoked
+                  ? PcReachabilityStatus.revoked
+                  : PcReachabilityStatus.offline;
+            }
+            final online = reachabilityStatus == PcReachabilityStatus.online;
+            final isRevoked =
+                reachabilityStatus == PcReachabilityStatus.revoked || revoked;
             final displayPort = pc.hasPinnedControl ? pc.controlPort : pc.port;
             final seenText = lastSeen == null
                 ? tr('Nunca nesta sessão')
@@ -124,13 +193,7 @@ class ConfigPageState extends State<ConfigPage> {
               subtitle: Text(
                 isLegacy
                     ? '${pc.ip}:${pc.port} · ${tr('Requer re-pareamento (QR)')}'
-                    : '${pc.ip}:$displayPort · ${online
-                        ? tr('Online')
-                        : revoked
-                        ? tr('Revogado')
-                        : parallel
-                        ? tr('Offline')
-                        : tr('Desconectado')}'
+                    : '${pc.ip}:$displayPort · ${pcReachabilityLabel(reachabilityStatus)}'
                       '${online && stats != null ? ' · CPU ${stats.cpuUsage.toStringAsFixed(0)}% · RAM ${stats.ramUsage.toStringAsFixed(0)}%' : ''}'
                       ' · $seenText',
               ),
@@ -139,6 +202,7 @@ class ConfigPageState extends State<ConfigPage> {
                 onSelected: (v) async {
                   if (v == 'rename') await _renamePc(pc);
                   if (v == 'update_ip') await _updatePcIp(pc);
+                  if (v == 'wake') await _wakeOrConfigurePc(pc);
                   if (v == 'remove') await _removePc(pc);
                   if (v == 'connect') await connections.connectSecondary(pc);
                   if (v == 'disconnect') await connections.onPcRemoved(pc.id);
@@ -150,6 +214,15 @@ class ConfigPageState extends State<ConfigPage> {
                     PopupMenuItem(
                       value: 'update_ip',
                       child: Text(tr('Atualizar IP')),
+                    ),
+                  if (!isLegacy && !online && !isRevoked)
+                    PopupMenuItem(
+                      value: 'wake',
+                      child: Text(
+                        pc.hasWakeOnLan
+                            ? tr('Acordar (WoL)')
+                            : tr('Configurar WoL'),
+                      ),
                     ),
                   if (!isCurrent)
                     PopupMenuItem(
@@ -330,9 +403,14 @@ class ConfigPageState extends State<ConfigPage> {
     }
 
     final pcs = await PcStore.load();
+    final isTailscale = ReconnectionFallbackService.isTailscaleIp(candidateIp);
     final updatedPc =
         pcs.where((p) => p.id == pc.id).firstOrNull ??
-        pc.copyWith(ip: candidateIp);
+        pc.copyWith(
+          ip: candidateIp,
+          lanIp: isTailscale ? pc.lanIp : candidateIp,
+          tailscaleIp: isTailscale ? candidateIp : pc.tailscaleIp,
+        );
 
     if (pc.id == PcStore.currentId) {
       final client = Injector.get<CommandClient>();
@@ -399,6 +477,7 @@ class ConfigPageState extends State<ConfigPage> {
     final wasCurrent = pc.id == PcStore.currentId;
     await PcStore.remove(pc.id);
     await Injector.get<PcConnections>().onPcRemoved(pc.id);
+    _resolveReachability()?.onPcRemoved(pc.id);
     final next = await PcStore.current();
     if (!mounted) return;
     if (wasCurrent && next != null) {
@@ -414,10 +493,9 @@ class ConfigPageState extends State<ConfigPage> {
       actionTitle: tr('Acessar Backup Criptografado'),
     );
     if (!authorized || !mounted) return;
-    await EncryptedBackupSheet.show(
-      context,
-      Injector.get<CommandClient>(),
-    );
+    final client = _resolveCommandClient();
+    if (client == null) return;
+    await EncryptedBackupSheet.show(context, client);
   }
 
   Future<void> _findServer() async {
@@ -477,7 +555,9 @@ class ConfigPageState extends State<ConfigPage> {
 
   SavedPc? _findPairedPcForDevice(DiscoveredCommandDevice dev) {
     for (final pc in _pcs) {
-      if (pc.ip == dev.ip && pc.apiKey != null && pc.apiKey!.isNotEmpty) {
+      if ((pc.ip == dev.ip || pc.lanIp == dev.ip) &&
+          pc.apiKey != null &&
+          pc.apiKey!.isNotEmpty) {
         return pc;
       }
     }
@@ -631,7 +711,7 @@ class ConfigPageState extends State<ConfigPage> {
       final matched = existing
           .where(
             (p) =>
-                p.ip == host &&
+                (p.ip == host || p.lanIp == host || p.tailscaleIp == host) &&
                 (p.port == port || p.controlPort == port) &&
                 p.hasPinnedControl,
           )
@@ -712,7 +792,12 @@ class ConfigPageState extends State<ConfigPage> {
     return _saveAndGoBack();
   }
 
-  Future<void> _pairWithQr({String? hintOverride}) async {
+  Future<void> _pairWithQr({
+    String? hintOverride,
+    String? fallbackHost,
+    int? fallbackHttpPort,
+    String? fallbackPcName,
+  }) async {
     final result = widget.scanQr != null
         ? await widget.scanQr!(context, hintOverride: hintOverride)
         : await Navigator.of(context).push<String>(
@@ -721,10 +806,34 @@ class ConfigPageState extends State<ConfigPage> {
             ),
           );
     if (result == null || !mounted) return;
+    if (result == QrScanPage.pinFallbackResult) {
+      await _pairWithPin(
+        initialHost: fallbackHost,
+        initialHttpPort: fallbackHttpPort,
+        pcName: fallbackPcName,
+      );
+      return;
+    }
 
     await widget.pairingFlow.handleScannedQr(
       context,
       result,
+      onUpdated: _loadIP,
+    );
+  }
+
+  Future<void> _pairWithPin({
+    String? initialHost,
+    int? initialHttpPort,
+    String? pcName,
+  }) async {
+    await showPinPairingSheet(
+      context,
+      pairingFlow: widget.pairingFlow,
+      initialHost: initialHost,
+      initialHttpPort: initialHttpPort,
+      pcName: pcName,
+      discoveredDevices: _discoveredDevices,
       onUpdated: _loadIP,
     );
   }
@@ -784,11 +893,14 @@ class ConfigPageState extends State<ConfigPage> {
   Widget build(BuildContext context) {
     final hasLegacyProfile =
         !kIsWeb && _pcs.any((pc) => !pc.hasPinnedControl);
+    final activePc = _pcs.where((p) => p.id == PcStore.currentId).firstOrNull;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Configuração'))),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
+      body: RefreshIndicator(
+        onRefresh: _refreshPcs,
         child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -818,6 +930,19 @@ class ConfigPageState extends State<ConfigPage> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('config_pair_pin_button'),
+                  onPressed: _pairWithPin,
+                  icon: const Icon(Icons.pin),
+                  label: Text(tr('Parear com PIN ou código')),
+                  style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),
@@ -886,28 +1011,43 @@ class ConfigPageState extends State<ConfigPage> {
                                   'Escaneie o QR de pareamento exibido em {pc}',
                                   {'pc': dev.name},
                                 ),
+                                fallbackHost: dev.ip,
+                                fallbackHttpPort: dev.port,
+                                fallbackPcName: dev.name,
                               );
                             }
                           },
-                          trailing: TextButton(
-                            onPressed: () {
-                              if (pairedPc != null) {
-                                switchToPc(context, pairedPc);
-                              } else {
-                                _pairWithQr(
-                                  hintOverride: tr(
-                                    'Escaneie o QR de pareamento exibido em {pc}',
-                                    {'pc': dev.name},
-                                  ),
-                                );
-                              }
-                            },
-                            child: Text(
-                              pairedPc != null
-                                  ? tr('Usar')
-                                  : tr('Parear (QR)'),
-                            ),
-                          ),
+                          trailing: pairedPc != null
+                              ? TextButton(
+                                  onPressed: () => switchToPc(context, pairedPc),
+                                  child: Text(tr('Usar')),
+                                )
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TextButton(
+                                      key: ValueKey('mdns_pair_pin_${dev.ip}'),
+                                      onPressed: () => _pairWithPin(
+                                        initialHost: dev.ip,
+                                        initialHttpPort: dev.port,
+                                        pcName: dev.name,
+                                      ),
+                                      child: Text(tr('PIN')),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => _pairWithQr(
+                                        hintOverride: tr(
+                                          'Escaneie o QR de pareamento exibido em {pc}',
+                                          {'pc': dev.name},
+                                        ),
+                                        fallbackHost: dev.ip,
+                                        fallbackHttpPort: dev.port,
+                                        fallbackPcName: dev.name,
+                                      ),
+                                      child: Text(tr('Parear (QR)')),
+                                    ),
+                                  ],
+                                ),
                         ),
                       );
                     },
@@ -1093,6 +1233,58 @@ class ConfigPageState extends State<ConfigPage> {
                 ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                 ListTile(
+                  key: const Key('config_call_audio_tile'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.phone_in_talk_outlined),
+                  title: Text(tr('Pausar áudio do PC em ligações')),
+                  subtitle: Text(
+                    tr('Pausar mídia ou mutar o PC automaticamente ao receber ligações'),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const CallAudioSettingsPage(),
+                    ),
+                  ),
+                ),
+              if (!kIsWeb)
+                SwitchListTile(
+                  key: const Key('config_auto_open_shared_urls_switch'),
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.open_in_browser_outlined),
+                  title: Text(tr('Abrir links recebidos automaticamente')),
+                  subtitle: Text(
+                    tr('Abre no navegador do celular assim que um link for enviado pelo PC'),
+                  ),
+                  value: _autoOpenSharedUrls,
+                  onChanged: (value) async {
+                    setState(() => _autoOpenSharedUrls = value);
+                    await SharePushHandler.setAutoOpenUrlsEnabled(value);
+                  },
+                ),
+              const Divider(height: 32),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    tr('Segurança e Integridade'),
+                    key: const Key('config_security_integrity_header'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SecurityCenterCard(
+                client: _resolveCommandClient(),
+                guardService: widget.guardService,
+                currentDeviceId: activePc?.controlDeviceId,
+                showEncryptedBackupButton: false,
+              ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                const SizedBox(height: 12),
+                ListTile(
+                  key: const Key('config_app_updates_tile'),
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.system_update_alt),
                   title: Text(tr('Atualizações do aplicativo')),
@@ -1114,6 +1306,7 @@ class ConfigPageState extends State<ConfigPage> {
                         ),
                   onTap: _isCheckingAppUpdate ? null : _checkAppUpdate,
                 ),
+              ],
             ],
           ),
         ),

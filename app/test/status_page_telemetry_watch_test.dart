@@ -226,7 +226,7 @@ void main() {
       expect(find.byType(DesktopLiveStreamViewer), findsOneWidget);
       expect(find.byType(PowerControlCard), findsOneWidget);
       expect(find.byType(RemoteInputCard), findsOneWidget);
-      expect(find.byType(SecurityCenterCard), findsOneWidget);
+      expect(find.byType(SecurityCenterCard), findsNothing);
 
       final rebuiltTypes = <Type, int>{};
       final previousHook = debugOnRebuildDirtyWidget;
@@ -258,7 +258,6 @@ void main() {
       expect(rebuiltTypes[DesktopLiveStreamViewer], isNull);
       expect(rebuiltTypes[PowerControlCard], isNull);
       expect(rebuiltTypes[RemoteInputCard], isNull);
-      expect(rebuiltTypes[SecurityCenterCard], isNull);
     },
   );
 

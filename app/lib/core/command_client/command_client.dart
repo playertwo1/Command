@@ -36,6 +36,7 @@ class CommandClient {
   late final PairingClient pairing = PairingClient(transport);
   late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
+  late final CallAudioClient callAudio = CallAudioClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
       : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -81,17 +82,20 @@ class CommandClient {
   Future<bool?> getMuteState(String process) => mixer.getMuteState(process);
 
   // ---- Integrations (Discord, OBS, Tuya) ----
-  Future<Map<String, dynamic>?> getDiscordState() async => (await integrations.getDiscordState())?.toJson();
+  Future<Map<String, dynamic>?> getDiscordState({bool throwOnError = false}) async =>
+      (await integrations.getDiscordState(throwOnError: throwOnError))?.toJson();
   Future<List<Map<String, String>>> getDiscordGuilds() async => (await integrations.getDiscordGuilds()).map((e) => e.toStringMap()).toList();
   Future<List<Map<String, String>>> getDiscordChannels(String guildId) async => (await integrations.getDiscordChannels(guildId)).map((e) => e.toStringMap()).toList();
   Future<void> setDiscordConfig(String clientId, String clientSecret) => integrations.setDiscordConfig(clientId, clientSecret);
   Future<Map<String, dynamic>> connectDiscord() async => (await integrations.connectDiscord()).toJson();
   Future<List<Map<String, String>>> getDiscordSoundboardSounds() async => (await integrations.getDiscordSoundboardSounds()).map((e) => e.toStringMap()).toList();
   Future<void> playDiscordSoundboard(String soundId, String? guildId) => integrations.playDiscordSoundboard(soundId, guildId);
-  Future<Map<String, dynamic>?> getObsState() async => (await integrations.getObsState())?.toJson();
+  Future<Map<String, dynamic>?> getObsState({bool throwOnError = false}) async =>
+      (await integrations.getObsState(throwOnError: throwOnError))?.toJson();
   Future<void> setObsConfig(String host, int port, String? password) => integrations.setObsConfig(host, port, password);
   Future<Map<String, dynamic>> connectObs() async => (await integrations.connectObs()).toJson();
-  Future<Map<String, dynamic>?> getTuyaState() async => (await integrations.getTuyaState())?.toJson();
+  Future<Map<String, dynamic>?> getTuyaState({bool throwOnError = false}) async =>
+      (await integrations.getTuyaState(throwOnError: throwOnError))?.toJson();
   Future<Map<String, dynamic>> startTuyaPairing(String userCode) async => (await integrations.startTuyaPairing(userCode)).toJson();
   Future<bool> pollTuyaPairing() => integrations.pollTuyaPairing();
   Future<Map<String, dynamic>> refreshTuyaDevices() async => (await integrations.refreshTuyaDevices()).toJson();
@@ -139,8 +143,10 @@ class CommandClient {
   Future<List<SoundResult>> getTrendingSounds() => soundboard.getTrendingSounds();
   Future<void> playSound(String id, String url, String title) => soundboard.playSound(id, url, title);
   Future<void> stopSounds() => soundboard.stopSounds();
-  Future<List<Map<String, String>>> getSoundDevices() async => (await soundboard.getSoundDevices()).map((e) => e.toStringMap()).toList();
-  Future<Map<String, dynamic>?> getSoundboardConfig() async => (await soundboard.getSoundboardConfig())?.toJson();
+  Future<List<Map<String, String>>> getSoundDevices({bool throwOnError = false}) async =>
+      (await soundboard.getSoundDevices(throwOnError: throwOnError)).map((e) => e.toStringMap()).toList();
+  Future<Map<String, dynamic>?> getSoundboardConfig({bool throwOnError = false}) async =>
+      (await soundboard.getSoundboardConfig(throwOnError: throwOnError))?.toJson();
   Future<void> saveSoundboardConfig({String? cableDeviceId, String? monitorDeviceId, bool? monitorEnabled, int? volume}) =>
       soundboard.saveSoundboardConfig(cableDeviceId: cableDeviceId, monitorDeviceId: monitorDeviceId, monitorEnabled: monitorEnabled, volume: volume);
 
@@ -171,8 +177,22 @@ class CommandClient {
       transfers.downloadNestedFile(relativePath, rootId: rootId, deviceId: deviceId, offset: offset, length: length);
   Future<FileDownloadData> downloadOutboundFile(String fileName, {String? deviceId, int? offset, int? length}) =>
       transfers.downloadOutboundFile(fileName, deviceId: deviceId, offset: offset, length: length);
-  Future<SharePushPayload> pushShareToPhone({required String kind, String? filePath, String? url, String? deviceId}) =>
-      transfers.pushShareToPhone(kind: kind, filePath: filePath, url: url, deviceId: deviceId);
+  Future<SharePushPayload> pushShareToPhone({
+    required String kind,
+    String? filePath,
+    String? rootId,
+    String? relativePath,
+    String? url,
+    String? deviceId,
+  }) =>
+      transfers.pushShareToPhone(
+        kind: kind,
+        filePath: filePath,
+        rootId: rootId,
+        relativePath: relativePath,
+        url: url,
+        deviceId: deviceId,
+      );
   Future<FileDownloadData> downloadPushedFile(String token, {String? fileName, String? deviceId}) =>
       transfers.downloadPushedFile(token, fileName: fileName, deviceId: deviceId);
   Future<List<DestinationFolder>> listDestinations() => transfers.listDestinations();
@@ -254,4 +274,16 @@ class CommandClient {
     MirroredNotificationPayload payload,
   ) =>
       notifications.mirrorNotification(payload);
+  Future<NotificationMirrorStatus> getMirrorStatus() =>
+      notifications.getMirrorStatus();
+
+  // ---- Call Audio Policy ----
+  Future<CallStateEventResult> sendCallState(CallStateEventPayload payload) =>
+      callAudio.sendCallState(payload);
+  Future<CallAudioPolicyState> getCallAudioState() =>
+      callAudio.getCallAudioState();
+  Future<CallStateEventResult> resumeCallAudio() =>
+      callAudio.resumeCallAudio();
+  Future<CallStateEventResult> dismissCallAudio() =>
+      callAudio.dismissCallAudio();
 }

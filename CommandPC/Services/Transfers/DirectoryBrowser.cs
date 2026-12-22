@@ -24,7 +24,7 @@ namespace Command.Services.Transfers
                 {
                     Success = false,
                     ErrorCode = "INVALID_ROOT",
-                    ErrorMessage = "Raiz inválida ou não autorizada para navegação."
+                    ErrorMessage = "Apenas as raízes autorizadas ('outbound', 'inbound' ou pastas configuradas) podem ser navegadas."
                 };
             }
 

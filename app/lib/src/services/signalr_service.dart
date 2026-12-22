@@ -1,16 +1,21 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:command/core/command_client/models/json_parse_helpers.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/connection_event_log.dart';
 import 'package:command/src/connection/pc_client_config.dart';
 import 'package:command/src/connection/pc_store.dart';
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/services/phone_companion_service.dart';
 
 import 'package:command/src/services/mobile_notification_service.dart';
 
 import 'package:command/src/services/pinned_signalr_transport.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:signalr_netcore/signalr_client.dart';
 import 'package:signalr_netcore/iretry_policy.dart';
 import 'package:logging/logging.dart';
@@ -21,6 +26,9 @@ import 'package:logging/logging.dart';
 class _InfiniteRetryPolicy implements IRetryPolicy {
   @override
   int? nextRetryDelayInMilliseconds(RetryContext retryContext) {
+    if (isTlsCertificateMismatchError(retryContext.retryReason)) {
+      return null;
+    }
     const steps = [0, 2000, 5000, 10000, 20000, 30000];
     final n = retryContext.previousRetryCount;
     return n < steps.length ? steps[n] : 30000; // depois, 30s pra sempre
@@ -242,6 +250,44 @@ class SystemStats {
 
 enum _StatsDebugState { none, data, parseError, emptyArgs }
 
+class ClipboardUpdatePayload {
+  final String text;
+  final int byteLength;
+  final String contentHash;
+  final DateTime timestampUtc;
+
+  const ClipboardUpdatePayload({
+    required this.text,
+    required this.byteLength,
+    required this.contentHash,
+    required this.timestampUtc,
+  });
+
+  factory ClipboardUpdatePayload.fromJson(Map<String, dynamic> json) {
+    final text = (json['text'] ?? json['Text'] ?? '').toString();
+    final utf8Bytes = utf8.encode(text);
+    final rawByteLength = parseJsonInt(json['byteLength'] ?? json['ByteLength']);
+    final rawHash = (json['contentHash'] ?? json['ContentHash'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    final contentHash = rawHash.isNotEmpty
+        ? rawHash
+        : sha256.convert(utf8Bytes).toString().toLowerCase();
+    final rawTs = json['timestampUtc'] ?? json['TimestampUtc'];
+    final timestampUtc = rawTs is String
+        ? (DateTime.tryParse(rawTs)?.toUtc() ?? DateTime.now().toUtc())
+        : DateTime.now().toUtc();
+
+    return ClipboardUpdatePayload(
+      text: text,
+      byteLength: rawByteLength > 0 ? rawByteLength : utf8Bytes.length,
+      contentHash: contentHash,
+      timestampUtc: timestampUtc,
+    );
+  }
+}
+
 class SignalRService {
   HubConnection? _hubConnection;
   final _logger = Logger('SignalRService');
@@ -250,7 +296,9 @@ class SignalRService {
   final lastStatsAt = signal<DateTime?>(null);
   final connectionStatus = signal<String>("Disconnected");
   final isRevoked = signal<bool>(false);
+  final isCertMismatch = signal<bool>(false);
   final lastSeen = signal<DateTime?>(null);
+  final callAudioState = signal<CallAudioPolicyState?>(null);
   /// Updates [systemStats] and records the client-side collection timestamp.
   void recordSystemStats(SystemStats stats, {DateTime? collectedAt}) {
     final timestamp = collectedAt ?? DateTime.now();
@@ -482,6 +530,112 @@ class SignalRService {
     }
   }
 
+  /// Chave de persistência do toggle opt-in de sincronização automática PC -> celular.
+  static const String autoClipboardSyncPrefsKey =
+      'clipboard_auto_sync_enabled';
+
+  /// Opt-in de sincronização automática da área de transferência do PC (desativado por padrão).
+  final autoClipboardSyncEnabled = signal<bool>(false);
+  final lastClipboardUpdate = signal<ClipboardUpdatePayload?>(null);
+
+  String? _lastClipboardContentHash;
+  bool _autoClipboardPrefLoaded = false;
+
+  /// Escritor de área de transferência injetável para testes unitários.
+  Future<void> Function(String text)? clipboardWriter;
+
+  Future<bool> loadAutoClipboardSyncPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final enabled = prefs.getBool(autoClipboardSyncPrefsKey) ?? false;
+      autoClipboardSyncEnabled.value = enabled;
+      _autoClipboardPrefLoaded = true;
+      if (!kIsWeb && _isHubConnected) {
+        await _syncAutoClipboardSyncToHub(enabled);
+      }
+      return enabled;
+    } catch (e) {
+      _logger.fine('Failed to load auto clipboard sync preference: $e');
+      return autoClipboardSyncEnabled.value;
+    }
+  }
+
+  Future<void> setAutoClipboardSyncEnabled(bool enabled) async {
+    autoClipboardSyncEnabled.value = enabled;
+    _autoClipboardPrefLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(autoClipboardSyncPrefsKey, enabled);
+    } catch (e) {
+      _logger.warning('Failed to persist auto clipboard sync preference: $e');
+    }
+
+    if (!kIsWeb && _isHubConnected) {
+      await _syncAutoClipboardSyncToHub(enabled);
+    }
+  }
+
+  Future<void> _syncAutoClipboardSyncToHub([bool? explicitValue]) async {
+    if (kIsWeb || !_isHubConnected) return;
+    if (explicitValue == null && !_autoClipboardPrefLoaded) {
+      await loadAutoClipboardSyncPreference();
+      return;
+    }
+    final enabled = explicitValue ?? autoClipboardSyncEnabled.value;
+    try {
+      await _invokeHub('SetClipboardAutoSync', [enabled]);
+    } catch (e) {
+      _logger.fine('Failed to sync SetClipboardAutoSync($enabled): $e');
+    }
+  }
+
+  @visibleForTesting
+  Future<bool> handleReceiveClipboardUpdate(List<Object?>? arguments) async {
+    if (kIsWeb || !autoClipboardSyncEnabled.value) {
+      return false;
+    }
+    if (arguments == null || arguments.isEmpty) {
+      return false;
+    }
+
+    try {
+      final raw = arguments[0];
+      if (raw is! Map) {
+        return false;
+      }
+
+      final payload = ClipboardUpdatePayload.fromJson(
+        Map<String, dynamic>.from(raw),
+      );
+      if (payload.text.isEmpty) {
+        return false;
+      }
+
+      final utf8Length = utf8.encode(payload.text).length;
+      if (utf8Length > kMaxClipboardUtf8Bytes) {
+        return false;
+      }
+
+      if (_lastClipboardContentHash == payload.contentHash) {
+        return false;
+      }
+      _lastClipboardContentHash = payload.contentHash;
+
+      final writer = clipboardWriter;
+      if (writer != null) {
+        await writer(payload.text);
+      } else {
+        await Clipboard.setData(ClipboardData(text: payload.text));
+      }
+
+      lastClipboardUpdate.value = payload;
+      return true;
+    } catch (e) {
+      _logger.warning('Error handling ReceiveClipboardUpdate: $e');
+      return false;
+    }
+  }
+
 
   // Estado dos demais provedores de ação (timers...), por evento SignalR. Os eventos
   // vêm do schema (stateEvent) e são assinados sob demanda via [listenState].
@@ -569,8 +723,16 @@ class SignalRService {
   final Future<void> Function(String method, List<Object> args)?
   _invokeOverride;
   final bool Function()? _isConnectedOverride;
+  final HubConnection Function(String hubUrl, HttpConnectionOptions? options)?
+  _hubConnectionFactory;
   StreamSubscription<PhoneBatteryState>? _batterySub;
   PhoneBatteryState? _lastReportedBattery;
+
+  @visibleForTesting
+  static IRetryPolicy createRetryPolicy() => _InfiniteRetryPolicy();
+
+  @visibleForTesting
+  bool get hasPendingRetry => _retryTimer?.isActive ?? false;
 
   @visibleForTesting
   String? get lastBaseUrl => _lastBaseUrl;
@@ -590,6 +752,9 @@ class SignalRService {
     PhoneCompanionService? phoneCompanion,
     Future<void> Function(String method, List<Object> args)? invokeOverride,
     bool Function()? isConnectedOverride,
+    @visibleForTesting
+    HubConnection Function(String hubUrl, HttpConnectionOptions? options)?
+    hubConnectionFactory,
   }) : _addressResolver = addressResolver,
        _activePcLoader = activePcLoader,
        _onBaseUrlResolved = onBaseUrlResolved,
@@ -597,7 +762,8 @@ class SignalRService {
        _retryDelaysMs = retryDelaysMs,
        _phoneCompanion = phoneCompanion ?? PhoneCompanionService.instance,
        _invokeOverride = invokeOverride,
-       _isConnectedOverride = isConnectedOverride {
+       _isConnectedOverride = isConnectedOverride,
+       _hubConnectionFactory = hubConnectionFactory {
     _phoneCompanion.onRingStateChanged = handleNativeRingStateChanged;
   }
 
@@ -668,7 +834,10 @@ class SignalRService {
   }
 
   Future<String> _resolveRetryBaseUrl(String currentUrl) async {
-    if (kIsWeb || isRevoked.value || _addressResolver == null) {
+    if (kIsWeb ||
+        isRevoked.value ||
+        isCertMismatch.value ||
+        _addressResolver == null) {
       return currentUrl;
     }
     try {
@@ -714,8 +883,32 @@ class SignalRService {
     }
   }
 
+  /// Encerra uma instância de [HubConnection] sem acionar o deadlock conhecido
+  /// do `signalr_netcore` quando `stop()` é chamado durante `start()` e a
+  /// negociação HTTP falha (`HttpConnection._startInternal` marca `Disconnected`
+  /// antes de `_stopConnection()` completar `_stopPromiseCompleter`).
+  ///
+  /// Quando a conexão ainda está em [HubConnectionState.Connecting], apenas
+  /// desanexamos a referência: se `start()` falhar, ela já fica desconectada;
+  /// se eventualmente concluir, `init()` detecta a referência obsoleta e chama
+  /// `_stopHubConnection` já no estado `Connected`.
+  Future<void> _stopHubConnection(HubConnection? conn, String context) async {
+    if (conn == null ||
+        conn.state == HubConnectionState.Disconnected ||
+        conn.state == HubConnectionState.Connecting) {
+      return;
+    }
+    try {
+      await conn.stop().timeout(const Duration(seconds: 2));
+    } catch (e) {
+      _logger.fine(
+        'Ignorando erro ao encerrar conexao SignalR ($context): ${_redactUrl('$e')}',
+      );
+    }
+  }
+
   void _scheduleRetry() {
-    if (_stopped) return;
+    if (_stopped || isCertMismatch.value) return;
     final url = _lastBaseUrl;
     if (url == null || url.isEmpty) return;
     if (_retryTimer?.isActive ?? false) return; // ja tem uma tentativa agendada
@@ -729,19 +922,13 @@ class SignalRService {
     connectionStatus.value = 'Reconnecting in ${delay ~/ 1000}s...';
 
     _retryTimer = Timer(Duration(milliseconds: delay), () async {
-      if (_stopped) return;
+      if (_stopped || isCertMismatch.value) return;
       // init() e no-op enquanto _hubConnection nao for null, entao a instancia
       // morta precisa sair da frente antes da nova tentativa.
       final dead = _hubConnection;
       _hubConnection = null;
-      try {
-        await dead?.stop();
-      } catch (e) {
-        // Conexao ja estava quebrada; registra em nivel fine para diagnostico.
-        _logger.fine(
-          'Ignorando erro ao encerrar conexao SignalR morta antes de reconectar (${_redactUrl(url)}): ${_redactUrl('$e')}',
-        );
-      }
+      await _stopHubConnection(dead, 'antes de reconectar (${_redactUrl(url)})');
+      if (_stopped) return;
       final targetUrl = await _resolveRetryBaseUrl(_lastBaseUrl ?? url);
       if (_stopped) return;
       await init(
@@ -767,13 +954,7 @@ class SignalRService {
     }
     final conn = _hubConnection;
     _hubConnection = null;
-    try {
-      await conn?.stop();
-    } catch (e) {
-      _logger.fine(
-        'Erro ao encerrar conexao SignalR no dispose: ${_redactUrl('$e')}',
-      );
-    }
+    await _stopHubConnection(conn, 'no dispose');
   }
 
   /// Mascara o access_token da URL para log/exibição (a chave é um segredo).
@@ -846,10 +1027,12 @@ class SignalRService {
               logger: _logger,
             )
           : null;
-      _hubConnection = HubConnectionBuilder()
-          .withUrl(hubUrl, options: pinnedOptions)
-          .withAutomaticReconnect(reconnectPolicy: _InfiniteRetryPolicy())
-          .build();
+      _hubConnection = _hubConnectionFactory != null
+          ? _hubConnectionFactory(hubUrl, pinnedOptions)
+          : HubConnectionBuilder()
+              .withUrl(hubUrl, options: pinnedOptions)
+              .withAutomaticReconnect(reconnectPolicy: _InfiniteRetryPolicy())
+              .build();
     } catch (e) {
       final safeError = _redactUrl('$e');
       _logger.severe('Error building HubConnection: $safeError');
@@ -901,6 +1084,18 @@ class SignalRService {
           _logger.info('Media update: ${update['sessionId']}');
         } catch (e) {
           _logger.warning('Error parsing ReceiveMediaState: $e');
+        }
+      }
+    });
+
+    // Política de áudio durante ligação (banner ativo / retomado no PC).
+    _hubConnection?.on('ReceiveCallAudioState', (arguments) {
+      if (arguments != null && arguments.isNotEmpty && arguments[0] is Map) {
+        try {
+          final map = Map<String, dynamic>.from(arguments[0] as Map);
+          callAudioState.value = CallAudioPolicyState.fromJson(map);
+        } catch (e) {
+          _logger.warning('Error parsing ReceiveCallAudioState: $e');
         }
       }
     });
@@ -1052,23 +1247,37 @@ class SignalRService {
     });
 
     _hubConnection?.on('ReceiveSharePush', handleReceiveSharePush);
+    _hubConnection?.on('ReceiveClipboardUpdate', (arguments) {
+      unawaited(handleReceiveClipboardUpdate(arguments));
+    });
 
+    final conn = _hubConnection;
+    if (conn == null) return;
 
-    _hubConnection?.onclose(({error}) {
+    conn.onclose(({error}) {
+      if (_stopped || !identical(_hubConnection, conn)) return;
+      final certMismatch = isTlsCertificateMismatchError(error);
       connectionStatus.value = "Disconnected: $error";
       if ('$error'.contains('401')) isRevoked.value = true;
+      if (certMismatch) {
+        isCertMismatch.value = true;
+        _retryTimer?.cancel();
+        _retryTimer = null;
+      }
       ConnectionEventLog.instance.record(
         category: 'signalr',
         level: ConnectionEventLevel.warning,
         message: 'Conexão SignalR encerrada: ${_redactUrl('$error')}',
         targetHost: Uri.tryParse(currentUrl.value)?.host,
       );
+      if (certMismatch) return;
       // Cai aqui quando o servidor fecha a conexao ou o reconnect automatico
       // desiste. Sem reagendar, o estado ao vivo nunca mais voltava.
       _scheduleRetry();
     });
 
-    _hubConnection?.onreconnecting(({error}) {
+    conn.onreconnecting(({error}) {
+      if (_stopped || !identical(_hubConnection, conn)) return;
       connectionStatus.value = "Reconnecting...";
       ConnectionEventLog.instance.record(
         category: 'signalr',
@@ -1078,9 +1287,11 @@ class SignalRService {
       );
     });
 
-    _hubConnection?.onreconnected(({connectionId}) {
+    conn.onreconnected(({connectionId}) {
+      if (_stopped || !identical(_hubConnection, conn)) return;
       connectionStatus.value = "Connected";
       isRevoked.value = false;
+      isCertMismatch.value = false;
       _retryCount = 0;
       ConnectionEventLog.instance.record(
         category: 'signalr',
@@ -1089,13 +1300,19 @@ class SignalRService {
         targetHost: Uri.tryParse(currentUrl.value)?.host,
       );
       unawaited(syncPhoneBattery(force: true));
+      unawaited(_syncAutoClipboardSyncToHub());
     });
 
     try {
-      await _hubConnection?.start();
+      await conn.start();
+      if (_stopped || !identical(_hubConnection, conn)) {
+        unawaited(_stopHubConnection(conn, 'conexao obsoleta apos start'));
+        return;
+      }
       _logger.info('SignalR Connected');
       connectionStatus.value = "Connected";
       isRevoked.value = false;
+      isCertMismatch.value = false;
       _retryCount = 0;
       _retryTimer?.cancel();
       ConnectionEventLog.instance.record(
@@ -1105,17 +1322,26 @@ class SignalRService {
         targetHost: Uri.tryParse(currentUrl.value)?.host,
       );
       unawaited(syncPhoneBattery(force: true));
+      unawaited(_syncAutoClipboardSyncToHub());
     } catch (e) {
+      if (_stopped || !identical(_hubConnection, conn)) return;
+      final certMismatch = isTlsCertificateMismatchError(e);
       final safeError = _redactUrl('$e');
       _logger.severe('SignalR Connection Failed: $safeError');
       connectionStatus.value = "Conn Error: $safeError";
       if (safeError.contains('401')) isRevoked.value = true;
+      if (certMismatch) {
+        isCertMismatch.value = true;
+        _retryTimer?.cancel();
+        _retryTimer = null;
+      }
       ConnectionEventLog.instance.record(
         category: 'signalr',
         level: ConnectionEventLevel.error,
         message: 'Falha ao conectar SignalR: $safeError',
         targetHost: Uri.tryParse(currentUrl.value)?.host,
       );
+      if (certMismatch) return;
       _scheduleRetry();
     }
   }
@@ -1128,6 +1354,7 @@ class SignalRService {
   }) async {
     lastSeen.value = null;
     isRevoked.value = false;
+    isCertMismatch.value = false;
     _historyBuffer.clear();
     if (systemStats.value.history.isNotEmpty) {
       systemStats.value = systemStats.value.withHistory(const []);
@@ -1142,13 +1369,7 @@ class SignalRService {
     if (_hubConnection != null) {
       final conn = _hubConnection!;
       _hubConnection = null;
-      try {
-        await conn.stop();
-      } catch (e) {
-        _logger.fine(
-          'Erro ao encerrar conexao SignalR anterior em updateUrl (${_redactUrl(baseUrl)}): ${_redactUrl('$e')}',
-        );
-      }
+      await _stopHubConnection(conn, 'em updateUrl (${_redactUrl(baseUrl)})');
     }
     await init(
       baseUrl,

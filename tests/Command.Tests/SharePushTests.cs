@@ -304,5 +304,89 @@ namespace Command.Tests
             await hub.OnConnectedAsync();
             Assert.Empty(replayed);
         }
+
+        [Fact]
+        public async Task PushFile_ByRootIdAndRelativePath_ResolvesOutboundNestedFileAndDestinationFolder()
+        {
+            var docsDir = Path.Combine(_outboundDir, "Documents");
+            Directory.CreateDirectory(docsDir);
+            var pdfPath = Path.Combine(docsDir, "Quarterly_Report.pdf");
+            var content = Encoding.UTF8.GetBytes("Quarterly report PDF content");
+            await File.WriteAllBytesAsync(pdfPath, content);
+            var expectedSha = ComputeSha256(content);
+
+            var customDir = Path.Combine(_testBaseDir, "CustomShared");
+            Directory.CreateDirectory(customDir);
+            var customFile = Path.Combine(customDir, "notes.txt");
+            await File.WriteAllTextAsync(customFile, "Custom folder file");
+
+            var destinations = new DestinationFolderStore(":memory:");
+            var customDest = destinations.Add("Shared Custom", "folder", customDir);
+
+            var transferWithDestinations = new TransferService(
+                _jobHistory,
+                NullLogger<TransferService>.Instance,
+                _inboundDir,
+                _outboundDir,
+                destinations);
+
+            // Custom destination folder is also browsable
+            var browseCustom = transferWithDestinations.BrowseDirectory(customDest.Id, null, "test-device");
+            Assert.True(browseCustom.Success);
+            Assert.Contains(browseCustom.Items, i => !i.IsDirectory && i.Name == "notes.txt");
+
+            var (hubContext, emitted) = CreateMockHubContext();
+            var sharePush = new SharePushService(transferWithDestinations, NullLogger<SharePushService>.Instance, hubContext.Object);
+            var httpContext = new DefaultHttpContext();
+            httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+            var controller = new TransfersController(transferWithDestinations, destinations, sharePush)
+            {
+                ControllerContext = new ControllerContext { HttpContext = httpContext }
+            };
+
+            // Kind omitted, inferred from rootId + relativePath
+            var pushAction = await controller.CreateSharePush(
+                new SharePushRequest(RootId: "outbound", RelativePath: "Documents/Quarterly_Report.pdf", DeviceId: "pixel-8"));
+            var okResult = Assert.IsType<OkObjectResult>(pushAction);
+            var payload = Assert.IsType<SharePushPayloadDto>(okResult.Value);
+
+            Assert.Equal("file", payload.Kind);
+            Assert.Equal("Quarterly_Report.pdf", payload.FileName);
+            Assert.Equal(expectedSha, payload.Sha256);
+            Assert.Single(emitted);
+            Assert.Equal("GROUP", emitted[0].Target);
+
+            // Push from custom destination folder
+            var customAction = await controller.CreateSharePush(
+                new SharePushRequest(Kind: "file", RootId: customDest.Id, RelativePath: "notes.txt"));
+            var customOk = Assert.IsType<OkObjectResult>(customAction);
+            var customPayload = Assert.IsType<SharePushPayloadDto>(customOk.Value);
+            Assert.Equal("notes.txt", customPayload.FileName);
+        }
+
+        [Fact]
+        public async Task PushFile_ByRootIdAndRelativePath_RejectsTraversalUnknownRootAndBlockedExtension()
+        {
+            var blockedPath = Path.Combine(_outboundDir, "evil.exe");
+            await File.WriteAllTextAsync(blockedPath, "blocked");
+
+            var sharePush = new SharePushService(_transferService, NullLogger<SharePushService>.Instance);
+            var controller = CreateController(sharePush, IPAddress.Loopback);
+
+            var traversal = await controller.CreateSharePush(
+                new SharePushRequest(Kind: "file", RootId: "outbound", RelativePath: "../local_files/report.pdf"));
+            var traversalBadReq = Assert.IsType<BadRequestObjectResult>(traversal);
+            Assert.Contains("PATH_TRAVERSAL", traversalBadReq.Value!.ToString());
+
+            var unknownRoot = await controller.CreateSharePush(
+                new SharePushRequest(Kind: "file", RootId: "does-not-exist", RelativePath: "report.pdf"));
+            var unknownBadReq = Assert.IsType<BadRequestObjectResult>(unknownRoot);
+            Assert.Contains("INVALID_ROOT", unknownBadReq.Value!.ToString());
+
+            var blockedExt = await controller.CreateSharePush(
+                new SharePushRequest(Kind: "file", RootId: "outbound", RelativePath: "evil.exe"));
+            var blockedBadReq = Assert.IsType<BadRequestObjectResult>(blockedExt);
+            Assert.Contains("BLOCKED_EXTENSION", blockedBadReq.Value!.ToString());
+        }
     }
 }

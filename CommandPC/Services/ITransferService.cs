@@ -61,6 +61,11 @@ namespace Command.Services
             string localFilePath,
             CancellationToken cancellationToken = default);
 
+        Task<PushTokenRegistrationResult> RegisterPushedFileFromRootAsync(
+            string rootId,
+            string relativePath,
+            CancellationToken cancellationToken = default);
+
         Task<FileDownloadResult> ConsumePushedFileAsync(
             string token,
             string requestingDeviceId,

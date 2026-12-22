@@ -407,9 +407,9 @@ class _GroupHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Text(
-      title,
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+    return AccessibleSectionHeader.section(
+      title: title,
+      titleStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
             color: colors.onSurfaceVariant,
             fontWeight: FontWeight.w600,
           ),
@@ -446,14 +446,15 @@ class _DockedPreviewPanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            tr('Prévia: {name} ({n} botões)', {
+          AccessibleSectionHeader.section(
+            headingLevel: 3,
+            title: tr('Prévia: {name} ({n} botões)', {
               'name': preview.name,
               'n': preview.buttonCount,
             }),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context)
+            titleStyle: Theme.of(context)
                 .textTheme
                 .labelLarge
                 ?.copyWith(fontWeight: FontWeight.w600),
