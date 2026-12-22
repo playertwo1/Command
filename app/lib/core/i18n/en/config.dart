@@ -345,6 +345,7 @@ const Map<String, String> enConfig = {
   'Escaneie o novo QR no PC para ativar HTTPS':
       'Scan the new QR on the PC to enable HTTPS',
   'Re-parear com QR': 'Re-pair with QR',
+  'Segurança e Integridade': 'Security and Integrity',
   'Espelhamento de Notificações': 'Notification Mirroring',
   'Enviar notificações de apps escolhidos para o Windows':
       'Send notifications from selected apps to Windows',
