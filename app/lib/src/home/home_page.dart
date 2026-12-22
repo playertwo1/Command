@@ -16,6 +16,7 @@ import '../transfers/share_push_handler.dart';
 import 'actions_page.dart';
 import 'activity_page.dart';
 import 'audio_page.dart';
+import 'friendly_pc_error.dart';
 import 'home_controller.dart';
 import 'pc_overview_controller.dart';
 import 'status_page.dart';
@@ -389,6 +390,9 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
           controller.outputs.value.isEmpty &&
           controller.inputs.value.isEmpty;
       final err = controller.error.value ?? '';
+      final isCertMismatch =
+          (overviewController.signalR?.isCertMismatch.value == true) ||
+          isTlsCertificateMismatchError(err);
       // 401/403 = pareamento invalido: retry so falha de novo. Oferece voltar
       // ao pareamento pra nao prender o usuario nesta tela. Outros erros (PC
       // desligado) nao bloqueiam: o deck abre com o ultimo perfil salvo.
@@ -426,84 +430,114 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
         SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       }
 
-      if (deckOnly) {
-        return StreamDeckPage(
-          onToggleFullscreen: controller.toggleFullscreen,
-          isFullscreen: controller.isFullscreen.value,
-          guardService: widget.guardService,
-          shortcutRequestNotifier: _shortcutRequestNotifier,
-        );
-      }
-
-      return PageView(
-        controller: _pageController,
-        onPageChanged: (index) {
-          setState(() {
-            selectedIndex = index;
-          });
-          _syncHardwareVolumeIntercept();
-        },
-        children: [
-          StatusPage(
-            controller: overviewController,
-            isFullscreen: controller.isFullscreen.value,
-            onToggleFullscreen: controller.toggleFullscreen,
-            shortcutRequestNotifier: _shortcutRequestNotifier,
-            guardService: widget.guardService,
-            onOpenActionsTab: _openActionsTab,
-          ),
-          ActionsPage(
-            controller: overviewController,
-            isFullscreen: controller.isFullscreen.value,
-            onToggleFullscreen: controller.toggleFullscreen,
-            guardService: widget.guardService,
-            showRoutineBindingPrompt: _showRoutineBindingPrompt,
-            onRoutineBindingPromptHandled: () {
-              if (_showRoutineBindingPrompt && mounted) {
-                setState(() => _showRoutineBindingPrompt = false);
-              }
-            },
-            shortcutRequestNotifier: _shortcutRequestNotifier,
-          ),
-          StreamDeckPage(
-            onToggleFullscreen: controller.toggleFullscreen,
-            isFullscreen: controller.isFullscreen.value,
-            guardService: widget.guardService,
-            shortcutRequestNotifier: _shortcutRequestNotifier,
-          ),
-          Column(
-            children: [
-              if (err.isNotEmpty)
-                MaterialBanner(
-                  leading: const Icon(Icons.wifi_off),
-                  content: Text(
-                    tr(
-                      'O PC não respondeu. Confira se o Command está aberto nele.',
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: controller.refreshAudio,
-                      child: Text(tr('Tentar novamente')),
+      final Widget content = deckOnly
+          ? StreamDeckPage(
+              onToggleFullscreen: controller.toggleFullscreen,
+              isFullscreen: controller.isFullscreen.value,
+              guardService: widget.guardService,
+              shortcutRequestNotifier: _shortcutRequestNotifier,
+            )
+          : PageView(
+              controller: _pageController,
+              onPageChanged: (index) {
+                setState(() {
+                  selectedIndex = index;
+                });
+                _syncHardwareVolumeIntercept();
+              },
+              children: [
+                StatusPage(
+                  controller: overviewController,
+                  isFullscreen: controller.isFullscreen.value,
+                  onToggleFullscreen: controller.toggleFullscreen,
+                  shortcutRequestNotifier: _shortcutRequestNotifier,
+                  guardService: widget.guardService,
+                  onOpenActionsTab: _openActionsTab,
+                ),
+                ActionsPage(
+                  controller: overviewController,
+                  isFullscreen: controller.isFullscreen.value,
+                  onToggleFullscreen: controller.toggleFullscreen,
+                  guardService: widget.guardService,
+                  showRoutineBindingPrompt: _showRoutineBindingPrompt,
+                  onRoutineBindingPromptHandled: () {
+                    if (_showRoutineBindingPrompt && mounted) {
+                      setState(() => _showRoutineBindingPrompt = false);
+                    }
+                  },
+                  shortcutRequestNotifier: _shortcutRequestNotifier,
+                ),
+                StreamDeckPage(
+                  onToggleFullscreen: controller.toggleFullscreen,
+                  isFullscreen: controller.isFullscreen.value,
+                  guardService: widget.guardService,
+                  shortcutRequestNotifier: _shortcutRequestNotifier,
+                ),
+                Column(
+                  children: [
+                    if (err.isNotEmpty && !isCertMismatch)
+                      MaterialBanner(
+                        leading: const Icon(Icons.wifi_off),
+                        content: Text(
+                          tr(
+                            'O PC não respondeu. Confira se o Command está aberto nele.',
+                          ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: controller.refreshAudio,
+                            child: Text(tr('Tentar novamente')),
+                          ),
+                        ],
+                      ),
+                    Expanded(
+                      child: isAudioLoading
+                          ? const Center(child: CircularProgressIndicator())
+                          : AudioPage(
+                              controller: controller,
+                              isFullscreen: controller.isFullscreen.value,
+                              onToggleFullscreen: controller.toggleFullscreen,
+                            ),
                     ),
                   ],
                 ),
-              Expanded(
-                child: isAudioLoading
-                    ? const Center(child: CircularProgressIndicator())
-                    : AudioPage(
-                        controller: controller,
-                        isFullscreen: controller.isFullscreen.value,
-                        onToggleFullscreen: controller.toggleFullscreen,
-                      ),
+                ActivityPage(
+                  controller: overviewController,
+                  isFullscreen: controller.isFullscreen.value,
+                  onToggleFullscreen: controller.toggleFullscreen,
+                ),
+              ],
+            );
+
+      if (!isCertMismatch) return content;
+
+      return Column(
+        children: [
+          SafeArea(
+            bottom: false,
+            child: MaterialBanner(
+              key: const Key('tls_cert_mismatch_banner'),
+              leading: Icon(
+                Icons.gpp_maybe_outlined,
+                color: Theme.of(context).colorScheme.error,
               ),
-            ],
+              content: Text(
+                tr(
+                  'O certificado TLS do PC mudou e não corresponde ao pareamento salvo.\nRefaça o pareamento pelo QR.',
+                ),
+              ),
+              actions: [
+                TextButton.icon(
+                  key: const Key('btn_repair_tls_mismatch'),
+                  onPressed: () =>
+                      Navigator.of(context).pushReplacementNamed('/config'),
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: Text(tr('Refazer pareamento')),
+                ),
+              ],
+            ),
           ),
-          ActivityPage(
-            controller: overviewController,
-            isFullscreen: controller.isFullscreen.value,
-            onToggleFullscreen: controller.toggleFullscreen,
-          ),
+          Expanded(child: content),
         ],
       );
     });

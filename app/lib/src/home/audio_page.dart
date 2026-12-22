@@ -88,7 +88,10 @@ class AudioPage extends StatelessWidget {
                         color: status.error,
                       ),
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
                       onPressed: controller.clearCommandError,
                     ),
                   ],
@@ -321,58 +324,120 @@ class AudioPage extends StatelessWidget {
     final statusTheme = StatusTheme.of(context);
 
     final subtitle = _describeCallAudioSummary(state);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
+    final leadingIcon = Icon(
+      Icons.phone_in_talk_outlined,
+      color: statusTheme.warning,
+    );
+
+    final textColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          tr('Áudio do PC pausado pela ligação'),
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: theme.colorScheme.onSecondaryContainer,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSecondaryContainer,
+          ),
+        ),
+      ],
+    );
+
+    final resumeButton = FilledButton.tonal(
+      key: const Key('btn_call_audio_resume_now'),
+      onPressed: isUpdating ? null : controller.resumeCallAudio,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isUpdating) ...[
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                key: Key('call_audio_banner_loading'),
+                strokeWidth: 2,
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Flexible(child: Text(tr('Retomar agora'))),
+        ],
+      ),
+    );
+
+    final dismissButton = IconButton(
+      key: const Key('btn_call_audio_dismiss'),
+      icon: const Icon(Icons.close, size: 20),
+      tooltip: tr('Dispensar aviso'),
+      onPressed: isUpdating ? null : controller.dismissCallAudio,
+    );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Card(
         key: const Key('active_call_audio_banner'),
         color: theme.colorScheme.secondaryContainer,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.phone_in_talk_outlined,
-                color: statusTheme.warning,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stackActions = constraints.maxWidth < 480 || textScale > 1.15;
+            if (stackActions) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      tr('Áudio do PC pausado pela ligação'),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSecondaryContainer,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: leadingIcon,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(child: textColumn),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSecondaryContainer,
-                      ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        resumeButton,
+                        dismissButton,
+                      ],
                     ),
                   ],
                 ),
+              );
+            }
+
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  leadingIcon,
+                  const SizedBox(width: 12),
+                  Expanded(child: textColumn),
+                  const SizedBox(width: 8),
+                  resumeButton,
+                  dismissButton,
+                ],
               ),
-              const SizedBox(width: 8),
-              FilledButton.tonal(
-                key: const Key('btn_call_audio_resume_now'),
-                onPressed: isUpdating ? null : controller.resumeCallAudio,
-                child: Text(tr('Retomar agora')),
-              ),
-              IconButton(
-                key: const Key('btn_call_audio_dismiss'),
-                icon: const Icon(Icons.close, size: 20),
-                tooltip: tr('Dispensar aviso'),
-                onPressed: isUpdating ? null : controller.dismissCallAudio,
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

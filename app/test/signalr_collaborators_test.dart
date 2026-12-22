@@ -487,7 +487,7 @@ void main() {
   });
 
   group('SignalRHubEventBinder', () {
-    test('registers all 17 explicit hub events plus default state events and dispatches updates', () async {
+    test('registers all 18 explicit hub events plus default state events and dispatches updates', () async {
       final volumeUpdates = signal<Map<String, dynamic>>({});
       final mediaStateUpdates = signal<Map<String, dynamic>?>(null);
       final callAudioState = signal<CallAudioPolicyState?>(null);
@@ -515,6 +515,7 @@ void main() {
       var historyCalls = 0;
       var ringCalls = 0;
       var sharePushCalls = 0;
+      var clipboardUpdateCalls = 0;
 
       final binder = SignalRHubEventBinder(
         onReceiveSystemStats: (_) => statsCalls++,
@@ -533,6 +534,10 @@ void main() {
         autoProfile: autoProfile,
         onRingDevice: (_) async => ringCalls++,
         onReceiveSharePush: (_) => sharePushCalls++,
+        onReceiveClipboardUpdate: (_) async {
+          clipboardUpdateCalls++;
+          return true;
+        },
         nowMs: () => 1000,
       );
 
@@ -556,6 +561,7 @@ void main() {
         'ReceiveAutoProfile',
         'RingDevice',
         'ReceiveSharePush',
+        'ReceiveClipboardUpdate',
       ];
       for (final event in expectedExplicitEvents) {
         expect(handlers.containsKey(event), isTrue, reason: 'Missing handler for $event');
@@ -605,12 +611,14 @@ void main() {
       handlers['ReceiveSystemStatsHistory']!(const []);
       handlers['RingDevice']!(null);
       handlers['ReceiveSharePush']!(const []);
+      handlers['ReceiveClipboardUpdate']!(const []);
       await Future<void>.delayed(Duration.zero);
 
       expect(statsCalls, 1);
       expect(historyCalls, 1);
       expect(ringCalls, 1);
       expect(sharePushCalls, 1);
+      expect(clipboardUpdateCalls, 1);
     });
   });
 }

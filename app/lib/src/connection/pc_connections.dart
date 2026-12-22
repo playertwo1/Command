@@ -21,6 +21,19 @@ class PcConnections {
 
   final _secondaryState = signal<({SavedPc pc, SignalRService service})?>(null);
   bool _backgrounded = false;
+  final List<({void Function()? onSuspend, void Function()? onResume})>
+      _lifecycleListeners = [];
+
+  bool get isSuspended => _backgrounded;
+
+  void Function() addLifecycleListener({
+    void Function()? onSuspend,
+    void Function()? onResume,
+  }) {
+    final entry = (onSuspend: onSuspend, onResume: onResume);
+    _lifecycleListeners.add(entry);
+    return () => _lifecycleListeners.remove(entry);
+  }
 
   SavedPc? get secondaryPc => _secondaryState.value?.pc;
   SignalRService? get secondary => _secondaryState.value?.service;
@@ -108,6 +121,9 @@ class PcConnections {
   Future<void> suspend() async {
     if (_backgrounded) return;
     _backgrounded = true;
+    for (final listener in List.of(_lifecycleListeners)) {
+      listener.onSuspend?.call();
+    }
     await primary.dispose();
     await secondary?.dispose();
   }
@@ -116,6 +132,9 @@ class PcConnections {
   Future<void> resume() async {
     if (!_backgrounded) return;
     _backgrounded = false;
+    for (final listener in List.of(_lifecycleListeners)) {
+      listener.onResume?.call();
+    }
     final current = await PcStore.current();
     if (current != null) {
       if (current.hasPinnedControl) {

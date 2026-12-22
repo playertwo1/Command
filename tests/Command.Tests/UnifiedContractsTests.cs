@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 using Command.Controllers;
 using Command.Models;
@@ -108,7 +110,125 @@ namespace Command.Tests
 
             Assert.Equal(CollectorStatus.TimedOut, result.Status);
             Assert.Equal("COLLECTOR_TIMEOUT", result.ErrorCode);
+
+            await WaitUntilNotRunningAsync(runner, "slow-sensor");
             Assert.False(runner.IsRunning("slow-sensor"));
+        }
+
+        [Fact]
+        public async Task IsolatedCollectorRunner_NonCooperativeTimeout_KeepsSlotClaimedUntilProbeExits()
+        {
+            var runner = new IsolatedCollectorRunner();
+            using var entered = new ManualResetEventSlim(false);
+            using var release = new ManualResetEventSlim(false);
+            var secondProbeInvoked = false;
+
+            try
+            {
+                var first = await runner.RunAsync(
+                    "hung-sensor",
+                    _ =>
+                    {
+                        entered.Set();
+                        release.Wait(TimeSpan.FromSeconds(5));
+                        return Task.FromResult(1);
+                    },
+                    TimeSpan.FromMilliseconds(100));
+
+                Assert.True(entered.Wait(TimeSpan.FromSeconds(1)));
+                Assert.Equal(CollectorStatus.TimedOut, first.Status);
+                Assert.Equal("COLLECTOR_TIMEOUT", first.ErrorCode);
+                Assert.True(runner.IsRunning("hung-sensor"));
+
+                var overlap = await runner.RunAsync(
+                    "hung-sensor",
+                    _ =>
+                    {
+                        secondProbeInvoked = true;
+                        return Task.FromResult(2);
+                    },
+                    TimeSpan.FromSeconds(1));
+
+                Assert.Equal(CollectorStatus.Busy, overlap.Status);
+                Assert.Equal("COLLECTOR_BUSY", overlap.ErrorCode);
+                Assert.False(secondProbeInvoked);
+                Assert.True(runner.IsRunning("hung-sensor"));
+
+                release.Set();
+
+                await WaitUntilNotRunningAsync(runner, "hung-sensor");
+                Assert.False(runner.IsRunning("hung-sensor"));
+
+                var afterExit = await runner.RunAsync(
+                    "hung-sensor",
+                    _ => Task.FromResult(3),
+                    TimeSpan.FromSeconds(1));
+
+                Assert.Equal(CollectorStatus.Ok, afterExit.Status);
+                Assert.Equal(3, afterExit.Value);
+            }
+            finally
+            {
+                release.Set();
+            }
+        }
+
+        [Fact]
+        public async Task IsolatedCollectorRunner_TimedOutProbeFaultsLater_ReleasesSlotWithoutUnobservedException()
+        {
+            var runner = new IsolatedCollectorRunner();
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var lateException = new InvalidOperationException("late-probe-fault");
+            var unobserved = new List<Exception>();
+
+            void OnUnobserved(object? sender, UnobservedTaskExceptionEventArgs e)
+            {
+                if (e.Exception.Flatten().InnerExceptions.Contains(lateException))
+                {
+                    unobserved.Add(e.Exception);
+                    e.SetObserved();
+                }
+            }
+
+            TaskScheduler.UnobservedTaskException += OnUnobserved;
+            try
+            {
+                var result = await runner.RunAsync<int>(
+                    "faulting-sensor",
+                    async _ =>
+                    {
+                        started.TrySetResult();
+                        await release.Task;
+                        throw lateException;
+                    },
+                    TimeSpan.FromMilliseconds(100));
+
+                Assert.True(started.Task.IsCompleted);
+                Assert.Equal(CollectorStatus.TimedOut, result.Status);
+                Assert.Equal("COLLECTOR_TIMEOUT", result.ErrorCode);
+                Assert.True(runner.IsRunning("faulting-sensor"));
+
+                release.SetResult();
+
+                await WaitUntilNotRunningAsync(runner, "faulting-sensor");
+                Assert.False(runner.IsRunning("faulting-sensor"));
+
+                for (var i = 0; i < 3; i++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    await Task.Yield();
+                }
+
+                Assert.Empty(unobserved);
+            }
+            finally
+            {
+                release.TrySetResult();
+                TaskScheduler.UnobservedTaskException -= OnUnobserved;
+            }
         }
 
         [Fact]
@@ -175,6 +295,18 @@ namespace Command.Tests
             Assert.True(fullManifest.Capabilities["power.control"].Authorized);
             Assert.True(fullManifest.Capabilities["actions.execute"].Authorized);
             Assert.Equal(CapabilitiesController.ProtocolVersion, fullManifest.ProtocolVersion);
+        }
+
+        private static async Task WaitUntilNotRunningAsync(
+            IsolatedCollectorRunner runner,
+            string collectorId,
+            TimeSpan? timeout = null)
+        {
+            var deadline = DateTimeOffset.UtcNow + (timeout ?? TimeSpan.FromSeconds(2));
+            while (runner.IsRunning(collectorId) && DateTimeOffset.UtcNow < deadline)
+            {
+                await Task.Delay(10);
+            }
         }
 
         private static CapabilitiesController BuildCapabilitiesController(string role)

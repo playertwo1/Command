@@ -27,7 +27,8 @@ class LiveScreenZoomResetChip extends StatelessWidget {
     final label = '${scale.toStringAsFixed(1)}x · 100%';
 
     final chip = AccessibleSurface(
-      minHeight: 28,
+      minWidth: kMinInteractiveDimension,
+      minHeight: kMinInteractiveDimension,
       semanticLabel: tr('Redefinir zoom para 100%'),
       excludeSemantics: true,
       borderRadius: BorderRadius.circular(10),

@@ -27,6 +27,8 @@ class SignalRHubEventBinder {
     required Signal<Map<String, dynamic>> autoProfile,
     required Future<void> Function(List<Object?>? arguments) onRingDevice,
     required void Function(List<Object?>? arguments) onReceiveSharePush,
+    required Future<bool> Function(List<Object?>? arguments)
+    onReceiveClipboardUpdate,
     int Function()? nowMs,
     Logger? logger,
   }) : _onReceiveSystemStats = onReceiveSystemStats,
@@ -45,6 +47,7 @@ class SignalRHubEventBinder {
        _autoProfile = autoProfile,
        _onRingDevice = onRingDevice,
        _onReceiveSharePush = onReceiveSharePush,
+       _onReceiveClipboardUpdate = onReceiveClipboardUpdate,
        _nowMs = nowMs ?? _defaultNowMs,
        _logger = logger ?? Logger('SignalRHubEventBinder');
 
@@ -66,6 +69,8 @@ class SignalRHubEventBinder {
   final Signal<Map<String, dynamic>> _autoProfile;
   final Future<void> Function(List<Object?>? arguments) _onRingDevice;
   final void Function(List<Object?>? arguments) _onReceiveSharePush;
+  final Future<bool> Function(List<Object?>? arguments)
+  _onReceiveClipboardUpdate;
   final int Function() _nowMs;
   final Logger _logger;
 
@@ -74,7 +79,7 @@ class SignalRHubEventBinder {
     bind(connection.on);
   }
 
-  /// Registers all 17 explicit hub events and the dynamic `_stateEvents` loop
+  /// Registers all 18 explicit hub events and the dynamic `_stateEvents` loop
   /// using [onEvent].
   void bind(SignalREventRegistrar onEvent) {
     onEvent('ReceiveSystemStats', _onReceiveSystemStats);
@@ -240,5 +245,8 @@ class SignalRHubEventBinder {
     });
 
     onEvent('ReceiveSharePush', _onReceiveSharePush);
+    onEvent('ReceiveClipboardUpdate', (arguments) {
+      unawaited(_onReceiveClipboardUpdate(arguments));
+    });
   }
 }
