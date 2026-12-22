@@ -255,6 +255,8 @@ class CommandClient {
     MirroredNotificationPayload payload,
   ) =>
       notifications.mirrorNotification(payload);
+  Future<NotificationMirrorStatus> getMirrorStatus() =>
+      notifications.getMirrorStatus();
 
   // ---- Call Audio Policy ----
   Future<CallStateEventResult> sendCallState(CallStateEventPayload payload) =>
