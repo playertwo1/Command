@@ -35,6 +35,8 @@ class _FakeMirrorAdapter implements NotificationMirrorPlatformAdapter {
   int openSettingsCalls = 0;
   bool? lastSyncedEnabled;
   Set<String>? lastSyncedPackages;
+  Map<String, Object?>? lastSyncedTarget;
+  int clearTargetCalls = 0;
 
   @override
   Future<bool> isPermissionGranted() async => permissionGranted;
@@ -55,6 +57,29 @@ class _FakeMirrorAdapter implements NotificationMirrorPlatformAdapter {
   }) async {
     lastSyncedEnabled = enabled;
     lastSyncedPackages = Set<String>.from(allowedPackages);
+  }
+
+  @override
+  Future<void> syncTarget({
+    required String baseUrl,
+    String? controlCertificatePin,
+    String? apiKey,
+    required String acceptLanguage,
+    String? controlCredential,
+  }) async {
+    lastSyncedTarget = {
+      'baseUrl': baseUrl,
+      'controlCertificatePin': controlCertificatePin,
+      'apiKey': apiKey,
+      'acceptLanguage': acceptLanguage,
+      'controlCredential': controlCredential,
+    };
+  }
+
+  @override
+  Future<void> clearTarget() async {
+    clearTargetCalls++;
+    lastSyncedTarget = null;
   }
 }
 
@@ -272,6 +297,193 @@ void main() {
 
       expect(result.ok, isFalse);
       expect(result.errorCode, 'forward_failed');
+      verify(() => mockClient.close()).called(1);
+    });
+
+    test('closes CommandClient after forwardMirroredNotification succeeds', () async {
+      final mockClient = _MockCommandClient();
+      when(() => mockClient.mirrorNotification(any())).thenAnswer(
+        (_) async => const MirroredNotificationResult(
+          accepted: true,
+          displayed: true,
+          status: 'displayed',
+        ),
+      );
+      const pc = SavedPc(
+        id: 'pc-1',
+        name: 'Desktop',
+        ip: '192.168.1.20',
+        port: '4787',
+      );
+      final executor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => mockClient,
+      );
+
+      final now = DateTime.utc(2026, 12, 19, 12, 0, 0);
+      final result = await executor.forwardMirroredNotification(
+        {
+          'notificationKey': 'k-close',
+          'packageName': 'com.whatsapp',
+          'appLabel': 'WhatsApp',
+          'title': 'Bob',
+          'text': 'Hi',
+          'timestamp': now.toIso8601String(),
+        },
+        now: now,
+      );
+
+      expect(result.ok, isTrue);
+      verify(() => mockClient.close()).called(1);
+    });
+
+    test('closes CommandClient after _executeCaptureScreen succeeds or throws', () async {
+      final okClient = _MockCommandClient();
+      when(
+        () => okClient.captureScreenshot(
+          requestId: any(named: 'requestId'),
+          deviceId: any(named: 'deviceId'),
+        ),
+      ).thenAnswer(
+        (_) async => ScreenshotInfo(
+          id: 'sc-1',
+          requestId: 'req-1',
+          width: 1920,
+          height: 1080,
+          sizeBytes: 1024,
+          createdAtUtc: DateTime.utc(2026, 12, 19),
+          expiresAtUtc: DateTime.utc(2026, 12, 19, 1),
+        ),
+      );
+
+      const pc = SavedPc(
+        id: 'pc-1',
+        name: 'Desktop',
+        ip: '192.168.1.20',
+        port: '4787',
+      );
+      final okExecutor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => okClient,
+      );
+      final okResult = await okExecutor.execute('capture_screen');
+      expect(okResult.ok, isTrue);
+      verify(() => okClient.close()).called(1);
+
+      final errClient = _MockCommandClient();
+      when(
+        () => errClient.captureScreenshot(
+          requestId: any(named: 'requestId'),
+          deviceId: any(named: 'deviceId'),
+        ),
+      ).thenThrow(Exception('offline'));
+      final errExecutor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => errClient,
+      );
+      final errResult = await errExecutor.execute('capture_screen');
+      expect(errResult.ok, isFalse);
+      verify(() => errClient.close()).called(1);
+    });
+
+    test('closes CommandClient after _executeWorkModeRoutine succeeds or exits early', () async {
+      const pc = SavedPc(
+        id: 'pc-1',
+        name: 'Desktop',
+        ip: '192.168.1.20',
+        port: '4787',
+      );
+
+      final okClient = _MockCommandClient();
+      when(() => okClient.getRoutines()).thenAnswer(
+        (_) async => const [
+          RoutineDefinitionData(
+            id: 'r-work',
+            name: 'Work Mode',
+            description: 'Start work',
+            isPreset: false,
+            requiresConfirmation: false,
+            steps: [],
+          ),
+        ],
+      );
+      when(
+        () => okClient.executeRoutine(
+          'r-work',
+          confirmed: true,
+          deviceId: 'pc-1',
+        ),
+      ).thenAnswer(
+        (_) async => const RoutineExecutionResult(
+          routineId: 'r-work',
+          routineName: 'Work Mode',
+          overallStatus: 'completed',
+        ),
+      );
+
+      final okExecutor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => okClient,
+        loadBoundRoutineId: (_) async => 'r-work',
+        isPinGuardEnabled: () async => false,
+      );
+      final okResult = await okExecutor.execute(
+        'work_mode',
+        suppressForegroundNotification: true,
+      );
+      expect(okResult.ok, isTrue);
+      verify(() => okClient.close()).called(1);
+
+      final missingClient = _MockCommandClient();
+      when(() => missingClient.getRoutines()).thenAnswer((_) async => const []);
+      final missingExecutor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => missingClient,
+        loadBoundRoutineId: (_) async => 'r-missing',
+        isPinGuardEnabled: () async => false,
+      );
+      final missingResult = await missingExecutor.execute(
+        'work_mode',
+        suppressForegroundNotification: true,
+      );
+      expect(missingResult.ok, isFalse);
+      expect(missingResult.errorCode, 'routine_not_found');
+      verify(() => missingClient.close()).called(1);
+    });
+  });
+
+  group('NotificationMirroringService.load target sync', () {
+    test('syncs active PC target on load and clears when none paired', () async {
+      final adapter = _FakeMirrorAdapter(permissionGranted: true);
+      final pc = SavedPc(
+        id: 'pc-1',
+        name: 'Desktop',
+        ip: '192.168.1.20',
+        port: '4787',
+        controlPort: '4788',
+        controlCertificatePin: 'a' * 64,
+        controlCredential: 'cred-xyz',
+      );
+      final service = NotificationMirroringService(
+        adapter: adapter,
+        loadCurrentPc: () async => pc,
+      );
+
+      await service.load();
+
+      expect(adapter.lastSyncedTarget, isNotNull);
+      expect(adapter.lastSyncedTarget!['baseUrl'], 'https://192.168.1.20:4788');
+      expect(adapter.lastSyncedTarget!['controlCertificatePin'], 'a' * 64);
+      expect(adapter.lastSyncedTarget!['controlCredential'], 'cred-xyz');
+      expect(adapter.lastSyncedTarget!['acceptLanguage'], 'pt-BR');
+
+      final emptyService = NotificationMirroringService(
+        adapter: adapter,
+        loadCurrentPc: () async => null,
+      );
+      await emptyService.load();
+      expect(adapter.clearTargetCalls, 1);
+      expect(adapter.lastSyncedTarget, isNull);
     });
   });
 
