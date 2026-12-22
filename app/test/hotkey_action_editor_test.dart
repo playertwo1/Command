@@ -266,8 +266,8 @@ void main() {
         await tester.pump();
 
         if (isRemote) {
-          // Select 'hotkey' from the type dropdown when creating a new action on mobile.
-          await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+          // Select 'hotkey' from the searchable action picker when creating a new action on mobile.
+          await tester.tap(find.byKey(ActionPicker.typePickerKey).first);
           await tester.pumpAndSettle();
           await tester.tap(find.text('Atalho de teclado').last);
           await tester.pumpAndSettle();
