@@ -585,7 +585,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                           horizontal: 10,
                           vertical: 4,
                         ),
-                        minimumSize: Size.zero,
+                        minimumSize: const Size(24, 32),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       onPressed: _isCheckingSystem

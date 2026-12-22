@@ -88,7 +88,10 @@ class AudioPage extends StatelessWidget {
                         color: status.error,
                       ),
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
                       onPressed: controller.clearCommandError,
                     ),
                   ],

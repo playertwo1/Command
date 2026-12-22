@@ -110,6 +110,130 @@ void main() {
         throwsAssertionError,
       );
     });
+
+    testWidgets(
+        'enforces 24x24dp minimum target when given empty BoxConstraints and zero padding',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: AccessibleIconButton(
+                icon: const Icon(Icons.close, size: 18),
+                tooltip: 'Close banner',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final iconButton = tester.widget<IconButton>(find.byType(IconButton));
+      expect(iconButton.constraints?.minWidth, 24.0);
+      expect(iconButton.constraints?.minHeight, 24.0);
+
+      final size = tester.getSize(find.byType(AccessibleIconButton));
+      expect(size.width, greaterThanOrEqualTo(24.0));
+      expect(size.height, greaterThanOrEqualTo(24.0));
+    });
+
+    testWidgets(
+        'filled variant enforces 24x24dp minimum target when given empty BoxConstraints and zero padding',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: AccessibleIconButton.filled(
+                icon: const Icon(Icons.close, size: 18),
+                tooltip: 'Close banner',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final iconButton = tester.widget<IconButton>(find.byType(IconButton));
+      expect(iconButton.constraints?.minWidth, 24.0);
+      expect(iconButton.constraints?.minHeight, 24.0);
+
+      final size = tester.getSize(find.byType(AccessibleIconButton));
+      expect(size.width, greaterThanOrEqualTo(24.0));
+      expect(size.height, greaterThanOrEqualTo(24.0));
+    });
+
+    testWidgets(
+        'clamps tight undersized constraints to 24x24dp without layout assertion errors',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: AccessibleIconButton(
+                icon: const Icon(Icons.close, size: 16),
+                tooltip: 'Close compact',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 16,
+                  height: 16,
+                ),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      final iconButton = tester.widget<IconButton>(find.byType(IconButton));
+      expect(
+        iconButton.constraints,
+        const BoxConstraints.tightFor(width: 24, height: 24),
+      );
+
+      final size = tester.getSize(find.byType(AccessibleIconButton));
+      expect(size.width, 24.0);
+      expect(size.height, 24.0);
+    });
+
+    testWidgets(
+        'preserves Material default 48x48dp target size when constraints is null',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: AccessibleIconButton(
+                icon: const Icon(Icons.search),
+                tooltip: 'Search',
+                onPressed: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final iconButton = tester.widget<IconButton>(find.byType(IconButton));
+      expect(iconButton.constraints, isNull);
+
+      final size = tester.getSize(find.byType(AccessibleIconButton));
+      expect(size.width, greaterThanOrEqualTo(48.0));
+      expect(size.height, greaterThanOrEqualTo(48.0));
+    });
   });
 
   group('AccessibleImage', () {

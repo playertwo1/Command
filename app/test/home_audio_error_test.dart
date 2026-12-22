@@ -161,11 +161,66 @@ void main() {
       expect(find.textContaining('O PC não respondeu'), findsOneWidget);
       expect(find.byType(MaterialBanner), findsNothing);
 
+      final dismissSize = tester.getSize(
+        find.byKey(const Key('btn_dismiss_audio_command_error')),
+      );
+      expect(dismissSize.width, greaterThanOrEqualTo(24.0));
+      expect(dismissSize.height, greaterThanOrEqualTo(24.0));
+
       await tester.tap(find.byKey(const Key('btn_dismiss_audio_command_error')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('audio_command_error_banner')), findsNothing);
       controller.dispose();
+    });
+
+    testWidgets(
+        'btn_dismiss_audio_command_error keeps >= 24x24dp hit target without overflow in narrow and wide layouts',
+        (tester) async {
+      final client = FakeAudioCommandClient();
+      final signalR = SignalRService();
+      final controller = HomeController(client: client, signalR: signalR);
+      controller.outputs.value = [_device('out-1', 'Headset')];
+      controller.commandError.value =
+          'O PC não respondeu. Confira se o Command está aberto nele e se os dois estão na mesma rede.';
+
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        controller.dispose();
+      });
+
+      for (final viewport in const [Size(390, 844), Size(900, 600)]) {
+        tester.view.physicalSize = viewport;
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AudioPage(
+              controller: controller,
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final bannerRect = tester.getRect(
+          find.byKey(const Key('audio_command_error_banner')),
+        );
+        final dismissBtn = find.byKey(
+          const Key('btn_dismiss_audio_command_error'),
+        );
+        expect(dismissBtn, findsOneWidget);
+        final dismissRect = tester.getRect(dismissBtn);
+        expect(dismissRect.width, greaterThanOrEqualTo(24.0));
+        expect(dismissRect.height, greaterThanOrEqualTo(24.0));
+        expect(dismissRect.left, greaterThanOrEqualTo(bannerRect.left));
+        expect(dismissRect.right, lessThanOrEqualTo(bannerRect.right));
+        expect(dismissRect.top, greaterThanOrEqualTo(bannerRect.top));
+        expect(dismissRect.bottom, lessThanOrEqualTo(bannerRect.bottom));
+      }
     });
 
     testWidgets('HomePage considera inputs no isAudioLoading e retry atualiza outputs e inputs',
