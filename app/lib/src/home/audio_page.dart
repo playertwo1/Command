@@ -354,6 +354,10 @@ class AudioPage extends StatelessWidget {
 
     final resumeButton = FilledButton.tonal(
       key: const Key('btn_call_audio_resume_now'),
+      style: FilledButton.styleFrom(
+        backgroundColor: theme.colorScheme.primaryContainer,
+        foregroundColor: theme.colorScheme.onPrimaryContainer,
+      ),
       onPressed: isUpdating ? null : controller.resumeCallAudio,
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -377,69 +381,63 @@ class AudioPage extends StatelessWidget {
     final dismissButton = IconButton(
       key: const Key('btn_call_audio_dismiss'),
       icon: const Icon(Icons.close, size: 20),
+      color: theme.colorScheme.onSecondaryContainer,
       tooltip: tr('Dispensar aviso'),
       onPressed: isUpdating ? null : controller.dismissCallAudio,
     );
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Card(
-        key: const Key('active_call_audio_banner'),
-        color: theme.colorScheme.secondaryContainer,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final stackActions = constraints.maxWidth < 480 || textScale > 1.15;
-            if (stackActions) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackActions = constraints.maxWidth < 480 || textScale > 1.15;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Card(
+            key: const Key('active_call_audio_banner'),
+            color: theme.colorScheme.secondaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+              child: stackActions
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: leadingIcon,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: leadingIcon,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(child: textColumn),
+                            dismissButton,
+                          ],
                         ),
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: resumeButton,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        leadingIcon,
                         const SizedBox(width: 12),
                         Expanded(child: textColumn),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
+                        const SizedBox(width: 8),
                         resumeButton,
                         dismissButton,
                       ],
                     ),
-                  ],
-                ),
-              );
-            }
-
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  leadingIcon,
-                  const SizedBox(width: 12),
-                  Expanded(child: textColumn),
-                  const SizedBox(width: 8),
-                  resumeButton,
-                  dismissButton,
-                ],
-              ),
-            );
-          },
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 

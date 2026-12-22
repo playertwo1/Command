@@ -35,7 +35,18 @@ class ReconnectionFallbackService {
     if (parts.length != 4) return false;
     final first = int.tryParse(parts[0]);
     final second = int.tryParse(parts[1]);
-    if (first == 100 && second != null && second >= 64 && second <= 127) {
+    final third = int.tryParse(parts[2]);
+    final fourth = int.tryParse(parts[3]);
+    if (first == 100 &&
+        second != null &&
+        second >= 64 &&
+        second <= 127 &&
+        third != null &&
+        third >= 0 &&
+        third <= 255 &&
+        fourth != null &&
+        fourth >= 0 &&
+        fourth <= 255) {
       return true;
     }
     return false;

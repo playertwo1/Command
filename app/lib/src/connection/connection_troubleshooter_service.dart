@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:command/core/core.dart';
@@ -22,6 +23,7 @@ class ConnectionTroubleshootResult {
   final List<DiscoveredCommandDevice> discoveredDevices;
   final String? localWifiIp;
   final String? targetIp;
+  final PcNetworkDiagnosticsReport? pcNetworkDiagnostics;
 
   const ConnectionTroubleshootResult({
     required this.timestampUtc,
@@ -29,6 +31,7 @@ class ConnectionTroubleshootResult {
     this.discoveredDevices = const [],
     this.localWifiIp,
     this.targetIp,
+    this.pcNetworkDiagnostics,
   });
 
   bool get hasFailures =>
@@ -329,6 +332,7 @@ class ConnectionTroubleshooterService {
     );
     emit();
 
+    PcNetworkDiagnosticsReport? pcNetworkDiagnostics;
     if (probeHost == null || probeHost.isEmpty) {
       checks[5] = checks[5].copyWith(
         status: TroubleshootStatus.warning,
@@ -356,13 +360,15 @@ class ConnectionTroubleshooterService {
           durationMs: 0,
         );
       } else {
-        checks[5] = await _probePinnedAuth(
+        final authProbe = await _probePinnedAuth(
           probeHost,
           probeControlPort,
           certificatePin!,
           pc!.controlCredential!,
           boundedTimeout,
         );
+        checks[5] = authProbe.check;
+        pcNetworkDiagnostics = authProbe.diagnostics;
       }
     } else if (!httpReachable) {
       checks[5] = checks[5].copyWith(
@@ -383,17 +389,23 @@ class ConnectionTroubleshooterService {
         durationMs: 0,
       );
     } else {
-      checks[5] = await _probeAuth(
+      final authProbe = await _probeAuth(
         probeHost,
         probePort,
         apiKey,
         boundedTimeout,
       );
+      checks[5] = authProbe.check;
+      pcNetworkDiagnostics = authProbe.diagnostics;
     }
     emit();
 
     final nowUtc = DateTime.now().toUtc();
-    _eventLog.recordTroubleshootResult(checks, timestampUtc: nowUtc);
+    _eventLog.recordTroubleshootResult(
+      checks,
+      timestampUtc: nowUtc,
+      pcNetworkDiagnostics: pcNetworkDiagnostics,
+    );
 
     final failedIds = checks
         .where((c) => c.status == TroubleshootStatus.fail)
@@ -416,6 +428,7 @@ class ConnectionTroubleshooterService {
       discoveredDevices: discovered,
       localWifiIp: localWifiIp,
       targetIp: probeHost,
+      pcNetworkDiagnostics: pcNetworkDiagnostics,
     );
   }
 
@@ -784,7 +797,21 @@ class ConnectionTroubleshooterService {
     }
   }
 
-  Future<ConnectionCheckResult> _probePinnedAuth(
+  static PcNetworkDiagnosticsReport? _tryParseNetworkDiagnostics(String body) {
+    if (body.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) {
+        return PcNetworkDiagnosticsReport.fromJson(decoded);
+      }
+    } catch (_) {
+      // Ignora corpo não-JSON ou parcial para manter compatibilidade com mocks/versões antigas.
+    }
+    return null;
+  }
+
+  Future<({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})>
+      _probePinnedAuth(
     String host,
     int port,
     String certificatePin,
@@ -806,29 +833,36 @@ class ConnectionTroubleshooterService {
       sw.stop();
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        return ConnectionCheckResult(
-          id: 'auth',
-          title: title,
-          status: TroubleshootStatus.pass,
-          summary: tr('Credencial do dispositivo aceita pela Bridge via HTTPS.'),
-          durationMs: sw.elapsedMilliseconds,
+        final diagnostics = _tryParseNetworkDiagnostics(response.body);
+        return (
+          check: ConnectionCheckResult(
+            id: 'auth',
+            title: title,
+            status: TroubleshootStatus.pass,
+            summary: tr('Credencial do dispositivo aceita pela Bridge via HTTPS.'),
+            durationMs: sw.elapsedMilliseconds,
+          ),
+          diagnostics: diagnostics,
         );
       }
 
       if (response.statusCode == 401 || response.statusCode == 403) {
-        return ConnectionCheckResult(
-          id: 'auth',
-          title: title,
-          status: TroubleshootStatus.fail,
-          summary: tr(
-            'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).',
-            {'code': '${response.statusCode}'},
+        return (
+          check: ConnectionCheckResult(
+            id: 'auth',
+            title: title,
+            status: TroubleshootStatus.fail,
+            summary: tr(
+              'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).',
+              {'code': '${response.statusCode}'},
+            ),
+            remediation: tr(
+              'O pareamento foi revogado ou expirou no PC. Use "Re-parear via QR" para autorizar este dispositivo novamente.',
+            ),
+            durationMs: sw.elapsedMilliseconds,
+            requiresRepair: true,
           ),
-          remediation: tr(
-            'O pareamento foi revogado ou expirou no PC. Use "Re-parear via QR" para autorizar este dispositivo novamente.',
-          ),
-          durationMs: sw.elapsedMilliseconds,
-          requiresRepair: true,
+          diagnostics: null,
         );
       }
 
@@ -837,85 +871,104 @@ class ConnectionTroubleshooterService {
             .get(Uri.parse('https://$host:$port/api/metrics'), headers: headers)
             .timeout(timeout);
         if (fallbackResp.statusCode >= 200 && fallbackResp.statusCode < 300) {
-          return ConnectionCheckResult(
-            id: 'auth',
-            title: title,
-            status: TroubleshootStatus.pass,
-            summary: tr('Credencial do dispositivo aceita pela Bridge via HTTPS.'),
-            durationMs: sw.elapsedMilliseconds,
+          return (
+            check: ConnectionCheckResult(
+              id: 'auth',
+              title: title,
+              status: TroubleshootStatus.pass,
+              summary: tr('Credencial do dispositivo aceita pela Bridge via HTTPS.'),
+              durationMs: sw.elapsedMilliseconds,
+            ),
+            diagnostics: null,
           );
         }
         if (fallbackResp.statusCode == 401 || fallbackResp.statusCode == 403) {
-          return ConnectionCheckResult(
-            id: 'auth',
-            title: title,
-            status: TroubleshootStatus.fail,
-            summary: tr(
-              'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).',
-              {'code': '${fallbackResp.statusCode}'},
+          return (
+            check: ConnectionCheckResult(
+              id: 'auth',
+              title: title,
+              status: TroubleshootStatus.fail,
+              summary: tr(
+                'Token do dispositivo revogado ou recusado pela Bridge (HTTP {code}).',
+                {'code': '${fallbackResp.statusCode}'},
+              ),
+              remediation: tr(
+                'O pareamento foi revogado ou expirou no PC. Use "Re-parear via QR" para autorizar este dispositivo novamente.',
+              ),
+              durationMs: sw.elapsedMilliseconds,
+              requiresRepair: true,
             ),
-            remediation: tr(
-              'O pareamento foi revogado ou expirou no PC. Use "Re-parear via QR" para autorizar este dispositivo novamente.',
-            ),
-            durationMs: sw.elapsedMilliseconds,
-            requiresRepair: true,
+            diagnostics: null,
           );
         }
       }
 
-      return ConnectionCheckResult(
-        id: 'auth',
-        title: title,
-        status: TroubleshootStatus.warning,
-        summary: tr('Resposta inesperada ao validar autenticação (HTTP {code}).', {
-          'code': '${response.statusCode}',
-        }),
-        durationMs: sw.elapsedMilliseconds,
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: title,
+          status: TroubleshootStatus.warning,
+          summary: tr('Resposta inesperada ao validar autenticação (HTTP {code}).', {
+            'code': '${response.statusCode}',
+          }),
+          durationMs: sw.elapsedMilliseconds,
+        ),
+        diagnostics: null,
       );
     } on TlsException {
       sw.stop();
-      return ConnectionCheckResult(
-        id: 'auth',
-        title: title,
-        status: TroubleshootStatus.fail,
-        summary: tr(
-          'Certificado TLS da Bridge não corresponde ao pin salvo (porta {port}).',
-          {'port': '$port'},
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: title,
+          status: TroubleshootStatus.fail,
+          summary: tr(
+            'Certificado TLS da Bridge não corresponde ao pin salvo (porta {port}).',
+            {'port': '$port'},
+          ),
+          remediation: tr(
+            'O certificado do PC foi regenerado ou alterado. Use "Re-parear via QR" para atualizar a confiança do dispositivo.',
+          ),
+          durationMs: sw.elapsedMilliseconds,
+          requiresRepair: true,
         ),
-        remediation: tr(
-          'O certificado do PC foi regenerado ou alterado. Use "Re-parear via QR" para atualizar a confiança do dispositivo.',
-        ),
-        durationMs: sw.elapsedMilliseconds,
-        requiresRepair: true,
+        diagnostics: null,
       );
     } on TimeoutException {
       sw.stop();
-      return ConnectionCheckResult(
-        id: 'auth',
-        title: title,
-        status: TroubleshootStatus.fail,
-        summary: tr('Tempo esgotado ao validar a credencial via HTTPS.'),
-        remediation: tr('Verifique a estabilidade da rede local e tente novamente.'),
-        durationMs: sw.elapsedMilliseconds,
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: title,
+          status: TroubleshootStatus.fail,
+          summary: tr('Tempo esgotado ao validar a credencial via HTTPS.'),
+          remediation: tr('Verifique a estabilidade da rede local e tente novamente.'),
+          durationMs: sw.elapsedMilliseconds,
+        ),
+        diagnostics: null,
       );
     } catch (_) {
       sw.stop();
-      return ConnectionCheckResult(
-        id: 'auth',
-        title: title,
-        status: TroubleshootStatus.fail,
-        summary: tr('Falha ao validar a autenticação com a Bridge.'),
-        remediation: tr(
-          'Tente reconectar ou refaça o pareamento via QR Code.',
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: title,
+          status: TroubleshootStatus.fail,
+          summary: tr('Falha ao validar a autenticação com a Bridge.'),
+          remediation: tr(
+            'Tente reconectar ou refaça o pareamento via QR Code.',
+          ),
+          durationMs: sw.elapsedMilliseconds,
         ),
-        durationMs: sw.elapsedMilliseconds,
+        diagnostics: null,
       );
     } finally {
       client.close();
     }
   }
 
-  Future<ConnectionCheckResult> _probeAuth(
+  Future<({ConnectionCheckResult check, PcNetworkDiagnosticsReport? diagnostics})>
+      _probeAuth(
     String host,
     int port,
     String apiKey,
@@ -932,28 +985,35 @@ class ConnectionTroubleshooterService {
       sw.stop();
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        return ConnectionCheckResult(
-          id: 'auth',
-          title: tr('Autenticação (API Key)'),
-          status: TroubleshootStatus.pass,
-          summary: tr('Chave de acesso aceita pela Bridge.'),
-          durationMs: sw.elapsedMilliseconds,
+        final diagnostics = _tryParseNetworkDiagnostics(response.body);
+        return (
+          check: ConnectionCheckResult(
+            id: 'auth',
+            title: tr('Autenticação (API Key)'),
+            status: TroubleshootStatus.pass,
+            summary: tr('Chave de acesso aceita pela Bridge.'),
+            durationMs: sw.elapsedMilliseconds,
+          ),
+          diagnostics: diagnostics,
         );
       }
 
       if (response.statusCode == 401 || response.statusCode == 403) {
-        return ConnectionCheckResult(
-          id: 'auth',
-          title: tr('Autenticação (API Key)'),
-          status: TroubleshootStatus.fail,
-          summary: tr('API Key recusada pela Bridge (HTTP {code}).', {
-            'code': '${response.statusCode}',
-          }),
-          remediation: tr(
-            'A chave foi revogada ou alterada no PC. Refaça o pareamento usando "Parear dispositivo (QR)…" no Windows.',
+        return (
+          check: ConnectionCheckResult(
+            id: 'auth',
+            title: tr('Autenticação (API Key)'),
+            status: TroubleshootStatus.fail,
+            summary: tr('API Key recusada pela Bridge (HTTP {code}).', {
+              'code': '${response.statusCode}',
+            }),
+            remediation: tr(
+              'A chave foi revogada ou alterada no PC. Refaça o pareamento usando "Parear dispositivo (QR)…" no Windows.',
+            ),
+            durationMs: sw.elapsedMilliseconds,
+            requiresRepair: true,
           ),
-          durationMs: sw.elapsedMilliseconds,
-          requiresRepair: true,
+          diagnostics: null,
         );
       }
 
@@ -966,61 +1026,76 @@ class ConnectionTroubleshooterService {
             )
             .timeout(timeout);
         if (fallbackResp.statusCode >= 200 && fallbackResp.statusCode < 300) {
-          return ConnectionCheckResult(
-            id: 'auth',
-            title: tr('Autenticação (API Key)'),
-            status: TroubleshootStatus.pass,
-            summary: tr('Chave de acesso aceita pela Bridge.'),
-            durationMs: sw.elapsedMilliseconds,
+          return (
+            check: ConnectionCheckResult(
+              id: 'auth',
+              title: tr('Autenticação (API Key)'),
+              status: TroubleshootStatus.pass,
+              summary: tr('Chave de acesso aceita pela Bridge.'),
+              durationMs: sw.elapsedMilliseconds,
+            ),
+            diagnostics: null,
           );
         }
         if (fallbackResp.statusCode == 401 || fallbackResp.statusCode == 403) {
-          return ConnectionCheckResult(
-            id: 'auth',
-            title: tr('Autenticação (API Key)'),
-            status: TroubleshootStatus.fail,
-            summary: tr('API Key recusada pela Bridge (HTTP {code}).', {
-              'code': '${fallbackResp.statusCode}',
-            }),
-            remediation: tr(
-              'A chave foi revogada ou alterada no PC. Refaça o pareamento usando "Parear dispositivo (QR)…" no Windows.',
+          return (
+            check: ConnectionCheckResult(
+              id: 'auth',
+              title: tr('Autenticação (API Key)'),
+              status: TroubleshootStatus.fail,
+              summary: tr('API Key recusada pela Bridge (HTTP {code}).', {
+                'code': '${fallbackResp.statusCode}',
+              }),
+              remediation: tr(
+                'A chave foi revogada ou alterada no PC. Refaça o pareamento usando "Parear dispositivo (QR)…" no Windows.',
+              ),
+              durationMs: sw.elapsedMilliseconds,
+              requiresRepair: true,
             ),
-            durationMs: sw.elapsedMilliseconds,
-            requiresRepair: true,
+            diagnostics: null,
           );
         }
       }
 
-      return ConnectionCheckResult(
-        id: 'auth',
-        title: tr('Autenticação (API Key)'),
-        status: TroubleshootStatus.warning,
-        summary: tr('Resposta inesperada ao validar autenticação (HTTP {code}).', {
-          'code': '${response.statusCode}',
-        }),
-        durationMs: sw.elapsedMilliseconds,
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: tr('Autenticação (API Key)'),
+          status: TroubleshootStatus.warning,
+          summary: tr('Resposta inesperada ao validar autenticação (HTTP {code}).', {
+            'code': '${response.statusCode}',
+          }),
+          durationMs: sw.elapsedMilliseconds,
+        ),
+        diagnostics: null,
       );
     } on TimeoutException {
       sw.stop();
-      return ConnectionCheckResult(
-        id: 'auth',
-        title: tr('Autenticação (API Key)'),
-        status: TroubleshootStatus.fail,
-        summary: tr('Tempo esgotado ao validar a API Key.'),
-        remediation: tr('Verifique a estabilidade da rede local e tente novamente.'),
-        durationMs: sw.elapsedMilliseconds,
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: tr('Autenticação (API Key)'),
+          status: TroubleshootStatus.fail,
+          summary: tr('Tempo esgotado ao validar a API Key.'),
+          remediation: tr('Verifique a estabilidade da rede local e tente novamente.'),
+          durationMs: sw.elapsedMilliseconds,
+        ),
+        diagnostics: null,
       );
     } catch (_) {
       sw.stop();
-      return ConnectionCheckResult(
-        id: 'auth',
-        title: tr('Autenticação (API Key)'),
-        status: TroubleshootStatus.fail,
-        summary: tr('Falha ao validar a autenticação com a Bridge.'),
-        remediation: tr(
-          'Tente reconectar ou refaça o pareamento via QR Code.',
+      return (
+        check: ConnectionCheckResult(
+          id: 'auth',
+          title: tr('Autenticação (API Key)'),
+          status: TroubleshootStatus.fail,
+          summary: tr('Falha ao validar a autenticação com a Bridge.'),
+          remediation: tr(
+            'Tente reconectar ou refaça o pareamento via QR Code.',
+          ),
+          durationMs: sw.elapsedMilliseconds,
         ),
-        durationMs: sw.elapsedMilliseconds,
+        diagnostics: null,
       );
     } finally {
       if (ownsClient) client.close();

@@ -471,6 +471,96 @@ class PcStore {
     return true;
   }
 
+  /// Atualiza ou limpa os endereços [lanIp] e [tailscaleIp] de um PC pareado,
+  /// promovendo o endereço remanescente para [SavedPc.ip] se a rota ativa for removida.
+  /// Exige validação estrita de identidade via [certPin] e pelo menos um endereço válido.
+  static Future<bool> updateAddressesIfIdentityMatches({
+    required String pcId,
+    required String? certPin,
+    String? lanIp,
+    String? tailscaleIp,
+    bool clearLanIp = false,
+    bool clearTailscaleIp = false,
+  }) async {
+    if (certPin == null || certPin.isEmpty) return false;
+
+    final list = await load();
+    final index = list.indexWhere((pc) => pc.id == pcId);
+    if (index < 0) return false;
+
+    final targetPc = list[index];
+    if (targetPc.controlCertificatePin == null ||
+        targetPc.controlCertificatePin!.toLowerCase() !=
+            certPin.toLowerCase()) {
+      return false;
+    }
+
+    String? nextLanIp;
+    if (clearLanIp) {
+      nextLanIp = null;
+    } else if (lanIp != null) {
+      final cleanLan = _normalizeOptionalIp(lanIp);
+      if (cleanLan == null) {
+        nextLanIp = null;
+      } else if (ReconnectionFallbackService.isTailscaleIp(cleanLan)) {
+        return false;
+      } else {
+        nextLanIp = cleanLan;
+      }
+    } else {
+      nextLanIp = targetPc.lanIp;
+    }
+
+    String? nextTailscaleIp;
+    if (clearTailscaleIp) {
+      nextTailscaleIp = null;
+    } else if (tailscaleIp != null) {
+      final cleanTailscale = _normalizeOptionalIp(tailscaleIp);
+      if (cleanTailscale == null) {
+        nextTailscaleIp = null;
+      } else if (!ReconnectionFallbackService.isTailscaleIp(cleanTailscale)) {
+        return false;
+      } else {
+        nextTailscaleIp = cleanTailscale;
+      }
+    } else {
+      nextTailscaleIp = targetPc.tailscaleIp;
+    }
+
+    if (nextLanIp == null && nextTailscaleIp == null) {
+      return false;
+    }
+
+    final activeWasTailscale =
+        ReconnectionFallbackService.isTailscaleIp(targetPc.ip);
+    final nextIp = activeWasTailscale
+        ? (nextTailscaleIp ?? nextLanIp!)
+        : (nextLanIp ?? nextTailscaleIp!);
+
+    if (targetPc.ip == nextIp &&
+        targetPc.lanIp == nextLanIp &&
+        targetPc.tailscaleIp == nextTailscaleIp) {
+      return true;
+    }
+
+    list[index] = targetPc.copyWith(
+      ip: nextIp,
+      lanIp: nextLanIp,
+      tailscaleIp: nextTailscaleIp,
+      clearLanIp: nextLanIp == null,
+      clearTailscaleIp: nextTailscaleIp == null,
+    );
+    await _save(list);
+
+    if (currentId == pcId) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(Constants.ipAddrKey, nextIp);
+      await NotificationMirroringService.syncActivePcTarget(list[index]);
+    }
+
+    return true;
+  }
+
   static String? _normalizeOptionalIp(String? ip) {
     final clean = ip?.trim();
     if (clean == null || clean.isEmpty) return null;

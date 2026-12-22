@@ -10,6 +10,8 @@ import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
 import 'package:command/src/remote_input/trackpad_header_widgets.dart';
 import 'package:command/src/remote_input/trackpad_keyboard_panel.dart';
 import 'package:command/src/remote_input/trackpad_session_coordinator.dart';
+import 'package:command/src/remote_input/trackpad_settings.dart';
+import 'package:command/src/remote_input/trackpad_settings_sheet.dart';
 import 'package:command/src/remote_input/trackpad_surface.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,6 +32,7 @@ class TrackpadPage extends StatefulWidget {
   final List<SavedPc>? availablePcs;
   final CommandClient Function(SavedPc pc)? clientForPc;
   final DesktopStreamController? streamController;
+  final TrackpadSettingsStore? settingsStore;
 
   const TrackpadPage({
     super.key,
@@ -38,6 +41,7 @@ class TrackpadPage extends StatefulWidget {
     this.availablePcs,
     this.clientForPc,
     this.streamController,
+    this.settingsStore,
   });
 
   @override
@@ -51,6 +55,7 @@ class _TrackpadPageState extends State<TrackpadPage>
   late final LiveScreenViewportController _viewportController;
   late final TrackpadGestureController _gestureController;
   late final TrackpadKeyboardController _keyboardController;
+  late final TrackpadSettingsStore _settingsStore;
   late final Listenable _controllersListenable;
 
   PageRoute<dynamic>? _route;
@@ -101,13 +106,42 @@ class _TrackpadPageState extends State<TrackpadPage>
       onResetQueue: _sessionCoordinator.resetKeyboardQueue,
     );
 
+    _settingsStore = widget.settingsStore ?? const TrackpadSettingsStore();
+
     _controllersListenable = Listenable.merge([
       _sessionCoordinator,
       _gestureController,
       _keyboardController,
     ]);
 
+    unawaited(_loadTrackpadSettings());
     unawaited(_sessionCoordinator.bootstrapAndStartSession());
+  }
+
+  Future<void> _loadTrackpadSettings() async {
+    final loaded = await _settingsStore.load();
+    if (!mounted) return;
+    _gestureController.setSettings(loaded);
+  }
+
+  void _updateTrackpadSettings(TrackpadSettings updated) {
+    _gestureController.setSettings(updated);
+    unawaited(_settingsStore.save(updated));
+  }
+
+  Future<void> _resetTrackpadSettings() async {
+    final defaults = await _settingsStore.reset();
+    if (!mounted) return;
+    _gestureController.setSettings(defaults);
+  }
+
+  Future<void> _openTrackpadSettings() {
+    return showTrackpadSettingsSheet(
+      context: context,
+      initialSettings: _gestureController.settings,
+      onChanged: _updateTrackpadSettings,
+      onReset: _resetTrackpadSettings,
+    );
   }
 
   @override
@@ -337,6 +371,8 @@ class _TrackpadPageState extends State<TrackpadPage>
                   onToggleStream: _sessionCoordinator.toggleStream,
                   onToggleInputMode: _gestureController.toggleDirectTouchMode,
                   onOpenPresenter: () => unawaited(_openPresenter()),
+                  onOpenTrackpadSettings: () =>
+                      unawaited(_openTrackpadSettings()),
                   onSelectPc: (pc) {
                     _viewportController.reset();
                     unawaited(_sessionCoordinator.switchPc(pc));

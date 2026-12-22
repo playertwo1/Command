@@ -13,9 +13,11 @@ namespace Command.Services
     public interface ISharePushService
     {
         Task<SharePushCreateResult> PushFileAsync(
-            string localFilePath,
+            string? localFilePath,
             string? targetDeviceId = null,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            string? rootId = null,
+            string? relativePath = null);
 
         Task<SharePushCreateResult> PushUrlAsync(
             string url,
@@ -61,12 +63,26 @@ namespace Command.Services
         }
 
         public async Task<SharePushCreateResult> PushFileAsync(
-            string localFilePath,
+            string? localFilePath,
             string? targetDeviceId = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string? rootId = null,
+            string? relativePath = null)
         {
-            var tokenResult = await _transferService.RegisterPushedFileAsync(localFilePath, cancellationToken)
-                .ConfigureAwait(false);
+            PushTokenRegistrationResult tokenResult;
+            bool hasRootRef = !string.IsNullOrWhiteSpace(rootId) || !string.IsNullOrWhiteSpace(relativePath);
+            if (hasRootRef)
+            {
+                tokenResult = await _transferService
+                    .RegisterPushedFileFromRootAsync(rootId ?? string.Empty, relativePath ?? string.Empty, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                tokenResult = await _transferService
+                    .RegisterPushedFileAsync(localFilePath ?? string.Empty, cancellationToken)
+                    .ConfigureAwait(false);
+            }
             if (!tokenResult.Success)
             {
                 return new SharePushCreateResult

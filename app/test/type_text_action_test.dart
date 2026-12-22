@@ -179,7 +179,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.byKey(ActionPicker.typePickerKey));
     await tester.pumpAndSettle();
     expect(find.text('Digitar texto'), findsNothing);
   });

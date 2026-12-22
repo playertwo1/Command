@@ -16,6 +16,11 @@ class HealthReportInput {
   final bool sanitize;
   final List<ConnectionCheckResult> connectionChecks;
   final List<ConnectionEventEntry> connectionEvents;
+  final PcNetworkDiagnosticsReport? pcNetworkDiagnostics;
+  final bool pcNetworkDiagnosticsFromCache;
+  final PcServerLogsResponse? pcServerLogs;
+  final bool includePcServerLogs;
+  final String? pcDiagnosticsUnavailableReason;
 
   HealthReportInput({
     this.pc,
@@ -28,6 +33,11 @@ class HealthReportInput {
     this.sanitize = true,
     this.connectionChecks = const [],
     this.connectionEvents = const [],
+    this.pcNetworkDiagnostics,
+    this.pcNetworkDiagnosticsFromCache = false,
+    this.pcServerLogs,
+    this.includePcServerLogs = true,
+    this.pcDiagnosticsUnavailableReason,
   }) : generatedAt = generatedAt ?? DateTime.now().toUtc();
 }
 
@@ -41,6 +51,121 @@ class HealthReportGenerator {
       return '${parts[0]}.${parts[1]}.*.***';
     }
     return '***.***.***.***';
+  }
+
+  static String _cleanText(String text, {required bool sanitize}) =>
+      sanitize
+          ? ConnectionEventLog.sanitizeText(text)
+          : ConnectionEventLog.stripSecrets(text);
+
+  static Map<String, dynamic> _buildPcNetworkDiagnosticsJson(
+    HealthReportInput input,
+  ) {
+    final diag = input.pcNetworkDiagnostics;
+    final sanitize = input.sanitize;
+    if (diag == null) {
+      return {
+        'available': false,
+        if (input.pcDiagnosticsUnavailableReason != null &&
+            input.pcDiagnosticsUnavailableReason!.isNotEmpty)
+          'reason': _cleanText(
+            input.pcDiagnosticsUnavailableReason!,
+            sanitize: sanitize,
+          ),
+      };
+    }
+
+    return {
+      'available': true,
+      'cached': input.pcNetworkDiagnosticsFromCache,
+      'generatedAtUtc': diag.generatedAtUtc.toIso8601String(),
+      'hostName': diag.hostName,
+      'overallStatus': diag.overallStatus,
+      'listeners': diag.listeners
+          .map(
+            (l) => {
+              'id': l.id,
+              'protocol': l.protocol,
+              'port': l.port,
+              'listening': l.listening,
+              'detail': _cleanText(l.detail, sanitize: sanitize),
+            },
+          )
+          .toList(),
+      'adapters': diag.adapters
+          .map(
+            (a) => {
+              'name': a.name,
+              'category': a.category,
+              'hasGateway': a.hasGateway,
+              'maskedIp': sanitize ? maskIp(a.maskedIp) : a.maskedIp,
+              'isPrivate': a.isPrivate,
+            },
+          )
+          .toList(),
+      'firewall': {
+        'allRulesPresent': diag.firewall.allRulesPresent,
+        'rules': diag.firewall.rules.map((r) => r.toJson()).toList(),
+      },
+      'checks': diag.checks
+          .map(
+            (c) => {
+              'id': c.id,
+              'title': c.title,
+              'status': c.status,
+              'summary': _cleanText(c.summary, sanitize: sanitize),
+              if (c.remediation != null)
+                'remediation': _cleanText(c.remediation!, sanitize: sanitize),
+            },
+          )
+          .toList(),
+    };
+  }
+
+  static Map<String, dynamic> _buildPcServerLogsJson(HealthReportInput input) {
+    if (!input.includePcServerLogs) {
+      return {
+        'included': false,
+        'available': input.pcServerLogs != null,
+      };
+    }
+    final logs = input.pcServerLogs;
+    final sanitize = input.sanitize;
+    if (logs == null) {
+      return {
+        'included': true,
+        'available': false,
+        if (input.pcDiagnosticsUnavailableReason != null &&
+            input.pcDiagnosticsUnavailableReason!.isNotEmpty)
+          'reason': _cleanText(
+            input.pcDiagnosticsUnavailableReason!,
+            sanitize: sanitize,
+          ),
+      };
+    }
+
+    return {
+      'included': true,
+      'available': true,
+      'generatedAtUtc': logs.generatedAtUtc.toIso8601String(),
+      'source': logs.source,
+      'sanitized': sanitize || logs.sanitized,
+      'truncated': logs.truncated,
+      'totalMatched': logs.totalMatched,
+      'entries': logs.entries
+          .map(
+            (e) => {
+              if (e.timestamp != null) 'timestamp': e.timestamp,
+              'level': e.level,
+              if (e.logger != null)
+                'logger': _cleanText(e.logger!, sanitize: sanitize),
+              'message': _cleanText(e.message, sanitize: sanitize),
+              if (e.exception != null)
+                'exception': _cleanText(e.exception!, sanitize: sanitize),
+            },
+          )
+          .toList(),
+    };
   }
 
   /// Gera representação estruturada em Map pronto para exportação JSON
@@ -118,6 +243,8 @@ class HealthReportGenerator {
       'connectionEvents': input.connectionEvents
           .map((e) => e.toJson(sanitize: sanitize))
           .toList(),
+      'pcNetworkDiagnostics': _buildPcNetworkDiagnosticsJson(input),
+      'pcServerLogs': _buildPcServerLogsJson(input),
     };
   }
 
@@ -241,6 +368,125 @@ class HealthReportGenerator {
       }
     } else {
       sb.writeln('_Nenhum evento de conexão registrado._');
+    }
+    sb.writeln();
+
+    sb.writeln('## 6. ${tr('Diagnóstico de Rede do PC (Bridge)')}');
+    sb.writeln();
+    final pcDiag = input.pcNetworkDiagnostics;
+    if (pcDiag != null) {
+      final cacheNote = input.pcNetworkDiagnosticsFromCache
+          ? ' _(${tr('em cache da última verificação')})_'
+          : '';
+      sb.writeln(
+        '- **${tr('Status geral:')}** `${pcDiag.overallStatus.toUpperCase()}`$cacheNote',
+      );
+      if (pcDiag.hostName.isNotEmpty) {
+        sb.writeln('- **Host:** ${pcDiag.hostName}');
+      }
+      sb.writeln(
+        '- **${tr('Firewall do Windows:')}** ${pcDiag.firewall.allRulesPresent ? tr('Todas as regras presentes') : tr('Regras ausentes')}',
+      );
+      sb.writeln();
+
+      if (pcDiag.listeners.isNotEmpty) {
+        sb.writeln('### ${tr('Listeners da Bridge')}');
+        sb.writeln('| ID | ${tr('Protocolo')} | ${tr('Porta')} | Status | ${tr('Detalhes')} |');
+        sb.writeln('| :--- | :--- | :--- | :--- | :--- |');
+        for (final l in pcDiag.listeners) {
+          final status = l.listening ? 'PASS' : 'FAIL';
+          final detail = _cleanText(l.detail, sanitize: sanitize);
+          sb.writeln(
+            '| `${l.id}` | ${l.protocol} | ${l.port} | `$status` | $detail |',
+          );
+        }
+        sb.writeln();
+      }
+
+      if (pcDiag.firewall.rules.isNotEmpty) {
+        sb.writeln('### ${tr('Regras do Firewall do Windows')}');
+        sb.writeln('| ${tr('Regra')} | ${tr('Protocolo')} | ${tr('Porta')} | Status |');
+        sb.writeln('| :--- | :--- | :--- | :--- |');
+        for (final r in pcDiag.firewall.rules) {
+          final status = r.present ? 'PASS' : 'MISSING';
+          sb.writeln(
+            '| ${r.name} | ${r.protocol} | ${r.port} | `$status` |',
+          );
+        }
+        sb.writeln();
+      }
+
+      if (pcDiag.checks.isNotEmpty) {
+        sb.writeln('### ${tr('Verificações da Bridge')}');
+        for (final c in pcDiag.checks) {
+          final summary = _cleanText(c.summary, sanitize: sanitize);
+          final remediation = c.remediation == null
+              ? ''
+              : ' — ${_cleanText(c.remediation!, sanitize: sanitize)}';
+          sb.writeln(
+            '- [${c.status.toUpperCase()}] **${c.title}**: $summary$remediation',
+          );
+        }
+        sb.writeln();
+      }
+    } else {
+      final reason = input.pcDiagnosticsUnavailableReason;
+      if (reason != null && reason.isNotEmpty) {
+        sb.writeln(
+          '_${tr('Diagnóstico de rede do PC indisponível ({reason}).', {'reason': _cleanText(reason, sanitize: sanitize)})}_',
+        );
+      } else {
+        sb.writeln(
+          '_${tr('Diagnóstico de rede do PC indisponível (Bridge offline ou versão anterior).')}_',
+        );
+      }
+      sb.writeln();
+    }
+
+    sb.writeln('## 7. ${tr('Logs Recentes do Servidor (PC)')}');
+    sb.writeln();
+    if (!input.includePcServerLogs) {
+      sb.writeln('_${tr('Logs do servidor omitidos pelo usuário.')}_');
+    } else if (input.pcServerLogs != null) {
+      final logs = input.pcServerLogs!;
+      final truncatedSuffix = logs.truncated ? ' · ${tr('truncado')}' : '';
+      sb.writeln(
+        '- **${tr('Origem:')}** `${logs.source}` (${logs.entries.length}/${logs.totalMatched}$truncatedSuffix)',
+      );
+      sb.writeln();
+      if (logs.entries.isEmpty) {
+        sb.writeln('_${tr('Nenhuma entrada de log registrada.')}_');
+      } else {
+        for (final entry in logs.entries) {
+          final ts = (entry.timestamp != null && entry.timestamp!.isNotEmpty)
+              ? '`${entry.timestamp}` '
+              : '';
+          final loggerStr = (entry.logger != null && entry.logger!.isNotEmpty)
+              ? ' `${_cleanText(entry.logger!, sanitize: sanitize)}`'
+              : '';
+          final msg = _cleanText(entry.message, sanitize: sanitize);
+          sb.writeln(
+            '- $ts[${entry.level.toUpperCase()}]$loggerStr: $msg',
+          );
+          if (entry.exception != null && entry.exception!.isNotEmpty) {
+            final exLine = _cleanText(entry.exception!, sanitize: sanitize)
+                .split(RegExp(r'\r?\n'))
+                .first;
+            sb.writeln('  - Exception: `$exLine`');
+          }
+        }
+      }
+    } else {
+      final reason = input.pcDiagnosticsUnavailableReason;
+      if (reason != null && reason.isNotEmpty) {
+        sb.writeln(
+          '_${tr('Logs do servidor indisponíveis ({reason}).', {'reason': _cleanText(reason, sanitize: sanitize)})}_',
+        );
+      } else {
+        sb.writeln(
+          '_${tr('Logs do servidor indisponíveis (Bridge offline ou versão anterior).')}_',
+        );
+      }
     }
     sb.writeln();
 

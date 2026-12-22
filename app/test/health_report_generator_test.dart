@@ -250,6 +250,147 @@ void main() {
       expect(md.contains('N/A'), isTrue);
       expect(md.contains('_Nenhum disco detectado ou telemetria indisponível._'), isTrue);
       expect(md.contains('Serviços do Windows'), isFalse);
+      expect(md.contains('## 6. Diagnóstico de Rede do PC (Bridge)'), isTrue);
+      expect(md.contains('Diagnóstico de rede do PC indisponível'), isTrue);
+      expect(md.contains('## 7. Logs Recentes do Servidor (PC)'), isTrue);
+      expect(md.contains('Logs do servidor indisponíveis'), isTrue);
+    });
+
+    test('generateMarkdown e generateJsonMap emitem diagnóstico de rede do PC e logs sanitizados', () {
+      final pcDiag = PcNetworkDiagnosticsReport(
+        generatedAtUtc: DateTime.utc(2026, 12, 22, 10, 0),
+        hostName: 'WORKSTATION-01',
+        overallStatus: 'warning',
+        listeners: const [
+          PcListenerDiagnostic(
+            id: 'https',
+            protocol: 'TCP',
+            port: 4788,
+            listening: true,
+            detail: 'Escutando em 192.168.1.100:4788',
+          ),
+        ],
+        adapters: const [
+          PcAdapterDiagnostic(
+            name: 'Wi-Fi',
+            category: 'physical_lan',
+            hasGateway: true,
+            maskedIp: '192.168.1.100',
+            isPrivate: true,
+          ),
+        ],
+        firewall: const PcFirewallDiagnostic(
+          allRulesPresent: false,
+          rules: [
+            PcFirewallRuleDiagnostic(
+              name: 'Command Bridge HTTPS',
+              protocol: 'TCP',
+              port: 4788,
+              present: true,
+            ),
+            PcFirewallRuleDiagnostic(
+              name: 'Command mDNS',
+              protocol: 'UDP',
+              port: 5353,
+              present: false,
+            ),
+          ],
+        ),
+        checks: const [
+          PcNetworkCheckDiagnostic(
+            id: 'firewall',
+            title: 'Regras do Firewall do Windows',
+            status: 'fail',
+            summary: 'Regra UDP 5353 ausente em 10.0.0.15',
+            remediation: 'Corrija as regras do firewall',
+          ),
+        ],
+      );
+
+      final pcLogs = PcServerLogsResponse(
+        generatedAtUtc: DateTime.utc(2026, 12, 22, 10, 1),
+        source: 'Command.log',
+        sanitized: true,
+        truncated: false,
+        totalMatched: 2,
+        entries: const [
+          PcServerLogEntry(
+            timestamp: '2026-12-22 10:00:10.0000',
+            level: 'Warn',
+            logger: 'Command.Hubs.DeckHub',
+            message:
+                'Auth check from 192.168.1.55 Bearer secret-bearer-xyz X-API-KEY: secret-key-123 /hub?access_token=secret-qs-999',
+          ),
+          PcServerLogEntry(
+            timestamp: '2026-12-22 10:00:12.0000',
+            level: 'Error',
+            logger: 'Command.Services.Audio',
+            message: 'Audio device disconnected',
+            exception: 'System.Exception: Endpoint failed on 10.0.0.42',
+          ),
+        ],
+      );
+
+      final input = HealthReportInput(
+        pc: pc,
+        stats: stats,
+        sanitize: true,
+        pcNetworkDiagnostics: pcDiag,
+        pcServerLogs: pcLogs,
+        includePcServerLogs: true,
+      );
+
+      final md = HealthReportGenerator.generateMarkdown(input);
+      final jsonMap = HealthReportGenerator.generateJsonMap(input);
+      final jsonStr = HealthReportGenerator.generateJson(input);
+
+      // Markdown checks
+      expect(md, contains('## 6. Diagnóstico de Rede do PC (Bridge)'));
+      expect(md, contains('WORKSTATION-01'));
+      expect(md, contains('`https`'));
+      expect(md, contains('Command Bridge HTTPS'));
+      expect(md, contains('`MISSING`'));
+      expect(md, contains('## 7. Logs Recentes do Servidor (PC)'));
+      expect(md, contains('[WARN]'));
+      expect(md, contains('[ERROR]'));
+      expect(md, contains('Audio device disconnected'));
+
+      // JSON checks
+      final netJson = jsonMap['pcNetworkDiagnostics'] as Map<String, dynamic>;
+      expect(netJson['available'], isTrue);
+      expect(netJson['hostName'], 'WORKSTATION-01');
+      expect((netJson['listeners'] as List).first['port'], 4788);
+      expect((netJson['firewall'] as Map)['allRulesPresent'], isFalse);
+
+      final logsJson = jsonMap['pcServerLogs'] as Map<String, dynamic>;
+      expect(logsJson['included'], isTrue);
+      expect(logsJson['available'], isTrue);
+      expect((logsJson['entries'] as List).length, 2);
+
+      // Zero secret / private IP leaks in either format
+      for (final output in [md, jsonStr]) {
+        expect(output, isNot(contains('secret-bearer-xyz')));
+        expect(output, isNot(contains('secret-key-123')));
+        expect(output, isNot(contains('secret-qs-999')));
+        expect(output, isNot(contains('192.168.1.55')));
+        expect(output, isNot(contains('192.168.1.100')));
+        expect(output, isNot(contains('10.0.0.15')));
+        expect(output, isNot(contains('10.0.0.42')));
+      }
+
+      // Omitting server logs toggle
+      final omittedInput = HealthReportInput(
+        pc: pc,
+        stats: stats,
+        pcNetworkDiagnostics: pcDiag,
+        pcServerLogs: pcLogs,
+        includePcServerLogs: false,
+      );
+      final omittedMd = HealthReportGenerator.generateMarkdown(omittedInput);
+      final omittedJson = HealthReportGenerator.generateJsonMap(omittedInput);
+      expect(omittedMd, contains('Logs do servidor omitidos pelo usuário.'));
+      expect(omittedMd, isNot(contains('Audio device disconnected')));
+      expect((omittedJson['pcServerLogs'] as Map)['included'], isFalse);
     });
   });
 
