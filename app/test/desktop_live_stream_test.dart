@@ -895,6 +895,71 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('desktop_mode_toggle_button exposes hasToggledState and updates isToggled', (tester) async {
+      final handle = tester.ensureSemantics();
+      try {
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 10,
+          aspectRatio: 1.0,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final modeButton = find.byKey(const ValueKey('desktop_mode_toggle_button'));
+        expect(
+          tester.getSemantics(modeButton),
+          matchesSemantics(
+            hasToggledState: true,
+            isToggled: true,
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            isFocusable: true,
+            hasFocusAction: true,
+            hasTapAction: true,
+            label: tr('Toque-para-clicar ativo'),
+          ),
+        );
+
+        await tester.tap(modeButton);
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.getSemantics(modeButton),
+          matchesSemantics(
+            hasToggledState: true,
+            isToggled: false,
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            isFocusable: true,
+            hasFocusAction: true,
+            hasTapAction: true,
+            label: tr('Zoom/Navegação ativo'),
+          ),
+        );
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      } finally {
+        handle.dispose();
+      }
+    });
+
     testWidgets('Shows lock message banner when remote input is locked', (tester) async {
       final controller = DesktopStreamController();
       final mockClient = MockRemoteInputClient()

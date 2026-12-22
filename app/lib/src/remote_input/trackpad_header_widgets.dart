@@ -13,6 +13,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<DisplayInfo> displays;
   final String? selectedDisplayId;
   final RemoteInputStatus status;
+  final bool announceStatus;
   final ValueChanged<StreamQualityPreset> onSelectPreset;
   final VoidCallback onToggleStream;
   final VoidCallback onToggleInputMode;
@@ -30,6 +31,7 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.displays = const [],
     this.selectedDisplayId,
     required this.status,
+    this.announceStatus = true,
     required this.onSelectPreset,
     required this.onToggleStream,
     required this.onToggleInputMode,
@@ -45,7 +47,11 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final cmd = CommandTheme.of(context);
-    return AppBar(
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = constraints.maxWidth < 480;
+        return AppBar(
       backgroundColor: cmd.surface,
       foregroundColor: scheme.onSurface,
       elevation: 0,
@@ -87,8 +93,9 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
                 PopupMenuItem(value: preset, child: Text(tr(preset.label))),
             ],
           ),
-        IconButton(
+        AccessibleIconButton(
           key: const Key('toggle-stream-button'),
+          toggled: streamEnabled,
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -103,8 +110,9 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
           onPressed: onToggleStream,
         ),
-        IconButton(
+        AccessibleIconButton(
           key: const Key('toggle-input-mode-button'),
+          toggled: directTouchMode,
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -139,9 +147,9 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
             onPressed: onOpenPresenter,
           ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4.0),
+          padding: EdgeInsets.symmetric(horizontal: isCompact ? 2.0 : 4.0),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 96),
+            constraints: BoxConstraints(maxWidth: isCompact ? 68 : 96),
             child: TrackpadPcSelector(
               activePc: activePc,
               availablePcs: availablePcs,
@@ -150,22 +158,34 @@ class TrackpadAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.only(right: 8.0),
+          padding: EdgeInsets.only(right: isCompact ? 4.0 : 8.0),
           child: Center(
-            child: TrackpadStatusBadge(status: status),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: isCompact ? 104 : double.infinity,
+              ),
+              child: TrackpadStatusBadge(
+                status: status,
+                announce: announceStatus,
+              ),
+            ),
           ),
         ),
       ],
+        );
+      },
     );
   }
 }
 
 class TrackpadStatusBadge extends StatelessWidget {
   final RemoteInputStatus status;
+  final bool announce;
 
   const TrackpadStatusBadge({
     super.key,
     required this.status,
+    this.announce = true,
   });
 
   @override
@@ -220,27 +240,36 @@ class TrackpadStatusBadge extends StatelessWidget {
       tintAlpha: 0.15,
     );
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: fg),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: TextStyle(
-              color: fg,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
+    return AccessibleStatusRegion(
+      announcement: text,
+      assertiveness: Assertiveness.polite,
+      announce: announce,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: fg),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -473,27 +502,33 @@ class TrackpadErrorBanner extends StatelessWidget {
     final String message;
     final Color bannerColor;
     final IconData icon;
+    final Assertiveness assertiveness;
 
     if (status == RemoteInputStatus.locked) {
       bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.');
       icon = Icons.lock_outline;
+      assertiveness = Assertiveness.assertive;
     } else if (status == RemoteInputStatus.forbidden) {
       bannerColor = statusTheme.warning;
       message = statusMessage ?? tr('Dispositivo com permissão somente leitura (ViewerOnly). Controle remoto não permitido.');
       icon = Icons.visibility_outlined;
+      assertiveness = Assertiveness.polite;
     } else if (status == RemoteInputStatus.conflict) {
       bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Outro dispositivo já está controlando esta sessão.');
       icon = Icons.warning_amber_rounded;
+      assertiveness = Assertiveness.assertive;
     } else if (status == RemoteInputStatus.expired) {
       bannerColor = statusTheme.warning;
       message = statusMessage ?? tr('Sessão expirada por inatividade (60s). Toque para reconectar.');
       icon = Icons.timer_off_outlined;
+      assertiveness = Assertiveness.polite;
     } else {
       bannerColor = statusTheme.error;
       message = statusMessage ?? tr('Ocorreu um erro na sessão remota.');
       icon = Icons.error_outline;
+      assertiveness = Assertiveness.assertive;
     }
 
     final bannerFg = StatusTheme.onTintedSurface(
@@ -502,36 +537,40 @@ class TrackpadErrorBanner extends StatelessWidget {
       tintAlpha: 0.12,
     );
 
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: bannerColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: bannerColor.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: bannerFg, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                color: bannerFg,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+    return AccessibleStatusRegion(
+      announcement: message,
+      assertiveness: assertiveness,
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: bannerColor.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: bannerColor.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: bannerFg, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: TextStyle(
+                  color: bannerFg,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh, size: 18),
-            color: bannerFg,
-            tooltip: tr('Tentar reconectar'),
-            onPressed: onReconnect,
-          ),
-        ],
+            IconButton(
+              icon: const Icon(Icons.refresh, size: 18),
+              color: bannerFg,
+              tooltip: tr('Tentar reconectar'),
+              onPressed: onReconnect,
+            ),
+          ],
+        ),
       ),
     );
   }

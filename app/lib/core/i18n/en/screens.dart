@@ -282,6 +282,8 @@ const Map<String, String> enScreens = {
   'Teclas F1-F12': 'F1-F12 Keys',
   'Clique Esquerdo': 'Left Click',
   'Arrastando': 'Dragging',
+  'Travar arraste': 'Lock drag',
+  'Soltar arraste': 'Release drag lock',
   'Arraste travado': 'Drag locked',
   'Arraste travado. Toque para soltar o botão esquerdo': 'Drag locked. Tap to release left mouse button',
   'Clique do Meio': 'Middle Click',

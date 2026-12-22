@@ -5,6 +5,7 @@ import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/remote_input/pointer_input_queue.dart';
 import 'package:command/src/remote_input/remote_input_card.dart';
 import 'package:command/src/remote_input/trackpad_bottom_actions.dart';
+import 'package:command/src/remote_input/trackpad_header_widgets.dart';
 import 'package:command/src/remote_input/trackpad_page.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -123,64 +124,14 @@ void main() {
 
   group('TrackpadPage UI & Gestures', () {
     testWidgets(
-      'Trackpad restores orientation on cover, back and reentry',
-      variant: TargetPlatformVariant.only(TargetPlatform.android),
-      (tester) async {
-      final messenger = tester.binding.defaultBinaryMessenger;
-      final calls = <List<Object?>>[];
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'SystemChrome.setPreferredOrientations') {
-          calls.add(List<Object?>.from(call.arguments as List));
-        }
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
-
-      final navigator = GlobalKey<NavigatorState>();
-      final client = MockRemoteInputClient();
-      await tester.pumpWidget(MaterialApp(
-        navigatorKey: navigator,
-        navigatorObservers: [trackpadRouteObserver],
-        home: const Scaffold(),
-      ));
-      const landscape = ['DeviceOrientation.landscapeLeft', 'DeviceOrientation.landscapeRight'];
-      void enterTrackpad() => navigator.currentState!.push(MaterialPageRoute<void>(
-        builder: (_) => TrackpadPage(client: client),
-      ));
-
-      enterTrackpad();
-      await tester.pumpAndSettle();
-      expect(calls.last, landscape);
-      navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
-      await tester.pumpAndSettle();
-      expect(calls.last, isEmpty);
-      navigator.currentState!.pop();
-      await tester.pumpAndSettle();
-      expect(calls.last, landscape);
-      navigator.currentState!.pop();
-      await tester.pumpAndSettle();
-      expect(calls.last, isEmpty);
-      enterTrackpad();
-      await tester.pumpAndSettle();
-      expect(calls.last, landscape);
-      navigator.currentState!.pop();
-      await tester.pumpAndSettle();
-      expect(calls.last, isEmpty);
-    });
-
-    testWidgets(
-      'rapid exit while orientation request is pending still restores default policy',
+      'Trackpad does not force orientation on Android during push, cover, pop, and reentry',
       variant: TargetPlatformVariant.only(TargetPlatform.android),
       (tester) async {
         final messenger = tester.binding.defaultBinaryMessenger;
         final calls = <List<Object?>>[];
-        final firstCallGate = Completer<void>();
         messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
           if (call.method == 'SystemChrome.setPreferredOrientations') {
             calls.add(List<Object?>.from(call.arguments as List));
-            if (calls.length == 1) {
-              await firstCallGate.future;
-            }
           }
           return null;
         });
@@ -193,18 +144,532 @@ void main() {
           navigatorObservers: [trackpadRouteObserver],
           home: const Scaffold(),
         ));
-
-        navigator.currentState!.push(MaterialPageRoute<void>(
+        void enterTrackpad() => navigator.currentState!.push(MaterialPageRoute<void>(
           builder: (_) => TrackpadPage(client: client),
         ));
-        await tester.pump();
+
+        enterTrackpad();
+        await tester.pumpAndSettle();
+        navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+        await tester.pumpAndSettle();
         navigator.currentState!.pop();
-        await tester.pump();
-        firstCallGate.complete();
+        await tester.pumpAndSettle();
+        navigator.currentState!.pop();
+        await tester.pumpAndSettle();
+        enterTrackpad();
+        await tester.pumpAndSettle();
+        navigator.currentState!.pop();
         await tester.pumpAndSettle();
 
-        expect(calls, isNotEmpty);
-        expect(calls.last, isEmpty);
+        expect(calls, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'portrait and landscape viewports render without overflow with keyboard open and closed',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final viewports = <Size>[
+          const Size(390, 844),
+          const Size(360, 800),
+          const Size(844, 390),
+        ];
+
+        for (final size in viewports) {
+          await tester.binding.setSurfaceSize(size);
+          final client = MockRemoteInputClient();
+          await tester.pumpWidget(
+            buildTestableWidget(
+              TrackpadPage(
+                client: client,
+                initialPc: pcA,
+                availablePcs: const [pcA],
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: 'closed keyboard at $size');
+
+          for (final key in const [
+            Key('left-click-button'),
+            Key('toggle-drag-lock-button'),
+            Key('middle-click-button'),
+            Key('scroll-up-button'),
+            Key('toggle-keyboard-button'),
+            Key('scroll-down-button'),
+            Key('right-click-button'),
+          ]) {
+            final finder = find.byKey(key);
+            expect(finder.hitTestable(), findsOneWidget, reason: '$key at $size');
+            final btnSize = tester.getSize(finder);
+            expect(btnSize.width, greaterThanOrEqualTo(44.0), reason: '$key width at $size');
+            expect(btnSize.height, greaterThanOrEqualTo(44.0), reason: '$key height at $size');
+          }
+
+          // Open keyboard panel and verify stability.
+          await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: 'open keyboard at $size');
+          expect(find.byKey(const Key('live-text-input')).hitTestable(), findsOneWidget);
+          expect(find.byKey(const Key('trackpad-gesture-area')), findsOneWidget);
+
+          // Close keyboard panel.
+          await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: 're-closed keyboard at $size');
+        }
+      },
+    );
+
+    testWidgets(
+      'drag-lock toggle supports keyboard Enter/Space, shortcut, and disables in direct-touch mode',
+      (tester) async {
+        final client = MockRemoteInputClient();
+        await tester.pumpWidget(
+          buildTestableWidget(
+            TrackpadPage(
+              client: client,
+              initialPc: pcA,
+              availablePcs: const [pcA],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final dragLockFinder = find.byKey(const Key('toggle-drag-lock-button'));
+        expect(dragLockFinder, findsOneWidget);
+
+        // Move keyboard focus to toggle-drag-lock-button's own focus node.
+        final focusFinder = find.descendant(
+          of: dragLockFinder,
+          matching: find.byType(Focus),
+        );
+        expect(focusFinder, findsWidgets);
+        final focusElement = tester.element(focusFinder.first);
+        final focusWidget = focusElement.widget as Focus;
+        if (focusWidget.focusNode != null) {
+          focusWidget.focusNode!.requestFocus();
+        } else {
+          Focus.of(
+            tester.element(
+              find.descendant(
+                of: focusFinder.first,
+                matching: find.byType(Semantics),
+              ).first,
+            ),
+          ).requestFocus();
+        }
+        await tester.pump();
+
+        // Enter engages drag-lock.
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(client.clickCalls, [
+          {'button': 'left', 'action': 'down'},
+        ]);
+        expect(find.byKey(const Key('drag-lock-pill')), findsOneWidget);
+
+        // Space releases drag-lock.
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pumpAndSettle();
+        expect(client.clickCalls, [
+          {'button': 'left', 'action': 'down'},
+          {'button': 'left', 'action': 'up'},
+        ]);
+        expect(find.byKey(const Key('drag-lock-pill')), findsNothing);
+
+        // Keyboard shortcut Ctrl+Shift+D engages and releases drag-lock.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        expect(client.clickCalls.last, {'button': 'left', 'action': 'down'});
+        expect(find.byKey(const Key('drag-lock-pill')), findsOneWidget);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        expect(client.clickCalls.last, {'button': 'left', 'action': 'up'});
+        expect(find.byKey(const Key('drag-lock-pill')), findsNothing);
+
+        // Switch to direct-touch mode -> drag-lock button is disabled.
+        await tester.tap(find.byKey(const Key('toggle-input-mode-button')));
+        await tester.pumpAndSettle();
+
+        final disabledButton = tester.widget<AccessibleIconButton>(dragLockFinder);
+        expect(disabledButton.onPressed, isNull);
+
+        final countBeforeTap = client.clickCalls.length;
+        await tester.tap(dragLockFinder, warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(client.clickCalls.length, countBeforeTap);
+        expect(find.byKey(const Key('drag-lock-pill')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'stateful trackpad buttons expose hasToggledState and accurate isToggled transitions',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final client = MockRemoteInputClient();
+          await tester.pumpWidget(
+            buildTestableWidget(
+              TrackpadPage(
+                client: client,
+                initialPc: pcA,
+                availablePcs: const [pcA],
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // 1. toggle-stream-button (starts true -> tap -> false)
+          final streamFinder = find.byKey(const Key('toggle-stream-button'));
+          expect(
+            tester.getSemantics(streamFinder),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: true,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Pausar vídeo'),
+            ),
+          );
+          await tester.tap(streamFinder);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSemantics(streamFinder),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: false,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Transmitir vídeo'),
+            ),
+          );
+
+          // 2. toggle-input-mode-button (starts false -> tap -> true -> tap -> false)
+          final inputModeFinder = find.byKey(const Key('toggle-input-mode-button'));
+          expect(
+            tester.getSemantics(inputModeFinder),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: false,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Mudar para Toque Direto'),
+            ),
+          );
+          await tester.tap(inputModeFinder);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSemantics(inputModeFinder),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: true,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Mudar para Trackpad'),
+            ),
+          );
+          // Switch back to trackpad mode so drag-lock is enabled.
+          await tester.tap(inputModeFinder);
+          await tester.pumpAndSettle();
+
+          // 3. toggle-keyboard-button (starts false -> tap -> true)
+          final keyboardFinder = find.byKey(const Key('toggle-keyboard-button'));
+          expect(
+            tester.getSemantics(keyboardFinder),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: false,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Alternar Teclado'),
+            ),
+          );
+          await tester.tap(keyboardFinder);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSemantics(keyboardFinder),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: true,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Alternar Teclado'),
+            ),
+          );
+
+          // 4. toggle-drag-lock-button (starts false -> tap -> true -> tap -> false)
+          final dragLockFinder = find.byKey(const Key('toggle-drag-lock-button'));
+          expect(
+            tester.getSemantics(dragLockFinder),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: false,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Travar arraste'),
+            ),
+          );
+          await tester.tap(dragLockFinder);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSemantics(dragLockFinder),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: true,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Soltar arraste'),
+            ),
+          );
+          await tester.tap(dragLockFinder);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSemantics(dragLockFinder),
+            matchesSemantics(
+              hasToggledState: true,
+              isToggled: false,
+              isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+              hasTapAction: true,
+              label: tr('Travar arraste'),
+            ),
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'TrackpadStatusBadge and TrackpadErrorBanner expose liveRegion semantics and announce without stealing focus',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final announcements = <Map<String, dynamic>>[];
+        tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          (dynamic message) async {
+            if (message is Map && message['type'] == 'announce') {
+              announcements.add(Map<String, dynamic>.from(message['data'] as Map));
+            }
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+            SystemChannels.accessibility,
+            null,
+          );
+        });
+
+        try {
+          final focusNode = FocusNode();
+          addTearDown(focusNode.dispose);
+
+          // Verify TrackpadErrorBanner liveRegion, assertiveness, and focus preservation.
+          var bannerStatus = RemoteInputStatus.locked;
+          late StateSetter setBannerState;
+          await tester.pumpWidget(
+            buildTestableWidget(
+              StatefulBuilder(
+                builder: (context, setState) {
+                  setBannerState = setState;
+                  return Scaffold(
+                    body: Column(
+                      children: [
+                        ElevatedButton(
+                          focusNode: focusNode,
+                          onPressed: () {},
+                          child: const Text('Keep Focus'),
+                        ),
+                        TrackpadErrorBanner(
+                          status: bannerStatus,
+                          statusMessage: null,
+                          visible: true,
+                          onReconnect: () {},
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+          focusNode.requestFocus();
+          await tester.pump();
+          expect(focusNode.hasFocus, isTrue);
+
+          final bannerRegion = tester.widget<AccessibleStatusRegion>(
+            find.descendant(
+              of: find.byType(TrackpadErrorBanner),
+              matching: find.byType(AccessibleStatusRegion),
+            ),
+          );
+          expect(bannerRegion.assertiveness, Assertiveness.assertive);
+          expect(
+            tester
+                .getSemantics(find.byType(TrackpadErrorBanner))
+                .getSemanticsData()
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+          expect(announcements, hasLength(1));
+          expect(announcements.last['assertiveness'], 1);
+          expect(focusNode.hasFocus, isTrue);
+
+          // Forbidden and expired use polite assertiveness.
+          setBannerState(() => bannerStatus = RemoteInputStatus.forbidden);
+          await tester.pump();
+          await tester.pump();
+          expect(
+            tester
+                .widget<AccessibleStatusRegion>(
+                  find.descendant(
+                    of: find.byType(TrackpadErrorBanner),
+                    matching: find.byType(AccessibleStatusRegion),
+                  ),
+                )
+                .assertiveness,
+            Assertiveness.polite,
+          );
+          expect(announcements, hasLength(2));
+          expect(announcements.last['assertiveness'], isNot(1));
+          expect(focusNode.hasFocus, isTrue);
+
+          setBannerState(() => bannerStatus = RemoteInputStatus.expired);
+          await tester.pump();
+          await tester.pump();
+          expect(
+            tester
+                .widget<AccessibleStatusRegion>(
+                  find.descendant(
+                    of: find.byType(TrackpadErrorBanner),
+                    matching: find.byType(AccessibleStatusRegion),
+                  ),
+                )
+                .assertiveness,
+            Assertiveness.polite,
+          );
+
+          // Conflict and error use assertive assertiveness.
+          for (final status in const [
+            RemoteInputStatus.conflict,
+            RemoteInputStatus.error,
+          ]) {
+            setBannerState(() => bannerStatus = status);
+            await tester.pump();
+            await tester.pump();
+            expect(
+              tester
+                  .widget<AccessibleStatusRegion>(
+                    find.descendant(
+                      of: find.byType(TrackpadErrorBanner),
+                      matching: find.byType(AccessibleStatusRegion),
+                    ),
+                  )
+                  .assertiveness,
+              Assertiveness.assertive,
+            );
+          }
+
+          // Verify TrackpadPage suppresses duplicate badge announcement when error banner is visible.
+          announcements.clear();
+          final lockedClient = MockRemoteInputClient()
+            ..throwOnStart = true
+            ..startException = const RemoteInputLockedException('PC bloqueado');
+          await tester.pumpWidget(
+            buildTestableWidget(
+              TrackpadPage(
+                client: lockedClient,
+                initialPc: pcA,
+                availablePcs: const [pcA],
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byType(TrackpadStatusBadge), findsOneWidget);
+          expect(find.byType(TrackpadErrorBanner), findsOneWidget);
+          expect(
+            tester
+                .getSemantics(find.byType(TrackpadStatusBadge))
+                .getSemanticsData()
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+          expect(
+            tester
+                .getSemantics(find.byType(TrackpadErrorBanner))
+                .getSemanticsData()
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+
+          final badgeRegion = tester.widget<AccessibleStatusRegion>(
+            find.descendant(
+              of: find.byType(TrackpadStatusBadge),
+              matching: find.byType(AccessibleStatusRegion),
+            ),
+          );
+          expect(badgeRegion.announce, isFalse);
+          expect(
+            announcements.where((a) => a['message'] == 'Bloqueado (423)'),
+            isEmpty,
+          );
+          expect(
+            announcements.where((a) => a['message'] == 'PC bloqueado'),
+            hasLength(1),
+          );
+        } finally {
+          handle.dispose();
+        }
       },
     );
 
