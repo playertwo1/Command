@@ -1166,6 +1166,14 @@ const Map<String, String> enScreens = {
   'Revogar um dispositivo invalida sua credencial e encerra sua sessão ativa sem desconectar outros aparelhos pareados.':
       'Revoking a device invalidates its credential and ends its active session without disconnecting other paired devices.',
 
+  // Configurações do trackpad
+  'Configurações do trackpad': 'Trackpad settings',
+  'Sensibilidade do cursor': 'Pointer sensitivity',
+  'Velocidade da rolagem': 'Scroll speed',
+  'Inverter direção da rolagem': 'Invert scroll direction',
+  'Inverte o sentido da rolagem com dois dedos (rolagem natural)':
+      'Reverses two-finger scroll direction (natural scrolling)',
+
   // Reachability & inline Wake-on-LAN
   'Verificando': 'Checking',
   'Acordar': 'Wake',
