@@ -28,6 +28,7 @@ import 'pairing_flow.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
+import 'call_audio_settings_page.dart';
 import 'notification_mirroring_settings_page.dart';
 import '../home/friendly_pc_error.dart';
 import '../welcome/welcome_page.dart';
@@ -342,9 +343,14 @@ class ConfigPageState extends State<ConfigPage> {
     }
 
     final pcs = await PcStore.load();
+    final isTailscale = ReconnectionFallbackService.isTailscaleIp(candidateIp);
     final updatedPc =
         pcs.where((p) => p.id == pc.id).firstOrNull ??
-        pc.copyWith(ip: candidateIp);
+        pc.copyWith(
+          ip: candidateIp,
+          lanIp: isTailscale ? pc.lanIp : candidateIp,
+          tailscaleIp: isTailscale ? candidateIp : pc.tailscaleIp,
+        );
 
     if (pc.id == PcStore.currentId) {
       final client = Injector.get<CommandClient>();
@@ -488,7 +494,9 @@ class ConfigPageState extends State<ConfigPage> {
 
   SavedPc? _findPairedPcForDevice(DiscoveredCommandDevice dev) {
     for (final pc in _pcs) {
-      if (pc.ip == dev.ip && pc.apiKey != null && pc.apiKey!.isNotEmpty) {
+      if ((pc.ip == dev.ip || pc.lanIp == dev.ip) &&
+          pc.apiKey != null &&
+          pc.apiKey!.isNotEmpty) {
         return pc;
       }
     }
@@ -642,7 +650,7 @@ class ConfigPageState extends State<ConfigPage> {
       final matched = existing
           .where(
             (p) =>
-                p.ip == host &&
+                (p.ip == host || p.lanIp == host || p.tailscaleIp == host) &&
                 (p.port == port || p.controlPort == port) &&
                 p.hasPinnedControl,
           )
@@ -1100,6 +1108,22 @@ class ConfigPageState extends State<ConfigPage> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => const NotificationMirroringSettingsPage(),
+                    ),
+                  ),
+                ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                ListTile(
+                  key: const Key('config_call_audio_tile'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.phone_in_talk_outlined),
+                  title: Text(tr('Pausar áudio do PC em ligações')),
+                  subtitle: Text(
+                    tr('Pausar mídia ou mutar o PC automaticamente ao receber ligações'),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const CallAudioSettingsPage(),
                     ),
                   ),
                 ),

@@ -29,6 +29,24 @@ void main() {
     expect(qr.port, 4788);
     expect(qr.ticket, 'Abc_123-def45678901234567890');
     expect(qr.pin, pin);
+    expect(qr.tailscaleIp, isNull);
+  });
+
+  test('parses optional tsIp query parameter when in Tailscale 100.64.0.0/10 range', () {
+    final pin = List.filled(64, 'c').join();
+    final qr = ControlPairingQr.tryParse(
+      'command://control-pair?ip=192.168.1.42&httpPort=4787&port=4788&ticket=Abc_123-def45678901234567890&pin=$pin&tsIp=100.88.12.34',
+    );
+
+    expect(qr, isNotNull);
+    expect(qr!.ip, '192.168.1.42');
+    expect(qr.tailscaleIp, '100.88.12.34');
+
+    final nonTailscaleTsIp = ControlPairingQr.tryParse(
+      'command://control-pair?ip=192.168.1.42&httpPort=4787&port=4788&ticket=Abc_123-def45678901234567890&pin=$pin&tsIp=192.168.1.99',
+    );
+    expect(nonTailscaleTsIp, isNotNull);
+    expect(nonTailscaleTsIp!.tailscaleIp, isNull);
   });
 
   test('rejects wrong scheme, port, malformed pin, invalid httpPort and duplicate parameters', () {

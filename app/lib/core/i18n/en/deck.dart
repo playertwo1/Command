@@ -342,6 +342,12 @@ const Map<String, String> enDeck = {
   'Escolha um ou mais modelos para criar perfis prontos no seu PC. Perfis de apps ativam automaticamente quando o app está em foco.':
       'Pick one or more templates to create ready-to-use profiles on your PC. App profiles switch automatically when the app is in focus.',
   'Prévia dos botões ({n})': 'Button preview ({n})',
+  'Prévia: {name} ({n} botões)': 'Preview: {name} ({n} buttons)',
+  'Prontos para usar': 'Ready to use',
+  'Requer integração': 'Requires integration',
+  'Requer {integration}.': 'Requires {integration}.',
+  'Configurar {integration}': 'Configure {integration}',
+  'Aplicado': 'Applied',
   'Aplicar modelo': 'Apply template',
   'Aplicar {n} modelos': 'Apply {n} templates',
   'Auto: {apps}': 'Auto: {apps}',
@@ -366,4 +372,19 @@ const Map<String, String> enDeck = {
   'Nenhum modelo disponível': 'No templates available',
   'O PC não retornou modelos prontos no momento.':
       'The PC did not return any starter templates right now.',
+  'Botão do Deck inválido. Reconfigure o atalho no Command.':
+      'Invalid Deck button. Reconfigure the shortcut in Command.',
+  'Confirme com o PIN no Command para executar o botão em {name}.':
+      'Confirm with your PIN in Command to run the button on {name}.',
+  'Botão do Deck executado em {name}.': 'Deck button triggered on {name}.',
+  'Abra o Command para confirmar a execução deste botão em {name}.':
+      'Open Command to confirm running this button on {name}.',
+  'App não encontrado. Abra o Command para editar o botão.':
+      'App not found. Open Command to edit the button.',
+  'Botão do Deck não encontrado em {name}. Abra o Command para sincronizar.':
+      'Deck button not found on {name}. Open Command to sync.',
+  'Botão do Deck não encontrado. Atualize o Deck para sincronizar.':
+      'Deck button not found. Refresh the Deck to sync.',
+  'Confirmar botão do Deck': 'Confirm Deck button',
+  'Executar "{label}" no PC agora?': 'Run "{label}" on your PC now?',
 };
