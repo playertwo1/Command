@@ -258,17 +258,16 @@ class _ActionsPageState extends State<ActionsPage>
       }
       await client.setClipboardText(text);
       if (mounted) {
-        final status = StatusTheme.of(context);
-        final snackFg = bestForegroundColor(status.success);
+        final colors = CommandColors.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               tr('Área de transferência enviada para o PC ({chars} caracteres).', {
                 'chars': '${text.length}',
               }),
-              style: TextStyle(color: snackFg),
+              style: TextStyle(color: colors.onSuccess),
             ),
-            backgroundColor: status.success,
+            backgroundColor: colors.success,
           ),
         );
       }
@@ -323,17 +322,16 @@ class _ActionsPageState extends State<ActionsPage>
       }
       await Clipboard.setData(ClipboardData(text: payload.text!));
       if (mounted) {
-        final status = StatusTheme.of(context);
-        final snackFg = bestForegroundColor(status.success);
+        final colors = CommandColors.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               tr('Texto do PC copiado: "{preview}"', {
                 'preview': _clipboardPreview(payload.text!),
               }),
-              style: TextStyle(color: snackFg),
+              style: TextStyle(color: colors.onSuccess),
             ),
-            backgroundColor: status.success,
+            backgroundColor: colors.success,
           ),
         );
       }
@@ -365,8 +363,8 @@ class _ActionsPageState extends State<ActionsPage>
 
   Widget _buildClipboardCard(ThemeData theme) {
     final status = StatusTheme.of(context);
-    final ctaBg = status.accent;
-    final ctaFg = bestForegroundColor(ctaBg);
+    final ctaBg = theme.colorScheme.primary;
+    final ctaFg = theme.colorScheme.onPrimary;
     return Card(
       key: const Key('clipboard-sync-card'),
       elevation: 0,
