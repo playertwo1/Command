@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../command_http_transport.dart';
 import '../models/diagnostics_models.dart';
 
@@ -41,5 +43,66 @@ class DiagnosticsClient {
         ? response.data as Map<String, dynamic>
         : <String, dynamic>{};
     return PingResult.fromJson(map, latencyMs);
+  }
+
+  /// Consulta o diagnóstico de rede da Bridge (`GET /api/v1/diagnostics/network`).
+  /// Retorna `null` graciosamente quando uma Bridge mais antiga responde HTTP 404.
+  Future<PcNetworkDiagnosticsReport?> getNetworkDiagnostics({
+    Duration? timeout,
+  }) async {
+    try {
+      final response = await _transport.dio.get(
+        '/api/v1/diagnostics/network',
+        options: timeout != null
+            ? Options(sendTimeout: timeout, receiveTimeout: timeout)
+            : null,
+      );
+      if (response.data is Map<String, dynamic>) {
+        return PcNetworkDiagnosticsReport.fromJson(
+          response.data as Map<String, dynamic>,
+        );
+      }
+      return null;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  /// Consulta o tail sanitizado dos logs do servidor (`GET /api/v1/diagnostics/logs`).
+  /// Retorna `null` graciosamente quando uma Bridge mais antiga responde HTTP 404.
+  Future<PcServerLogsResponse?> getServerLogs({
+    int limit = 200,
+    String? minLevel,
+    bool sanitize = true,
+    Duration? timeout,
+  }) async {
+    final query = <String, dynamic>{
+      'limit': limit,
+      'sanitize': sanitize,
+      if (minLevel != null && minLevel.isNotEmpty) 'minLevel': minLevel,
+    };
+    try {
+      final response = await _transport.dio.get(
+        '/api/v1/diagnostics/logs',
+        queryParameters: query,
+        options: timeout != null
+            ? Options(sendTimeout: timeout, receiveTimeout: timeout)
+            : null,
+      );
+      if (response.data is Map<String, dynamic>) {
+        return PcServerLogsResponse.fromJson(
+          response.data as Map<String, dynamic>,
+        );
+      }
+      return null;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        return null;
+      }
+      rethrow;
+    }
   }
 }

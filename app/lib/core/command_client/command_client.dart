@@ -212,6 +212,20 @@ class CommandClient {
   Future<List<WindowsServiceItem>> getServices({List<String>? names}) => diagnostics.getServices(names: names);
   Future<TopProcessesData> getTopProcesses({int count = 5}) => diagnostics.getTopProcesses(count: count);
   Future<PingResult> ping() => diagnostics.ping();
+  Future<PcNetworkDiagnosticsReport?> getNetworkDiagnostics({Duration? timeout}) =>
+      diagnostics.getNetworkDiagnostics(timeout: timeout);
+  Future<PcServerLogsResponse?> getServerLogs({
+    int limit = 200,
+    String? minLevel,
+    bool sanitize = true,
+    Duration? timeout,
+  }) =>
+      diagnostics.getServerLogs(
+        limit: limit,
+        minLevel: minLevel,
+        sanitize: sanitize,
+        timeout: timeout,
+      );
 
   // ---- Routines ----
   Future<List<RoutineDefinitionData>> getRoutines() => routinesClient.getRoutines();

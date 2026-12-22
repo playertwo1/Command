@@ -205,7 +205,10 @@ void main() {
                 request.headers['Authorization'],
                 'Bearer BEARER-SECRET-TOKEN',
               );
-              return http.Response('{"overallStatus":"pass"}', 200);
+              return http.Response(
+                '{"overallStatus":"pass","hostName":"PINNED-HOST","listeners":[{"id":"https","protocol":"TCP","port":4788,"listening":true,"detail":"ok"}],"firewall":{"allRulesPresent":true,"rules":[]}}',
+                200,
+              );
             }
             return http.Response('Not Found', 404);
           });
@@ -221,6 +224,13 @@ void main() {
       expect(byId['https_control']!.requiresRepair, isFalse);
       expect(byId['auth']!.status, TroubleshootStatus.pass);
       expect(byId['auth']!.requiresRepair, isFalse);
+      expect(result.pcNetworkDiagnostics, isNotNull);
+      expect(result.pcNetworkDiagnostics!.hostName, 'PINNED-HOST');
+      expect(result.pcNetworkDiagnostics!.listeners.single.port, 4788);
+      expect(
+        ConnectionEventLog.instance.lastPcNetworkDiagnostics?.hostName,
+        'PINNED-HOST',
+      );
       expect(seenConfigs.length, 2);
       expect(seenConfigs.first.host, '192.168.1.42');
       expect(seenConfigs.first.port, 4788);
