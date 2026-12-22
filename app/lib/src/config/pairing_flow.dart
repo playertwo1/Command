@@ -15,6 +15,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 typedef TicketExchanger = Future<ControlPairingCredential> Function(
   ControlPairingQr qr,
 );
+typedef PinExchanger = Future<ControlPairingCredential> Function(
+  ControlPairingPinRequest request,
+);
 typedef PcNameFetcher = Future<void> Function(SavedPc pc);
 typedef WakeInfoProvisioner = Future<void> Function(SavedPc pc);
 typedef ConnectionApplier = Future<void> Function(
@@ -25,13 +28,14 @@ typedef ConnectionApplier = Future<void> Function(
 typedef EmptyDeckChecker = Future<bool> Function();
 typedef PostPairingTemplatePicker = Future<void> Function(BuildContext context);
 
-/// Fluxo compartilhado de pareamento via QR usado por [WelcomePage] e [ConfigPage].
+/// Fluxo compartilhado de pareamento via QR ou PIN usado por [WelcomePage] e [ConfigPage].
 /// Suporta o QR unificado (`command://control-pair`, que devolve API key + credencial
-/// de controle sobre HTTPS com certificate pinning) e mantém compatibilidade retroativa
-/// com QRs legados (`command://pair` e `droiddeck://`).
+/// de controle sobre HTTPS com certificate pinning), troca de PIN de 6 dígitos sobre HTTPS
+/// e mantém compatibilidade retroativa com QRs legados (`command://pair` e `droiddeck://`).
 class PairingFlow {
   const PairingFlow({
     this.exchangeTicket = exchangeControlPairingTicket,
+    this.exchangePin = exchangeControlPairingPin,
     this.fetchName = fetchPcName,
     this.provisionWakeInfo = provisionWakeInfoForPc,
     this.applyConnection = _defaultApplyConnection,
@@ -40,6 +44,7 @@ class PairingFlow {
   });
 
   final TicketExchanger exchangeTicket;
+  final PinExchanger exchangePin;
   final PcNameFetcher fetchName;
   final WakeInfoProvisioner provisionWakeInfo;
   final ConnectionApplier applyConnection;
@@ -67,10 +72,13 @@ class PairingFlow {
     await StarterTemplatesDialog.show(context, onboardingMode: true);
   }
 
-  Future<bool> _finishPairingAndNavigate(BuildContext context) async {
+  Future<bool> _finishPairingAndNavigate(
+    BuildContext context, {
+    String? successMessage,
+  }) async {
     if (!context.mounted) return true;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(tr('Pareado com sucesso!'))),
+      SnackBar(content: Text(successMessage ?? tr('Pareado com sucesso!'))),
     );
     var shouldOfferTemplates = false;
     try {
@@ -155,46 +163,15 @@ class PairingFlow {
       final apiKey = credential.apiKey;
 
       if (apiKey != null && apiKey.isNotEmpty) {
-        final httpPort = '${qr.httpPort}';
-        final controlPort = '${qr.port}';
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(Constants.ipAddrKey, qr.ip);
-        await prefs.setString(Constants.portKey, httpPort);
-        await prefs.setString(Constants.controlPortKey, controlPort);
-        await prefs.setString(Constants.apiKeyKey, apiKey);
-
-        final isPrimaryTailscale =
-            ReconnectionFallbackService.isTailscaleIp(qr.ip);
-        final pc = await PcStore.upsert(
-          ip: qr.ip,
-          port: httpPort,
-          lanIp: isPrimaryTailscale ? null : qr.ip,
-          tailscaleIp: qr.tailscaleIp ?? (isPrimaryTailscale ? qr.ip : null),
-          controlPort: controlPort,
+        await _persistPinnedCredential(
+          host: qr.ip,
+          httpPort: qr.httpPort,
+          controlPort: qr.port,
           apiKey: apiKey,
-        );
-        final stored = await PcStore.setControlCredential(
-          pcId: pc.id,
           deviceId: credential.deviceId,
           certificatePin: qr.pin,
-          credential: credential.credential,
-          controlPort: controlPort,
-        );
-        if (!stored) throw StateError('Saved PC disappeared during pairing.');
-
-        final pairedPc = pc.copyWith(
-          controlPort: controlPort,
-          controlDeviceId: credential.deviceId,
-          controlCertificatePin: qr.pin,
           controlCredential: credential.credential,
-        );
-
-        await fetchName(pairedPc);
-        await _provisionWakeInfoSafely(pairedPc);
-        await applyConnection(
-          pairedPc.baseUrl,
-          credential.credential,
-          certificatePin: qr.pin,
+          tailscaleIp: qr.tailscaleIp,
         );
 
         if (!context.mounted) return true;
@@ -268,6 +245,137 @@ class PairingFlow {
       );
       return false;
     }
+  }
+
+  /// Pareia um dispositivo usando o PIN de 6 dígitos sobre HTTPS (porta 4788),
+  /// capturando e validando o SHA-256 do certificado TLS do PC antes de salvar
+  /// as credenciais fixadas no [PcStore].
+  Future<bool> pairWithPin(
+    BuildContext context,
+    ControlPairingPinRequest request, {
+    Future<void> Function()? onUpdated,
+  }) async {
+    try {
+      final credential = await exchangePin(request);
+      final apiKey = credential.apiKey;
+      final certificatePin = credential.certificatePin;
+      if (apiKey == null ||
+          apiKey.isEmpty ||
+          certificatePin == null ||
+          !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(certificatePin)) {
+        throw const ControlPairingPinException(
+          ControlPairingPinErrorKind.invalidResponse,
+        );
+      }
+
+      final normalizedPin = certificatePin.toLowerCase();
+      await _persistPinnedCredential(
+        host: request.host.trim(),
+        httpPort: request.httpPort,
+        controlPort: request.port,
+        apiKey: apiKey,
+        deviceId: credential.deviceId,
+        certificatePin: normalizedPin,
+        controlCredential: credential.credential,
+      );
+
+      if (!context.mounted) return true;
+      final shortCode = formatControlCertificateCheckCode(normalizedPin);
+      return await _finishPairingAndNavigate(
+        context,
+        successMessage: tr(
+          'Pareado com sucesso! Certificado: {code}',
+          {'code': shortCode},
+        ),
+      );
+    } on ControlPairingPinException catch (e) {
+      if (!context.mounted) return false;
+      final message = switch (e.kind) {
+        ControlPairingPinErrorKind.invalidPin => tr(
+            'PIN inválido ou expirado. Gere um novo código na janela de pareamento do PC.',
+          ),
+        ControlPairingPinErrorKind.rateLimited => tr(
+            'Muitas tentativas de PIN. Aguarde um minuto e tente novamente.',
+          ),
+        ControlPairingPinErrorKind.certificateMismatch => tr(
+            'O código de verificação do certificado não corresponde ao PC. Pareamento cancelado por segurança.',
+          ),
+        ControlPairingPinErrorKind.invalidResponse => tr(
+            'O PC retornou uma resposta de pareamento inválida. Atualize o Command no PC e tente novamente.',
+          ),
+        ControlPairingPinErrorKind.network => tr(
+            'Não foi possível conectar ao PC na porta HTTPS 4788. Verifique o IP e se o Command está aberto no PC.',
+          ),
+      };
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+      return false;
+    } catch (_) {
+      if (!context.mounted) return false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Não foi possível parear com o PIN. Verifique o IP e se o código ainda está ativo no PC.',
+            ),
+          ),
+        ),
+      );
+      return false;
+    }
+  }
+
+  Future<void> _persistPinnedCredential({
+    required String host,
+    required int httpPort,
+    required int controlPort,
+    required String apiKey,
+    required String deviceId,
+    required String certificatePin,
+    required String controlCredential,
+    String? tailscaleIp,
+  }) async {
+    final httpPortText = '$httpPort';
+    final controlPortText = '$controlPort';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(Constants.ipAddrKey, host);
+    await prefs.setString(Constants.portKey, httpPortText);
+    await prefs.setString(Constants.controlPortKey, controlPortText);
+    await prefs.setString(Constants.apiKeyKey, apiKey);
+
+    final isPrimaryTailscale = ReconnectionFallbackService.isTailscaleIp(host);
+    final pc = await PcStore.upsert(
+      ip: host,
+      port: httpPortText,
+      lanIp: isPrimaryTailscale ? null : host,
+      tailscaleIp: tailscaleIp ?? (isPrimaryTailscale ? host : null),
+      controlPort: controlPortText,
+      apiKey: apiKey,
+    );
+    final stored = await PcStore.setControlCredential(
+      pcId: pc.id,
+      deviceId: deviceId,
+      certificatePin: certificatePin,
+      credential: controlCredential,
+      controlPort: controlPortText,
+    );
+    if (!stored) throw StateError('Saved PC disappeared during pairing.');
+
+    final pairedPc = pc.copyWith(
+      controlPort: controlPortText,
+      controlDeviceId: deviceId,
+      controlCertificatePin: certificatePin,
+      controlCredential: controlCredential,
+    );
+
+    await fetchName(pairedPc);
+    await _provisionWakeInfoSafely(pairedPc);
+    await applyConnection(
+      pairedPc.baseUrl,
+      controlCredential,
+      certificatePin: certificatePin,
+    );
   }
 
   Future<bool> _pairLegacy(BuildContext context, LegacyPairingQr qr) async {

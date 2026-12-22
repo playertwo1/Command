@@ -1,5 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/config/pairing_flow.dart';
+import 'package:command/src/config/pin_pairing_sheet.dart';
 import 'package:command/src/config/qr_scan_page.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -31,7 +32,18 @@ class WelcomePage extends StatelessWidget {
             MaterialPageRoute(builder: (_) => const QrScanPage()),
           );
     if (result == null || !context.mounted) return;
+    if (result == QrScanPage.pinFallbackResult) {
+      await _openPinPairing(context);
+      return;
+    }
     await pairingFlow.handleScannedQr(context, result);
+  }
+
+  Future<void> _openPinPairing(BuildContext context) async {
+    await showPinPairingSheet(
+      context,
+      pairingFlow: pairingFlow,
+    );
   }
 
   void _goToManualConfig(BuildContext context) {
@@ -173,6 +185,16 @@ class WelcomePage extends StatelessWidget {
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   textStyle: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const ValueKey('welcome_pair_pin_button'),
+                onPressed: () => _openPinPairing(context),
+                icon: const Icon(Icons.pin),
+                label: Text(tr('Parear com PIN ou código')),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
               ),
               const SizedBox(height: 4),

@@ -25,6 +25,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_update_checker.dart';
 import 'pairing_flow.dart';
+import 'pin_pairing_sheet.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
@@ -731,7 +732,12 @@ class ConfigPageState extends State<ConfigPage> {
     return _saveAndGoBack();
   }
 
-  Future<void> _pairWithQr({String? hintOverride}) async {
+  Future<void> _pairWithQr({
+    String? hintOverride,
+    String? fallbackHost,
+    int? fallbackHttpPort,
+    String? fallbackPcName,
+  }) async {
     final result = widget.scanQr != null
         ? await widget.scanQr!(context, hintOverride: hintOverride)
         : await Navigator.of(context).push<String>(
@@ -740,10 +746,34 @@ class ConfigPageState extends State<ConfigPage> {
             ),
           );
     if (result == null || !mounted) return;
+    if (result == QrScanPage.pinFallbackResult) {
+      await _pairWithPin(
+        initialHost: fallbackHost,
+        initialHttpPort: fallbackHttpPort,
+        pcName: fallbackPcName,
+      );
+      return;
+    }
 
     await widget.pairingFlow.handleScannedQr(
       context,
       result,
+      onUpdated: _loadIP,
+    );
+  }
+
+  Future<void> _pairWithPin({
+    String? initialHost,
+    int? initialHttpPort,
+    String? pcName,
+  }) async {
+    await showPinPairingSheet(
+      context,
+      pairingFlow: widget.pairingFlow,
+      initialHost: initialHost,
+      initialHttpPort: initialHttpPort,
+      pcName: pcName,
+      discoveredDevices: _discoveredDevices,
       onUpdated: _loadIP,
     );
   }
@@ -843,6 +873,19 @@ class ConfigPageState extends State<ConfigPage> {
                 ),
               ),
               const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('config_pair_pin_button'),
+                  onPressed: _pairWithPin,
+                  icon: const Icon(Icons.pin),
+                  label: Text(tr('Parear com PIN ou código')),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : SizedBox(
@@ -906,28 +949,43 @@ class ConfigPageState extends State<ConfigPage> {
                                   'Escaneie o QR de pareamento exibido em {pc}',
                                   {'pc': dev.name},
                                 ),
+                                fallbackHost: dev.ip,
+                                fallbackHttpPort: dev.port,
+                                fallbackPcName: dev.name,
                               );
                             }
                           },
-                          trailing: TextButton(
-                            onPressed: () {
-                              if (pairedPc != null) {
-                                switchToPc(context, pairedPc);
-                              } else {
-                                _pairWithQr(
-                                  hintOverride: tr(
-                                    'Escaneie o QR de pareamento exibido em {pc}',
-                                    {'pc': dev.name},
-                                  ),
-                                );
-                              }
-                            },
-                            child: Text(
-                              pairedPc != null
-                                  ? tr('Usar')
-                                  : tr('Parear (QR)'),
-                            ),
-                          ),
+                          trailing: pairedPc != null
+                              ? TextButton(
+                                  onPressed: () => switchToPc(context, pairedPc),
+                                  child: Text(tr('Usar')),
+                                )
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TextButton(
+                                      key: ValueKey('mdns_pair_pin_${dev.ip}'),
+                                      onPressed: () => _pairWithPin(
+                                        initialHost: dev.ip,
+                                        initialHttpPort: dev.port,
+                                        pcName: dev.name,
+                                      ),
+                                      child: Text(tr('PIN')),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => _pairWithQr(
+                                        hintOverride: tr(
+                                          'Escaneie o QR de pareamento exibido em {pc}',
+                                          {'pc': dev.name},
+                                        ),
+                                        fallbackHost: dev.ip,
+                                        fallbackHttpPort: dev.port,
+                                        fallbackPcName: dev.name,
+                                      ),
+                                      child: Text(tr('Parear (QR)')),
+                                    ),
+                                  ],
+                                ),
                         ),
                       );
                     },
