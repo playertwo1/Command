@@ -1,17 +1,11 @@
 name: CI
 
-# Testes do backend, analyzer, testes e build APK do app, além do build estrito da documentação, a cada push
-# na main e em todo pull request. A Release continua manual (release.yml).
+# Testes do backend, analyzer, testes e builds web/APK do app, testes/governança dos scripts e build
+# estrito da documentação a cada push na main e em todo pull request. A Release continua manual (release.yml).
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
   workflow_dispatch:
 
 permissions:
@@ -19,7 +13,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -31,6 +25,14 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
 
       # Os testes de teclado (SendInput + hook) precisam de desktop interativo, que o runner
       # pode não ter: rodam só localmente.
@@ -50,6 +52,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: 'gradle'
+          cache-dependency-path: |
+            app/android/**/*.gradle*
+            app/android/gradle/wrapper/gradle-wrapper.properties
 
       - uses: subosito/flutter-action@v2
         with:
@@ -66,10 +72,30 @@ jobs:
       - name: Testes
         run: flutter test
 
+      # Valida o configurador web empacotado junto ao backend na release (publish/wwwroot).
+      - name: Validar build web em modo release (sem publicar)
+        run: flutter build web --release
+
       # Exercita assembleRelease (Gradle/AGP/Kotlin), sem secrets ou publicação.
       # Sem key.properties, o Gradle usa a assinatura de desenvolvimento.
       - name: Validar build APK em modo release (sem publicar)
         run: flutter build apk --release
+
+  scripts:
+    name: Scripts (versionCode + governança)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Testes de versionCode Android
+        run: python3 scripts/test_android_version_code.py -v
+
+      - name: Checar governança (Ideias Standard)
+        run: python3 scripts/check.py . --strict
 
   docs:
     name: Docs (mkdocs --strict)
