@@ -30,6 +30,21 @@ namespace Command.Services
         /// <summary>Move a posição de reprodução para <paramref name="positionSeconds"/>.
         /// True = o player aceitou; false = o player recusou.</summary>
         Task<bool> SeekAsync(double positionSeconds);
+
+        /// <summary>Posição atual da mídia em segundos (0 se desconhecida).</summary>
+        double PositionSeconds => 0.0;
+
+        /// <summary>Estado atual do modo aleatório, quando suportado.</summary>
+        bool? IsShuffleActive => null;
+
+        /// <summary>Modo de repetição atual ("None", "List" ou "Track"), quando suportado.</summary>
+        string? RepeatMode => null;
+
+        /// <summary>Altera o estado de reprodução aleatória.</summary>
+        Task<bool> SetShuffleAsync(bool enabled) => Task.FromResult(false);
+
+        /// <summary>Altera o modo de repetição ("None", "List" ou "Track").</summary>
+        Task<bool> SetRepeatModeAsync(string mode) => Task.FromResult(false);
     }
 
     public static class MediaCommands
@@ -60,6 +75,8 @@ namespace Command.Services
         public const string UnknownCommand = "unknown_command";
         /// <summary>Posição de seek negativa, NaN ou infinita.</summary>
         public const string InvalidPosition = "invalid_position";
+        /// <summary>Modo de repetição inválido (esperado None, List ou Track).</summary>
+        public const string InvalidRepeatMode = "invalid_repeat_mode";
         /// <summary>Nenhuma sessão de mídia no PC (player fechado).</summary>
         public const string NoSession = "no_session";
         /// <summary>O id pedido não existe mais. Não há fallback: o usuário precisa rever.</summary>
@@ -228,6 +245,128 @@ namespace Command.Services
                 return Fail(MediaErrors.SessionGone, id);
             }
 #pragma warning restore CA1031
+        }
+
+        public static string? NormalizeRepeatMode(string? mode) => mode?.Trim().ToLowerInvariant() switch
+        {
+            "none" or "off" => "None",
+            "list" or "all" => "List",
+            "track" or "one" => "Track",
+            _ => null
+        };
+
+        public static async Task<MediaCommandResult> SetShuffleAsync(
+            MediaSelection selection, bool enabled, ILogger logger)
+        {
+            switch (selection.Status)
+            {
+                case MediaSelectionStatus.NoSessions:
+                    return Fail(MediaErrors.NoSession);
+                case MediaSelectionStatus.NotFound:
+                    return Fail(MediaErrors.NotFound);
+                case MediaSelectionStatus.Ambiguous:
+                    return Fail(MediaErrors.Ambiguous, candidates: selection.Candidates);
+            }
+
+            var session = selection.Session!;
+            string? id = null;
+            try
+            {
+                id = session.Id;
+                if (!await session.SetShuffleAsync(enabled).ConfigureAwait(false))
+                {
+                    logger.LogWarning("Mídia: '{Id}' recusou shuffle={Enabled}.", id, enabled);
+                    return Fail(MediaErrors.Rejected, id);
+                }
+
+                return new MediaCommandResult
+                {
+                    Success = true,
+                    SessionId = id,
+                    Playing = session.IsPlaying,
+                    Shuffle = session.IsShuffleActive ?? enabled
+                };
+            }
+            catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+#pragma warning disable CA1031 // Sessao WinRT pode encerrar durante shuffle
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Mídia: a sessão '{Id}' sumiu durante shuffle.", id);
+                return Fail(MediaErrors.SessionGone, id);
+            }
+#pragma warning restore CA1031
+        }
+
+        public static async Task<MediaCommandResult> SetRepeatModeAsync(
+            MediaSelection selection, string? mode, ILogger logger)
+        {
+            var normalized = NormalizeRepeatMode(mode);
+            if (normalized == null)
+            {
+                return Fail(MediaErrors.InvalidRepeatMode);
+            }
+
+            switch (selection.Status)
+            {
+                case MediaSelectionStatus.NoSessions:
+                    return Fail(MediaErrors.NoSession);
+                case MediaSelectionStatus.NotFound:
+                    return Fail(MediaErrors.NotFound);
+                case MediaSelectionStatus.Ambiguous:
+                    return Fail(MediaErrors.Ambiguous, candidates: selection.Candidates);
+            }
+
+            var session = selection.Session!;
+            string? id = null;
+            try
+            {
+                id = session.Id;
+                if (!await session.SetRepeatModeAsync(normalized).ConfigureAwait(false))
+                {
+                    logger.LogWarning("Mídia: '{Id}' recusou repeat={Mode}.", id, normalized);
+                    return Fail(MediaErrors.Rejected, id);
+                }
+
+                return new MediaCommandResult
+                {
+                    Success = true,
+                    SessionId = id,
+                    Playing = session.IsPlaying,
+                    RepeatMode = session.RepeatMode ?? normalized
+                };
+            }
+            catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+#pragma warning disable CA1031 // Sessao WinRT pode encerrar durante repeat
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Mídia: a sessão '{Id}' sumiu durante repeat.", id);
+                return Fail(MediaErrors.SessionGone, id);
+            }
+#pragma warning restore CA1031
+        }
+
+        public static async Task<MediaCommandResult> SkipRelativeAsync(
+            MediaSelection selection, double deltaSeconds, ILogger logger)
+        {
+            if (!double.IsFinite(deltaSeconds))
+            {
+                return Fail(MediaErrors.InvalidPosition);
+            }
+
+            switch (selection.Status)
+            {
+                case MediaSelectionStatus.NoSessions:
+                    return Fail(MediaErrors.NoSession);
+                case MediaSelectionStatus.NotFound:
+                    return Fail(MediaErrors.NotFound);
+                case MediaSelectionStatus.Ambiguous:
+                    return Fail(MediaErrors.Ambiguous, candidates: selection.Candidates);
+            }
+
+            var session = selection.Session!;
+            var currentPos = double.IsFinite(session.PositionSeconds) ? session.PositionSeconds : 0.0;
+            var target = Math.Max(0.0, currentPos + deltaSeconds);
+            return await SeekAsync(selection, target, logger).ConfigureAwait(false);
         }
 
         private static MediaCommandResult Fail(string error, string? id = null, int candidates = 0) =>

@@ -1,6 +1,7 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/stream_deck_controller.dart';
 import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
+import 'package:command/src/stream_deck/widgets/share_profile_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Bottom sheet mobile para trocar de perfil/pasta, criar, excluir e reordenar perfis principais.
@@ -62,6 +63,34 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
           created.isFolder ? tr('Pasta criada.') : tr('Perfil criado.'),
         ),
       ),
+    );
+  }
+
+  Future<void> _duplicateProfile(DeckProfile profile) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final copy = await widget.controller.duplicateProfile(profile.id);
+    if (!mounted) return;
+    if (copy == null) {
+      final err = widget.controller.actionFailure.value;
+      if (err != null) {
+        messenger.showSnackBar(SnackBar(content: Text(err)));
+      }
+      return;
+    }
+    messenger.showSnackBar(
+      SnackBar(content: Text(tr('Perfil duplicado.'))),
+    );
+  }
+
+  Future<void> _importShared() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final imported = await ImportSharedProfileDialog.show(
+      context,
+      controller: widget.controller,
+    );
+    if (!mounted || imported == null) return;
+    messenger.showSnackBar(
+      SnackBar(content: Text(tr('Perfil importado.'))),
     );
   }
 
@@ -149,6 +178,12 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                         ),
                   ),
                 ),
+                IconButton(
+                  icon: const Icon(Icons.qr_code_scanner),
+                  tooltip: tr('Importar perfil por código'),
+                  onPressed: offline ? null : _importShared,
+                ),
+                const SizedBox(width: 4),
                 FilledButton.tonalIcon(
                   onPressed: offline ? null : _createProfile,
                   icon: const Icon(Icons.add, size: 18),
@@ -211,13 +246,59 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                               )
                             : const Icon(Icons.grid_view_outlined),
                         title: Text(profile.name),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete_outline),
-                          tooltip: canDelete
-                              ? tr('Excluir perfil')
-                              : tr('Mantenha pelo menos um perfil principal.'),
-                          onPressed:
-                              canDelete ? () => _confirmDelete(profile) : null,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PopupMenuButton<String>(
+                              enabled: !offline,
+                              tooltip: tr('Mais opções'),
+                              onSelected: (choice) {
+                                if (choice == 'duplicate') {
+                                  _duplicateProfile(profile);
+                                } else if (choice == 'share') {
+                                  ShareProfileDialog.show(
+                                    context,
+                                    controller: widget.controller,
+                                    profile: profile,
+                                  );
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                PopupMenuItem<String>(
+                                  value: 'duplicate',
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.copy_outlined, size: 18),
+                                      const SizedBox(width: 8),
+                                      Text(tr('Duplicar perfil')),
+                                    ],
+                                  ),
+                                ),
+                                PopupMenuItem<String>(
+                                  value: 'share',
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.share_outlined, size: 18),
+                                      const SizedBox(width: 8),
+                                      Text(tr('Compartilhar perfil')),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              child: const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: Icon(Icons.more_vert),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              tooltip: canDelete
+                                  ? tr('Excluir perfil')
+                                  : tr('Mantenha pelo menos um perfil principal.'),
+                              onPressed:
+                                  canDelete ? () => _confirmDelete(profile) : null,
+                            ),
+                          ],
                         ),
                         onTap: () {
                           Navigator.pop(context);

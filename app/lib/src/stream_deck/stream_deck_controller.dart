@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/core/core.dart'; // Contains CommandClient, DeckProfile, etc.
+import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/deck_shortcut_sync.dart';
 import 'package:flutter/foundation.dart';
@@ -477,6 +478,96 @@ class StreamDeckController {
       rows: rows.clamp(1, 10),
       columns: columns.clamp(1, 10),
     ));
+  }
+
+  Future<DeckProfile?> duplicateProfile(String id) async {
+    try {
+      isLoading.value = true;
+      actionFailure.value = null;
+      final copy = await _client.duplicateProfile(id);
+      profiles.value = [...profiles.value, copy];
+      unawaited(_saveCache(profiles.value));
+      return copy;
+    } catch (e) {
+      actionFailure.value = deckEditError(e);
+      return null;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  Future<SharedProfileCode?> encodeSharedProfile(String profileId) async {
+    try {
+      actionFailure.value = null;
+      return await _client.encodeSharedProfile(profileId);
+    } catch (e) {
+      actionFailure.value = deckEditError(e);
+      return null;
+    }
+  }
+
+  Future<SharedProfilePreview?> previewSharedProfile(String code) async {
+    try {
+      actionFailure.value = null;
+      return await _client.previewSharedProfile(code);
+    } catch (e) {
+      actionFailure.value = deckEditError(e);
+      return null;
+    }
+  }
+
+  Future<DeckProfile?> importSharedProfile(String code, {String? name}) async {
+    try {
+      isLoading.value = true;
+      actionFailure.value = null;
+      final imported = await _client.importSharedProfile(code, name: name);
+      profiles.value = [...profiles.value, imported];
+      unawaited(_saveCache(profiles.value));
+      return imported;
+    } catch (e) {
+      actionFailure.value = deckEditError(e);
+      return null;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  DeckProfile? _ownerOfButton(String buttonId) {
+    final current = currentProfile.value;
+    if (current != null && current.buttons.any((b) => b.id == buttonId)) {
+      return current;
+    }
+    return profiles.value
+        .where((p) => p.buttons.any((b) => b.id == buttonId))
+        .firstOrNull;
+  }
+
+  Future<void> holdKey(DeckButton button) async {
+    final owner = _ownerOfButton(button.id);
+    if (owner == null) return;
+    try {
+      final sr = Injector.get<SignalRService>();
+      if (await sr.holdKey(owner.id, button.id)) return;
+    } catch (_) {}
+    try {
+      await _client.sendKeyEvent(owner.id, button.id, 'down');
+    } catch (e) {
+      debugPrint('Error sending holdKey: $e');
+    }
+  }
+
+  Future<void> releaseKey(DeckButton button) async {
+    final owner = _ownerOfButton(button.id);
+    if (owner == null) return;
+    try {
+      final sr = Injector.get<SignalRService>();
+      if (await sr.releaseKey(owner.id, button.id)) return;
+    } catch (_) {}
+    try {
+      await _client.sendKeyEvent(owner.id, button.id, 'up');
+    } catch (e) {
+      debugPrint('Error sending releaseKey: $e');
+    }
   }
 
   DeckButton _copyWithPos(DeckButton b, int row, int col) =>

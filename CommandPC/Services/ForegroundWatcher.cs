@@ -43,6 +43,8 @@ namespace Command.Services
         }
 
         /// <summary>Estado atual, enviado a quem conecta.</summary>
+        public string? CurrentProcess => _lastProcess;
+
         public object GetState() => new { profileId = _currentProfileId, app = _lastProcess };
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)

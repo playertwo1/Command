@@ -61,6 +61,49 @@ class StreamDeckClient {
     await _transport.dio.delete('/api/StreamDeck/profiles/$id');
   }
 
+  Future<DeckProfile> duplicateProfile(String id) async {
+    final response = await _transport.dio.post('/api/StreamDeck/profiles/$id/duplicate');
+    return DeckProfile.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  Future<SharedProfileCode> encodeSharedProfile(String profileId) async {
+    final response = await _transport.dio.post(
+      '/api/streamdeck/share/encode',
+      data: {'profileId': profileId},
+    );
+    return SharedProfileCode.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  Future<SharedProfilePreview> previewSharedProfile(String code) async {
+    final response = await _transport.dio.post(
+      '/api/streamdeck/share/preview',
+      data: {'code': code},
+    );
+    return SharedProfilePreview.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  Future<DeckProfile> importSharedProfile(String code, {String? name}) async {
+    final response = await _transport.dio.post(
+      '/api/streamdeck/share/import',
+      data: {
+        'code': code,
+        if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+      },
+    );
+    return DeckProfile.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  Future<void> sendKeyEvent(String profileId, String buttonId, String state) async {
+    await _transport.dio.post(
+      '/api/StreamDeck/key',
+      data: {
+        'profileId': profileId,
+        'buttonId': buttonId,
+        'state': state,
+      },
+    );
+  }
+
   Future<List<DeckProfile>> reorderProfiles(List<String> profileIds) async {
     final response = await _transport.dio.post(
       '/api/StreamDeck/profiles/reorder',
@@ -245,4 +288,59 @@ class StreamDeckClient {
     return MacroStopResult.fromJson(
         Map<String, dynamic>.from(response.data as Map));
   }
+}
+
+class SharedProfileCode {
+  final String code;
+  final String name;
+  final int buttonCount;
+  final bool strippedSecrets;
+  final String? qrPngBase64;
+
+  const SharedProfileCode({
+    required this.code,
+    required this.name,
+    required this.buttonCount,
+    required this.strippedSecrets,
+    this.qrPngBase64,
+  });
+
+  factory SharedProfileCode.fromJson(Map<String, dynamic> json) =>
+      SharedProfileCode(
+        code: json['code'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        buttonCount: (json['buttonCount'] as num?)?.toInt() ?? 0,
+        strippedSecrets: json['strippedSecrets'] == true,
+        qrPngBase64: json['qrPngBase64'] as String?,
+      );
+}
+
+class SharedProfilePreview {
+  final String name;
+  final int buttonCount;
+  final int rows;
+  final int columns;
+  final List<String> actionTypes;
+  final bool containsPrivilegedActions;
+
+  const SharedProfilePreview({
+    required this.name,
+    required this.buttonCount,
+    required this.rows,
+    required this.columns,
+    required this.actionTypes,
+    required this.containsPrivilegedActions,
+  });
+
+  factory SharedProfilePreview.fromJson(Map<String, dynamic> json) =>
+      SharedProfilePreview(
+        name: json['name'] as String? ?? '',
+        buttonCount: (json['buttonCount'] as num?)?.toInt() ?? 0,
+        rows: (json['rows'] as num?)?.toInt() ?? 3,
+        columns: (json['columns'] as num?)?.toInt() ?? 5,
+        actionTypes: (json['actionTypes'] as List? ?? const [])
+            .map((e) => '$e')
+            .toList(),
+        containsPrivilegedActions: json['containsPrivilegedActions'] == true,
+      );
 }

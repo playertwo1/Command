@@ -5,6 +5,13 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+data class MirroredActionPayload(
+    val index: Int,
+    val title: String,
+    val hasRemoteInput: Boolean,
+    val replyPlaceholder: String? = null,
+)
+
 /**
  * Payload sanitizado e truncado pronto para envio em `POST /api/v1/notifications/mirror`.
  * Nunca deve ter [title] ou [text] gravados em disco ou em logs.
@@ -16,21 +23,46 @@ data class PreparedMirrorPayload(
     val title: String,
     val text: String,
     val timestampIsoUtc: String,
+    val actions: List<MirroredActionPayload> = emptyList(),
+    val canReply: Boolean = false,
+    val replyPlaceholder: String? = null,
 ) {
     fun toJson(): String {
-        val sb = StringBuilder(256)
+        val sb = StringBuilder(320)
         sb.append('{')
         sb.append("\"notificationKey\":\"").append(escapeJson(notificationKey)).append("\",")
         sb.append("\"packageName\":\"").append(escapeJson(packageName)).append("\",")
         sb.append("\"appLabel\":\"").append(escapeJson(appLabel)).append("\",")
         sb.append("\"title\":\"").append(escapeJson(title)).append("\",")
         sb.append("\"text\":\"").append(escapeJson(text)).append("\",")
-        sb.append("\"timestamp\":\"").append(escapeJson(timestampIsoUtc)).append("\"")
+        sb.append("\"timestamp\":\"").append(escapeJson(timestampIsoUtc)).append("\",")
+        sb.append("\"canReply\":").append(canReply)
+        if (!replyPlaceholder.isNullOrEmpty()) {
+            sb.append(",\"replyPlaceholder\":\"").append(escapeJson(replyPlaceholder)).append('"')
+        }
+        if (actions.isNotEmpty()) {
+            sb.append(",\"actions\":[")
+            actions.forEachIndexed { i, action ->
+                if (i > 0) sb.append(',')
+                sb.append("{\"index\":").append(action.index)
+                sb.append(",\"title\":\"").append(escapeJson(action.title)).append('"')
+                sb.append(",\"hasRemoteInput\":").append(action.hasRemoteInput)
+                if (!action.replyPlaceholder.isNullOrEmpty()) {
+                    sb.append(",\"replyPlaceholder\":\"").append(escapeJson(action.replyPlaceholder)).append('"')
+                }
+                sb.append('}')
+            }
+            sb.append(']')
+        }
         sb.append('}')
         return sb.toString()
     }
 
-    private companion object {
+    companion object {
+        fun dismissJson(notificationKey: String): String {
+            return "{\"notificationKey\":\"${escapeJson(notificationKey)}\"}"
+        }
+
         fun escapeJson(value: String): String {
             val sb = StringBuilder(value.length + 8)
             for (ch in value) {

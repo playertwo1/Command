@@ -24,6 +24,7 @@ namespace Command.Controllers
         private readonly IHubContext<DeckHub> _hubContext;
         private readonly ButtonToggleService _toggles;
         private readonly IInstalledAppDiscoveryService _installedApps;
+        private readonly HeldKeyTracker? _heldKeys;
 
         public StreamDeckController(
             StreamDeckConfigService configService,
@@ -31,7 +32,8 @@ namespace Command.Controllers
             ILogger<StreamDeckController> logger,
             IHubContext<DeckHub> hubContext,
             ButtonToggleService toggles,
-            IInstalledAppDiscoveryService installedApps)
+            IInstalledAppDiscoveryService installedApps,
+            HeldKeyTracker? heldKeys = null)
         {
             _configService = configService;
             _executorService = executorService;
@@ -39,6 +41,7 @@ namespace Command.Controllers
             _hubContext = hubContext;
             _toggles = toggles;
             _installedApps = installedApps;
+            _heldKeys = heldKeys;
         }
 
         [HttpGet("profiles")]
@@ -112,6 +115,64 @@ namespace Command.Controllers
             }
             await _hubContext.Clients.All.SendAsync("ReceiveDeckUpdate", new { profileId = id });
             return Ok();
+        }
+
+        [HttpPost("profiles/{id}/duplicate")]
+        public async Task<ActionResult<DeckProfile>> DuplicateProfile(string id)
+        {
+            if (!CanEdit) return ViewerForbidden();
+            try
+            {
+                var duplicated = _configService.DuplicateProfile(id);
+                await _hubContext.Clients.All.SendAsync("ReceiveDeckUpdate", new { profileId = duplicated.Id });
+                return Ok(duplicated);
+            }
+            catch (DeckEditException ex)
+            {
+                return StatusCode(ex.Status, new { error = L.T(ex.Message) });
+            }
+        }
+
+        [HttpPost("key")]
+        public ActionResult KeyEvent([FromBody] HoldKeyRequest? request)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.ProfileId) || string.IsNullOrWhiteSpace(request.ButtonId))
+                return BadRequest();
+            if (_heldKeys == null)
+                return StatusCode(503);
+
+            var owner = User.FindFirst("device_id")?.Value ?? "http";
+            var keyId = $"{request.ProfileId}:{request.ButtonId}";
+
+            if (string.Equals(request.State, "up", System.StringComparison.OrdinalIgnoreCase))
+            {
+                _heldKeys.Release(owner, keyId);
+                return Ok();
+            }
+
+            if (!string.Equals(request.State, "down", System.StringComparison.OrdinalIgnoreCase))
+                return BadRequest();
+
+            if (!_configService.TryGetButton(request.ProfileId, request.ButtonId, out var button))
+                return NotFound();
+            if (!button.HoldToPress || button.Action == null ||
+                !string.Equals(button.Action.Type, "hotkey", System.StringComparison.OrdinalIgnoreCase))
+                return BadRequest();
+
+            button.Action.Parameters.TryGetValue("keys", out var keys);
+            if (string.IsNullOrWhiteSpace(keys)) return BadRequest();
+
+            try
+            {
+                var strokes = Lib.Input.KeySequence.Parse(keys);
+                if (strokes.Count == 0) return BadRequest();
+                _heldKeys.Hold(owner, keyId, strokes[0], button.HoldRepeat);
+                return Ok();
+            }
+            catch (System.FormatException)
+            {
+                return BadRequest();
+            }
         }
 
         [HttpPost("profiles/reorder")]
@@ -256,5 +317,14 @@ namespace Command.Controllers
 
         /// <summary>Obrigatorio para desligar ou reiniciar. Nao fica gravado no botao.</summary>
         public bool Confirmed { get; set; }
+    }
+
+    public class HoldKeyRequest
+    {
+        public string ProfileId { get; set; } = "";
+        public string ButtonId { get; set; } = "";
+
+        /// <summary>"down" ou "up".</summary>
+        public string State { get; set; } = "";
     }
 }

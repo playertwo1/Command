@@ -103,6 +103,14 @@ class DeckButton {
   @JsonKey(name: 'haptic')
   final String? haptic;
 
+  /// Mantém a tecla pressionada enquanto o dedo estiver sobre o botão (push-to-talk / jogos).
+  @JsonKey(name: 'holdToPress', defaultValue: false)
+  final bool holdToPress;
+
+  /// Quando [holdToPress] está ativo, repete a tecla conforme a taxa do Windows.
+  @JsonKey(name: 'holdRepeat', defaultValue: true)
+  final bool holdRepeat;
+
   DeckButton({
     required this.id,
     required this.row,
@@ -132,6 +140,8 @@ class DeckButton {
     int? borderWidth,
     this.borderColor,
     this.haptic,
+    this.holdToPress = false,
+    this.holdRepeat = true,
   })  : columnSpan = columnSpan.clamp(1, 4).toInt(),
         rowSpan = rowSpan.clamp(1, 4).toInt(),
         labelFontSize = labelFontSize?.clamp(8, 18).toInt(),
@@ -153,6 +163,8 @@ class DeckButton {
     DeckAction? action,
     int? columnSpan,
     int? rowSpan,
+    bool? holdToPress,
+    bool? holdRepeat,
   }) =>
       DeckButton(
         id: id ?? this.id,
@@ -183,6 +195,8 @@ class DeckButton {
         borderWidth: borderWidth,
         borderColor: borderColor,
         haptic: haptic,
+        holdToPress: holdToPress ?? this.holdToPress,
+        holdRepeat: holdRepeat ?? this.holdRepeat,
       );
 
   /// Ação de um gesto: 'tap', 'longPress' ou 'doubleTap'.

@@ -35,7 +35,8 @@ namespace Command.Services.Transfers
             string? expectedSha256,
             string requestingDeviceId,
             string? requestId = null,
-            string? conflictPolicy = null)
+            string? conflictPolicy = null,
+            string? subPath = null)
         {
             var root = _resolveUploadRoot(rootId);
             if (root == null)
@@ -45,6 +46,22 @@ namespace Command.Services.Transfers
                     Success = false,
                     ErrorCode = "INVALID_ROOT",
                     ErrorMessage = "Destino de upload inválido ou inexistente."
+                };
+            }
+
+            if (!TransferPathPolicy.TryResolveSubDirectory(
+                    root,
+                    subPath,
+                    out var targetDir,
+                    out _,
+                    out var subErrorCode,
+                    out var subErrorMessage))
+            {
+                return new ChunkUploadResult
+                {
+                    Success = false,
+                    ErrorCode = subErrorCode,
+                    ErrorMessage = subErrorMessage
                 };
             }
 
@@ -70,7 +87,7 @@ namespace Command.Services.Transfers
             }
 
             string cleanName = validation.CleanFileName;
-            string targetPath = Path.Combine(root, cleanName);
+            string targetPath = Path.Combine(targetDir, cleanName);
 
             if (!TransferPathPolicy.IsPathWithinDirectory(targetPath, root))
             {
@@ -113,7 +130,7 @@ namespace Command.Services.Transfers
                 };
             }
 
-            string partPath = Path.Combine(root, $"{cleanName}.{uploadId}.part");
+            string partPath = Path.Combine(targetDir, $"{cleanName}.{uploadId}.part");
             if (!TransferPathPolicy.IsPathWithinDirectory(partPath, root))
             {
                 return new ChunkUploadResult
@@ -264,13 +281,18 @@ namespace Command.Services.Transfers
 #pragma warning restore CA1031
         }
 
-        public ResumableUploadStatusResult GetUploadStatus(string uploadId, string rootId, string fileName)
+        public ResumableUploadStatusResult GetUploadStatus(string uploadId, string rootId, string fileName, string? subPath = null)
         {
             if (string.IsNullOrWhiteSpace(uploadId) || !Regex.IsMatch(uploadId, @"^[a-zA-Z0-9_\-]{1,64}$"))
                 return new ResumableUploadStatusResult { Exists = false, UploadId = uploadId, FileName = fileName };
 
             var root = _resolveUploadRoot(rootId);
             if (root == null)
+            {
+                return new ResumableUploadStatusResult { Exists = false, UploadId = uploadId, FileName = fileName };
+            }
+
+            if (!TransferPathPolicy.TryResolveSubDirectory(root, subPath, out var targetDir, out _, out _, out _))
             {
                 return new ResumableUploadStatusResult { Exists = false, UploadId = uploadId, FileName = fileName };
             }
@@ -282,7 +304,7 @@ namespace Command.Services.Transfers
             }
 
             string cleanName = validation.CleanFileName;
-            string targetPath = Path.Combine(root, cleanName);
+            string targetPath = Path.Combine(targetDir, cleanName);
             if (File.Exists(targetPath))
             {
                 var fi = new FileInfo(targetPath);
@@ -297,7 +319,7 @@ namespace Command.Services.Transfers
                 };
             }
 
-            string partPath = Path.Combine(root, $"{cleanName}.{uploadId}.part");
+            string partPath = Path.Combine(targetDir, $"{cleanName}.{uploadId}.part");
             if (File.Exists(partPath))
             {
                 var fi = new FileInfo(partPath);

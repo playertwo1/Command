@@ -85,6 +85,8 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   late double _border = (widget.button.borderWidth ?? 0).toDouble();
   late Color _borderColor = parseHexColor(widget.button.borderColor) ?? kAccentChoices.first.color;
   late String _haptic = widget.button.haptic ?? '';
+  late bool _holdToPress = widget.button.holdToPress;
+  late bool _holdRepeat = widget.button.holdRepeat;
 
   /// Ações que refletem um estado ligado/desligado (e portanto têm "cor de ativo").
   bool get _isStatefulAction => _catalog.find(_tap?.type)?.stateful ?? false;
@@ -207,6 +209,8 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
       borderWidth: _border.round() == 0 ? null : _border.round(),
       borderColor: _border.round() == 0 ? null : colorToHex(_borderColor),
       haptic: _haptic.isEmpty ? null : _haptic,
+      holdToPress: !_isMixerSlider && _tap?.type == 'hotkey' && _holdToPress,
+      holdRepeat: _holdRepeat,
     );
   }
 
@@ -318,6 +322,25 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
                   const SizedBox(height: 16),
                   if (!_isMixerSlider) ...[
                     _picker(tr('Ação'), _tap, (a) => setState(() => _tap = a)),
+                    if (_tap?.type == 'hotkey') ...[
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: Text(tr('Manter pressionado enquanto segura')),
+                        subtitle: Text(tr('Ideal para push-to-talk e jogos')),
+                        value: _holdToPress,
+                        onChanged: (v) => setState(() => _holdToPress = v),
+                      ),
+                      if (_holdToPress)
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(tr('Repetir tecla enquanto segura')),
+                          value: _holdRepeat,
+                          onChanged: (v) => setState(() => _holdRepeat = v),
+                        ),
+                    ],
                     const SizedBox(height: 16),
                     _buildGestures(),
                     const SizedBox(height: 12),

@@ -35,6 +35,8 @@ class FakeTransferClient extends CommandClient {
     String? deviceId,
     int? offset,
     int? length,
+    void Function(int receivedBytes, int totalBytes)? onReceiveProgress,
+    CancelToken? cancelToken,
   }) async {
     downloadCalls++;
     final content = utf8.encode('relatorio,pc,sucesso\n1,100,true\n');
@@ -56,6 +58,9 @@ class FakeTransferClient extends CommandClient {
     String? deviceId,
     String rootId = 'inbound',
     String? conflictPolicy,
+    String? subPath,
+    void Function(int sentBytes, int totalBytes)? onSendProgress,
+    CancelToken? cancelToken,
   }) async {
     uploadCalls++;
     if (shouldThrowConflictOnUpload) {
@@ -177,7 +182,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Transferência de Arquivos'), findsOneWidget);
-      expect(find.text('Disponíveis para Download (PC Outbound)'), findsOneWidget);
+      expect(find.text('Disponíveis para Download (Pasta de saída)'), findsOneWidget);
       expect(find.text('relatorio_vendas.csv'), findsOneWidget);
       expect(find.textContaining('12.2 KB'), findsOneWidget);
       expect(find.byIcon(Icons.download), findsOneWidget);

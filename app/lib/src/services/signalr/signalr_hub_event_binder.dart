@@ -29,6 +29,7 @@ class SignalRHubEventBinder {
     required void Function(List<Object?>? arguments) onReceiveSharePush,
     required Future<bool> Function(List<Object?>? arguments)
     onReceiveClipboardUpdate,
+    Future<void> Function(List<Object?>? arguments)? onReceiveNotificationAction,
     int Function()? nowMs,
     Logger? logger,
   }) : _onReceiveSystemStats = onReceiveSystemStats,
@@ -48,6 +49,7 @@ class SignalRHubEventBinder {
        _onRingDevice = onRingDevice,
        _onReceiveSharePush = onReceiveSharePush,
        _onReceiveClipboardUpdate = onReceiveClipboardUpdate,
+       _onReceiveNotificationAction = onReceiveNotificationAction,
        _nowMs = nowMs ?? _defaultNowMs,
        _logger = logger ?? Logger('SignalRHubEventBinder');
 
@@ -71,6 +73,8 @@ class SignalRHubEventBinder {
   final void Function(List<Object?>? arguments) _onReceiveSharePush;
   final Future<bool> Function(List<Object?>? arguments)
   _onReceiveClipboardUpdate;
+  final Future<void> Function(List<Object?>? arguments)?
+  _onReceiveNotificationAction;
   final int Function() _nowMs;
   final Logger _logger;
 
@@ -248,5 +252,10 @@ class SignalRHubEventBinder {
     onEvent('ReceiveClipboardUpdate', (arguments) {
       unawaited(_onReceiveClipboardUpdate(arguments));
     });
+    if (_onReceiveNotificationAction != null) {
+      onEvent('ReceiveNotificationAction', (arguments) {
+        unawaited(_onReceiveNotificationAction(arguments));
+      });
+    }
   }
 }

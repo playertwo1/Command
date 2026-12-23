@@ -10,6 +10,7 @@ import 'package:command/src/stream_deck/widgets/profile_settings_dialog.dart';
 import 'package:command/src/stream_deck/widgets/starter_templates_sheet.dart';
 import 'package:command/src/stream_deck/widgets/connection_chip.dart';
 import 'package:command/src/stream_deck/widgets/pairing_qr_dialog.dart';
+import 'package:command/src/stream_deck/widgets/share_profile_dialog.dart';
 import 'package:command/src/stream_deck/widgets/share_push_dialog.dart';
 import 'package:command/src/stream_deck/backup/backup_buttons.dart';
 import 'package:command/src/stream_deck/layout/grid_placement.dart';
@@ -87,13 +88,50 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                             ? const Icon(Icons.folder_outlined, size: 18)
                             : null,
                         title: Text(profile.name),
-                        trailing: IconButton(
-                          icon: Icon(Icons.delete,
-                              size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                          tooltip: canDelete
-                              ? tr('Excluir perfil')
-                              : tr('Mantenha pelo menos um perfil principal.'),
-                          onPressed: canDelete ? () => _deleteProfile(profile) : null,
+                        trailing: PopupMenuButton<String>(
+                          tooltip: tr('Opções do perfil'),
+                          icon: Icon(
+                            Icons.more_vert,
+                            size: 20,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                          onSelected: (action) async {
+                            if (action == 'duplicate') {
+                              final copy = await widget.controller
+                                  .duplicateProfile(profile.id);
+                              if (!context.mounted) return;
+                              final msg = copy != null
+                                  ? tr('Perfil duplicado.')
+                                  : (widget.controller.actionFailure.value ??
+                                      tr('Não foi possível duplicar o perfil.'));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(msg)),
+                              );
+                            } else if (action == 'share') {
+                              await ShareProfileDialog.show(
+                                context,
+                                controller: widget.controller,
+                                profile: profile,
+                              );
+                            } else if (action == 'delete' && canDelete) {
+                              _deleteProfile(profile);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'duplicate',
+                              child: Text(tr('Duplicar perfil')),
+                            ),
+                            PopupMenuItem(
+                              value: 'share',
+                              child: Text(tr('Compartilhar perfil')),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              enabled: canDelete,
+                              child: Text(tr('Excluir perfil')),
+                            ),
+                          ],
                         ),
                         onTap: () => _guardDirty(() {
                           widget.controller.switchProfile(profile.id);
@@ -114,6 +152,26 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                     label: Text(tr('Novo perfil')),
                     style: ElevatedButton.styleFrom(
                       minimumSize: const Size(double.infinity, 40),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final imported = await ImportSharedProfileDialog.show(
+                        context,
+                        controller: widget.controller,
+                      );
+                      if (!context.mounted || imported == null) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(tr('Perfil importado.'))),
+                      );
+                    },
+                    icon: const Icon(Icons.qr_code_scanner, size: 18),
+                    label: Text(tr('Importar por código')),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 38),
                     ),
                   ),
                 ),

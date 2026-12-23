@@ -110,6 +110,12 @@ class CommandClient {
   Future<Map<String, dynamic>> sendMediaCommand(String id, String command) async => (await media.sendMediaCommand(id, command)).toJson();
   Future<Map<String, dynamic>> seekMediaSession(String id, double positionSeconds) async =>
       (await media.seekMediaSession(id, positionSeconds)).toJson();
+  Future<Map<String, dynamic>> setMediaShuffle(String id, bool enabled) async =>
+      (await media.setMediaShuffle(id, enabled)).toJson();
+  Future<Map<String, dynamic>> setMediaRepeat(String id, String mode) async =>
+      (await media.setMediaRepeat(id, mode)).toJson();
+  Future<Map<String, dynamic>> skipMediaSession(String id, double deltaSeconds) async =>
+      (await media.skipMediaSession(id, deltaSeconds)).toJson();
 
   // ---- StreamDeck ----
   Future<List<DeckProfile>> getProfiles() => streamDeck.getProfiles();
@@ -118,6 +124,11 @@ class CommandClient {
   Future<void> transferDeckButton({required bool duplicate, required DeckProfile source, required DeckProfile target, required String buttonId, required int row, required int column}) =>
       streamDeck.transferDeckButton(duplicate: duplicate, source: source, target: target, buttonId: buttonId, row: row, column: column);
   Future<void> deleteProfile(String id) => streamDeck.deleteProfile(id);
+  Future<DeckProfile> duplicateProfile(String id) => streamDeck.duplicateProfile(id);
+  Future<SharedProfileCode> encodeSharedProfile(String profileId) => streamDeck.encodeSharedProfile(profileId);
+  Future<SharedProfilePreview> previewSharedProfile(String code) => streamDeck.previewSharedProfile(code);
+  Future<DeckProfile> importSharedProfile(String code, {String? name}) => streamDeck.importSharedProfile(code, name: name);
+  Future<void> sendKeyEvent(String profileId, String buttonId, String state) => streamDeck.sendKeyEvent(profileId, buttonId, state);
   Future<List<DeckProfile>> reorderProfiles(List<String> profileIds) => streamDeck.reorderProfiles(profileIds);
   Future<void> executeDeckAction(String type, Map<String, String> parameters) => streamDeck.executeDeckAction(type, parameters);
   Future<void> pressButton(String profileId, String buttonId, {String gesture = 'tap', bool confirmed = false}) =>
@@ -177,10 +188,16 @@ class CommandClient {
   Future<List<TransferItem>> listOutboundTransfers({String? deviceId}) => transfers.listOutboundTransfers(deviceId: deviceId);
   Future<DirectoryBrowseResult> browseDirectory(String rootId, {String? subPath, String? deviceId}) =>
       transfers.browseDirectory(rootId, subPath: subPath, deviceId: deviceId);
-  Future<FileDownloadData> downloadNestedFile(String relativePath, {String rootId = 'outbound', String? deviceId, int? offset, int? length}) =>
-      transfers.downloadNestedFile(relativePath, rootId: rootId, deviceId: deviceId, offset: offset, length: length);
-  Future<FileDownloadData> downloadOutboundFile(String fileName, {String? deviceId, int? offset, int? length}) =>
-      transfers.downloadOutboundFile(fileName, deviceId: deviceId, offset: offset, length: length);
+  Future<FileDownloadData> downloadNestedFile(String relativePath, {String rootId = 'outbound', String? deviceId, int? offset, int? length, void Function(int receivedBytes, int totalBytes)? onReceiveProgress, CancelToken? cancelToken}) =>
+      transfers.downloadNestedFile(relativePath, rootId: rootId, deviceId: deviceId, offset: offset, length: length, onReceiveProgress: onReceiveProgress, cancelToken: cancelToken);
+  Future<FileDownloadData> downloadOutboundFile(String fileName, {String? deviceId, int? offset, int? length, void Function(int receivedBytes, int totalBytes)? onReceiveProgress, CancelToken? cancelToken}) =>
+      transfers.downloadOutboundFile(fileName, deviceId: deviceId, offset: offset, length: length, onReceiveProgress: onReceiveProgress, cancelToken: cancelToken);
+  Future<DirectoryBrowseItem> createDirectory(String rootId, {String? subPath, required String name, String? deviceId}) =>
+      transfers.createDirectory(rootId, subPath: subPath, name: name, deviceId: deviceId);
+  Future<DirectoryBrowseItem> renameItem(String rootId, {required String relativePath, required String newName, String? deviceId}) =>
+      transfers.renameItem(rootId, relativePath: relativePath, newName: newName, deviceId: deviceId);
+  Future<void> deleteItem(String rootId, {required String relativePath, String? deviceId}) =>
+      transfers.deleteItem(rootId, relativePath: relativePath, deviceId: deviceId);
   Future<SharePushPayload> pushShareToPhone({
     required String kind,
     String? filePath,
@@ -200,17 +217,17 @@ class CommandClient {
   Future<FileDownloadData> downloadPushedFile(String token, {String? fileName, String? deviceId}) =>
       transfers.downloadPushedFile(token, fileName: fileName, deviceId: deviceId);
   Future<List<DestinationFolder>> listDestinations() => transfers.listDestinations();
-  Future<UploadTransferResult> uploadInboundFile({required String fileName, required Uint8List bytes, String? expectedSha256, String? requestId, String? deviceId, String rootId = 'inbound', String? conflictPolicy}) =>
-      transfers.uploadInboundFile(fileName: fileName, bytes: bytes, expectedSha256: expectedSha256, requestId: requestId, deviceId: deviceId, rootId: rootId, conflictPolicy: conflictPolicy);
-  Future<ResumableUploadStatus> getResumableUploadStatus({required String uploadId, required String fileName, String? rootId, String? deviceId}) =>
-      transfers.getResumableUploadStatus(uploadId: uploadId, fileName: fileName, rootId: rootId, deviceId: deviceId);
-  Future<ChunkUploadResponse> uploadChunk({required String uploadId, required String fileName, required int offset, required int totalSize, required bool isLastChunk, required Uint8List chunkBytes, String? expectedSha256, String? rootId, String? requestId, String? deviceId}) =>
-      transfers.uploadChunk(uploadId: uploadId, fileName: fileName, offset: offset, totalSize: totalSize, isLastChunk: isLastChunk, chunkBytes: chunkBytes, expectedSha256: expectedSha256, rootId: rootId, requestId: requestId, deviceId: deviceId);
-  Future<ChunkUploadResponse> uploadStream({required String sessionId, required String deviceId, required String fileName, required int length, required Stream<List<int>> Function(int start, int end) openRead, required String rootId, required CancelToken cancelToken, int confirmedOffset = 0, String? conflictPolicy, void Function(int confirmed)? onProgress, void Function(UploadPhase phase)? onPhase}) =>
-      transfers.uploadStream(sessionId: sessionId, deviceId: deviceId, fileName: fileName, length: length, openRead: openRead, rootId: rootId, cancelToken: cancelToken, confirmedOffset: confirmedOffset, conflictPolicy: conflictPolicy, onProgress: onProgress, onPhase: onPhase);
+  Future<UploadTransferResult> uploadInboundFile({required String fileName, required Uint8List bytes, String? expectedSha256, String? requestId, String? deviceId, String rootId = 'inbound', String? conflictPolicy, String? subPath, void Function(int sentBytes, int totalBytes)? onSendProgress, CancelToken? cancelToken}) =>
+      transfers.uploadInboundFile(fileName: fileName, bytes: bytes, expectedSha256: expectedSha256, requestId: requestId, deviceId: deviceId, rootId: rootId, conflictPolicy: conflictPolicy, subPath: subPath, onSendProgress: onSendProgress, cancelToken: cancelToken);
+  Future<ResumableUploadStatus> getResumableUploadStatus({required String uploadId, required String fileName, String? rootId, String? deviceId, String? subPath}) =>
+      transfers.getResumableUploadStatus(uploadId: uploadId, fileName: fileName, rootId: rootId, deviceId: deviceId, subPath: subPath);
+  Future<ChunkUploadResponse> uploadChunk({required String uploadId, required String fileName, required int offset, required int totalSize, required bool isLastChunk, required Uint8List chunkBytes, String? expectedSha256, String? rootId, String? requestId, String? deviceId, String? subPath, void Function(int sentBytes, int totalBytes)? onSendProgress, CancelToken? cancelToken}) =>
+      transfers.uploadChunk(uploadId: uploadId, fileName: fileName, offset: offset, totalSize: totalSize, isLastChunk: isLastChunk, chunkBytes: chunkBytes, expectedSha256: expectedSha256, rootId: rootId, requestId: requestId, deviceId: deviceId, subPath: subPath, onSendProgress: onSendProgress, cancelToken: cancelToken);
+  Future<ChunkUploadResponse> uploadStream({required String sessionId, required String deviceId, required String fileName, required int length, required Stream<List<int>> Function(int start, int end) openRead, required String rootId, required CancelToken cancelToken, int confirmedOffset = 0, String? conflictPolicy, String? subPath, void Function(int confirmed)? onProgress, void Function(UploadPhase phase)? onPhase}) =>
+      transfers.uploadStream(sessionId: sessionId, deviceId: deviceId, fileName: fileName, length: length, openRead: openRead, rootId: rootId, cancelToken: cancelToken, confirmedOffset: confirmedOffset, conflictPolicy: conflictPolicy, subPath: subPath, onProgress: onProgress, onPhase: onPhase);
   Future<void> cancelStreamUpload(String sessionId, String deviceId) => transfers.cancelStreamUpload(sessionId, deviceId);
-  Future<ChunkUploadResponse> uploadFileResumable({required String fileName, required Uint8List bytes, String? uploadId, int chunkSize = 4 * 1024 * 1024, void Function(int sentBytes, int totalBytes)? onProgress, String? expectedSha256, String? rootId, String? requestId, String? deviceId}) =>
-      transfers.uploadFileResumable(fileName: fileName, bytes: bytes, uploadId: uploadId, chunkSize: chunkSize, onProgress: onProgress, expectedSha256: expectedSha256, rootId: rootId, requestId: requestId, deviceId: deviceId);
+  Future<ChunkUploadResponse> uploadFileResumable({required String fileName, required Uint8List bytes, String? uploadId, int chunkSize = 4 * 1024 * 1024, void Function(int sentBytes, int totalBytes)? onProgress, String? expectedSha256, String? rootId, String? requestId, String? deviceId, String? subPath, CancelToken? cancelToken}) =>
+      transfers.uploadFileResumable(fileName: fileName, bytes: bytes, uploadId: uploadId, chunkSize: chunkSize, onProgress: onProgress, expectedSha256: expectedSha256, rootId: rootId, requestId: requestId, deviceId: deviceId, subPath: subPath, cancelToken: cancelToken);
 
   // ---- Diagnostics ----
   Future<List<WindowsServiceItem>> getServices({List<String>? names}) => diagnostics.getServices(names: names);

@@ -4,6 +4,7 @@ import 'package:command/core/command_client/models/display_models.dart';
 import 'package:command/core/command_client/pinned_tls_client.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../home/friendly_pc_error.dart';
 import 'screen_coordinate_mapper.dart';
@@ -36,6 +37,7 @@ class DesktopStreamControlState {
     required this.displayId,
     required this.displays,
     required this.hasFrame,
+    this.audioEnabled = false,
   });
 
   final bool isPlaying;
@@ -44,6 +46,7 @@ class DesktopStreamControlState {
   final String? displayId;
   final List<DisplayInfo> displays;
   final bool hasFrame;
+  final bool audioEnabled;
 
   @override
   bool operator ==(Object other) {
@@ -54,6 +57,7 @@ class DesktopStreamControlState {
         other.preset == preset &&
         other.displayId == displayId &&
         other.hasFrame == hasFrame &&
+        other.audioEnabled == audioEnabled &&
         listEquals(other.displays, displays);
   }
 
@@ -64,6 +68,7 @@ class DesktopStreamControlState {
     preset,
     displayId,
     hasFrame,
+    audioEnabled,
     Object.hashAll(displays),
   );
 }
@@ -159,9 +164,16 @@ class DesktopStreamController extends ChangeNotifier {
     _renderedFps = _recordWindowSample(_renderedTimesMs);
   }
 
+  static const _audioChannel = MethodChannel('command/pc_audio_stream');
+
   http.Client? _httpClient;
   StreamSubscription<List<int>>? _subscription;
   bool _isPlaying = false;
+  bool _audioEnabled = false;
+  String? _lastBaseUrl;
+  String? _lastApiKey;
+  String? _lastBearerToken;
+  String? _lastCertificatePin;
   Uint8List? _latestFrame;
   String? _errorMessage;
   int _fps = 0;
@@ -171,6 +183,7 @@ class DesktopStreamController extends ChangeNotifier {
   List<DisplayInfo> _displays = const [];
 
   bool get isPlaying => _isPlaying;
+  bool get audioEnabled => _audioEnabled;
   Uint8List? get latestFrame => _latestFrame;
   String? get errorMessage => _errorMessage;
   int get fps => _fps;
@@ -203,6 +216,62 @@ class DesktopStreamController extends ChangeNotifier {
       _displayId = DisplayInfo.resolveActive(_displays, null)?.id;
     }
     notifyListeners();
+  }
+
+  static String buildAudioWebSocketUrl(String baseUrl) {
+    final cleanBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final wsBase = cleanBase
+        .replaceFirst(RegExp(r'^https://', caseSensitive: false), 'wss://')
+        .replaceFirst(RegExp(r'^http://', caseSensitive: false), 'ws://');
+    return '$wsBase/api/stream/audio';
+  }
+
+  Future<void> setAudioEnabled(
+    bool enabled, {
+    String? baseUrl,
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+  }) async {
+    if (_isDisposed) return;
+    final effectiveBaseUrl = baseUrl ?? _lastBaseUrl;
+    if (!enabled) {
+      _audioEnabled = false;
+      notifyListeners();
+      await _stopAudioNative();
+      return;
+    }
+    if (effectiveBaseUrl == null || effectiveBaseUrl.isEmpty) {
+      return;
+    }
+    _audioEnabled = true;
+    notifyListeners();
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    try {
+      await _audioChannel.invokeMethod('start', {
+        'url': buildAudioWebSocketUrl(effectiveBaseUrl),
+        'apiKey': apiKey ?? _lastApiKey,
+        'bearerToken': bearerToken ?? _lastBearerToken,
+        'certificatePin': certificatePin ?? _lastCertificatePin,
+      });
+    } on MissingPluginException {
+      // Ignored in tests / non-Android runtimes.
+    } catch (e) {
+      _audioEnabled = false;
+      _errorMessage = friendlyPcError(e);
+      notifyListeners();
+    }
+  }
+
+  Future<void> _stopAudioNative() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _audioChannel.invokeMethod('stop');
+    } on MissingPluginException {
+      // Ignored in tests.
+    } catch (_) {}
   }
 
   @visibleForTesting
@@ -256,6 +325,10 @@ class DesktopStreamController extends ChangeNotifier {
     if (_isDisposed || generation != _generation) return;
 
     _isPlaying = true;
+    _lastBaseUrl = baseUrl;
+    _lastApiKey = apiKey;
+    _lastBearerToken = bearerToken;
+    _lastCertificatePin = certificatePin;
     _errorMessage = null;
     _fps = 0;
     _setFps(0);
@@ -435,6 +508,7 @@ class DesktopStreamController extends ChangeNotifier {
       displayId: _displayId,
       displays: List<DisplayInfo>.unmodifiable(_displays),
       hasFrame: _frameNotifier.value.hasFrame,
+      audioEnabled: _audioEnabled,
     );
   }
 
@@ -451,6 +525,8 @@ class DesktopStreamController extends ChangeNotifier {
   Future<void> stop() async {
     _generation++;
     _isPlaying = false;
+    final wasAudioEnabled = _audioEnabled;
+    _audioEnabled = false;
     _latestFrame = null;
     _lastRenderedImage = null;
     _fps = 0;
@@ -467,6 +543,9 @@ class DesktopStreamController extends ChangeNotifier {
     _httpClient = null;
     final cancelling = subscription?.cancel();
     client?.close();
+    if (wasAudioEnabled) {
+      unawaited(_stopAudioNative());
+    }
     notifyListeners();
     await cancelling;
   }

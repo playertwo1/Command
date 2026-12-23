@@ -28,7 +28,8 @@ namespace Command.Services
             string? expectedSha256,
             string requestingDeviceId,
             string? requestId = null,
-            string? conflictPolicy = null);
+            string? conflictPolicy = null,
+            string? subPath = null);
 
         Task<ChunkUploadResult> UploadChunkAsync(
             string uploadId,
@@ -41,9 +42,10 @@ namespace Command.Services
             string? expectedSha256,
             string requestingDeviceId,
             string? requestId = null,
-            string? conflictPolicy = null);
+            string? conflictPolicy = null,
+            string? subPath = null);
 
-        ResumableUploadStatusResult GetUploadStatus(string uploadId, string rootId, string fileName);
+        ResumableUploadStatusResult GetUploadStatus(string uploadId, string rootId, string fileName, string? subPath = null);
 
         int CleanOrphanedParts(TimeSpan? olderThan = null);
 
@@ -56,6 +58,12 @@ namespace Command.Services
             CancellationToken cancellationToken = default);
 
         DirectoryBrowseResult BrowseDirectory(string rootId, string? subPath, string requestingDeviceId);
+
+        FileManagementResult CreateDirectory(string rootId, string? parentSubPath, string folderName, string requestingDeviceId);
+
+        FileManagementResult RenameItem(string rootId, string relativePath, string newName, string requestingDeviceId);
+
+        FileManagementResult DeleteItem(string rootId, string relativePath, string requestingDeviceId);
 
         Task<PushTokenRegistrationResult> RegisterPushedFileAsync(
             string localFilePath,

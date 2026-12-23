@@ -17,6 +17,7 @@ import 'package:command/src/services/signalr/signalr_telemetry_store.dart';
 import 'package:command/src/services/signalr/signalr_tuya_state_merger.dart';
 import 'package:command/src/services/signalr/telemetry_models.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:signalr_netcore/iretry_policy.dart';
 import 'package:signalr_netcore/signalr_client.dart';
@@ -139,6 +140,7 @@ class SignalRService {
     onRingDevice: handleRingDevice,
     onReceiveSharePush: handleReceiveSharePush,
     onReceiveClipboardUpdate: handleReceiveClipboardUpdate,
+    onReceiveNotificationAction: handleReceiveNotificationAction,
     logger: _logger,
   );
 
@@ -219,6 +221,53 @@ class SignalRService {
   @visibleForTesting
   Future<bool> handleReceiveClipboardUpdate(List<Object?>? arguments) =>
       _clipboardSyncBridge.handleReceiveClipboardUpdate(arguments);
+
+  static const MethodChannel _notificationMirrorChannel =
+      MethodChannel('command/notification_mirror');
+
+  @visibleForTesting
+  Future<void> handleReceiveNotificationAction(List<Object?>? arguments) async {
+    if (arguments == null || arguments.isEmpty || arguments[0] is! Map) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final payload = Map<String, dynamic>.from(arguments[0] as Map);
+    final key = payload['notificationKey']?.toString().trim() ?? '';
+    final actionType = payload['actionType']?.toString().trim() ?? '';
+    if (key.isEmpty || actionType.isEmpty) return;
+
+    try {
+      switch (actionType) {
+        case 'dismiss':
+          await _notificationMirrorChannel.invokeMethod<bool>(
+            'dismissNotification',
+            {'notificationKey': key},
+          );
+          break;
+        case 'reply':
+          final replyText = payload['replyText']?.toString().trim() ?? '';
+          if (replyText.isNotEmpty) {
+            await _notificationMirrorChannel.invokeMethod<bool>(
+              'replyNotification',
+              {'notificationKey': key, 'replyText': replyText},
+            );
+          }
+          break;
+        case 'action':
+          final rawIdx = payload['actionIndex'];
+          final idx = rawIdx is num ? rawIdx.toInt() : -1;
+          if (idx >= 0) {
+            await _notificationMirrorChannel.invokeMethod<bool>(
+              'triggerNotificationAction',
+              {'notificationKey': key, 'actionIndex': idx},
+            );
+          }
+          break;
+      }
+    } on MissingPluginException {
+      // Ignored in tests or non-Android environments.
+    } catch (_) {
+      // Never log replyText or notification content.
+    }
+  }
 
   bool get _isHubConnected =>
       _isConnectedOverride?.call() ?? (_hubConnection?.state == HubConnectionState.Connected);
@@ -482,6 +531,28 @@ class SignalRService {
       if (_stopped || !identical(_hubConnection, conn)) return;
       _onHubConnected('SignalR reconectado');
     });
+  }
+
+  Future<bool> holdKey(String profileId, String buttonId) async {
+    if (!_isHubConnected) return false;
+    try {
+      await _invokeHub('HoldKey', [profileId, buttonId]);
+      return true;
+    } catch (e) {
+      _logger.warning('HoldKey failed: $e');
+      return false;
+    }
+  }
+
+  Future<bool> releaseKey(String profileId, String buttonId) async {
+    if (!_isHubConnected) return false;
+    try {
+      await _invokeHub('ReleaseKey', [profileId, buttonId]);
+      return true;
+    } catch (e) {
+      _logger.warning('ReleaseKey failed: $e');
+      return false;
+    }
   }
 
   Future<void> updateUrl(

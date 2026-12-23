@@ -35,6 +35,19 @@ namespace Command.Controllers
             };
         }
 
+        [HttpPost("dismiss")]
+        public ActionResult Dismiss([FromBody] MirroredNotificationDismissRequest? request)
+        {
+            var sourceId = User?.FindFirst("device_id")?.Value ?? "api_key";
+            if (request is null || string.IsNullOrWhiteSpace(request.NotificationKey))
+            {
+                return BadRequest(new { dismissed = false, reason = "notificationKey is required." });
+            }
+
+            var dismissed = _mirrorService.DismissFromPhone(request.NotificationKey, sourceId);
+            return Ok(new { dismissed });
+        }
+
         [HttpGet("mirror/status")]
         public ActionResult<NotificationMirrorStateDto> GetStatus()
         {

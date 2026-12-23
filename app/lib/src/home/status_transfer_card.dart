@@ -1,6 +1,8 @@
 import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'pc_overview_controller.dart';
+
 /// Card for restricted outbound downloads and inbound file uploads.
 class StatusTransferCard extends StatelessWidget {
   final String? targetPcName;
@@ -8,10 +10,12 @@ class StatusTransferCard extends StatelessWidget {
   final bool loading;
   final String? error;
   final Set<String> pendingDownloads;
+  final Map<String, DownloadProgressInfo> downloadProgress;
   final bool uploadingInbound;
   final VoidCallback onOpenRemoteFileManager;
   final VoidCallback onRefresh;
   final void Function(TransferItem file) onDownloadFile;
+  final void Function(String fileName)? onCancelDownload;
   final VoidCallback onPickAndSendFile;
 
   const StatusTransferCard({
@@ -21,12 +25,25 @@ class StatusTransferCard extends StatelessWidget {
     required this.loading,
     required this.error,
     required this.pendingDownloads,
+    this.downloadProgress = const {},
     required this.uploadingInbound,
     required this.onOpenRemoteFileManager,
     required this.onRefresh,
     required this.onDownloadFile,
+    this.onCancelDownload,
     required this.onPickAndSendFile,
   });
+
+  static String _formatSpeed(double? bps) {
+    if (bps == null || bps <= 0) return '';
+    if (bps >= 1024 * 1024) {
+      return '${(bps / (1024 * 1024)).toStringAsFixed(1)} MB/s';
+    }
+    if (bps >= 1024) {
+      return '${(bps / 1024).toStringAsFixed(0)} KB/s';
+    }
+    return '${bps.round()} B/s';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +106,7 @@ class StatusTransferCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               tr(
-                'Pastas restritas: outbound (PC ➔ Celular) & inbound (Celular ➔ PC)',
+                'Pastas restritas: Pasta de saída (PC ➔ Celular) & Pasta de entrada (Celular ➔ PC)',
               ),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -140,7 +157,7 @@ class StatusTransferCard extends StatelessWidget {
             ],
 
             Text(
-              tr('Disponíveis para Download (PC Outbound)'),
+              tr('Disponíveis para Download (Pasta de saída)'),
               style: theme.textTheme.labelMedium?.copyWith(
                 color: theme.colorScheme.primary,
                 fontWeight: FontWeight.w600,
@@ -157,7 +174,7 @@ class StatusTransferCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  tr('Nenhum arquivo disponível na pasta outbound do PC.'),
+                  tr('Nenhum arquivo disponível na pasta de saída do PC.'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -175,6 +192,10 @@ class StatusTransferCard extends StatelessWidget {
                   final isDownloading = pendingDownloads.contains(
                     file.fileName,
                   );
+                  final progress = downloadProgress[file.fileName];
+                  final pct = progress?.percent;
+                  final speed = _formatSpeed(progress?.bytesPerSecond);
+
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
                     dense: true,
@@ -198,40 +219,71 @@ class StatusTransferCard extends StatelessWidget {
                         fontSize: 13,
                       ),
                     ),
-                    subtitle: Text(
-                      '${file.formattedSize} · SHA: ${file.checksumSha256.length > 8 ? file.checksumSha256.substring(0, 8) : file.checksumSha256}...',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    trailing: SizedBox(
-                      height: 32,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        icon: isDownloading
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                    subtitle: isDownloading
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 4),
+                              LinearProgressIndicator(
+                                value: progress?.fraction,
+                                minHeight: 4,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                [
+                                  if (pct != null) '$pct%',
+                                  if (speed.isNotEmpty) speed,
+                                  if (pct == null && speed.isEmpty)
+                                    tr('Baixando...'),
+                                ].join(' · '),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: theme.colorScheme.onSurfaceVariant,
                                 ),
-                              )
-                            : const Icon(Icons.download, size: 16),
-                        label: Text(
-                          isDownloading ? tr('Baixando...') : tr('Baixar'),
-                        ),
-                        onPressed: isDownloading
-                            ? null
-                            : () => onDownloadFile(file),
-                      ),
-                    ),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            '${file.formattedSize} · SHA: ${file.checksumSha256.length > 8 ? file.checksumSha256.substring(0, 8) : file.checksumSha256}...',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                    trailing: isDownloading && onCancelDownload != null
+                        ? IconButton(
+                            icon: const Icon(Icons.close, size: 18),
+                            tooltip: tr('Cancelar download'),
+                            onPressed: () => onCancelDownload!(file.fileName),
+                          )
+                        : SizedBox(
+                            height: 32,
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              icon: isDownloading
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.download, size: 16),
+                              label: Text(
+                                isDownloading ? tr('Baixando...') : tr('Baixar'),
+                              ),
+                              onPressed: isDownloading
+                                  ? null
+                                  : () => onDownloadFile(file),
+                            ),
+                          ),
                   );
                 },
               ),

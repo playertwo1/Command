@@ -56,4 +56,34 @@ class MediaClient {
     );
     return MediaCommandResult.fromJson(response.data);
   }
+
+  /// Altera o estado de reprodução aleatória (shuffle) da sessão.
+  Future<MediaCommandResult> setMediaShuffle(String id, bool enabled) async {
+    final response = await _transport.dio.post(
+      '/api/v1/Media/sessions/$id/shuffle',
+      data: {'enabled': enabled},
+    );
+    return MediaCommandResult.fromJson(response.data);
+  }
+
+  /// Altera o modo de repetição ('None', 'List' ou 'Track') da sessão.
+  Future<MediaCommandResult> setMediaRepeat(String id, String mode) async {
+    final response = await _transport.dio.post(
+      '/api/v1/Media/sessions/$id/repeat',
+      data: {'mode': mode},
+    );
+    return MediaCommandResult.fromJson(response.data);
+  }
+
+  /// Avança ou retrocede relativamente em segundos na sessão.
+  Future<MediaCommandResult> skipMediaSession(
+    String id,
+    double deltaSeconds,
+  ) async {
+    final response = await _transport.dio.post(
+      '/api/v1/Media/sessions/$id/skip',
+      data: {'deltaSeconds': deltaSeconds},
+    );
+    return MediaCommandResult.fromJson(response.data);
+  }
 }

@@ -20,12 +20,18 @@ class MediaControlWidget extends StatefulWidget {
   final MediaSession session;
   final ValueChanged<String> onCommand;
   final ValueChanged<double>? onSeek;
+  final ValueChanged<bool>? onToggleShuffle;
+  final ValueChanged<String>? onCycleRepeat;
+  final ValueChanged<double>? onSkipRelative;
 
   const MediaControlWidget({
     super.key,
     required this.session,
     required this.onCommand,
     this.onSeek,
+    this.onToggleShuffle,
+    this.onCycleRepeat,
+    this.onSkipRelative,
   });
 
   @override
@@ -360,18 +366,51 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
             ),
             const SizedBox(height: 4),
             // Media control buttons
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
               children: [
+                if (widget.onToggleShuffle != null)
+                  AccessibleIconButton(
+                    key: const Key('media-shuffle-button'),
+                    icon: Icon(
+                      Icons.shuffle,
+                      color: widget.session.isShuffleActive == true
+                          ? theme.colorScheme.primary
+                          : null,
+                    ),
+                    tooltip: widget.session.isShuffleActive == true
+                        ? tr('Desativar aleatório')
+                        : tr('Ativar aleatório'),
+                    toggled: widget.session.isShuffleActive == true,
+                    onPressed: !widget.session.ambiguous &&
+                            widget.session.canShuffle
+                        ? () => widget.onToggleShuffle!(
+                              !(widget.session.isShuffleActive ?? false),
+                            )
+                        : null,
+                    iconSize: 24,
+                  ),
+                if (widget.onSkipRelative != null)
+                  AccessibleIconButton(
+                    key: const Key('media-skip-back-10-button'),
+                    icon: const Icon(Icons.replay_10),
+                    tooltip: tr('Retroceder 10 segundos'),
+                    onPressed: canSeek
+                        ? () => widget.onSkipRelative!(-10.0)
+                        : null,
+                    iconSize: 28,
+                  ),
                 AccessibleIconButton(
                   icon: const Icon(Icons.skip_previous),
                   tooltip: tr('Faixa anterior'),
                   onPressed: !widget.session.ambiguous && widget.session.canGoPrevious
                       ? () => widget.onCommand('previous')
                       : null,
-                  iconSize: 48,
+                  iconSize: 40,
                 ),
-                const SizedBox(width: 16),
                 AccessibleIconButton(
                   icon: Icon(
                     isPlaying ? Icons.pause : Icons.play_arrow,
@@ -383,15 +422,47 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
                       : null,
                   iconSize: 48,
                 ),
-                const SizedBox(width: 16),
                 AccessibleIconButton(
                   icon: const Icon(Icons.skip_next),
                   tooltip: tr('Próxima faixa'),
                   onPressed: !widget.session.ambiguous && widget.session.canGoNext
                       ? () => widget.onCommand('next')
                       : null,
-                  iconSize: 48,
+                  iconSize: 40,
                 ),
+                if (widget.onSkipRelative != null)
+                  AccessibleIconButton(
+                    key: const Key('media-skip-forward-10-button'),
+                    icon: const Icon(Icons.forward_10),
+                    tooltip: tr('Avançar 10 segundos'),
+                    onPressed: canSeek
+                        ? () => widget.onSkipRelative!(10.0)
+                        : null,
+                    iconSize: 28,
+                  ),
+                if (widget.onCycleRepeat != null)
+                  AccessibleIconButton(
+                    key: const Key('media-repeat-button'),
+                    icon: Icon(
+                      widget.session.repeatMode?.toLowerCase() == 'track'
+                          ? Icons.repeat_one
+                          : Icons.repeat,
+                      color: widget.session.repeatMode != null &&
+                              widget.session.repeatMode!.toLowerCase() != 'none'
+                          ? theme.colorScheme.primary
+                          : null,
+                    ),
+                    tooltip: _repeatTooltip(widget.session.repeatMode),
+                    toggled: widget.session.repeatMode != null &&
+                        widget.session.repeatMode!.toLowerCase() != 'none',
+                    onPressed: !widget.session.ambiguous &&
+                            widget.session.canRepeat
+                        ? () => widget.onCycleRepeat!(
+                              _nextRepeatMode(widget.session.repeatMode),
+                            )
+                        : null,
+                    iconSize: 24,
+                  ),
               ],
             ),
           ],
@@ -399,6 +470,20 @@ class _MediaControlWidgetState extends State<MediaControlWidget> {
       ),
     );
   }
+
+  static String _nextRepeatMode(String? current) =>
+      switch (current?.toLowerCase()) {
+        'list' => 'Track',
+        'track' => 'None',
+        _ => 'List',
+      };
+
+  static String _repeatTooltip(String? current) =>
+      switch (current?.toLowerCase()) {
+        'list' => tr('Repetir lista'),
+        'track' => tr('Repetir faixa'),
+        _ => tr('Repetição desativada'),
+      };
 
   Widget _buildAlbumArt() {
     Widget fallback(BuildContext context) => Container(

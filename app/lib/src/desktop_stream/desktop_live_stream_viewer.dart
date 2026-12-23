@@ -57,6 +57,18 @@ class DesktopLiveStreamViewer extends StatelessWidget {
     }
   }
 
+  void _handleToggleAudio(bool enabled) {
+    unawaited(
+      controller.setAudioEnabled(
+        enabled,
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+        bearerToken: client?.bearerToken,
+        certificatePin: client?.certificatePin,
+      ),
+    );
+  }
+
   void _openFullscreen(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -99,6 +111,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
               onSelectDisplay: _handleSelectDisplay,
               onSelectPreset: _handleSelectPreset,
               onOpenFullscreen: () => _openFullscreen(context),
+              onToggleAudio: _handleToggleAudio,
             ),
             const SizedBox(height: 6),
             Text(
@@ -136,6 +149,7 @@ class _LiveStreamCardHeader extends StatelessWidget {
     required this.onSelectDisplay,
     required this.onSelectPreset,
     required this.onOpenFullscreen,
+    required this.onToggleAudio,
   });
 
   final DesktopStreamController controller;
@@ -146,6 +160,7 @@ class _LiveStreamCardHeader extends StatelessWidget {
   final ValueChanged<DisplayInfo> onSelectDisplay;
   final ValueChanged<StreamQualityPreset> onSelectPreset;
   final VoidCallback onOpenFullscreen;
+  final ValueChanged<bool> onToggleAudio;
 
   @override
   Widget build(BuildContext context) {
@@ -280,6 +295,27 @@ class _LiveStreamCardHeader extends StatelessWidget {
           },
         );
 
+        final audioToggleButton =
+            ValueListenableBuilder<DesktopStreamControlState>(
+          valueListenable: controller.controlStateListenable,
+          builder: (context, state, _) {
+            if (!state.isPlaying) return const SizedBox.shrink();
+            final enabled = state.audioEnabled;
+            return IconButton(
+              key: const Key('live-stream-audio-toggle'),
+              icon: Icon(
+                enabled ? Icons.volume_up : Icons.volume_off,
+                size: 20,
+                color: enabled ? primary : null,
+              ),
+              tooltip: enabled
+                  ? tr('Silenciar áudio do PC')
+                  : tr('Ouvir áudio do PC'),
+              onPressed: () => onToggleAudio(!enabled),
+            );
+          },
+        );
+
         final fullscreenButton = IconButton(
           icon: const Icon(Icons.fullscreen, size: 22),
           tooltip: tr('Tela Cheia com Toque'),
@@ -295,6 +331,7 @@ class _LiveStreamCardHeader extends StatelessWidget {
                 children: [
                   Expanded(child: titleRow),
                   const SizedBox(width: 8),
+                  audioToggleButton,
                   fullscreenButton,
                 ],
               ),
@@ -321,6 +358,7 @@ class _LiveStreamCardHeader extends StatelessWidget {
               children: [
                 fpsBadge,
                 displaySelector,
+                audioToggleButton,
                 qualityMenu,
                 fullscreenButton,
               ],

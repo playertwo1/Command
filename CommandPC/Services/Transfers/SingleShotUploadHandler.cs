@@ -30,7 +30,8 @@ namespace Command.Services.Transfers
             string? expectedSha256,
             string requestingDeviceId,
             string? requestId = null,
-            string? conflictPolicy = null)
+            string? conflictPolicy = null,
+            string? subPath = null)
         {
             var root = _resolveUploadRoot(rootId);
             if (root == null)
@@ -40,6 +41,22 @@ namespace Command.Services.Transfers
                     Success = false,
                     ErrorCode = "INVALID_ROOT",
                     ErrorMessage = "Destino de upload inválido ou inexistente."
+                };
+            }
+
+            if (!TransferPathPolicy.TryResolveSubDirectory(
+                    root,
+                    subPath,
+                    out var targetDir,
+                    out _,
+                    out var subErrorCode,
+                    out var subErrorMessage))
+            {
+                return new UploadTransferResult
+                {
+                    Success = false,
+                    ErrorCode = subErrorCode,
+                    ErrorMessage = subErrorMessage
                 };
             }
 
@@ -55,7 +72,7 @@ namespace Command.Services.Transfers
             }
 
             string cleanName = validation.CleanFileName;
-            string targetPath = Path.Combine(root, cleanName);
+            string targetPath = Path.Combine(targetDir, cleanName);
 
             // Revalida confinamento do caminho canônico
             if (!TransferPathPolicy.IsPathWithinDirectory(targetPath, root))
@@ -79,7 +96,7 @@ namespace Command.Services.Transfers
                 };
             }
 
-            string tmpPath = Path.Combine(root, $"{cleanName}.{Guid.NewGuid():N}.tmp");
+            string tmpPath = Path.Combine(targetDir, $"{cleanName}.{Guid.NewGuid():N}.tmp");
             long totalBytes = 0;
             string computedSha256 = string.Empty;
 

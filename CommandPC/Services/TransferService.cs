@@ -21,7 +21,7 @@ namespace Command.Services
         /// digest do temporário. Sem <c>LateDigest</c> vale o contrato anterior (SHA-256 obrigatório na preparação).
         /// </summary>
         public sealed record UploadMetadata(string RootId, string FileName, long TotalSize, string? Sha256,
-            string? ConflictPolicy = null, long ConfirmedOffset = 0, bool LateDigest = false);
+            string? ConflictPolicy = null, long ConfirmedOffset = 0, bool LateDigest = false, string? SubPath = null);
 
         private readonly string _inboundRoot;
         private readonly string _outboundRoot;
@@ -35,6 +35,7 @@ namespace Command.Services
         private readonly LegacyChunkUploadHandler _legacyChunkUploads;
         private readonly OutboundFileHandler _outboundFiles;
         private readonly SingleShotUploadHandler _singleShotUploads;
+        private readonly FileManagementHandler _fileManagement;
 
         public TransferService(
             IJobHistoryService jobHistoryService,
@@ -63,6 +64,7 @@ namespace Command.Services
             _legacyChunkUploads = new LegacyChunkUploadHandler(ResolveUploadRoot, _jobHistoryService, _logger);
             _outboundFiles = new OutboundFileHandler(_outboundRoot, rootId => ResolveAuthorizedRoot(rootId), _hashCache, _jobHistoryService);
             _singleShotUploads = new SingleShotUploadHandler(ResolveUploadRoot, _jobHistoryService, _logger);
+            _fileManagement = new FileManagementHandler(ResolveUploadRoot, _jobHistoryService, _logger);
 
             TransferPathPolicy.EnsureDirectoryExists(_inboundRoot);
             TransferPathPolicy.EnsureDirectoryExists(_outboundRoot);
@@ -119,7 +121,8 @@ namespace Command.Services
             string? expectedSha256,
             string requestingDeviceId,
             string? requestId = null,
-            string? conflictPolicy = null) =>
+            string? conflictPolicy = null,
+            string? subPath = null) =>
             _singleShotUploads.UploadFileAsync(
                 rootId,
                 fileName,
@@ -127,7 +130,8 @@ namespace Command.Services
                 expectedSha256,
                 requestingDeviceId,
                 requestId,
-                conflictPolicy);
+                conflictPolicy,
+                subPath);
 
         public Task<FileDownloadResult> GetFileForDownloadAsync(
             string rootId,
@@ -147,6 +151,15 @@ namespace Command.Services
         public DirectoryBrowseResult BrowseDirectory(string rootId, string? subPath, string requestingDeviceId) =>
             _directoryBrowser.Browse(rootId, subPath);
 
+        public FileManagementResult CreateDirectory(string rootId, string? parentSubPath, string folderName, string requestingDeviceId) =>
+            _fileManagement.CreateDirectory(rootId, parentSubPath, folderName, requestingDeviceId);
+
+        public FileManagementResult RenameItem(string rootId, string relativePath, string newName, string requestingDeviceId) =>
+            _fileManagement.RenameItem(rootId, relativePath, newName, requestingDeviceId);
+
+        public FileManagementResult DeleteItem(string rootId, string relativePath, string requestingDeviceId) =>
+            _fileManagement.DeleteItem(rootId, relativePath, requestingDeviceId);
+
         public Task<ChunkUploadResult> UploadChunkAsync(
             string uploadId,
             string rootId,
@@ -158,7 +171,8 @@ namespace Command.Services
             string? expectedSha256,
             string requestingDeviceId,
             string? requestId = null,
-            string? conflictPolicy = null) =>
+            string? conflictPolicy = null,
+            string? subPath = null) =>
             _legacyChunkUploads.UploadChunkAsync(
                 uploadId,
                 rootId,
@@ -170,10 +184,11 @@ namespace Command.Services
                 expectedSha256,
                 requestingDeviceId,
                 requestId,
-                conflictPolicy);
+                conflictPolicy,
+                subPath);
 
-        public ResumableUploadStatusResult GetUploadStatus(string uploadId, string rootId, string fileName) =>
-            _legacyChunkUploads.GetUploadStatus(uploadId, rootId, fileName);
+        public ResumableUploadStatusResult GetUploadStatus(string uploadId, string rootId, string fileName, string? subPath = null) =>
+            _legacyChunkUploads.GetUploadStatus(uploadId, rootId, fileName, subPath);
 
         public int CleanOrphanedParts(TimeSpan? olderThan = null) =>
             _streamingSessions.CleanOrphanedParts(olderThan);

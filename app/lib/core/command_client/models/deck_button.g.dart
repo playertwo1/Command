@@ -45,6 +45,8 @@ DeckButton _$DeckButtonFromJson(Map<String, dynamic> json) => DeckButton(
   borderWidth: (json['borderWidth'] as num?)?.toInt(),
   borderColor: json['borderColor'] as String?,
   haptic: json['haptic'] as String?,
+  holdToPress: json['holdToPress'] as bool? ?? false,
+  holdRepeat: json['holdRepeat'] as bool? ?? true,
 );
 
 Map<String, dynamic> _$DeckButtonToJson(DeckButton instance) =>
@@ -77,4 +79,6 @@ Map<String, dynamic> _$DeckButtonToJson(DeckButton instance) =>
       'borderWidth': instance.borderWidth,
       'borderColor': instance.borderColor,
       'haptic': instance.haptic,
+      'holdToPress': instance.holdToPress,
+      'holdRepeat': instance.holdRepeat,
     };

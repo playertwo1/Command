@@ -254,6 +254,36 @@ class AudioPage extends StatelessWidget {
                 ..showSnackBar(SnackBar(content: Text(error)));
             }
           },
+          onToggleShuffle: (enabled) async {
+            final id = activeSession.id;
+            if (id == null) return;
+            final error = await controller.setMediaShuffle(id, enabled);
+            if (error != null && context.mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(error)));
+            }
+          },
+          onCycleRepeat: (nextMode) async {
+            final id = activeSession.id;
+            if (id == null) return;
+            final error = await controller.setMediaRepeat(id, nextMode);
+            if (error != null && context.mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(error)));
+            }
+          },
+          onSkipRelative: (delta) async {
+            final id = activeSession.id;
+            if (id == null) return;
+            final error = await controller.skipMediaSession(id, delta);
+            if (error != null && context.mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(error)));
+            }
+          },
         ),
       ],
     );

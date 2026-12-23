@@ -17,6 +17,15 @@ namespace Command.Services
         private readonly LinkedList<SecurityAuditEntryDto> _auditLog = new();
         private readonly object _auditLock = new();
         private const int MaxAuditLogEntries = 500;
+        private volatile bool _scriptsEnabled;
+
+        public bool ScriptsEnabled => _scriptsEnabled;
+
+        public void SetScriptsEnabled(bool enabled, string? actor = null)
+        {
+            _scriptsEnabled = enabled;
+            RecordAudit(actor ?? "host", "script_policy", allowed: true, enabled ? "SCRIPTS_ENABLED" : "SCRIPTS_DISABLED");
+        }
 
         public SecurityPolicyService() : this(credentialStore: null)
         {
@@ -107,12 +116,18 @@ namespace Command.Services
                 }
             }
 
+            RecordAudit(deviceId ?? "unknown", actionType, allowed, denialReason ?? "OK");
+            return allowed;
+        }
+
+        public void RecordAudit(string deviceId, string actionType, bool allowed, string reason)
+        {
             var auditEntry = new SecurityAuditEntryDto(
                 Guid.NewGuid().ToString("N"),
-                deviceId ?? "unknown",
+                string.IsNullOrWhiteSpace(deviceId) ? "unknown" : deviceId,
                 actionType,
                 allowed,
-                denialReason ?? "OK",
+                reason,
                 DateTime.UtcNow
             );
 
@@ -124,8 +139,6 @@ namespace Command.Services
                     _auditLog.RemoveLast();
                 }
             }
-
-            return allowed;
         }
 
         public IReadOnlyList<SecurityAuditEntryDto> GetAuditLog(int limit = 100)

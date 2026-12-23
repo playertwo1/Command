@@ -3,8 +3,10 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
+using Command.Auth;
 using Command.Models;
 using Command.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -387,6 +389,78 @@ namespace Command.Controllers
         }
 
         /// <summary>
+        /// Cria uma subpasta dentro de uma raiz gravável ('inbound' ou pasta de destino).
+        /// </summary>
+        [HttpPost("{rootId}/mkdir")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public IActionResult CreateDirectory([FromRoute] string rootId, [FromBody] CreateDirectoryRequest? request)
+        {
+            if (request is null || string.IsNullOrWhiteSpace(request.Name))
+            {
+                return BadRequest(new { code = "INVALID_NAME", message = "O nome da pasta é obrigatório." });
+            }
+
+            var result = _transferService.CreateDirectory(rootId, request.SubPath, request.Name, GetRequestingDeviceId());
+            if (!result.Success)
+            {
+                return MapFileManagementError(result);
+            }
+
+            return Ok(result.Item);
+        }
+
+        /// <summary>
+        /// Renomeia um arquivo ou subpasta dentro de uma raiz gravável.
+        /// </summary>
+        [HttpPost("{rootId}/rename")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public IActionResult RenameItem([FromRoute] string rootId, [FromBody] RenameItemRequest? request)
+        {
+            if (request is null || string.IsNullOrWhiteSpace(request.RelativePath) || string.IsNullOrWhiteSpace(request.NewName))
+            {
+                return BadRequest(new { code = "INVALID_PARAMETERS", message = "relativePath e newName são obrigatórios." });
+            }
+
+            var result = _transferService.RenameItem(rootId, request.RelativePath, request.NewName, GetRequestingDeviceId());
+            if (!result.Success)
+            {
+                return MapFileManagementError(result);
+            }
+
+            return Ok(result.Item);
+        }
+
+        /// <summary>
+        /// Move um arquivo ou subpasta de uma raiz gravável para a Lixeira do Windows.
+        /// </summary>
+        [HttpPost("{rootId}/delete")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public IActionResult DeleteItem([FromRoute] string rootId, [FromBody] DeleteItemRequest? request)
+        {
+            if (request is null || string.IsNullOrWhiteSpace(request.RelativePath))
+            {
+                return BadRequest(new { code = "INVALID_PARAMETERS", message = "relativePath é obrigatório." });
+            }
+
+            var result = _transferService.DeleteItem(rootId, request.RelativePath, GetRequestingDeviceId());
+            if (!result.Success)
+            {
+                return MapFileManagementError(result);
+            }
+
+            return Ok(new { deletedPath = result.DeletedPath });
+        }
+
+        private IActionResult MapFileManagementError(FileManagementResult result) =>
+            result.ErrorCode switch
+            {
+                "ITEM_NOT_FOUND" or "DIRECTORY_NOT_FOUND" => NotFound(new { code = result.ErrorCode, message = result.ErrorMessage }),
+                "ALREADY_EXISTS" or "ITEM_LOCKED" => Conflict(new { code = result.ErrorCode, message = result.ErrorMessage }),
+                "ACCESS_DENIED" => StatusCode(StatusCodes.Status403Forbidden, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                _ => BadRequest(new { code = result.ErrorCode, message = result.ErrorMessage }),
+            };
+
+        /// <summary>
         /// Envia um bloco de arquivo para upload resumível na raiz 'inbound'.
         /// </summary>
         [HttpPost("upload/chunk")]
@@ -401,7 +475,8 @@ namespace Command.Controllers
             [FromForm] string? rootId,
             [FromForm] string? expectedSha256,
             [FromForm] string? requestId,
-            [FromForm] string? conflictPolicy)
+            [FromForm] string? conflictPolicy,
+            [FromForm] string? subPath = null)
         {
             if (chunk == null || chunk.Length == 0)
             {
@@ -422,7 +497,8 @@ namespace Command.Controllers
                 expectedSha256,
                 GetRequestingDeviceId(),
                 requestId,
-                conflictPolicy);
+                conflictPolicy,
+                subPath);
 
             if (!result.Success)
             {
@@ -447,7 +523,8 @@ namespace Command.Controllers
         public IActionResult GetUploadStatus(
             [FromQuery] string uploadId,
             [FromQuery] string fileName,
-            [FromQuery] string? rootId = null)
+            [FromQuery] string? rootId = null,
+            [FromQuery] string? subPath = null)
         {
             if (string.IsNullOrWhiteSpace(uploadId) || string.IsNullOrWhiteSpace(fileName))
             {
@@ -455,7 +532,7 @@ namespace Command.Controllers
             }
 
             string actualRoot = string.IsNullOrWhiteSpace(rootId) ? "inbound" : rootId;
-            var status = _transferService.GetUploadStatus(uploadId, actualRoot, fileName);
+            var status = _transferService.GetUploadStatus(uploadId, actualRoot, fileName, subPath);
             return Ok(status);
         }
 
@@ -469,7 +546,8 @@ namespace Command.Controllers
             [FromForm] string? rootId,
             [FromForm] string? expectedSha256,
             [FromForm] string? requestId,
-            [FromForm] string? conflictPolicy)
+            [FromForm] string? conflictPolicy,
+            [FromForm] string? subPath = null)
         {
             if (file == null || file.Length == 0)
             {
@@ -487,7 +565,8 @@ namespace Command.Controllers
                 expectedSha256,
                 GetRequestingDeviceId(),
                 requestId,
-                conflictPolicy);
+                conflictPolicy,
+                subPath);
 
             if (!result.Success)
             {

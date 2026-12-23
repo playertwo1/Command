@@ -317,6 +317,7 @@ namespace Command
 
                         app.UseRouting();
                         app.UseCors("_myAllowSpecificOrigins"); // CORS em qualquer ambiente (web client)
+                        app.UseWebSockets();
                         app.UseAuthentication();
                         app.UseAuthorization();
                         app.UseEndpoints(endpoints =>

@@ -4,13 +4,14 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Command.Lib;
 using Command.Models;
+using Command.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Command.Actions.Providers
 {
     /// <summary>
     /// Executa uma sequência de ações. parameters["steps"] = JSON de
-    /// [{type, parameters, delayMs, continueOnError}]; delayMs é aguardado ANTES de cada passo.
+    /// [{type, parameters, delayMs, continueOnError, if}]; delayMs é aguardado ANTES de cada passo.
     /// </summary>
     public class MultiProvider : IActionProvider
     {
@@ -19,8 +20,13 @@ namespace Command.Actions.Providers
         private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
         private readonly ILogger<MultiProvider> _logger;
+        private readonly StepConditionEvaluator? _conditionEvaluator;
 
-        public MultiProvider(ILogger<MultiProvider> logger) => _logger = logger;
+        public MultiProvider(ILogger<MultiProvider> logger, StepConditionEvaluator? conditionEvaluator = null)
+        {
+            _logger = logger;
+            _conditionEvaluator = conditionEvaluator;
+        }
 
         public string Type => "multi";
 
@@ -62,6 +68,15 @@ namespace Command.Actions.Providers
                 var delayMs = Math.Clamp(step.DelayMs, 0, MaxStepDelayMs);
                 if (delayMs > 0)
                     await Task.Delay(delayMs);
+                if (step.If != null && !string.IsNullOrWhiteSpace(step.If.Type))
+                {
+                    var evaluator = _conditionEvaluator ?? new StepConditionEvaluator();
+                    if (!evaluator.Evaluate(step.If, c.ButtonId))
+                    {
+                        _logger.LogDebug("Multi-ação: passo {StepNumber} ({StepType}) ignorado pela condição {CondType}", i + 1, step.Type, step.If.Type);
+                        continue;
+                    }
+                }
                 var result = await c.ExecuteAsync(new DeckAction
                 {
                     Type = step.Type!,
