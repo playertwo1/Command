@@ -249,6 +249,8 @@ const Map<String, String> enScreens = {
   'Perfil de destino': 'Target profile',
   'Nenhuma posição disponível neste perfil.': 'No free position in this profile.',
   'Posição de destino': 'Target position',
+  'Carregando grade do PC…': 'Loading PC grid…',
+  'Não foi possível carregar a grade do PC.': 'Could not load the PC grid.',
   'Ocultar rótulo': 'Hide label',
   'automático': 'automatic',
   'Tamanho automático': 'Automatic size',
