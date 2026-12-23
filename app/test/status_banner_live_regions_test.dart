@@ -98,7 +98,7 @@ class _FakeAudioClient extends CommandClient {
   Future<List<MixerEntity>> getInputs() async => [];
 
   @override
-  Future<List<MediaSession>> getMediaSessions() async => [];
+  Future<List<MediaSession>> getMediaSessions({bool includeThumbnails = true}) async => [];
 }
 
 List<Map<String, dynamic>> _captureAnnouncements(WidgetTester tester) {

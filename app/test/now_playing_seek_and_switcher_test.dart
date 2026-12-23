@@ -56,7 +56,7 @@ class _FakeMediaCommandClient extends CommandClient {
   Future<Map<String, String?>> getDefaultDevices() async => const {};
 
   @override
-  Future<List<MediaSession>> getMediaSessions() async => sessions;
+  Future<List<MediaSession>> getMediaSessions({bool includeThumbnails = true}) async => sessions;
 
   @override
   Future<Map<String, dynamic>> sendMediaCommand(

@@ -25,6 +25,7 @@ class CommandQuickTileService : TileService() {
         const val ACTION_WAKE_ON_LAN = "wake_on_lan"
         const val ACTION_CAPTURE_SCREEN = "capture_screen"
         const val ACTION_WORK_MODE = "work_mode"
+        const val ACTION_SEND_CLIPBOARD = "send_clipboard"
         const val ACTION_DECK_BUTTON = "deck_button"
 
         const val WOL_SETUP_URI = "command://shortcut/wol_setup"
@@ -34,6 +35,7 @@ class CommandQuickTileService : TileService() {
             ACTION_WAKE_ON_LAN,
             ACTION_CAPTURE_SCREEN,
             ACTION_WORK_MODE,
+            ACTION_SEND_CLIPBOARD,
             ACTION_DECK_BUTTON,
         )
 
@@ -104,6 +106,7 @@ class CommandQuickTileService : TileService() {
         fun subtitleForAction(context: Context, action: String): String = when (action) {
             ACTION_CAPTURE_SCREEN -> context.getString(R.string.qs_tile_action_capture)
             ACTION_WORK_MODE -> context.getString(R.string.qs_tile_action_work_mode)
+            ACTION_SEND_CLIPBOARD -> context.getString(R.string.qs_tile_action_send_clipboard)
             else -> context.getString(R.string.qs_tile_action_wol)
         }
 
@@ -131,6 +134,15 @@ class CommandQuickTileService : TileService() {
     override fun onClick() {
         super.onClick()
         val binding = getConfiguredBinding(applicationContext)
+        if (binding.action == ACTION_SEND_CLIPBOARD) {
+            val launchAction = Runnable { launchClipboardActivityAndCollapse() }
+            if (isLocked) {
+                unlockAndRun(launchAction)
+            } else {
+                launchAction.run()
+            }
+            return
+        }
         updateTile(
             state = Tile.STATE_ACTIVE,
             subtitle = getString(R.string.qs_tile_subtitle_running),
@@ -155,6 +167,26 @@ class CommandQuickTileService : TileService() {
             } else if (result.requiresForeground && !result.launchUri.isNullOrBlank()) {
                 launchUriAndCollapse(result.launchUri)
             }
+        }
+    }
+
+    private fun launchClipboardActivityAndCollapse() {
+        val intent = Intent(this, ClipboardSendActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_NO_HISTORY or
+                Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val pendingIntent = PendingIntent.getActivity(
+                this,
+                203,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            startActivityAndCollapse(pendingIntent)
+        } else {
+            @Suppress("DEPRECATION")
+            startActivityAndCollapse(intent)
         }
     }
 

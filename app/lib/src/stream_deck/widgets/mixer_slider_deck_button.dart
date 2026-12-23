@@ -17,6 +17,7 @@ class MixerSliderDeckButton extends StatefulWidget {
   final String? onLongPressHint;
   final String? onDoubleTapHint;
   final bool failed;
+  final CommandClient Function(SavedPc pc)? clientFactory;
 
   const MixerSliderDeckButton({
     super.key,
@@ -27,6 +28,7 @@ class MixerSliderDeckButton extends StatefulWidget {
     this.onLongPressHint,
     this.onDoubleTapHint,
     this.failed = false,
+    this.clientFactory,
   });
 
   @override
@@ -35,6 +37,7 @@ class MixerSliderDeckButton extends StatefulWidget {
 
 class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
   CommandClient? _client;
+  bool _ownsClient = false;
   String? _ownerPcId;
   int? _volume;
   bool _muted = false;
@@ -62,6 +65,16 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
     _loadDevice();
   }
 
+  void _closeOwnedClient() {
+    final existing = _client;
+    final owns = _ownsClient;
+    _client = null;
+    _ownsClient = false;
+    if (owns && existing != null) {
+      existing.close();
+    }
+  }
+
   @override
   void didUpdateWidget(covariant MixerSliderDeckButton oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -70,7 +83,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
       _signature = next;
       _debounce?.cancel();
       _pendingVolume = null;
-      _client = null;
+      _closeOwnedClient();
       _volume = null;
       _loading = true;
       _failed = false;
@@ -80,6 +93,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
 
   Future<void> _loadDevice() async {
     final id = _deviceId;
+    final requestSignature = _signature;
     if (id.isEmpty) {
       if (mounted) {
         setState(() {
@@ -92,25 +106,36 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
 
     try {
       CommandClient client;
+      var ownsClient = false;
+      String? ownerPcId;
       if (kIsWeb) {
         client = Injector.get<CommandClient>();
-        _ownerPcId = PcStore.currentId;
+        ownerPcId = PcStore.currentId;
       } else {
         final pc = await PcStore.current();
         if (pc == null) {
           client = Injector.get<CommandClient>();
-          _ownerPcId = PcStore.currentId;
+          ownerPcId = PcStore.currentId;
         } else {
-          client = createCommandClientForPc(pc);
-          _ownerPcId = pc.id;
+          client = (widget.clientFactory ?? createCommandClientForPc)(pc);
+          ownsClient = true;
+          ownerPcId = pc.id;
         }
       }
-      if (!mounted) return;
+      if (!mounted || requestSignature != _signature) {
+        if (ownsClient) {
+          client.close();
+        }
+        return;
+      }
+      _closeOwnedClient();
       _client = client;
+      _ownsClient = ownsClient;
+      _ownerPcId = ownerPcId;
       final current = _isInput
           ? await client.getInput(id)
           : await client.getOutput(id);
-      if (!mounted) return;
+      if (!mounted || requestSignature != _signature) return;
       setState(() {
         _volume = current.volume.clamp(0, 100).toInt();
         _muted = current.mute;
@@ -177,6 +202,7 @@ class _MixerSliderDeckButtonState extends State<MixerSliderDeckButton> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _closeOwnedClient();
     super.dispose();
   }
 

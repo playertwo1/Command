@@ -462,7 +462,236 @@ void main() {
       final refreshedList = await PcStore.load();
       expect(refreshedList.first.ip, equals('192.168.1.20'));
     });
+
+    test('MdnsDiscoveryService.discoverDevices completes immediately when stopWhen matches', () async {
+      final controller = StreamController<RawSocketEvent>();
+      final datagram = Datagram(
+        Uint8List.fromList(utf8.encode('{"name":"FastPC","ip":"192.168.1.77"}')),
+        InternetAddress('192.168.1.77'),
+        7573,
+      );
+      final fakeSocket = _MockReceiveDatagramSocket(controller.stream, [datagram]);
+      final service = MdnsDiscoveryService();
+
+      final sw = Stopwatch()..start();
+      final future = service.discoverDevices(
+        timeout: const Duration(seconds: 3),
+        socketOverride: fakeSocket,
+        stopWhen: (d) => d.ip == '192.168.1.77',
+      );
+      Timer(const Duration(milliseconds: 20), () {
+        controller.add(RawSocketEvent.read);
+      });
+
+      final devices = await future;
+      sw.stop();
+      await controller.close();
+
+      expect(devices, hasLength(1));
+      expect(devices.single.ip, equals('192.168.1.77'));
+      expect(sw.elapsedMilliseconds, lessThan(500));
+    });
+
+    test('resolveWorkingAddress resolves saved LAN immediately without waiting for 1500ms mDNS', () async {
+      const pc = SavedPc(
+        id: 'pc-fast-lan',
+        name: 'FastLanPC',
+        ip: '192.168.1.20',
+        lanIp: '192.168.1.20',
+        tailscaleIp: '100.80.10.20',
+        port: '4787',
+        controlCertificatePin: 'cert-fast',
+      );
+
+      final slowMdns = _SlowMdnsDiscoveryService(delay: const Duration(milliseconds: 1500));
+      final fastHttp = _DelayedProbeHttpClient({
+        '192.168.1.20': (statusCode: 200, delay: const Duration(milliseconds: 15)),
+        '100.80.10.20': (statusCode: 200, delay: const Duration(milliseconds: 40)),
+      });
+      final service = ReconnectionFallbackService(
+        discoveryService: slowMdns,
+        httpClient: fastHttp,
+      );
+
+      final sw = Stopwatch()..start();
+      final resolved = await service.resolveWorkingAddress(pc);
+      sw.stop();
+
+      expect(resolved, equals('192.168.1.20'));
+      expect(sw.elapsedMilliseconds, lessThan(400));
+      expect(slowMdns.canceled, isTrue);
+    });
+
+    test('resolveWorkingAddress resolves Tailscale in under 350ms when LAN hangs and mDNS is empty', () async {
+      const pc = SavedPc(
+        id: 'pc-cell-ts',
+        name: 'CellularPC',
+        ip: '192.168.1.20',
+        lanIp: '192.168.1.20',
+        tailscaleIp: '100.80.10.20',
+        port: '4787',
+        controlCertificatePin: 'cert-ts',
+      );
+
+      final emptyMdns = _SlowMdnsDiscoveryService(delay: const Duration(milliseconds: 1500));
+      final cellularHttp = _DelayedProbeHttpClient({
+        '192.168.1.20': (statusCode: 200, delay: const Duration(milliseconds: 1500)),
+        '100.80.10.20': (statusCode: 200, delay: const Duration(milliseconds: 20)),
+      });
+      final service = ReconnectionFallbackService(
+        discoveryService: emptyMdns,
+        httpClient: cellularHttp,
+      );
+
+      final sw = Stopwatch()..start();
+      final resolved = await service.resolveWorkingAddress(
+        pc,
+        probeTimeout: const Duration(milliseconds: 1200),
+      );
+      sw.stop();
+
+      expect(resolved, equals('100.80.10.20'));
+      expect(sw.elapsedMilliseconds, lessThan(350));
+    });
+
+    test('resolveWorkingAddress selects LAN over Tailscale when both respond 200 even if Tailscale answers first', () async {
+      const pc = SavedPc(
+        id: 'pc-wifi-pref',
+        name: 'WifiPrefPC',
+        ip: '100.80.10.20',
+        lanIp: '192.168.1.20',
+        tailscaleIp: '100.80.10.20',
+        port: '4787',
+        controlCertificatePin: 'cert-wifi',
+      );
+
+      final wifiHttp = _DelayedProbeHttpClient({
+        '192.168.1.20': (statusCode: 200, delay: const Duration(milliseconds: 60)),
+        '100.80.10.20': (statusCode: 200, delay: const Duration(milliseconds: 10)),
+      });
+      final service = ReconnectionFallbackService(httpClient: wifiHttp);
+
+      final resolved = await service.resolveWorkingAddress(
+        pc,
+        discoveredDevices: const [],
+      );
+
+      expect(resolved, equals('192.168.1.20'));
+    });
+
+    test('resolveWorkingAddress bounds offline resolution to one timeout window instead of summing candidates', () async {
+      const pc = SavedPc(
+        id: 'pc-offline',
+        name: 'OfflinePC',
+        ip: '192.168.1.20',
+        lanIp: '192.168.1.20',
+        tailscaleIp: '100.80.10.20',
+        port: '4787',
+      );
+
+      final hangingHttp = _DelayedProbeHttpClient({
+        '192.168.1.20': (statusCode: 504, delay: const Duration(milliseconds: 800)),
+        '100.80.10.20': (statusCode: 504, delay: const Duration(milliseconds: 800)),
+      });
+      final service = ReconnectionFallbackService(httpClient: hangingHttp);
+
+      final sw = Stopwatch()..start();
+      final resolved = await service.resolveWorkingAddress(
+        pc,
+        probeTimeout: const Duration(milliseconds: 250),
+        discoveredDevices: const [],
+      );
+      sw.stop();
+
+      expect(resolved, isNull);
+      // Two candidates with 250ms timeout each would take >= 500ms sequentially;
+      // concurrently it finishes in ~250ms.
+      expect(sw.elapsedMilliseconds, lessThan(450));
+    });
   });
+}
+
+class _SlowMdnsDiscoveryService extends MdnsDiscoveryService {
+  final Duration delay;
+  bool canceled = false;
+
+  _SlowMdnsDiscoveryService({required this.delay});
+
+  @override
+  Future<List<DiscoveredCommandDevice>> discoverDevices({
+    Duration timeout = const Duration(seconds: 4),
+    RawDatagramSocket? socketOverride,
+    bool Function(DiscoveredCommandDevice device)? stopWhen,
+    Future<void>? cancelSignal,
+  }) async {
+    final completer = Completer<List<DiscoveredCommandDevice>>();
+    final timer = Timer(delay, () {
+      if (!completer.isCompleted) completer.complete(const []);
+    });
+    if (cancelSignal != null) {
+      unawaited(cancelSignal.then((_) {
+        canceled = true;
+        timer.cancel();
+        if (!completer.isCompleted) completer.complete(const []);
+      }));
+    }
+    return completer.future;
+  }
+}
+
+class _DelayedProbeHttpClient extends http.BaseClient {
+  final Map<String, ({int statusCode, Duration delay})> responses;
+
+  _DelayedProbeHttpClient(this.responses);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final cfg = responses[request.url.host];
+    if (cfg != null) {
+      await Future<void>.delayed(cfg.delay);
+      return http.StreamedResponse(const Stream.empty(), cfg.statusCode);
+    }
+    return http.StreamedResponse(const Stream.empty(), 404);
+  }
+}
+
+class _MockReceiveDatagramSocket extends Stream<RawSocketEvent>
+    implements RawDatagramSocket {
+  final Stream<RawSocketEvent> _events;
+  final List<Datagram> _queue;
+
+  _MockReceiveDatagramSocket(this._events, List<Datagram> datagrams)
+      : _queue = List<Datagram>.from(datagrams);
+
+  @override
+  bool broadcastEnabled = false;
+
+  @override
+  int send(List<int> buffer, InternetAddress address, int port) => buffer.length;
+
+  @override
+  Datagram? receive() => _queue.isEmpty ? null : _queue.removeAt(0);
+
+  @override
+  StreamSubscription<RawSocketEvent> listen(
+    void Function(RawSocketEvent event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    return _events.listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+
+  @override
+  void close() {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FailingSendDatagramSocket extends Stream<RawSocketEvent>

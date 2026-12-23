@@ -815,6 +815,283 @@ void main() {
         ),
       );
     });
+
+    test('deck_button closes ephemeral CommandClient on success, 404, 409, and rethrown errors', () async {
+      const pc = SavedPc(
+        id: 'pc-deck',
+        name: 'DeckPC',
+        ip: '192.168.1.50',
+        port: '4787',
+      );
+      final adapter = _FakeNotificationAdapter(grantPermission: true);
+      final notifications = MobileNotificationService(adapter: adapter);
+      await notifications.initialize(requestPermission: true);
+
+      // 1. Success
+      final okClient = _MockCommandClient();
+      when(
+        () => okClient.pressButton(
+          'prof-1',
+          'btn-1',
+          gesture: any(named: 'gesture'),
+          confirmed: false,
+        ),
+      ).thenAnswer((_) async {});
+      when(() => okClient.close()).thenReturn(null);
+
+      final okExecutor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => okClient,
+        notificationService: notifications,
+        isPinGuardEnabled: () async => false,
+      );
+      final okRes = await okExecutor.execute(
+        'deck_button',
+        profileId: 'prof-1',
+        buttonId: 'btn-1',
+      );
+      expect(okRes.ok, isTrue);
+      verify(() => okClient.close()).called(1);
+
+      // 2. Handled 404
+      final notFoundClient = _MockCommandClient();
+      when(
+        () => notFoundClient.pressButton(
+          'prof-1',
+          'btn-404',
+          gesture: any(named: 'gesture'),
+          confirmed: false,
+        ),
+      ).thenThrow(
+        DioException(
+          requestOptions: RequestOptions(path: '/api/v1/streamdeck/press'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/api/v1/streamdeck/press'),
+            statusCode: 404,
+          ),
+        ),
+      );
+      when(() => notFoundClient.close()).thenReturn(null);
+
+      final notFoundExecutor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => notFoundClient,
+        notificationService: notifications,
+        isPinGuardEnabled: () async => false,
+      );
+      final notFoundRes = await notFoundExecutor.execute(
+        'deck_button',
+        profileId: 'prof-1',
+        buttonId: 'btn-404',
+      );
+      expect(notFoundRes.ok, isFalse);
+      expect(notFoundRes.errorCode, 'deck_button_not_found');
+      verify(() => notFoundClient.close()).called(1);
+
+      // 3. Handled 409 CONFIRMATION_REQUIRED
+      final confirmClient = _MockCommandClient();
+      when(
+        () => confirmClient.pressButton(
+          'prof-1',
+          'btn-409',
+          gesture: any(named: 'gesture'),
+          confirmed: false,
+        ),
+      ).thenThrow(
+        DioException(
+          requestOptions: RequestOptions(path: '/api/v1/streamdeck/press'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/api/v1/streamdeck/press'),
+            statusCode: 409,
+            data: {'errorCode': 'CONFIRMATION_REQUIRED'},
+          ),
+        ),
+      );
+      when(() => confirmClient.close()).thenReturn(null);
+
+      final confirmExecutor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => confirmClient,
+        notificationService: notifications,
+        isPinGuardEnabled: () async => false,
+      );
+      final confirmRes = await confirmExecutor.execute(
+        'deck_button',
+        profileId: 'prof-1',
+        buttonId: 'btn-409',
+        suppressForegroundNotification: true,
+      );
+      expect(confirmRes.ok, isFalse);
+      expect(confirmRes.errorCode, 'confirmation_required');
+      verify(() => confirmClient.close()).called(1);
+
+      // 4. Rethrown 500 error (caught by top-level execute() error handler)
+      final errorClient = _MockCommandClient();
+      when(
+        () => errorClient.pressButton(
+          'prof-1',
+          'btn-500',
+          gesture: any(named: 'gesture'),
+          confirmed: false,
+        ),
+      ).thenThrow(
+        DioException(
+          requestOptions: RequestOptions(path: '/api/v1/streamdeck/press'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/api/v1/streamdeck/press'),
+            statusCode: 500,
+          ),
+        ),
+      );
+      when(() => errorClient.close()).thenReturn(null);
+
+      final errorExecutor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => errorClient,
+        notificationService: notifications,
+        isPinGuardEnabled: () async => false,
+      );
+      final errorRes = await errorExecutor.execute(
+        'deck_button',
+        profileId: 'prof-1',
+        buttonId: 'btn-500',
+      );
+      expect(errorRes.ok, isFalse);
+      verify(() => errorClient.close()).called(1);
+    });
+
+    test('send_clipboard succeeds, closes client, and formats character count', () async {
+      const pc = SavedPc(
+        id: 'pc-clip',
+        name: 'Desktop',
+        ip: '192.168.1.40',
+        port: '4787',
+      );
+      final client = _MockCommandClient();
+      when(() => client.setClipboardText('hello world'))
+          .thenAnswer((_) async => const ClipboardWriteResult(success: true, byteLength: 11));
+      when(() => client.close()).thenReturn(null);
+
+      final notifications = MobileNotificationService(
+        adapter: _FakeNotificationAdapter(grantPermission: true),
+      );
+      final executor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => client,
+        notificationService: notifications,
+      );
+
+      final result = await executor.execute(
+        'send_clipboard',
+        clipboardText: 'hello world',
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.message, contains('11'));
+      verify(() => client.setClipboardText('hello world')).called(1);
+      verify(() => client.close()).called(1);
+    });
+
+    test('send_clipboard rejects empty text and oversized payloads without opening a client', () async {
+      const pc = SavedPc(
+        id: 'pc-clip',
+        name: 'Desktop',
+        ip: '192.168.1.40',
+        port: '4787',
+      );
+      var factoryCalls = 0;
+      final notifications = MobileNotificationService(
+        adapter: _FakeNotificationAdapter(grantPermission: true),
+      );
+      final executor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) {
+          factoryCalls++;
+          return _MockCommandClient();
+        },
+        notificationService: notifications,
+      );
+
+      final emptyRes = await executor.execute('send_clipboard', clipboardText: '');
+      expect(emptyRes.ok, isFalse);
+      expect(emptyRes.errorCode, 'clipboard_empty');
+
+      final nullRes = await executor.execute('send_clipboard');
+      expect(nullRes.ok, isFalse);
+      expect(nullRes.errorCode, 'clipboard_empty');
+
+      final oversized = 'a' * (kMaxClipboardUtf8Bytes + 1);
+      final largeRes = await executor.execute(
+        'send_clipboard',
+        clipboardText: oversized,
+      );
+      expect(largeRes.ok, isFalse);
+      expect(largeRes.errorCode, 'clipboard_too_large');
+      expect(factoryCalls, 0);
+    });
+
+    test('send_clipboard maps unauthorized, too-large, and no-paired-PC errors cleanly', () async {
+      final notifications = MobileNotificationService(
+        adapter: _FakeNotificationAdapter(grantPermission: true),
+      );
+
+      // No paired PC
+      final noPcExecutor = BackgroundActionExecutor(
+        loadCurrentPc: () async => null,
+        notificationService: notifications,
+      );
+      final noPcRes = await noPcExecutor.execute(
+        'send_clipboard',
+        clipboardText: 'test',
+      );
+      expect(noPcRes.ok, isFalse);
+      expect(noPcRes.errorCode, 'no_pc_paired');
+
+      const pc = SavedPc(
+        id: 'pc-clip',
+        name: 'Desktop',
+        ip: '192.168.1.40',
+        port: '4787',
+      );
+
+      // Unauthorized
+      final unauthClient = _MockCommandClient();
+      when(() => unauthClient.setClipboardText('secret'))
+          .thenThrow(const ClipboardUnauthorizedException('Forbidden'));
+      when(() => unauthClient.close()).thenReturn(null);
+
+      final unauthExecutor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => unauthClient,
+        notificationService: notifications,
+      );
+      final unauthRes = await unauthExecutor.execute(
+        'send_clipboard',
+        clipboardText: 'secret',
+      );
+      expect(unauthRes.ok, isFalse);
+      expect(unauthRes.errorCode, 'clipboard_unauthorized');
+      verify(() => unauthClient.close()).called(1);
+
+      // Server-side 413 too large
+      final tooLargeClient = _MockCommandClient();
+      when(() => tooLargeClient.setClipboardText('payload'))
+          .thenThrow(const ClipboardTooLargeException('Too large'));
+      when(() => tooLargeClient.close()).thenReturn(null);
+
+      final tooLargeExecutor = BackgroundActionExecutor(
+        loadCurrentPc: () async => pc,
+        clientFactory: (_) => tooLargeClient,
+        notificationService: notifications,
+      );
+      final tooLargeRes = await tooLargeExecutor.execute(
+        'send_clipboard',
+        clipboardText: 'payload',
+      );
+      expect(tooLargeRes.ok, isFalse);
+      expect(tooLargeRes.errorCode, 'clipboard_too_large');
+      verify(() => tooLargeClient.close()).called(1);
+    });
   });
 
   group('StatusPage Shortcut Routing Widget Tests', () {

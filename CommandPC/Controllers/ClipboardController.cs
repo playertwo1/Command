@@ -1,5 +1,7 @@
 using System;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Command.Auth;
 using Command.Models;
 using Command.Services;
@@ -21,9 +23,10 @@ namespace Command.Controllers
         }
 
         [HttpGet]
-        public IActionResult Get()
+        public async Task<IActionResult> Get()
         {
-            var result = _clipboardService.ReadText();
+            var cancellationToken = HttpContext?.RequestAborted ?? CancellationToken.None;
+            var result = await _clipboardService.ReadTextAsync(cancellationToken).ConfigureAwait(false);
             if (result.TooLarge)
             {
                 return StatusCode(413, new
@@ -43,7 +46,7 @@ namespace Command.Controllers
         }
 
         [HttpPost]
-        public IActionResult Post([FromBody] ClipboardWriteRequest? request)
+        public async Task<IActionResult> Post([FromBody] ClipboardWriteRequest? request)
         {
             if (request == null || string.IsNullOrEmpty(request.Text))
             {
@@ -70,7 +73,8 @@ namespace Command.Controllers
                 }
             }
 
-            var writtenBytes = _clipboardService.WriteText(request.Text);
+            var cancellationToken = HttpContext?.RequestAborted ?? CancellationToken.None;
+            var writtenBytes = await _clipboardService.WriteTextAsync(request.Text, cancellationToken).ConfigureAwait(false);
             if (validatedUrl != null)
             {
                 _clipboardService.OpenUrl(validatedUrl);
