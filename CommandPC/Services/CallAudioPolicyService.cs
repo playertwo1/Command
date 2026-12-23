@@ -210,6 +210,8 @@ namespace Command.Services
             public string SourceDeviceId { get; init; } = string.Empty;
             public string CallState { get; set; } = CallAudioStates.Ringing;
             public bool AutoResume { get; set; } = true;
+            public bool PauseMediaRequested { get; init; }
+            public bool MuteSystemAudioRequested { get; init; }
             public bool IsPending { get; set; }
             public PendingCancellationMode CancellationMode { get; set; }
             public List<string> PausedMediaSessionIds { get; } = new();
@@ -223,7 +225,16 @@ namespace Command.Services
 
         private readonly record struct RestorePlan(
             List<string> OutputsToUnmute,
-            List<string> MediaSessionsToResume);
+            List<string> MediaSessionsToResume)
+        {
+            public bool HasWork =>
+                (OutputsToUnmute is { Count: > 0 }) ||
+                (MediaSessionsToResume is { Count: > 0 });
+        }
+
+        private readonly record struct RestoreExecutionResult(
+            List<(string DeviceId, DeviceAudioState State)> UnmutedOutputs,
+            IReadOnlyList<string> ResumedMediaSessions);
 
         private readonly ICallAudioMediaAdapter _mediaAdapter;
         private readonly ICallAudioOutputAdapter _outputAdapter;
@@ -232,6 +243,7 @@ namespace Command.Services
         private readonly Func<DateTimeOffset> _clock;
         private readonly TimeSpan _safetyTimeout;
         private readonly object _stateLock = new();
+        private readonly SemaphoreSlim _audioIoGate = new(1, 1);
         private readonly Dictionary<string, DeviceCallSnapshot> _snapshots = new(StringComparer.Ordinal);
         private int _activeSnapshotCount;
         private long _stateVersion;
@@ -269,6 +281,7 @@ namespace Command.Services
         public void Dispose()
         {
             _sweepTimer?.Dispose();
+            _audioIoGate.Dispose();
         }
 
         public CallAudioPolicyStateDto GetState() => Volatile.Read(ref _cachedState);
@@ -315,14 +328,15 @@ namespace Command.Services
                         shouldResume = existing.AutoResume && request.AutoResume;
                         if (existing.IsPending)
                         {
+                            // A transição em andamento já detém _audioIoGate e fará a restauração
+                            // ou transferência de posse ao concluir a chamada de I/O atual.
                             existing.CancellationMode = shouldResume
                                 ? PendingCancellationMode.Restore
                                 : PendingCancellationMode.Dismiss;
                         }
-
-                        if (shouldResume)
+                        else if (shouldResume)
                         {
-                            restorePlan = ComputeRestorePlanLocked(new[] { existing }, includeMedia: true);
+                            restorePlan = ComputeAndTransferRestorePlanLocked(new[] { existing }, includeMedia: true, out _);
                         }
 
                         (stateAfterIdle, versionAfterIdle) = UpdateCachedStateAndVersionLocked();
@@ -334,9 +348,9 @@ namespace Command.Services
                     return new CallStateEventResult(true, "ignored", stateAfterIdle, "No active call snapshot for device.");
                 }
 
-                if (shouldResume)
+                if (restorePlan.HasWork)
                 {
-                    await ExecuteRestorePlanAsync(restorePlan).ConfigureAwait(false);
+                    await ExecuteRestorePlanWithGateAsync(restorePlan).ConfigureAwait(false);
                 }
 
                 await BroadcastStateIfCurrentAsync(stateAfterIdle, versionAfterIdle).ConfigureAwait(false);
@@ -391,6 +405,8 @@ namespace Command.Services
                             SourceDeviceId = normalizedSource,
                             CallState = normalizedState,
                             AutoResume = request.AutoResume,
+                            PauseMediaRequested = request.PauseMedia,
+                            MuteSystemAudioRequested = request.MuteSystemAudio,
                             IsPending = true,
                             StartedAtUtc = now,
                             UpdatedAtUtc = now,
@@ -417,209 +433,228 @@ namespace Command.Services
             try
             {
                 List<string>? effectivePausedForBroadcast = null;
+                List<(string DeviceId, DeviceAudioState State)>? outputsToBroadcast = null;
                 CallAudioPolicyStateDto? finalizedState = null;
                 long finalizedVersion = 0;
                 int finalMediaCount = 0;
                 int finalOutputCount = 0;
 
-                if (request.PauseMedia)
-                {
-                    var pausedSessions = await _mediaAdapter.PauseAllPlayingSessionsAsync().ConfigureAwait(false);
+                bool canceled = false;
+                PendingCancellationMode cancelMode = PendingCancellationMode.None;
+                RestoreExecutionResult cancelRestoreResult = default;
+                CallAudioPolicyStateDto? cancelTransferState = null;
+                long cancelTransferVersion = 0;
 
-                    bool canceled = false;
-                    PendingCancellationMode cancelMode = PendingCancellationMode.None;
-                    List<string>? sessionsToRestore = null;
+                await _audioIoGate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    RestorePlan cancelRestorePlan = default;
 
                     lock (_stateLock)
                     {
-                        if (snapshot.CancellationMode != PendingCancellationMode.None ||
-                            !_snapshots.TryGetValue(normalizedSource, out var current) ||
-                            !ReferenceEquals(current, snapshot))
+                        if (IsSnapshotCanceledLocked(snapshot, normalizedSource))
                         {
                             canceled = true;
                             cancelMode = snapshot.CancellationMode;
                             snapshot.IsPending = false;
-
-                            if (cancelMode == PendingCancellationMode.Restore && pausedSessions.Count > 0)
-                            {
-                                var heldByOthers = new HashSet<string>(
-                                    _snapshots.Values.SelectMany(s => s.PausedMediaSessionIds),
-                                    StringComparer.Ordinal);
-                                sessionsToRestore = pausedSessions
-                                    .Where(id => !snapshot.ManuallyOverriddenMediaSessionIds.Contains(id) &&
-                                                 !heldByOthers.Contains(id))
-                                    .Distinct(StringComparer.Ordinal)
-                                    .ToList();
-                            }
+                            cancelRestorePlan = ComputeCancelRestorePlanLocked(
+                                snapshot,
+                                cancelMode,
+                                out cancelTransferState,
+                                out cancelTransferVersion);
                         }
-                        else
-                        {
-                            var effectivePaused = pausedSessions
-                                .Where(id => !snapshot.ManuallyOverriddenMediaSessionIds.Contains(id))
-                                .Distinct(StringComparer.Ordinal)
-                                .ToList();
+                    }
 
-                            if (effectivePaused.Count > 0)
+                    if (!canceled && request.PauseMedia)
+                    {
+                        var pausedSessions = await _mediaAdapter.PauseAllPlayingSessionsAsync().ConfigureAwait(false);
+
+                        lock (_stateLock)
+                        {
+                            var effectivePaused = new List<string>(pausedSessions.Count);
+                            foreach (var id in pausedSessions.Distinct(StringComparer.Ordinal))
                             {
-                                snapshot.PausedMediaSessionIds.AddRange(effectivePaused);
-                                effectivePausedForBroadcast = effectivePaused;
+                                if (snapshot.ManuallyOverriddenMediaSessionIds.Contains(id))
+                                {
+                                    continue;
+                                }
+
+                                if (!snapshot.PausedMediaSessionIds.Contains(id, StringComparer.Ordinal))
+                                {
+                                    snapshot.PausedMediaSessionIds.Add(id);
+                                    effectivePaused.Add(id);
+                                }
                             }
 
-                            if (!request.MuteSystemAudio)
+                            if (IsSnapshotCanceledLocked(snapshot, normalizedSource))
                             {
+                                canceled = true;
+                                cancelMode = snapshot.CancellationMode;
                                 snapshot.IsPending = false;
-                                (finalizedState, finalizedVersion) = UpdateCachedStateAndVersionLocked();
-                                finalMediaCount = snapshot.PausedMediaSessionIds.Count;
-                                finalOutputCount = snapshot.MutedOutputDeviceIds.Count;
+                                cancelRestorePlan = ComputeCancelRestorePlanLocked(
+                                    snapshot,
+                                    cancelMode,
+                                    out cancelTransferState,
+                                    out cancelTransferVersion);
                             }
                             else
                             {
-                                UpdateCachedStateLocked();
+                                if (effectivePaused.Count > 0)
+                                {
+                                    effectivePausedForBroadcast = effectivePaused;
+                                }
+
+                                if (request.MuteSystemAudio)
+                                {
+                                    UpdateCachedStateLocked();
+                                }
+                            }
+                        }
+                    }
+
+                    if (!canceled && request.MuteSystemAudio)
+                    {
+                        HashSet<string> preOverriddenOutputs;
+                        lock (_stateLock)
+                        {
+                            if (IsSnapshotCanceledLocked(snapshot, normalizedSource))
+                            {
+                                canceled = true;
+                                cancelMode = snapshot.CancellationMode;
+                                snapshot.IsPending = false;
+                                cancelRestorePlan = ComputeCancelRestorePlanLocked(
+                                    snapshot,
+                                    cancelMode,
+                                    out cancelTransferState,
+                                    out cancelTransferVersion);
+                                preOverriddenOutputs = new HashSet<string>(StringComparer.Ordinal);
+                            }
+                            else
+                            {
+                                preOverriddenOutputs = new HashSet<string>(
+                                    snapshot.ManuallyOverriddenOutputDeviceIds,
+                                    StringComparer.Ordinal);
+                            }
+                        }
+
+                        if (!canceled)
+                        {
+                            var mutedOutputs = new List<(string DeviceId, DeviceAudioState State)>();
+                            var outputs = _outputAdapter.GetActiveOutputs();
+                            foreach (var output in outputs)
+                            {
+                                if (output.Mute) continue; // Já estava mutado antes da ligação: não registra nem altera.
+                                if (preOverriddenOutputs.Contains(output.Id)) continue;
+
+                                var changed = _outputAdapter.SetOutputMute(output.Id, mute: true);
+                                if (changed != null && changed.Mute)
+                                {
+                                    mutedOutputs.Add((output.Id, changed));
+                                }
+                            }
+
+                            lock (_stateLock)
+                            {
+                                var newlyMutedForBroadcast = new List<(string DeviceId, DeviceAudioState State)>(mutedOutputs.Count);
+                                foreach (var (deviceId, audioState) in mutedOutputs)
+                                {
+                                    if (snapshot.ManuallyOverriddenOutputDeviceIds.Contains(deviceId))
+                                    {
+                                        continue;
+                                    }
+
+                                    if (!snapshot.MutedOutputDeviceIds.Contains(deviceId, StringComparer.Ordinal))
+                                    {
+                                        snapshot.MutedOutputDeviceIds.Add(deviceId);
+                                        newlyMutedForBroadcast.Add((deviceId, audioState));
+                                    }
+                                }
+
+                                if (IsSnapshotCanceledLocked(snapshot, normalizedSource))
+                                {
+                                    canceled = true;
+                                    cancelMode = snapshot.CancellationMode;
+                                    snapshot.IsPending = false;
+                                    cancelRestorePlan = ComputeCancelRestorePlanLocked(
+                                        snapshot,
+                                        cancelMode,
+                                        out cancelTransferState,
+                                        out cancelTransferVersion);
+                                }
+                                else if (newlyMutedForBroadcast.Count > 0)
+                                {
+                                    outputsToBroadcast = newlyMutedForBroadcast;
+                                }
                             }
                         }
                     }
 
                     if (canceled)
                     {
-                        if (sessionsToRestore is { Count: > 0 })
+                        if (cancelRestorePlan.HasWork)
                         {
-                            var resumed = await _mediaAdapter.ResumeSessionsAsync(sessionsToRestore).ConfigureAwait(false);
-                            if (resumed.Count > 0)
+                            cancelRestoreResult = await ExecuteRestoreIoUnderGateAsync(cancelRestorePlan).ConfigureAwait(false);
+                        }
+                    }
+                    else
+                    {
+                        lock (_stateLock)
+                        {
+                            if (IsSnapshotCanceledLocked(snapshot, normalizedSource))
                             {
-                                await _broadcaster.BroadcastMediaChangedAsync(resumed, playing: true).ConfigureAwait(false);
+                                canceled = true;
+                                cancelMode = snapshot.CancellationMode;
+                                snapshot.IsPending = false;
+                                cancelRestorePlan = ComputeCancelRestorePlanLocked(
+                                    snapshot,
+                                    cancelMode,
+                                    out cancelTransferState,
+                                    out cancelTransferVersion);
+                            }
+                            else
+                            {
+                                snapshot.IsPending = false;
+                                (finalizedState, finalizedVersion) = UpdateCachedStateAndVersionLocked();
+                                finalMediaCount = snapshot.PausedMediaSessionIds.Count;
+                                finalOutputCount = snapshot.MutedOutputDeviceIds.Count;
                             }
                         }
 
-                        return new CallStateEventResult(
-                            true,
-                            cancelMode == PendingCancellationMode.Restore ? "resumed" : "dismissed",
-                            GetState());
-                    }
-
-                    if (effectivePausedForBroadcast is { Count: > 0 })
-                    {
-                        await _broadcaster.BroadcastMediaChangedAsync(effectivePausedForBroadcast, playing: false).ConfigureAwait(false);
+                        if (canceled && cancelRestorePlan.HasWork)
+                        {
+                            cancelRestoreResult = await ExecuteRestoreIoUnderGateAsync(cancelRestorePlan).ConfigureAwait(false);
+                        }
                     }
                 }
-
-                if (request.MuteSystemAudio)
+                finally
                 {
-                    HashSet<string> preOverriddenOutputs;
-                    bool canceledBeforeMute = false;
-                    PendingCancellationMode cancelModeBeforeMute = PendingCancellationMode.None;
+                    _audioIoGate.Release();
+                }
 
-                    lock (_stateLock)
+                if (canceled)
+                {
+                    await BroadcastRestoreResultAsync(cancelRestoreResult).ConfigureAwait(false);
+                    if (cancelTransferState is not null)
                     {
-                        if (snapshot.CancellationMode != PendingCancellationMode.None ||
-                            !_snapshots.TryGetValue(normalizedSource, out var current) ||
-                            !ReferenceEquals(current, snapshot))
-                        {
-                            canceledBeforeMute = true;
-                            cancelModeBeforeMute = snapshot.CancellationMode;
-                            snapshot.IsPending = false;
-                            preOverriddenOutputs = new HashSet<string>(StringComparer.Ordinal);
-                        }
-                        else
-                        {
-                            preOverriddenOutputs = new HashSet<string>(
-                                snapshot.ManuallyOverriddenOutputDeviceIds,
-                                StringComparer.Ordinal);
-                        }
+                        await BroadcastStateIfCurrentAsync(cancelTransferState, cancelTransferVersion).ConfigureAwait(false);
                     }
 
-                    if (canceledBeforeMute)
+                    return new CallStateEventResult(
+                        true,
+                        cancelMode == PendingCancellationMode.Restore ? "resumed" : "dismissed",
+                        GetState());
+                }
+
+                if (effectivePausedForBroadcast is { Count: > 0 })
+                {
+                    await _broadcaster.BroadcastMediaChangedAsync(effectivePausedForBroadcast, playing: false).ConfigureAwait(false);
+                }
+
+                if (outputsToBroadcast is { Count: > 0 })
+                {
+                    foreach (var (deviceId, audioState) in outputsToBroadcast)
                     {
-                        return new CallStateEventResult(
-                            true,
-                            cancelModeBeforeMute == PendingCancellationMode.Restore ? "resumed" : "dismissed",
-                            GetState());
-                    }
-
-                    var mutedOutputs = new List<(string DeviceId, DeviceAudioState State)>();
-                    var outputs = _outputAdapter.GetActiveOutputs();
-                    foreach (var output in outputs)
-                    {
-                        if (output.Mute) continue; // Já estava mutado antes da ligação: não registra nem altera.
-                        if (preOverriddenOutputs.Contains(output.Id)) continue;
-
-                        var changed = _outputAdapter.SetOutputMute(output.Id, mute: true);
-                        if (changed != null && changed.Mute)
-                        {
-                            mutedOutputs.Add((output.Id, changed));
-                        }
-                    }
-
-                    bool canceledAfterMute = false;
-                    PendingCancellationMode cancelModeAfterMute = PendingCancellationMode.None;
-                    RestorePlan unmutePlan = default;
-                    List<(string DeviceId, DeviceAudioState State)>? outputsToBroadcast = null;
-
-                    lock (_stateLock)
-                    {
-                        if (snapshot.CancellationMode != PendingCancellationMode.None ||
-                            !_snapshots.TryGetValue(normalizedSource, out var current) ||
-                            !ReferenceEquals(current, snapshot))
-                        {
-                            canceledAfterMute = true;
-                            cancelModeAfterMute = snapshot.CancellationMode;
-                            snapshot.IsPending = false;
-
-                            if ((cancelModeAfterMute == PendingCancellationMode.Restore ||
-                                 cancelModeAfterMute == PendingCancellationMode.Expire) &&
-                                mutedOutputs.Count > 0)
-                            {
-                                var heldOutputs = new HashSet<string>(
-                                    _snapshots.Values.SelectMany(s => s.MutedOutputDeviceIds),
-                                    StringComparer.Ordinal);
-                                var toUnmute = mutedOutputs
-                                    .Select(m => m.DeviceId)
-                                    .Where(id => !snapshot.ManuallyOverriddenOutputDeviceIds.Contains(id) &&
-                                                 !heldOutputs.Contains(id))
-                                    .Distinct(StringComparer.Ordinal)
-                                    .ToList();
-                                unmutePlan = new RestorePlan(toUnmute, new List<string>());
-                            }
-                        }
-                        else
-                        {
-                            outputsToBroadcast = new List<(string DeviceId, DeviceAudioState State)>(mutedOutputs.Count);
-                            foreach (var (deviceId, audioState) in mutedOutputs)
-                            {
-                                if (snapshot.ManuallyOverriddenOutputDeviceIds.Contains(deviceId))
-                                {
-                                    continue;
-                                }
-
-                                snapshot.MutedOutputDeviceIds.Add(deviceId);
-                                outputsToBroadcast.Add((deviceId, audioState));
-                            }
-
-                            snapshot.IsPending = false;
-                            (finalizedState, finalizedVersion) = UpdateCachedStateAndVersionLocked();
-                            finalMediaCount = snapshot.PausedMediaSessionIds.Count;
-                            finalOutputCount = snapshot.MutedOutputDeviceIds.Count;
-                        }
-                    }
-
-                    if (canceledAfterMute)
-                    {
-                        if (unmutePlan.OutputsToUnmute is { Count: > 0 })
-                        {
-                            await ExecuteRestorePlanAsync(unmutePlan).ConfigureAwait(false);
-                        }
-
-                        return new CallStateEventResult(
-                            true,
-                            cancelModeAfterMute == PendingCancellationMode.Restore ? "resumed" : "dismissed",
-                            GetState());
-                    }
-
-                    if (outputsToBroadcast is { Count: > 0 })
-                    {
-                        foreach (var (deviceId, audioState) in outputsToBroadcast)
-                        {
-                            await _broadcaster.BroadcastOutputChangedAsync(deviceId, audioState).ConfigureAwait(false);
-                        }
+                        await _broadcaster.BroadcastOutputChangedAsync(deviceId, audioState).ConfigureAwait(false);
                     }
                 }
 
@@ -677,16 +712,24 @@ namespace Command.Services
                 }
                 else
                 {
+                    var nonPendingTargets = new List<DeviceCallSnapshot>(targets.Count);
                     foreach (var target in targets)
                     {
                         if (target.IsPending)
                         {
                             target.CancellationMode = PendingCancellationMode.Restore;
                         }
+                        else
+                        {
+                            nonPendingTargets.Add(target);
+                        }
                     }
 
                     Volatile.Write(ref _activeSnapshotCount, _snapshots.Count);
-                    restorePlan = ComputeRestorePlanLocked(targets, includeMedia: true);
+                    if (nonPendingTargets.Count > 0)
+                    {
+                        restorePlan = ComputeAndTransferRestorePlanLocked(nonPendingTargets, includeMedia: true, out _);
+                    }
                     (stateAfter, versionAfter) = UpdateCachedStateAndVersionLocked();
                 }
             }
@@ -696,7 +739,11 @@ namespace Command.Services
                 return new CallStateEventResult(true, "ignored", stateAfter, "No active call audio policy to resume.");
             }
 
-            await ExecuteRestorePlanAsync(restorePlan).ConfigureAwait(false);
+            if (restorePlan.HasWork)
+            {
+                await ExecuteRestorePlanWithGateAsync(restorePlan).ConfigureAwait(false);
+            }
+
             await BroadcastStateIfCurrentAsync(stateAfter, versionAfter).ConfigureAwait(false);
             return new CallStateEventResult(true, "resumed", stateAfter);
         }
@@ -760,10 +807,7 @@ namespace Command.Services
                 var now = _clock();
                 foreach (var snapshot in _snapshots.Values)
                 {
-                    if (snapshot.IsPending)
-                    {
-                        snapshot.ManuallyOverriddenMediaSessionIds.Add(sessionId);
-                    }
+                    snapshot.ManuallyOverriddenMediaSessionIds.Add(sessionId);
 
                     if (snapshot.PausedMediaSessionIds.Remove(sessionId))
                     {
@@ -800,10 +844,7 @@ namespace Command.Services
                 var now = _clock();
                 foreach (var snapshot in _snapshots.Values)
                 {
-                    if (snapshot.IsPending)
-                    {
-                        snapshot.ManuallyOverriddenOutputDeviceIds.Add(deviceId);
-                    }
+                    snapshot.ManuallyOverriddenOutputDeviceIds.Add(deviceId);
 
                     if (snapshot.MutedOutputDeviceIds.Remove(deviceId))
                     {
@@ -874,6 +915,7 @@ namespace Command.Services
                 if (expiredKeys.Count == 0) return 0;
 
                 expiredSnapshots = new List<DeviceCallSnapshot>(expiredKeys.Count);
+                var nonPendingExpired = new List<DeviceCallSnapshot>(expiredKeys.Count);
                 foreach (var key in expiredKeys)
                 {
                     var snapshot = _snapshots[key];
@@ -882,11 +924,18 @@ namespace Command.Services
                     {
                         snapshot.CancellationMode = PendingCancellationMode.Expire;
                     }
+                    else
+                    {
+                        nonPendingExpired.Add(snapshot);
+                    }
                     expiredSnapshots.Add(snapshot);
                 }
 
                 Volatile.Write(ref _activeSnapshotCount, _snapshots.Count);
-                restorePlan = ComputeRestorePlanLocked(expiredSnapshots, includeMedia: false);
+                if (nonPendingExpired.Count > 0)
+                {
+                    restorePlan = ComputeAndTransferRestorePlanLocked(nonPendingExpired, includeMedia: false, out _);
+                }
                 (updatedState, updatedVersion) = UpdateCachedStateAndVersionLocked();
             }
 
@@ -897,7 +946,10 @@ namespace Command.Services
                     snapshot.SourceDeviceId);
             }
 
-            await ExecuteRestorePlanAsync(restorePlan).ConfigureAwait(false);
+            if (restorePlan.HasWork)
+            {
+                await ExecuteRestorePlanWithGateAsync(restorePlan).ConfigureAwait(false);
+            }
 
             if (updatedState is not null)
             {
@@ -926,42 +978,180 @@ namespace Command.Services
             return removed;
         }
 
-        private RestorePlan ComputeRestorePlanLocked(IEnumerable<DeviceCallSnapshot> detachedSnapshots, bool includeMedia)
+        private bool IsSnapshotCanceledLocked(DeviceCallSnapshot snapshot, string normalizedSource) =>
+            snapshot.CancellationMode != PendingCancellationMode.None ||
+            !_snapshots.TryGetValue(normalizedSource, out var current) ||
+            !ReferenceEquals(current, snapshot);
+
+        private RestorePlan ComputeCancelRestorePlanLocked(
+            DeviceCallSnapshot snapshot,
+            PendingCancellationMode cancelMode,
+            out CallAudioPolicyStateDto? transferState,
+            out long transferVersion)
+        {
+            transferState = null;
+            transferVersion = 0;
+
+            if (cancelMode != PendingCancellationMode.Restore && cancelMode != PendingCancellationMode.Expire)
+            {
+                return default;
+            }
+
+            var plan = ComputeAndTransferRestorePlanLocked(
+                new[] { snapshot },
+                includeMedia: cancelMode == PendingCancellationMode.Restore,
+                out var transferred);
+
+            if (transferred)
+            {
+                (transferState, transferVersion) = UpdateCachedStateAndVersionLocked();
+            }
+
+            return plan;
+        }
+
+        private RestorePlan ComputeAndTransferRestorePlanLocked(
+            IEnumerable<DeviceCallSnapshot> detachedSnapshots,
+            bool includeMedia,
+            out bool transferred)
         {
             var snapshotsList = detachedSnapshots as IList<DeviceCallSnapshot> ?? detachedSnapshots.ToList();
+            var candidateOutputs = snapshotsList
+                .SelectMany(s => s.MutedOutputDeviceIds)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            var candidateMedia = includeMedia
+                ? snapshotsList
+                    .SelectMany(s => s.PausedMediaSessionIds)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList()
+                : new List<string>();
+
+            return FilterAndTransferRestorePlanLocked(
+                new RestorePlan(candidateOutputs, candidateMedia),
+                out transferred);
+        }
+
+        private RestorePlan FilterAndTransferRestorePlanLocked(RestorePlan plan, out bool transferred)
+        {
+            transferred = false;
 
             var heldOutputs = new HashSet<string>(
                 _snapshots.Values.SelectMany(s => s.MutedOutputDeviceIds),
                 StringComparer.Ordinal);
-            var outputsToUnmute = snapshotsList
-                .SelectMany(s => s.MutedOutputDeviceIds)
-                .Where(id => !heldOutputs.Contains(id))
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
+            var outputsToUnmute = new List<string>();
 
-            List<string> mediaToResume;
-            if (includeMedia)
+            if (plan.OutputsToUnmute is { Count: > 0 })
             {
-                // Só retoma sessões que não continuam pausadas por outro dispositivo em ligação ativa.
-                var heldMedia = new HashSet<string>(
-                    _snapshots.Values.SelectMany(s => s.PausedMediaSessionIds),
-                    StringComparer.Ordinal);
-                mediaToResume = snapshotsList
-                    .SelectMany(s => s.PausedMediaSessionIds)
-                    .Where(id => !heldMedia.Contains(id))
-                    .Distinct(StringComparer.Ordinal)
-                    .ToList();
+                foreach (var deviceId in plan.OutputsToUnmute)
+                {
+                    if (heldOutputs.Contains(deviceId)) continue;
+
+                    var claimedByActiveCall = false;
+                    foreach (var remaining in _snapshots.Values)
+                    {
+                        if (!remaining.MuteSystemAudioRequested ||
+                            remaining.ManuallyOverriddenOutputDeviceIds.Contains(deviceId))
+                        {
+                            continue;
+                        }
+
+                        if (!remaining.MutedOutputDeviceIds.Contains(deviceId, StringComparer.Ordinal))
+                        {
+                            remaining.MutedOutputDeviceIds.Add(deviceId);
+                            transferred = true;
+                        }
+                        claimedByActiveCall = true;
+                    }
+
+                    if (!claimedByActiveCall)
+                    {
+                        outputsToUnmute.Add(deviceId);
+                    }
+                }
             }
-            else
+
+            var heldMedia = new HashSet<string>(
+                _snapshots.Values.SelectMany(s => s.PausedMediaSessionIds),
+                StringComparer.Ordinal);
+            var mediaToResume = new List<string>();
+
+            if (plan.MediaSessionsToResume is { Count: > 0 })
             {
-                mediaToResume = new List<string>();
+                foreach (var sessionId in plan.MediaSessionsToResume)
+                {
+                    if (heldMedia.Contains(sessionId)) continue;
+
+                    var claimedByActiveCall = false;
+                    foreach (var remaining in _snapshots.Values)
+                    {
+                        if (!remaining.PauseMediaRequested ||
+                            remaining.ManuallyOverriddenMediaSessionIds.Contains(sessionId))
+                        {
+                            continue;
+                        }
+
+                        if (!remaining.PausedMediaSessionIds.Contains(sessionId, StringComparer.Ordinal))
+                        {
+                            remaining.PausedMediaSessionIds.Add(sessionId);
+                            transferred = true;
+                        }
+                        claimedByActiveCall = true;
+                    }
+
+                    if (!claimedByActiveCall)
+                    {
+                        mediaToResume.Add(sessionId);
+                    }
+                }
             }
 
             return new RestorePlan(outputsToUnmute, mediaToResume);
         }
 
-        private async Task ExecuteRestorePlanAsync(RestorePlan plan)
+        private async Task ExecuteRestorePlanWithGateAsync(RestorePlan plan)
         {
+            if (!plan.HasWork) return;
+
+            RestoreExecutionResult result = default;
+            CallAudioPolicyStateDto? transferState = null;
+            long transferVersion = 0;
+
+            await _audioIoGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                RestorePlan effectivePlan;
+                lock (_stateLock)
+                {
+                    // Reavalia sob _audioIoGate + _stateLock para garantir que nenhuma nova ligação
+                    // iniciada entre a remoção do snapshot e a aquisição do gate tenha o som restaurado.
+                    effectivePlan = FilterAndTransferRestorePlanLocked(plan, out var transferred);
+                    if (transferred)
+                    {
+                        (transferState, transferVersion) = UpdateCachedStateAndVersionLocked();
+                    }
+                }
+
+                if (effectivePlan.HasWork)
+                {
+                    result = await ExecuteRestoreIoUnderGateAsync(effectivePlan).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _audioIoGate.Release();
+            }
+
+            await BroadcastRestoreResultAsync(result).ConfigureAwait(false);
+            if (transferState is not null)
+            {
+                await BroadcastStateIfCurrentAsync(transferState, transferVersion).ConfigureAwait(false);
+            }
+        }
+
+        private async Task<RestoreExecutionResult> ExecuteRestoreIoUnderGateAsync(RestorePlan plan)
+        {
+            var unmutedOutputs = new List<(string DeviceId, DeviceAudioState State)>();
             if (plan.OutputsToUnmute is { Count: > 0 })
             {
                 var currentOutputs = _outputAdapter.GetActiveOutputs()
@@ -978,18 +1168,33 @@ namespace Command.Services
                     var changed = _outputAdapter.SetOutputMute(deviceId, mute: false);
                     if (changed != null)
                     {
-                        await _broadcaster.BroadcastOutputChangedAsync(deviceId, changed).ConfigureAwait(false);
+                        unmutedOutputs.Add((deviceId, changed));
                     }
                 }
             }
 
+            IReadOnlyList<string> resumedMedia = Array.Empty<string>();
             if (plan.MediaSessionsToResume is { Count: > 0 })
             {
-                var resumed = await _mediaAdapter.ResumeSessionsAsync(plan.MediaSessionsToResume).ConfigureAwait(false);
-                if (resumed.Count > 0)
+                resumedMedia = await _mediaAdapter.ResumeSessionsAsync(plan.MediaSessionsToResume).ConfigureAwait(false);
+            }
+
+            return new RestoreExecutionResult(unmutedOutputs, resumedMedia);
+        }
+
+        private async Task BroadcastRestoreResultAsync(RestoreExecutionResult result)
+        {
+            if (result.UnmutedOutputs is { Count: > 0 })
+            {
+                foreach (var (deviceId, changed) in result.UnmutedOutputs)
                 {
-                    await _broadcaster.BroadcastMediaChangedAsync(resumed, playing: true).ConfigureAwait(false);
+                    await _broadcaster.BroadcastOutputChangedAsync(deviceId, changed).ConfigureAwait(false);
                 }
+            }
+
+            if (result.ResumedMediaSessions is { Count: > 0 })
+            {
+                await _broadcaster.BroadcastMediaChangedAsync(result.ResumedMediaSessions, playing: true).ConfigureAwait(false);
             }
         }
 

@@ -28,6 +28,7 @@ namespace Command.Tests
             public List<string> PausedCalls { get; } = new();
             public List<string> ResumedCalls { get; } = new();
             public Func<Task>? OnBeforePauseAsync { get; set; }
+            public Func<IReadOnlyCollection<string>, Task>? OnBeforeResumeAsync { get; set; }
             public int PauseInvocationCount => Volatile.Read(ref _pauseInvocationCount);
             private int _pauseInvocationCount;
 
@@ -55,8 +56,13 @@ namespace Command.Tests
                 }
             }
 
-            public Task<IReadOnlyList<string>> ResumeSessionsAsync(IReadOnlyCollection<string> sessionIds)
+            public async Task<IReadOnlyList<string>> ResumeSessionsAsync(IReadOnlyCollection<string> sessionIds)
             {
+                if (OnBeforeResumeAsync is not null)
+                {
+                    await OnBeforeResumeAsync(sessionIds).ConfigureAwait(false);
+                }
+
                 lock (_sync)
                 {
                     var resumed = new List<string>();
@@ -68,7 +74,7 @@ namespace Command.Tests
                         resumed.Add(id);
                         ResumedCalls.Add(id);
                     }
-                    return Task.FromResult<IReadOnlyList<string>>(resumed);
+                    return resumed;
                 }
             }
         }
@@ -724,7 +730,8 @@ namespace Command.Tests
                 AutoResume = true,
             }, "phone-2");
 
-            // Ending phone-2 resumes YouTube, but leaves Spotify paused and speakers muted for phone-1.
+            // Ending phone-2 transfers YouTube to phone-1 (which still has PauseMedia=true),
+            // keeping YouTube and Spotify paused and speakers muted while phone-1 is active.
             var endPhone2 = await service.HandleCallStateAsync(new CallStateEventRequest
             {
                 State = "idle",
@@ -732,11 +739,11 @@ namespace Command.Tests
             }, "phone-2");
 
             Assert.True(endPhone2.State.Active);
-            Assert.True(media.Sessions["YouTube"]);
+            Assert.False(media.Sessions["YouTube"]);
             Assert.False(media.Sessions["Spotify"]);
             Assert.True(outputs.Outputs["speakers"]);
 
-            // Ending phone-1 now restores Spotify and speakers.
+            // Ending phone-1 now restores Spotify, YouTube, and speakers.
             var endPhone1 = await service.HandleCallStateAsync(new CallStateEventRequest
             {
                 State = "idle",
@@ -745,6 +752,7 @@ namespace Command.Tests
 
             Assert.False(endPhone1.State.Active);
             Assert.True(media.Sessions["Spotify"]);
+            Assert.True(media.Sessions["YouTube"]);
             Assert.False(outputs.Outputs["speakers"]);
         }
 
@@ -936,6 +944,302 @@ namespace Command.Tests
 
             Assert.True(baselineP95 >= 450.0, $"Expected baseline stall >= 450ms (500ms simulated WinRT call), got {baselineP95:F2}ms");
             Assert.True(postFixP95 < 5.0, $"Expected post-fix p95 latency < 5ms, got {postFixP95:F2}ms (baseline p95 was {baselineP95:F2}ms)");
+        }
+
+        [Fact]
+        public async Task EndingCall_ConcurrentWithNewCall_NeverUnmutesOrResumesDuringNewCall()
+        {
+            var now = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+            var resumeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseResume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            var media = new FakeMediaAdapter();
+            media.Sessions["Spotify"] = true;
+            var outputs = new FakeOutputAdapter();
+            outputs.Outputs["speakers"] = false;
+            var broadcaster = new FakeBroadcaster();
+
+            using var service = new CallAudioPolicyService(
+                media, outputs, broadcaster, NullLogger<CallAudioPolicyService>.Instance, () => now);
+
+            // Call 1 starts and pauses Spotify + mutes speakers.
+            await service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "offhook",
+                PauseMedia = true,
+                MuteSystemAudio = true,
+                AutoResume = true,
+            }, "phone-1");
+
+            Assert.False(media.Sessions["Spotify"]);
+            Assert.True(outputs.Outputs["speakers"]);
+
+            // Block Call 1's ResumeSessionsAsync so Call 2 arrives while Call 1's restore I/O is in flight.
+            media.OnBeforeResumeAsync = async _ =>
+            {
+                resumeStarted.TrySetResult();
+                await releaseResume.Task;
+            };
+
+            var idleCall1Task = service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "idle",
+                AutoResume = true,
+            }, "phone-1");
+
+            await resumeStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Call 2 starts while Call 1 is mid-restore.
+            var startCall2Task = service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "ringing",
+                Trigger = "ringing",
+                PauseMedia = true,
+                MuteSystemAudio = true,
+                AutoResume = true,
+            }, "phone-2");
+
+            // Release Call 1's restore; serialized _audioIoGate ensures Call 2 re-pauses & re-mutes after Call 1 finishes.
+            media.OnBeforeResumeAsync = null;
+            releaseResume.TrySetResult();
+
+            await Task.WhenAll(idleCall1Task, startCall2Task).WaitAsync(TimeSpan.FromSeconds(5));
+
+            // During active Call 2, audio MUST be paused and muted (sound never left playing during Call 2).
+            var stateDuringCall2 = service.GetState();
+            Assert.True(stateDuringCall2.Active);
+            Assert.False(media.Sessions["Spotify"]);
+            Assert.True(outputs.Outputs["speakers"]);
+            Assert.Contains("Spotify", stateDuringCall2.PausedMediaSessionIds);
+            Assert.Contains("speakers", stateDuringCall2.MutedOutputDeviceIds);
+
+            // Ending Call 2 restores Spotify and speakers cleanly.
+            var idleCall2 = await service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "idle",
+                AutoResume = true,
+            }, "phone-2");
+
+            Assert.False(idleCall2.State.Active);
+            Assert.True(media.Sessions["Spotify"]);
+            Assert.False(outputs.Outputs["speakers"]);
+        }
+
+        [Fact]
+        public async Task MultiDeviceOverlappingCalls_FirstCallEndingFirst_TransfersOwnershipToSecondCall()
+        {
+            var now = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+            var media = new FakeMediaAdapter();
+            media.Sessions["Spotify"] = true;
+            var outputs = new FakeOutputAdapter();
+            outputs.Outputs["speakers"] = false;
+            var broadcaster = new FakeBroadcaster();
+
+            using var service = new CallAudioPolicyService(
+                media, outputs, broadcaster, NullLogger<CallAudioPolicyService>.Instance, () => now);
+
+            // phone-1 pauses Spotify and mutes speakers.
+            await service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "offhook",
+                PauseMedia = true,
+                MuteSystemAudio = true,
+                AutoResume = true,
+            }, "phone-1");
+
+            // phone-2 joins while Spotify is already paused and speakers are already muted.
+            now = now.AddSeconds(5);
+            await service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "offhook",
+                PauseMedia = true,
+                MuteSystemAudio = true,
+                AutoResume = true,
+            }, "phone-2");
+
+            // phone-1 ends FIRST while phone-2 is STILL in a call!
+            // Ownership of Spotify and speakers must transfer to phone-2 so audio does NOT return during phone-2.
+            var endPhone1 = await service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "idle",
+                AutoResume = true,
+            }, "phone-1");
+
+            Assert.True(endPhone1.State.Active);
+            Assert.False(media.Sessions["Spotify"]);
+            Assert.True(outputs.Outputs["speakers"]);
+            Assert.Empty(media.ResumedCalls);
+            Assert.Contains("Spotify", endPhone1.State.PausedMediaSessionIds);
+            Assert.Contains("speakers", endPhone1.State.MutedOutputDeviceIds);
+
+            // Now phone-2 ends -> Spotify and speakers restore cleanly.
+            var endPhone2 = await service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "idle",
+                AutoResume = true,
+            }, "phone-2");
+
+            Assert.False(endPhone2.State.Active);
+            Assert.True(media.Sessions["Spotify"]);
+            Assert.False(outputs.Outputs["speakers"]);
+            Assert.Equal(new[] { "Spotify" }, media.ResumedCalls);
+        }
+
+        [Fact]
+        public async Task FirstCallEnding_WhileSecondCallIsPending_TransfersOwnershipAndDoesNotRestore()
+        {
+            var now = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+            var pause2Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releasePause2 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            var media = new FakeMediaAdapter();
+            media.Sessions["Spotify"] = true;
+            var outputs = new FakeOutputAdapter();
+            outputs.Outputs["speakers"] = false;
+            var broadcaster = new FakeBroadcaster();
+
+            using var service = new CallAudioPolicyService(
+                media, outputs, broadcaster, NullLogger<CallAudioPolicyService>.Instance, () => now);
+
+            // phone-1 pauses Spotify and mutes speakers.
+            await service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "offhook",
+                PauseMedia = true,
+                MuteSystemAudio = true,
+                AutoResume = true,
+            }, "phone-1");
+
+            // phone-2 starts and blocks in PauseAllPlayingSessionsAsync (IsPending = true).
+            media.OnBeforePauseAsync = async () =>
+            {
+                pause2Started.TrySetResult();
+                await releasePause2.Task;
+            };
+
+            var startPhone2Task = service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "ringing",
+                Trigger = "ringing",
+                PauseMedia = true,
+                MuteSystemAudio = true,
+                AutoResume = true,
+            }, "phone-2");
+
+            await pause2Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // phone-1 ends while phone-2 is still pending!
+            var endPhone1 = await service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "idle",
+                AutoResume = true,
+            }, "phone-1").WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(endPhone1.State.Active);
+            Assert.False(media.Sessions["Spotify"]);
+            Assert.True(outputs.Outputs["speakers"]);
+            Assert.Empty(media.ResumedCalls);
+
+            releasePause2.TrySetResult();
+            var startPhone2 = await startPhone2Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(startPhone2.State.Active);
+            Assert.False(media.Sessions["Spotify"]);
+            Assert.True(outputs.Outputs["speakers"]);
+            Assert.Contains("Spotify", startPhone2.State.PausedMediaSessionIds);
+            Assert.Contains("speakers", startPhone2.State.MutedOutputDeviceIds);
+
+            // Ending phone-2 restores both.
+            var endPhone2 = await service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "idle",
+                AutoResume = true,
+            }, "phone-2");
+
+            Assert.False(endPhone2.State.Active);
+            Assert.True(media.Sessions["Spotify"]);
+            Assert.False(outputs.Outputs["speakers"]);
+        }
+
+        [Fact]
+        public async Task CanceledPendingCall_WhenNewCallStartsBeforePauseFinishes_TransfersPausedMediaToNewCall()
+        {
+            var now = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+            var pause1Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releasePause1 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var pauseCount = 0;
+
+            var media = new FakeMediaAdapter();
+            media.Sessions["Spotify"] = true;
+            media.OnBeforePauseAsync = async () =>
+            {
+                if (Interlocked.Increment(ref pauseCount) == 1)
+                {
+                    pause1Started.TrySetResult();
+                    await releasePause1.Task;
+                }
+            };
+
+            var outputs = new FakeOutputAdapter();
+            outputs.Outputs["speakers"] = false;
+            var broadcaster = new FakeBroadcaster();
+
+            using var service = new CallAudioPolicyService(
+                media, outputs, broadcaster, NullLogger<CallAudioPolicyService>.Instance, () => now);
+
+            // Call 1 starts and blocks inside PauseAllPlayingSessionsAsync.
+            var call1Task = service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "ringing",
+                Trigger = "ringing",
+                PauseMedia = true,
+                MuteSystemAudio = true,
+                AutoResume = true,
+            }, "phone-1");
+
+            await pause1Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Call 1 receives idle (canceling Call 1 with Restore mode).
+            var idle1 = await service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "idle",
+                AutoResume = true,
+            }, "phone-1").WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(idle1.State.Active);
+
+            // Before Call 1's WinRT pause finishes, Call 2 starts!
+            var call2Task = service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "offhook",
+                PauseMedia = true,
+                MuteSystemAudio = true,
+                AutoResume = true,
+            }, "phone-2");
+
+            // Now release Call 1's pause. Call 1 must transfer Spotify to Call 2 and NEVER resume Spotify during Call 2.
+            releasePause1.TrySetResult();
+
+            await Task.WhenAll(call1Task, call2Task).WaitAsync(TimeSpan.FromSeconds(5));
+
+            var stateDuringCall2 = service.GetState();
+            Assert.True(stateDuringCall2.Active);
+            Assert.False(media.Sessions["Spotify"]);
+            Assert.True(outputs.Outputs["speakers"]);
+            Assert.Empty(media.ResumedCalls);
+            Assert.Contains("Spotify", stateDuringCall2.PausedMediaSessionIds);
+            Assert.Contains("speakers", stateDuringCall2.MutedOutputDeviceIds);
+
+            // Ending Call 2 restores both Spotify and speakers.
+            var idle2 = await service.HandleCallStateAsync(new CallStateEventRequest
+            {
+                State = "idle",
+                AutoResume = true,
+            }, "phone-2");
+
+            Assert.False(idle2.State.Active);
+            Assert.True(media.Sessions["Spotify"]);
+            Assert.False(outputs.Outputs["speakers"]);
+            Assert.Equal(new[] { "Spotify" }, media.ResumedCalls);
         }
 
         private static double Percentile(double[] samples, double percentile)
