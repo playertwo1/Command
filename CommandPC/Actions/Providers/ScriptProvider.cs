@@ -47,7 +47,7 @@ namespace Command.Actions.Providers
         public ActionSchema Describe() => new()
         {
             Type = Type,
-            Title = "Script",
+            Title = "Executar script",
             Icon = "code",
             Category = "Sistema",
             Description = "Executa um script (.ps1, .py, .bat, .cmd) no PC quando habilitado nas configurações do host.",
@@ -82,7 +82,7 @@ namespace Command.Actions.Providers
                 new ActionField { Key = "path", Label = "Caminho do script", Kind = "text", Hint = "C:\\Scripts\\backup.ps1" },
                 new ActionField { Key = "inline", Label = "Código inline", Kind = "text" },
                 new ActionField { Key = "args", Label = "Argumentos", Kind = "text", Hint = "--verbose \"meu arquivo\"" },
-                new ActionField { Key = "timeoutSec", Label = "Timeout (s)", Kind = "number", Default = "30", Min = 1, Max = MaxTimeoutSeconds },
+                new ActionField { Key = "timeoutSec", Label = "Tempo limite (s)", Kind = "number", Default = "30", Min = 1, Max = MaxTimeoutSeconds },
             },
         };
 

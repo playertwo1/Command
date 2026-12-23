@@ -522,6 +522,33 @@ namespace Command.Lib
             ["Documento"] = "Document",
             ["Remover a pasta de destino \"{name}\"?"] = "Remove destination folder \"{name}\"?",
             ["cópia"] = "copy",
+
+            // ---- Scripts & encadeamento ----
+            ["Executar script"] = "Run script",
+            ["Executa um script (.ps1, .py, .bat, .cmd) no PC quando habilitado nas configurações do host."] =
+                "Runs a script (.ps1, .py, .bat, .cmd) on the PC when enabled in the host settings.",
+            ["Arquivo local"] = "Local file",
+            ["Script inline"] = "Inline script",
+            ["Linguagem (inline)"] = "Language (inline)",
+            ["Caminho do script"] = "Script path",
+            ["Código inline"] = "Inline code",
+            ["Argumentos"] = "Arguments",
+            ["--verbose \"meu arquivo\""] = "--verbose \"my file\"",
+            ["Tempo limite (s)"] = "Timeout (s)",
+            ["A execução de scripts está desativada nas configurações de segurança do PC."] =
+                "Script execution is disabled in the PC security settings.",
+            ["Conteúdo do script inline é obrigatório."] = "Inline script content is required.",
+            ["Extensão de script não suportada."] = "Unsupported script extension.",
+            ["Caminho do script é obrigatório."] = "Script path is required.",
+            ["Extensão de script não suportada. Use .ps1, .py, .bat ou .cmd."] =
+                "Unsupported script extension. Use .ps1, .py, .bat or .cmd.",
+            ["Arquivo de script não encontrado."] = "Script file not found.",
+            ["Não foi possível iniciar o processo do script."] = "Could not start the script process.",
+            ["O script excedeu o tempo limite de {seconds}s e foi encerrado."] =
+                "The script exceeded the {seconds}s timeout and was terminated.",
+            ["Script encerrou com código {code}."] = "Script exited with code {code}.",
+            ["Script encerrou com código {code}: {detail}"] = "Script exited with code {code}: {detail}",
+            ["Limite máximo de encadeamento de ações excedido."] = "Maximum action chaining depth exceeded.",
         };
     }
 }

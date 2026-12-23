@@ -5,10 +5,13 @@ using System.Linq;
 using System.Threading.Tasks;
 using Command.Actions;
 using Command.Actions.Providers;
+using Command.Controllers;
+using Command.Lib;
 using Command.Lib.Input;
 using Command.Models;
 using Command.Services;
 using Command.Services.Transfers;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NAudio.Wave;
 using Xunit;
@@ -384,6 +387,63 @@ namespace Command.Tests
 
             // ActionExecutorService MaxCallDepth is 10
             Assert.Equal(10, ActionExecutorService.MaxCallDepth);
+        }
+
+        [Fact]
+        public void ScriptProvider_SchemaTranslatesTitleCategoryAndDescriptionToEnglish()
+        {
+            var security = new SecurityPolicyService(credentialStore: null);
+            var provider = new ScriptProvider(security, NullLogger<ScriptProvider>.Instance);
+            var executor = new ActionExecutorService(
+                NullLogger<ActionExecutorService>.Instance,
+                new IActionProvider[] { provider });
+            var controller = new ActionsController(executor);
+
+            var prevEnglish = L.English;
+            try
+            {
+                L.English = false;
+                var ptOk = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(controller.Schema().Result);
+                var pt = Assert.IsType<List<ActionSchema>>(ptOk.Value).Single();
+
+                L.English = true;
+                var enOk = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(controller.Schema().Result);
+                var en = Assert.IsType<List<ActionSchema>>(enOk.Value).Single();
+
+                Assert.NotEqual(pt.Title, en.Title);
+                Assert.NotEqual(pt.Category, en.Category);
+                Assert.NotNull(pt.Description);
+                Assert.NotEqual(pt.Description, en.Description);
+                Assert.Equal(pt.Fields.Select(f => f.Key), en.Fields.Select(f => f.Key));
+                Assert.Equal(pt.Fields.Select(f => f.Default), en.Fields.Select(f => f.Default));
+            }
+            finally
+            {
+                L.English = prevEnglish;
+            }
+        }
+
+        [Fact]
+        public void NewParityServices_ResolveFromDiWithoutConstructorFailure()
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddSingleton<ISecurityPolicyService>(_ => new SecurityPolicyService(credentialStore: null));
+            services.AddSingleton<ProfileShareService>();
+            services.AddSingleton<HeldKeyTracker>();
+            services.AddSingleton<StepConditionEvaluator>();
+            services.AddSingleton<AudioStreamService>();
+            services.AddSingleton<IActionProvider, ScriptProvider>();
+            services.AddSingleton<IActionProvider, MultiProvider>();
+
+            using var sp = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+            Assert.NotNull(sp.GetRequiredService<ProfileShareService>());
+            Assert.NotNull(sp.GetRequiredService<HeldKeyTracker>());
+            Assert.NotNull(sp.GetRequiredService<StepConditionEvaluator>());
+            Assert.NotNull(sp.GetRequiredService<AudioStreamService>());
+            var providers = sp.GetServices<IActionProvider>().ToList();
+            Assert.Contains(providers, p => p.Type == "script");
+            Assert.Contains(providers, p => p.Type == "multi");
         }
 
         private sealed class NoOpJobHistoryService : IJobHistoryService
