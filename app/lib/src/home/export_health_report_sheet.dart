@@ -312,30 +312,35 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
               },
             ),
             if (_loadingPcDiagnostics)
-              Padding(
-                key: const ValueKey('pc_diagnostics_loading_indicator'),
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        tr('Coletando diagnóstico e logs do PC…'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: theme.colorScheme.onSurfaceVariant,
+              AccessibleStatusRegion(
+                announcement: tr('Coletando diagnóstico e logs do PC…'),
+                assertiveness: Assertiveness.polite,
+                child: Padding(
+                  key: const ValueKey('pc_diagnostics_loading_indicator'),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: theme.colorScheme.primary,
+                          semanticsLabel: tr('Coletando diagnóstico e logs do PC…'),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          tr('Coletando diagnóstico e logs do PC…'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             const SizedBox(height: 4),

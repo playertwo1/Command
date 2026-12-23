@@ -299,55 +299,53 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                         indent: 14,
                         endIndent: 14,
                       ),
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          key: const Key('btn_change_pin'),
-                          onTap: _handleChangePin,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.key_outlined,
-                                  color: scheme.primary,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        tr('Alterar PIN'),
-                                        style: TextStyle(
-                                          color: scheme.onSurface,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13,
-                                        ),
+                      AccessibleSurface(
+                        key: const Key('btn_change_pin'),
+                        enableInkSplash: true,
+                        alignment: Alignment.centerLeft,
+                        onTap: _handleChangePin,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.key_outlined,
+                                color: scheme.primary,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      tr('Alterar PIN'),
+                                      style: TextStyle(
+                                        color: scheme.onSurface,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        tr('PIN personalizado salvo com segurança'),
-                                        style: TextStyle(
-                                          color: cmd.muted,
-                                          fontSize: 12,
-                                        ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      tr('PIN personalizado salvo com segurança'),
+                                      style: TextStyle(
+                                        color: cmd.muted,
+                                        fontSize: 12,
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                                Icon(
-                                  Icons.chevron_right,
-                                  color: cmd.muted,
-                                  size: 20,
-                                ),
-                              ],
-                            ),
+                              ),
+                              Icon(
+                                Icons.chevron_right,
+                                color: cmd.muted,
+                                size: 20,
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -360,58 +358,56 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                         indent: 14,
                         endIndent: 14,
                       ),
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          key: const Key('btn_reset_pin_guard'),
-                          borderRadius: const BorderRadius.vertical(
-                            bottom: Radius.circular(12),
+                      AccessibleSurface(
+                        key: const Key('btn_reset_pin_guard'),
+                        enableInkSplash: true,
+                        alignment: Alignment.centerLeft,
+                        borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(12),
+                        ),
+                        onTap: _handleResetPinGuard,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
                           ),
-                          onTap: _handleResetPinGuard,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.lock_reset_outlined,
-                                  color: cmd.danger,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        tr('Redefinir Guardião de PIN'),
-                                        style: TextStyle(
-                                          color: scheme.onSurface,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13,
-                                        ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.lock_reset_outlined,
+                                color: cmd.danger,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      tr('Redefinir Guardião de PIN'),
+                                      style: TextStyle(
+                                        color: scheme.onSurface,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        tr('Recuperar com código ou redefinir sem PIN'),
-                                        style: TextStyle(
-                                          color: cmd.muted,
-                                          fontSize: 12,
-                                        ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      tr('Recuperar com código ou redefinir sem PIN'),
+                                      style: TextStyle(
+                                        color: cmd.muted,
+                                        fontSize: 12,
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                                Icon(
-                                  Icons.chevron_right,
-                                  color: cmd.muted,
-                                  size: 20,
-                                ),
-                              ],
-                            ),
+                              ),
+                              Icon(
+                                Icons.chevron_right,
+                                color: cmd.muted,
+                                size: 20,
+                              ),
+                            ],
                           ),
                         ),
                       ),

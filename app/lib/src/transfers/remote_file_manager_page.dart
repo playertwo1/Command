@@ -572,42 +572,33 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           // Área de Conteúdo
           Expanded(
             child: _isLoading
-                ? Center(child: CircularProgressIndicator(color: scheme.primary))
+                ? Center(
+                    child: SingleChildScrollView(
+                      child: SectionStateView(
+                        kind: SectionStateKind.loading,
+                        title: tr('Carregando arquivos...'),
+                      ),
+                    ),
+                  )
                 : _errorMessage != null
                     ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.error_outline, size: 48, color: colors.danger),
-                              const SizedBox(height: 12),
-                              Text(
-                                _errorMessage!,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: colors.danger),
-                              ),
-                              const SizedBox(height: 16),
-                              ElevatedButton(
-                                onPressed: _fetchDirectory,
-                                child: Text(tr('Tentar Novamente')),
-                              ),
-                            ],
+                        child: SingleChildScrollView(
+                          child: SectionStateView(
+                            kind: SectionStateKind.error,
+                            title: _errorMessage!,
+                            actionLabel: tr('Tentar Novamente'),
+                            onAction: _fetchDirectory,
                           ),
                         ),
                       )
                     : _items.isEmpty
                         ? Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.folder_open, size: 48, color: colors.muted.withValues(alpha: 0.6)),
-                                const SizedBox(height: 12),
-                                Text(
-                                  tr('Esta pasta está vazia'),
-                                  style: TextStyle(color: colors.muted),
-                                ),
-                              ],
+                            child: SingleChildScrollView(
+                              child: SectionStateView(
+                                kind: SectionStateKind.empty,
+                                icon: Icons.folder_open,
+                                title: tr('Esta pasta está vazia'),
+                              ),
                             ),
                           )
                         : ListView.separated(

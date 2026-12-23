@@ -598,8 +598,10 @@ class _StatusPageState extends State<StatusPage>
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: cmd.border),
       ),
-      child: InkWell(
+      child: AccessibleSurface(
         key: const ValueKey('pc_details_entry_card'),
+        enableInkSplash: true,
+        alignment: Alignment.centerLeft,
         borderRadius: BorderRadius.circular(16),
         onTap: () {
           Navigator.of(context).push(

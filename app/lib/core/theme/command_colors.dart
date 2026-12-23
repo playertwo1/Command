@@ -143,6 +143,37 @@ class CommandColors extends ThemeExtension<CommandColors> {
     return Color.lerp(preset.tile, preset.outline, 0.14)!;
   }
 
+  /// Returns a foreground color derived from [scheme.primary] that guarantees
+  /// at least [minRatio] contrast (default 4.5:1, WCAG 2.2 SC 1.4.3 / G18) over
+  /// `scheme.primary.withValues(alpha: tintAlpha)` blended onto [surfaceColor]
+  /// (or the worst-case container surface in [scheme] when omitted).
+  static Color onTintedPrimary(
+    ColorScheme scheme, {
+    Color? surfaceColor,
+    double tintAlpha = 0.14,
+    double minRatio = kWcagMinNormalTextContrast,
+  }) {
+    final dark = scheme.brightness == Brightness.dark;
+    final refSurface =
+        surfaceColor ??
+        _worstCaseSurface(
+          [
+            scheme.surface,
+            scheme.surfaceContainerLow,
+            scheme.surfaceContainer,
+            scheme.surfaceContainerHigh,
+            scheme.surfaceContainerHighest,
+          ],
+          dark: dark,
+        );
+    return StatusTheme.onTintedSurface(
+      scheme.primary,
+      refSurface,
+      tintAlpha: tintAlpha,
+      minRatio: minRatio,
+    );
+  }
+
   static Color _worstCaseSurface(List<Color> surfaces, {required bool dark}) {
     return surfaces.reduce(
       (a, b) => dark

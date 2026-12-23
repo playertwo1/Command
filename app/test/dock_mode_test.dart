@@ -532,5 +532,63 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'portrait and short-portrait viewports render without overflow and keep >= 48dp action buttons',
+      (tester) async {
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final now = DateTime(2026, 12, 16, 14, 32, 0);
+        final signalR = SignalRService();
+        signalR.connectionStatus.value = 'Connected';
+        signalR.lastSeen.value = now;
+        signalR.systemStats.value = SystemStats(
+          cpuUsage: 42.5,
+          ramUsage: 68.2,
+          gpuUsage: 25.0,
+          cpuTempC: 58.0,
+          uptimeSeconds: 5400,
+        );
+
+        for (final viewport in const [
+          Size(360, 640),
+          Size(390, 844),
+          Size(360, 480),
+        ]) {
+          tester.view.physicalSize = viewport;
+          tester.view.devicePixelRatio = 1.0;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: DockDashboardPage(
+                pcName: 'WORKSTATION-PRO-LONG-NAME',
+                signalRService: signalR,
+                nowProvider: () => now,
+                onLockPc: () {},
+                onCaptureScreen: () {},
+              ),
+            ),
+          );
+          await tester.pump();
+
+          expect(tester.takeException(), isNull);
+          expect(find.text('CPU'), findsOneWidget);
+          expect(find.text('RAM'), findsOneWidget);
+          expect(find.text('GPU'), findsOneWidget);
+          expect(find.text('TEMP'), findsOneWidget);
+
+          for (final key in const [
+            ValueKey('dock_btn_lock'),
+            ValueKey('dock_btn_capture'),
+          ]) {
+            final size = tester.getSize(find.byKey(key));
+            expect(size.height, greaterThanOrEqualTo(48.0));
+          }
+        }
+      },
+    );
   });
 }

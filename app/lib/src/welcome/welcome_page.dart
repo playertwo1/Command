@@ -278,7 +278,8 @@ class _SiteBox extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         side: BorderSide(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.6)),
       ),
-      child: InkWell(
+      child: AccessibleSurface(
+        enableInkSplash: true,
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: const Padding(

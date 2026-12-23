@@ -594,7 +594,10 @@ class _DesktopFullScreenViewerPageState
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (state.isPlaying)
-            CircularProgressIndicator(color: primary)
+            CircularProgressIndicator(
+              color: primary,
+              semanticsLabel: tr('Carregando stream...'),
+            )
           else
             Icon(
               Icons.tv_off,

@@ -265,9 +265,11 @@ class _PairingQrDialogState extends State<PairingQrDialog> {
         announcement: loadingLabel,
         semanticLabel: loadingLabel,
         assertiveness: Assertiveness.polite,
-        child: const SizedBox(
+        child: SizedBox(
           height: 260,
-          child: Center(child: CircularProgressIndicator()),
+          child: Center(
+            child: CircularProgressIndicator(semanticsLabel: loadingLabel),
+          ),
         ),
       );
     }

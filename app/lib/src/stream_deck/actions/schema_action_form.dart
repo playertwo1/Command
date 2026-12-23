@@ -359,10 +359,12 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
       {String? helper, Widget? suffix}) {
     final value = _values[f.key];
     final known = options.any((o) => o.value == value);
-    return DropdownButtonFormField<String>(
-      key: ValueKey('f_${f.key}_${options.length}'),
+    return LabeledDropdownFormField<String>(
+      fieldKey: ValueKey('f_${f.key}_${options.length}'),
+      labelText: f.label,
       initialValue: (value != null && value.isNotEmpty) ? value : null,
       isExpanded: true,
+      isDense: false,
       decoration: _decoration(f, helper: helper, suffix: suffix),
       items: [
         ...options.map((o) => DropdownMenuItem(

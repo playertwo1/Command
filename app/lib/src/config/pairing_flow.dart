@@ -28,6 +28,18 @@ typedef ConnectionApplier = Future<void> Function(
 typedef EmptyDeckChecker = Future<bool> Function();
 typedef PostPairingTemplatePicker = Future<void> Function(BuildContext context);
 
+/// Resultado estruturado de uma tentativa de pareamento via QR ou PIN.
+class PairingFlowResult {
+  const PairingFlowResult.success()
+      : succeeded = true,
+        errorMessage = null;
+
+  const PairingFlowResult.failure(this.errorMessage) : succeeded = false;
+
+  final bool succeeded;
+  final String? errorMessage;
+}
+
 /// Fluxo compartilhado de pareamento via QR ou PIN usado por [WelcomePage] e [ConfigPage].
 /// Suporta o QR unificado (`command://control-pair`, que devolve API key + credencial
 /// de controle sobre HTTPS com certificate pinning), troca de PIN de 6 dígitos sobre HTTPS
@@ -128,35 +140,63 @@ class PairingFlow {
     BuildContext context,
     String rawQr, {
     Future<void> Function()? onUpdated,
+    bool showErrorSnackBar = true,
+  }) async {
+    final result = await handleScannedQrDetailed(
+      context,
+      rawQr,
+      onUpdated: onUpdated,
+      showErrorSnackBar: showErrorSnackBar,
+    );
+    return result.succeeded;
+  }
+
+  /// Processa o conteúdo cru lido pelo scanner de QR (ou colado no sheet),
+  /// retornando o resultado estruturado com mensagem de erro localizada.
+  Future<PairingFlowResult> handleScannedQrDetailed(
+    BuildContext context,
+    String rawQr, {
+    Future<void> Function()? onUpdated,
+    bool showErrorSnackBar = true,
   }) async {
     final controlQr = ControlPairingQr.tryParse(rawQr);
     if (controlQr != null) {
-      return _pairUnifiedOrControl(context, controlQr, onUpdated: onUpdated);
+      return _pairUnifiedOrControl(
+        context,
+        controlQr,
+        onUpdated: onUpdated,
+        showErrorSnackBar: showErrorSnackBar,
+      );
     }
 
     final legacyQr = LegacyPairingQr.tryParse(rawQr);
     if (legacyQr != null) {
-      return _pairLegacy(context, legacyQr);
+      final ok = await _pairLegacy(context, legacyQr);
+      return ok
+          ? const PairingFlowResult.success()
+          : PairingFlowResult.failure(
+              tr(
+                'Não foi possível autorizar o controle remoto. O QR pode ter expirado ou o certificado não corresponde.',
+              ),
+            );
     }
 
-    if (context.mounted) {
+    final message = tr(
+      'Esse QR não é de pareamento do Command. Use o da janela "Parear dispositivo (QR)" do PC.',
+    );
+    if (showErrorSnackBar && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              'Esse QR não é de pareamento do Command. Use o da janela "Parear dispositivo (QR)" do PC.',
-            ),
-          ),
-        ),
+        SnackBar(content: Text(message)),
       );
     }
-    return false;
+    return PairingFlowResult.failure(message);
   }
 
-  Future<bool> _pairUnifiedOrControl(
+  Future<PairingFlowResult> _pairUnifiedOrControl(
     BuildContext context,
     ControlPairingQr qr, {
     Future<void> Function()? onUpdated,
+    bool showErrorSnackBar = true,
   }) async {
     try {
       final credential = await exchangeTicket(qr);
@@ -173,9 +213,10 @@ class PairingFlow {
           controlCredential: credential.credential,
           tailscaleIp: qr.tailscaleIp,
         );
-
-        if (!context.mounted) return true;
-        return await _finishPairingAndNavigate(context);
+        if (onUpdated != null) await onUpdated();
+        if (!context.mounted) return const PairingFlowResult.success();
+        await _finishPairingAndNavigate(context);
+        return const PairingFlowResult.success();
       }
 
       // Compatibilidade com builds antigos do PC que ainda não retornam apiKey no exchange.
@@ -183,18 +224,15 @@ class PairingFlow {
           .where((pc) => pc.ip == qr.ip)
           .toList();
       if (matches.length != 1) {
-        if (context.mounted) {
+        final message = tr(
+          'Pareie primeiro este PC pelo QR normal e tente o QR de controle novamente.',
+        );
+        if (showErrorSnackBar && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                tr(
-                  'Pareie primeiro este PC pelo QR normal e tente o QR de controle novamente.',
-                ),
-              ),
-            ),
+            SnackBar(content: Text(message)),
           );
         }
-        return false;
+        return PairingFlowResult.failure(message);
       }
 
       final controlPort = '${qr.port}';
@@ -227,23 +265,21 @@ class PairingFlow {
         certificatePin: qr.pin,
       );
       if (onUpdated != null) await onUpdated();
-      if (!context.mounted) return true;
+      if (!context.mounted) return const PairingFlowResult.success();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(tr('Controle remoto autorizado para este PC.'))),
       );
-      return true;
+      return const PairingFlowResult.success();
     } catch (_) {
-      if (!context.mounted) return false;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              'Não foi possível autorizar o controle remoto. O QR pode ter expirado ou o certificado não corresponde.',
-            ),
-          ),
-        ),
+      final message = tr(
+        'Não foi possível autorizar o controle remoto. O QR pode ter expirado ou o certificado não corresponde.',
       );
-      return false;
+      if (showErrorSnackBar && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      }
+      return PairingFlowResult.failure(message);
     }
   }
 
@@ -254,6 +290,24 @@ class PairingFlow {
     BuildContext context,
     ControlPairingPinRequest request, {
     Future<void> Function()? onUpdated,
+    bool showErrorSnackBar = true,
+  }) async {
+    final result = await pairWithPinDetailed(
+      context,
+      request,
+      onUpdated: onUpdated,
+      showErrorSnackBar: showErrorSnackBar,
+    );
+    return result.succeeded;
+  }
+
+  /// Pareia um dispositivo usando o PIN de 6 dígitos sobre HTTPS (porta 4788),
+  /// retornando resultado estruturado com mensagem de erro localizada.
+  Future<PairingFlowResult> pairWithPinDetailed(
+    BuildContext context,
+    ControlPairingPinRequest request, {
+    Future<void> Function()? onUpdated,
+    bool showErrorSnackBar = true,
   }) async {
     try {
       final credential = await exchangePin(request);
@@ -279,17 +333,20 @@ class PairingFlow {
         controlCredential: credential.credential,
       );
 
-      if (!context.mounted) return true;
+      if (onUpdated != null) {
+        await onUpdated();
+      }
+      if (!context.mounted) return const PairingFlowResult.success();
       final shortCode = formatControlCertificateCheckCode(normalizedPin);
-      return await _finishPairingAndNavigate(
+      await _finishPairingAndNavigate(
         context,
         successMessage: tr(
           'Pareado com sucesso! Certificado: {code}',
           {'code': shortCode},
         ),
       );
+      return const PairingFlowResult.success();
     } on ControlPairingPinException catch (e) {
-      if (!context.mounted) return false;
       final message = switch (e.kind) {
         ControlPairingPinErrorKind.invalidPin => tr(
             'PIN inválido ou expirado. Gere um novo código na janela de pareamento do PC.',
@@ -307,22 +364,22 @@ class PairingFlow {
             'Não foi possível conectar ao PC na porta HTTPS 4788. Verifique o IP e se o Command está aberto no PC.',
           ),
       };
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
-      return false;
+      if (showErrorSnackBar && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      }
+      return PairingFlowResult.failure(message);
     } catch (_) {
-      if (!context.mounted) return false;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              'Não foi possível parear com o PIN. Verifique o IP e se o código ainda está ativo no PC.',
-            ),
-          ),
-        ),
+      final message = tr(
+        'Não foi possível parear com o PIN. Verifique o IP e se o código ainda está ativo no PC.',
       );
-      return false;
+      if (showErrorSnackBar && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      }
+      return PairingFlowResult.failure(message);
     }
   }
 

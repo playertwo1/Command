@@ -33,11 +33,13 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
     _loadCatalog();
   }
 
-  Future<void> _loadCatalog() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _loadCatalog({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final catalog = await widget.client.getLocalBackupCatalog();
       if (!mounted) return;
@@ -71,7 +73,7 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
           runOnStartup: _runOnStartup,
         ),
       );
-      await _loadCatalog();
+      await _loadCatalog(silent: true);
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -94,7 +96,7 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
     });
     try {
       await widget.client.triggerLocalBackup();
-      await _loadCatalog();
+      await _loadCatalog(silent: true);
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -113,10 +115,11 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
     setState(() {
       _busy = true;
       _error = null;
+      _statusMessage = null;
     });
     try {
       await widget.client.setLocalBackupPinned(snap.id, !snap.isPinned);
-      await _loadCatalog();
+      await _loadCatalog(silent: true);
       if (mounted) setState(() => _busy = false);
     } catch (e) {
       if (mounted) {
@@ -129,14 +132,86 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
   }
 
   Future<void> _deleteSnapshot(LocalBackupSnapshotModel snap) async {
+    final cmd = CommandTheme.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('delete_local_snapshot_dialog'),
+        title: Text(tr('Excluir snapshot?')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr(
+                '{kind} · {date} · {size}',
+                {
+                  'kind': _kindLabel(snap.kind),
+                  'date': _formatDate(snap.createdAtUtc),
+                  'size': _formatSize(snap.sizeBytes),
+                },
+              ),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              tr(
+                '{p} perfis · {r} rotinas · {d} permissões',
+                {
+                  'p': snap.profileCount,
+                  'r': snap.routineCount,
+                  'd': snap.permissionCount,
+                },
+              ),
+              style: TextStyle(color: cmd.muted, fontSize: 13),
+            ),
+            if (snap.isPinned) ...[
+              const SizedBox(height: 10),
+              StatusBanner(
+                tone: StatusBannerTone.warning,
+                icon: Icons.push_pin,
+                child: Text(
+                  tr('Este snapshot está fixado e deixará de ser protegido.'),
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            key: const Key('btn_cancel_delete_snapshot'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            key: const Key('btn_confirm_delete_snapshot'),
+            style: FilledButton.styleFrom(
+              backgroundColor: cmd.danger,
+              foregroundColor: bestForegroundColor(cmd.danger),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(tr('Excluir snapshot')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     setState(() {
       _busy = true;
       _error = null;
+      _statusMessage = null;
     });
     try {
       await widget.client.deleteLocalBackup(snap.id);
-      await _loadCatalog();
-      if (mounted) setState(() => _busy = false);
+      await _loadCatalog(silent: true);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _statusMessage = tr('Snapshot excluído com sucesso.');
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -195,7 +270,7 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
         );
       }
 
-      await _loadCatalog();
+      await _loadCatalog(silent: true);
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -214,7 +289,71 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
     }
   }
 
+  Future<bool?> _confirmPlainRollbackDialog() {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('rollback_confirm_dialog'),
+        title: Text(tr('Reverter para o ponto de segurança?')),
+        content: Text(
+          tr(
+            'As configurações atuais do PC serão substituídas pelo último ponto de segurança salvo.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('btn_cancel_rollback_safety'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(tr('Cancelar')),
+          ),
+          FilledButton(
+            key: const Key('btn_confirm_rollback_safety'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(tr('Reverter')),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _rollback({String? snapshotId}) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _statusMessage = null;
+    });
+
+    BackupRestorePreviewModel? preview;
+    if (snapshotId != null && snapshotId.isNotEmpty) {
+      try {
+        final candidate = await widget.client.previewLocalBackupRestore(
+          snapshotId,
+        );
+        if (candidate.success) {
+          preview = candidate;
+        }
+      } catch (_) {
+        // Fallback para diálogo de confirmação simples quando a prévia falhar.
+      }
+    }
+
+    if (!mounted) return;
+    setState(() => _busy = false);
+
+    final bool? confirmed;
+    if (preview != null) {
+      confirmed = await showBackupRestorePreviewDialog(
+        context,
+        preview: preview,
+        title: tr('Reverter para o ponto de segurança?'),
+        confirmLabel: tr('Reverter'),
+        confirmButtonKey: const Key('btn_confirm_rollback_safety'),
+      );
+    } else {
+      confirmed = await _confirmPlainRollbackDialog();
+    }
+    if (confirmed != true || !mounted) return;
+
     setState(() {
       _busy = true;
       _error = null;
@@ -243,7 +382,7 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
         );
       }
 
-      await _loadCatalog();
+      await _loadCatalog(silent: true);
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -293,48 +432,66 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
     final scheme = Theme.of(context).colorScheme;
     final cmd = CommandTheme.of(context);
 
-    if (_loading) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: CircularProgressIndicator(),
-        ),
+    if (_loading && _catalog == null) {
+      return SectionStateView(
+        kind: SectionStateKind.loading,
+        title: tr('Carregando backups locais...'),
+      );
+    }
+
+    if (_catalog == null && _error != null) {
+      return SectionStateView(
+        key: const Key('local_backups_load_error'),
+        kind: SectionStateKind.error,
+        title: tr('Não foi possível carregar os backups locais'),
+        message: _error,
+        actionLabel: tr('Tentar novamente'),
+        onAction: () => _loadCatalog(),
       );
     }
 
     final snapshots = _catalog?.snapshots ?? const <LocalBackupSnapshotModel>[];
     final latestSafetyId = _catalog?.latestSafetySnapshotId;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            tr(
-              'Agende backups automáticos no PC, controle quantos snapshots manter e reverta restaurações com segurança.',
-            ),
-            style: TextStyle(color: cmd.muted, fontSize: 13.5, height: 1.4),
+    return Column(
+      children: [
+        if (_busy)
+          LinearProgressIndicator(
+            minHeight: 2,
+            semanticsLabel: tr('Atualizando backups locais...'),
           ),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cmd.elevated,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: cmd.border),
-            ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  tr('Agendamento e retenção'),
-                  style: TextStyle(
-                    color: scheme.onSurface,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                  tr(
+                    'Agende backups automáticos no PC, controle quantos snapshots manter e reverta restaurações com segurança.',
                   ),
+                  style: TextStyle(color: cmd.muted, fontSize: 13.5, height: 1.4),
                 ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: cmd.elevated,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: cmd.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AccessibleSectionHeader.section(
+                        title: tr('Agendamento e retenção'),
+                        headingLevel: 3,
+                        titleStyle: TextStyle(
+                          color: scheme.onSurface,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
@@ -470,38 +627,37 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Icon(Icons.error_outline, color: cmd.danger, size: 16),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    _error!,
-                    style: TextStyle(color: cmd.danger, fontSize: 12),
-                  ),
-                ),
-              ],
+            StatusBanner(
+              tone: StatusBannerTone.error,
+              icon: Icons.error_outline,
+              surfaceColor: cmd.surface,
+              liveRegion: true,
+              announcement: _error,
+              child: Text(
+                _error!,
+                style: const TextStyle(fontSize: 12.5),
+              ),
             ),
           ],
           if (_statusMessage != null) ...[
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Icon(Icons.check_circle_outline, color: cmd.success, size: 16),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    _statusMessage!,
-                    style: TextStyle(color: cmd.success, fontSize: 12),
-                  ),
-                ),
-              ],
+            StatusBanner(
+              tone: StatusBannerTone.success,
+              icon: Icons.check_circle_outline,
+              surfaceColor: cmd.surface,
+              liveRegion: true,
+              announcement: _statusMessage,
+              child: Text(
+                _statusMessage!,
+                style: const TextStyle(fontSize: 12.5),
+              ),
             ),
           ],
           const SizedBox(height: 16),
-          Text(
-            tr('Histórico de snapshots ({n})', {'n': snapshots.length}),
-            style: TextStyle(
+          AccessibleSectionHeader.section(
+            title: tr('Histórico de snapshots ({n})', {'n': snapshots.length}),
+            headingLevel: 3,
+            titleStyle: TextStyle(
               color: scheme.onSurface,
               fontWeight: FontWeight.bold,
               fontSize: 14,
@@ -532,23 +688,11 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.primary.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            _kindLabel(snap.kind),
-                            style: TextStyle(
-                              color: scheme.primary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                        AccessibleBadge(
+                          label: _kindLabel(snap.kind),
+                          tintColor: scheme.primary,
+                          usePrimaryToken: true,
+                          surfaceColor: cmd.elevated,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -587,6 +731,7 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
                           tooltip: snap.isPinned
                               ? tr('Desafixar snapshot')
                               : tr('Fixar snapshot'),
+                          toggled: snap.isPinned,
                           icon: Icon(
                             snap.isPinned
                                 ? Icons.push_pin
@@ -617,8 +762,11 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
                   ],
                 ),
               ),
-        ],
-      ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

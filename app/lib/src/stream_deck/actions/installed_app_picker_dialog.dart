@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/installed_app_picker_logic.dart';
+import 'package:command/src/stream_deck/actions/searchable_grouped_picker_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class InstalledAppPickerDialog extends StatefulWidget {
@@ -33,19 +33,12 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
   late final _favoritesKey = 'deck.installedApps.favorites$_suffix';
   late final _recentsKey = 'deck.installedApps.recent$_suffix';
   String? _error;
-  final _query = TextEditingController();
-  late final _queryFocus = FocusNode(
-    onKeyEvent: (node, event) => _onKey(event, _visibleFlat(), fromInput: true),
-  );
-  final _dialogFocus = FocusNode();
-  final _selectedKey = GlobalKey();
   late List<FieldOption> _apps = widget.apps;
   final _favorites = <String>{};
   var _recents = <String>[];
-  var _cursor = 0;
   var _ready = false;
   var _refreshing = false;
-  var _choosing = false;
+  var _resetCursorVersion = 0;
 
   @override
   void initState() {
@@ -65,13 +58,11 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
 
   String t(String source) => widget.translate(source);
 
-  bool get _hasQuery => _query.text.trim().isNotEmpty;
-
-  Map<String, List<FieldOption>> _groupedResults() {
+  Map<String, List<FieldOption>> _groupedResults(String query) {
     final results = _ready
-        ? InstalledAppPickerLogic.search(_apps, _query.text)
+        ? InstalledAppPickerLogic.search(_apps, query)
         : <FieldOption>[];
-    if (_hasQuery) {
+    if (query.trim().isNotEmpty) {
       return {if (results.isNotEmpty) '': results};
     }
     return InstalledAppPickerLogic.groups(
@@ -84,12 +75,7 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
     );
   }
 
-  List<FieldOption> _visibleFlat() =>
-      _groupedResults().values.expand((v) => v).toList();
-
   Future<void> _choose(FieldOption app) async {
-    if (_choosing) return;
-    _choosing = true;
     final next = [
       app.value,
       ..._recents.where((id) => id != app.value),
@@ -126,7 +112,7 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
         setState(() {
           _apps = fresh;
           _error = null;
-          _cursor = 0;
+          _resetCursorVersion++;
         });
       }
     } catch (e) {
@@ -141,216 +127,80 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
     }
   }
 
-  void _ensureSelectedVisible() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _selectedKey.currentContext;
-      if (ctx != null) {
-        Scrollable.ensureVisible(
-          ctx,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        );
-        Scrollable.ensureVisible(
-          ctx,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-        );
-      }
-    });
-  }
-
-  KeyEventResult _onKey(
-    KeyEvent event,
-    List<FieldOption> flat, {
-    required bool fromInput,
-  }) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
-      Navigator.of(context).pop();
-      return KeyEventResult.handled;
-    }
-    if (flat.isEmpty) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-      setState(
-        () => _cursor = InstalledAppPickerLogic.moveCursor(
-          _cursor,
-          1,
-          flat.length,
-        ),
-      );
-      _ensureSelectedVisible();
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-      setState(
-        () => _cursor = InstalledAppPickerLogic.moveCursor(
-          _cursor,
-          -1,
-          flat.length,
-        ),
-      );
-      _ensureSelectedVisible();
-      return KeyEventResult.handled;
-    }
-    if (fromInput &&
-        event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.enter) {
-      final index = _cursor.clamp(0, flat.length - 1);
-      unawaited(_choose(flat[index]));
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  @override
-  void dispose() {
-    _query.dispose();
-    _queryFocus.dispose();
-    _dialogFocus.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final grouped = _groupedResults();
-    final flat = grouped.values.expand((v) => v).toList();
-    if (_cursor >= flat.length) {
-      _cursor = flat.isEmpty ? 0 : flat.length - 1;
-    }
-    var flatIndex = 0;
+    final Widget? bodyOverride = !_ready
+        ? Center(
+            child: SingleChildScrollView(
+              child: SectionStateView(
+                kind: SectionStateKind.loading,
+                title: t('Carregando aplicativos...'),
+              ),
+            ),
+          )
+        : _error != null
+        ? Center(
+            child: SingleChildScrollView(
+              child: SectionStateView(
+                kind: SectionStateKind.error,
+                title: _error!,
+              ),
+            ),
+          )
+        : null;
 
-    return AlertDialog(
-      title: Text(t('Abrir app')),
-      content: SizedBox(
-        width: 440,
-        height: 440,
-        child: Focus(
-          focusNode: _dialogFocus,
-          skipTraversal: true,
-          onKeyEvent: (_, event) => _onKey(event, flat, fromInput: false),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: LabeledTextField(
-                      controller: _query,
-                      focusNode: _queryFocus,
-                      autofocus: true,
-                      labelText: t('Pesquisar apps'),
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _query.text.isNotEmpty
-                            ? AccessibleIconButton(
-                                tooltip: t('Limpar pesquisa'),
-                                icon: const Icon(Icons.clear),
-                                onPressed: () => setState(() {
-                                  _query.clear();
-                                  _cursor = 0;
-                                }),
-                              )
-                            : null,
-                      ),
-                      onChanged: (_) => setState(() => _cursor = 0),
-                      onSubmitted: (_) {
-                        if (flat.isNotEmpty) {
-                          final index = _cursor.clamp(0, flat.length - 1);
-                          unawaited(_choose(flat[index]));
-                        }
-                      },
-                    ),
-                  ),
-                  if (widget.onRefresh != null) ...[
-                    const SizedBox(width: 4),
-                    IconButton(
-                      tooltip: t('Atualizar aplicativos'),
-                      onPressed: _refreshing ? null : _refresh,
-                      icon: _refreshing
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.refresh),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: !_ready
-                    ? const Center(child: CircularProgressIndicator())
-                    : _error != null
-                    ? Center(child: Text(_error!))
-                    : flat.isEmpty
-                    ? Center(child: Text(t('Nenhum aplicativo encontrado')))
-                    : ListView(
-                        children: [
-                          for (final group in grouped.entries) ...[
-                            if (group.key.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    group.key,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.labelLarge,
-                                  ),
-                                ),
-                              ),
-                            for (final app in group.value)
-                              Builder(
-                                builder: (context) {
-                                  final idx = flatIndex++;
-                                  final selected = idx == _cursor;
-                                  final favorite = _favorites.contains(
-                                    app.value,
-                                  );
-                                  return ListTile(
-                                    key: selected ? _selectedKey : null,
-                                    selected: selected,
-                                    leading: InstalledAppIcon(
-                                      iconBase64: app.iconBase64,
-                                    ),
-                                    title: Text(app.label),
-                                    trailing: IconButton(
-                                      tooltip: t(
-                                        favorite
-                                            ? 'Remover dos favoritos'
-                                            : 'Adicionar aos favoritos',
-                                      ),
-                                      icon: Icon(
-                                        favorite
-                                            ? Icons.star
-                                            : Icons.star_border,
-                                      ),
-                                      onPressed: () =>
-                                          unawaited(_toggleFavorite(app)),
-                                    ),
-                                    onTap: () => unawaited(_choose(app)),
-                                  );
-                                },
-                              ),
-                          ],
-                        ],
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
+    return SearchableGroupedPickerDialog<FieldOption>(
+      title: t('Abrir app'),
+      searchLabel: t('Pesquisar apps'),
+      clearSearchTooltip: t('Limpar pesquisa'),
+      closeLabel: t('Fechar'),
+      emptyMessage: t('Nenhum aplicativo encontrado'),
+      resetCursorVersion: _resetCursorVersion,
+      searchTrailing: widget.onRefresh != null
+          ? IconButton(
+              tooltip: t('Atualizar aplicativos'),
+              onPressed: _refreshing ? null : _refresh,
+              icon: _refreshing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+            )
+          : null,
+      bodyOverride: bodyOverride,
+      buildGroups: _groupedResults,
+      onSelect: _choose,
+      extraActions: [
         TextButton(
           onPressed: _recents.isEmpty ? null : _clearRecents,
           child: Text(t('Limpar recentes')),
         ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(t('Fechar')),
-        ),
       ],
+      itemBuilder: (
+        itemContext,
+        app, {
+        required isCursorSelected,
+        required itemKey,
+        required onSelect,
+      }) {
+        final favorite = _favorites.contains(app.value);
+        return ListTile(
+          key: itemKey,
+          selected: isCursorSelected,
+          leading: InstalledAppIcon(iconBase64: app.iconBase64),
+          title: Text(app.label),
+          trailing: IconButton(
+            tooltip: t(
+              favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos',
+            ),
+            icon: Icon(favorite ? Icons.star : Icons.star_border),
+            onPressed: () => unawaited(_toggleFavorite(app)),
+          ),
+          onTap: onSelect,
+        );
+      },
     );
   }
 }

@@ -21,20 +21,29 @@ class EncryptedBackupSheet extends StatefulWidget {
   final CommandClient client;
   final SaveEncryptedBackupFile? saveFile;
   final PickEncryptedBackupFile? pickFile;
+  final int initialTabIndex;
 
   const EncryptedBackupSheet({
     super.key,
     required this.client,
     this.saveFile,
     this.pickFile,
+    this.initialTabIndex = 0,
   });
 
-  static Future<void> show(BuildContext context, CommandClient client) {
+  static Future<void> show(
+    BuildContext context,
+    CommandClient client, {
+    int initialTabIndex = 0,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => EncryptedBackupSheet(client: client),
+      builder: (ctx) => EncryptedBackupSheet(
+        client: client,
+        initialTabIndex: initialTabIndex,
+      ),
     );
   }
 
@@ -433,6 +442,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       ),
       child: DefaultTabController(
         length: 3,
+        initialIndex: widget.initialTabIndex.clamp(0, 2),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -450,32 +460,27 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
             const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: scheme.primary.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      Icons.lock_outline,
-                      color: scheme.primary,
-                      size: 22,
-                    ),
+              child: AccessibleSectionHeader.sheet(
+                title: tr('Backup Protegido por Senha'),
+                headingLevel: 2,
+                leadingSpacing: 12,
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      tr('Backup Protegido por Senha'),
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 17,
-                      ),
-                    ),
+                  child: Icon(
+                    Icons.lock_outline,
+                    color: scheme.primary,
+                    size: 22,
                   ),
-                ],
+                ),
+                titleStyle: TextStyle(
+                  color: scheme.onSurface,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 17,
+                ),
               ),
             ),
             const SizedBox(height: 12),

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/security/encrypted_backup_sheet.dart';
+import 'package:command/src/security/local_backups_tab.dart';
 import 'package:command/src/stream_deck/backup/backup_import_flow.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -47,6 +48,8 @@ class FakeLocalBackupClient extends CommandClient {
   bool encryptedRestoreCalled = false;
   bool importDetailedCalled = false;
   bool triggerLocalBackupCalled = false;
+  bool failCatalogLoad = false;
+  final List<String> deletedIds = [];
   LocalBackupScheduleSettingsModel? lastSavedSettings;
   String? lastRestoredLocalSnapshotId;
   String? lastRollbackSnapshotId;
@@ -115,6 +118,9 @@ class FakeLocalBackupClient extends CommandClient {
 
   @override
   Future<LocalBackupCatalogModel> getLocalBackupCatalog() async {
+    if (failCatalogLoad) {
+      throw Exception('offline');
+    }
     return LocalBackupCatalogModel(
       settings: settings,
       snapshots: List.of(snapshots),
@@ -123,6 +129,12 @@ class FakeLocalBackupClient extends CommandClient {
           .map((s) => s.id)
           .firstOrNull,
     );
+  }
+
+  @override
+  Future<void> deleteLocalBackup(String snapshotId) async {
+    deletedIds.add(snapshotId);
+    snapshots = snapshots.where((s) => s.id != snapshotId).toList();
   }
 
   @override
@@ -395,13 +407,80 @@ void main() {
         await tester.pumpAndSettle();
         expect(fakeClient.lastRestoredLocalSnapshotId, 'snap-scheduled-1');
 
-        // Rollback pelo banner de segurança
+        // Rollback pelo banner de segurança (agora exige confirmação explícita)
         final rollbackBannerBtn =
             find.byKey(const Key('btn_rollback_latest_safety'));
         await tester.ensureVisible(rollbackBannerBtn);
         await tester.tap(rollbackBannerBtn);
         await tester.pumpAndSettle();
+        expect(find.byKey(const Key('btn_confirm_rollback_safety')),
+            findsOneWidget);
+        expect(fakeClient.lastRollbackSnapshotId, isNull);
+        await tester.tap(find.byKey(const Key('btn_confirm_rollback_safety')));
+        await tester.pumpAndSettle();
         expect(fakeClient.lastRollbackSnapshotId, 'snap-safety-1');
+      },
+    );
+
+    testWidgets(
+      'LocalBackupsTab exige confirmação antes de excluir ou reverter e exibe erro com Tentar novamente quando carga inicial falha',
+      (tester) async {
+        final failingClient = FakeLocalBackupClient()..failCatalogLoad = true;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: LocalBackupsTab(client: failingClient),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Erro de carga inicial exibido via SectionStateView (sem formulário vazio)
+        expect(
+          find.byKey(const Key('local_backups_load_error')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('btn_trigger_local_backup')), findsNothing);
+
+        // Retry recupera e carrega catálogo
+        failingClient.failCatalogLoad = false;
+        await tester.tap(find.text(tr('Tentar novamente')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('local_backups_load_error')),
+          findsNothing,
+        );
+        expect(find.byKey(const Key('btn_trigger_local_backup')), findsOneWidget);
+
+        // Cancelar exclusão não chama deleteLocalBackup
+        final deleteBtn = find.byIcon(Icons.delete_outline).first;
+        await tester.scrollUntilVisible(
+          deleteBtn,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(deleteBtn);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('btn_cancel_delete_snapshot')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('btn_cancel_delete_snapshot')));
+        await tester.pumpAndSettle();
+        expect(failingClient.deletedIds, isEmpty);
+
+        // Cancelar rollback não chama rollback
+        final rollbackBtn =
+            find.byKey(const Key('btn_rollback_latest_safety'));
+        await tester.ensureVisible(rollbackBtn);
+        await tester.tap(rollbackBtn);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('btn_confirm_rollback_safety')), findsOneWidget);
+        await tester.tap(find.text(tr('Cancelar')));
+        await tester.pumpAndSettle();
+        expect(failingClient.lastRollbackSnapshotId, isNull);
       },
     );
   });

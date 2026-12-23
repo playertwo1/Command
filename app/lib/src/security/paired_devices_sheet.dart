@@ -377,9 +377,10 @@ class _PairedDevicesSheetState extends State<PairedDevicesSheet> {
           ],
           if (_isLoading)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Center(
-                child: CircularProgressIndicator(color: primary),
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: SectionStateView(
+                kind: SectionStateKind.loading,
+                title: tr('Carregando...'),
               ),
             )
           else if (_devices.isEmpty)

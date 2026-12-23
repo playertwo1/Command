@@ -431,8 +431,9 @@ class _LocalQuickCommandBarState extends State<LocalQuickCommandBar> {
                     borderRadius: BorderRadius.circular(10),
                     side: BorderSide(color: cmd.border),
                   ),
-                  child: InkWell(
+                  child: AccessibleSurface(
                     key: Key('quick_command_chip_$i'),
+                    enableInkSplash: true,
                     borderRadius: BorderRadius.circular(10),
                     onTap: _isProcessing
                         ? null

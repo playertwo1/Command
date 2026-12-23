@@ -1070,4 +1070,153 @@ void main() {
       );
     });
   });
+
+  group('WCAG 2.2 SC 1.4.3 — AccessibleBadge & CommandColors.onTintedPrimary', () {
+    for (final preset in kThemePresets) {
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        test('${preset.id} (${brightness.name}) primary & status badges >= 4.5:1 on all containers', () {
+          final theme = buildAppTheme(
+            ThemeSettings(presetId: preset.id),
+            brightness,
+          );
+          final scheme = theme.colorScheme;
+          final status = theme.extension<StatusTheme>() ??
+              StatusTheme.fromScheme(scheme);
+          final surfaces = [
+            scheme.surfaceContainerLow,
+            scheme.surfaceContainer,
+            scheme.surfaceContainerHigh,
+            scheme.surfaceContainerHighest,
+          ];
+
+          for (final tintAlpha in const [0.14, 0.20]) {
+            for (final surface in surfaces) {
+              final primaryBg = Color.alphaBlend(
+                scheme.primary.withValues(alpha: tintAlpha),
+                surface,
+              );
+              final primaryFg = CommandColors.onTintedPrimary(
+                scheme,
+                surfaceColor: surface,
+                tintAlpha: tintAlpha,
+              );
+              final primaryRatio = contrastRatio(primaryFg, primaryBg);
+              expect(
+                primaryRatio,
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} alpha=$tintAlpha primaryFg '
+                    'had ratio ${primaryRatio.toStringAsFixed(2)}',
+              );
+
+              for (final token in [
+                status.success,
+                status.warning,
+                status.error,
+                status.info,
+                status.neutral,
+              ]) {
+                final bg = Color.alphaBlend(
+                  token.withValues(alpha: tintAlpha),
+                  surface,
+                );
+                final fg = StatusTheme.onTintedSurface(
+                  token,
+                  surface,
+                  tintAlpha: tintAlpha,
+                );
+                expect(
+                  contrastRatio(fg, bg),
+                  greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                );
+              }
+            }
+          }
+        });
+      }
+    }
+
+    for (final choice in kAccentChoices) {
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        test('accent #${choice.color.toARGB32().toRadixString(16)} (${brightness.name}) onTintedPrimary >= 4.5:1', () {
+          final theme = buildAppTheme(
+            ThemeSettings(accent: choice.color),
+            brightness,
+          );
+          final scheme = theme.colorScheme;
+          for (final tintAlpha in const [0.14, 0.20]) {
+            for (final surface in [
+              scheme.surfaceContainerLow,
+              scheme.surfaceContainer,
+              scheme.surfaceContainerHigh,
+              scheme.surfaceContainerHighest,
+            ]) {
+              final bg = Color.alphaBlend(
+                scheme.primary.withValues(alpha: tintAlpha),
+                surface,
+              );
+              final fg = CommandColors.onTintedPrimary(
+                scheme,
+                surfaceColor: surface,
+                tintAlpha: tintAlpha,
+              );
+              expect(
+                contrastRatio(fg, bg),
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+              );
+            }
+          }
+        });
+      }
+    }
+
+    testWidgets('AccessibleBadge renders >= 4.5:1 in Light Theme and bare MaterialApp', (tester) async {
+      final lightTheme = buildAppTheme(
+        const ThemeSettings(presetId: 'ametista'),
+        Brightness.light,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: lightTheme,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => AccessibleBadge(
+                label: 'Ativo',
+                tintColor: Theme.of(context).colorScheme.primary,
+                usePrimaryToken: true,
+                tintAlpha: 0.20,
+              ),
+            ),
+          ),
+        ),
+      );
+      final container = tester.widget<Container>(
+        find.descendant(
+          of: find.byType(AccessibleBadge),
+          matching: find.byType(Container),
+        ).first,
+      );
+      final text = tester.widget<Text>(find.text('Ativo'));
+      final bg = (container.decoration! as BoxDecoration).color!;
+      final fg = text.style!.color!;
+      expect(
+        contrastRatio(fg, bg),
+        greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+      );
+
+      // Bare MaterialApp without custom ThemeExtensions must also work safely.
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: AccessibleBadge(
+              label: 'Fallback',
+              tintColor: Color(0xFF6750A4),
+              usePrimaryToken: true,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Fallback'), findsOneWidget);
+    });
+  });
 }

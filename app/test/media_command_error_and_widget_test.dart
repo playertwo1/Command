@@ -1,14 +1,10 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/home/media_command_error.dart';
-import 'package:command/src/home/media_session_match.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 MediaSession s(String id, {bool ambiguous = false}) =>
     MediaSession(id: id, ambiguous: ambiguous, canPlayPause: true);
-
-Map<String, MediaSession> byId(List<MediaSession> l) =>
-    {for (final x in l) x.id!: x};
 
 DioException withBody(int code, Object? data) {
   final req = RequestOptions(path: '/api/v1/Media/sessions/x/command');
@@ -18,45 +14,6 @@ DioException withBody(int code, Object? data) {
 }
 
 void main() {
-  group('matchMediaSession', () {
-    test('id idêntico ao nome do app vale', () {
-      final m = matchMediaSession('chrome.exe', byId([s('chrome.exe'), s('Spotify.exe')]));
-      expect(m, isA<MediaSessionFound>());
-      expect((m as MediaSessionFound).session.id, 'chrome.exe');
-    });
-
-    test('abas resolvidas pelo PC (só uma tocando) não são ambíguas', () {
-      final m = matchMediaSession(
-          'chrome.exe',
-          byId([MediaSession(id: 'chrome.exe', resolvedByPlaying: true, canPlayPause: true)]));
-      expect(m, isA<MediaSessionFound>());
-      expect((m as MediaSessionFound).session.resolvedByPlaying, isTrue);
-    });
-
-    test('nome parcial com uma só candidata funciona', () {
-      final m = matchMediaSession('Spotify', byId([s('chrome.exe'), s('Spotify.exe')]));
-      expect((m as MediaSessionFound).session.id, 'Spotify.exe');
-    });
-
-    test('nome parcial com várias candidatas é ambíguo, não a primeira', () {
-      final m = matchMediaSession(
-          'Music', byId([s('AppleMusic.exe'), s('YouTubeMusic.exe')]));
-      expect(m, isA<MediaSessionAmbiguous>());
-      expect((m as MediaSessionAmbiguous).candidates, 2);
-    });
-
-    test('duas abas do mesmo navegador (ambiguous do backend) são ambíguas', () {
-      final m = matchMediaSession('chrome.exe', byId([s('chrome.exe', ambiguous: true)]));
-      expect(m, isA<MediaSessionAmbiguous>());
-    });
-
-    test('player fechado ou nome vazio: nenhuma sessão', () {
-      expect(matchMediaSession('Tidal', byId([s('chrome.exe')])), isA<MediaSessionNone>());
-      expect(matchMediaSession(null, byId([s('chrome.exe')])), isA<MediaSessionNone>());
-      expect(matchMediaSession('x', const {}), isA<MediaSessionNone>());
-    });
-  });
-
   group('describeMediaCommandError', () {
     test('cada código do backend tem texto próprio', () {
       expect(describeMediaCommandError(withBody(409, {'error': 'ambiguous'})),

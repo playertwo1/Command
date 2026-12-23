@@ -87,42 +87,46 @@ class _QrScanPageState extends State<QrScanPage> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Card(
-          key: const ValueKey('qr_camera_error_card'),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.no_photography_outlined,
-                  size: 48,
-                  color: theme.colorScheme.error,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  tr('Câmera indisponível'),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+        child: AccessibleStatusRegion(
+          announcement: '${tr('Câmera indisponível')}. $message',
+          assertiveness: Assertiveness.assertive,
+          child: Card(
+            key: const ValueKey('qr_camera_error_card'),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.no_photography_outlined,
+                    size: 48,
+                    color: theme.colorScheme.error,
                   ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  message,
-                  style: theme.textTheme.bodyMedium,
-                  textAlign: TextAlign.center,
-                ),
-                if (widget.isPinFallbackEnabled) ...[
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    key: const ValueKey('qr_error_pair_pin_button'),
-                    onPressed: _switchToPinFallback,
-                    icon: const Icon(Icons.pin),
-                    label: Text(tr('Parear com PIN')),
+                  const SizedBox(height: 12),
+                  Text(
+                    tr('Câmera indisponível'),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
                   ),
+                  const SizedBox(height: 8),
+                  Text(
+                    message,
+                    style: theme.textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                  if (widget.isPinFallbackEnabled) ...[
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      key: const ValueKey('qr_error_pair_pin_button'),
+                      onPressed: _switchToPinFallback,
+                      icon: const Icon(Icons.pin),
+                      label: Text(tr('Parear com PIN')),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
