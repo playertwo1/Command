@@ -103,8 +103,10 @@ class CommandClient {
   Future<Map<String, dynamic>> revokeTuyaAccount() async => (await integrations.revokeTuyaAccount()).toJson();
 
   // ---- Media ----
-  Future<List<MediaSession>> getMediaSessions() => media.getMediaSessions();
-  Future<MediaSession> getMediaSession(String id) => media.getMediaSession(id);
+  Future<List<MediaSession>> getMediaSessions({bool includeThumbnails = true}) =>
+      media.getMediaSessions(includeThumbnails: includeThumbnails);
+  Future<MediaSession> getMediaSession(String id, {bool includeThumbnails = true}) =>
+      media.getMediaSession(id, includeThumbnails: includeThumbnails);
   Future<Map<String, dynamic>> sendMediaCommand(String id, String command) async => (await media.sendMediaCommand(id, command)).toJson();
   Future<Map<String, dynamic>> seekMediaSession(String id, double positionSeconds) async =>
       (await media.seekMediaSession(id, positionSeconds)).toJson();

@@ -84,12 +84,13 @@ class BackgroundActionExecutor {
     }
   }
 
-  /// Executa a ação solicitada (`wake_on_lan`, `capture_screen`, `work_mode` / `routine`, `deck_button`).
+  /// Executa a ação solicitada (`wake_on_lan`, `capture_screen`, `work_mode` / `routine`, `deck_button`, `send_clipboard`).
   Future<BackgroundActionResult> execute(
     String action, {
     String? routineId,
     String? profileId,
     String? buttonId,
+    String? clipboardText,
     bool suppressForegroundNotification = false,
   }) async {
     final normalized = action.trim().toLowerCase();
@@ -131,6 +132,11 @@ class BackgroundActionExecutor {
             buttonId: buttonId,
             suppressForegroundNotification: suppressForegroundNotification,
           );
+        case 'send_clipboard':
+          return await _executeSendClipboard(
+            pc,
+            clipboardText: clipboardText,
+          );
         default:
           final msg = tr('Ação desconhecida: {action}', {'action': normalized});
           return BackgroundActionResult(ok: false, message: msg);
@@ -145,6 +151,61 @@ class BackgroundActionExecutor {
         payload: MobileNotificationService.statusTapPayload,
       );
       return BackgroundActionResult(ok: false, message: safeErr);
+    }
+  }
+
+  Future<BackgroundActionResult> _executeSendClipboard(
+    SavedPc pc, {
+    String? clipboardText,
+  }) async {
+    if (clipboardText == null || clipboardText.isEmpty) {
+      return BackgroundActionResult(
+        ok: false,
+        message: tr('A área de transferência deste dispositivo está vazia.'),
+        errorCode: 'clipboard_empty',
+      );
+    }
+
+    if (utf8.encode(clipboardText).length > kMaxClipboardUtf8Bytes) {
+      return BackgroundActionResult(
+        ok: false,
+        message: tr('O texto excede o limite de 64 KiB.'),
+        errorCode: 'clipboard_too_large',
+      );
+    }
+
+    final client = _clientFactory(pc);
+    try {
+      await client.setClipboardText(clipboardText);
+      return BackgroundActionResult(
+        ok: true,
+        message: tr(
+          'Área de transferência enviada para o PC ({chars} caracteres).',
+          {'chars': '${clipboardText.length}'},
+        ),
+      );
+    } on ClipboardTooLargeException {
+      return BackgroundActionResult(
+        ok: false,
+        message: tr('O texto excede o limite de 64 KiB.'),
+        errorCode: 'clipboard_too_large',
+      );
+    } on ClipboardUnauthorizedException {
+      return BackgroundActionResult(
+        ok: false,
+        message: tr('Permissão expirada. Confira o pareamento com o PC.'),
+        errorCode: 'clipboard_unauthorized',
+      );
+    } catch (_) {
+      return BackgroundActionResult(
+        ok: false,
+        message: tr(
+          'Não foi possível enviar o texto para o PC. Confira a conexão.',
+        ),
+        errorCode: 'clipboard_send_failed',
+      );
+    } finally {
+      client.close();
     }
   }
 
@@ -457,6 +518,8 @@ class BackgroundActionExecutor {
         );
       }
       rethrow;
+    } finally {
+      client.close();
     }
   }
 
@@ -636,6 +699,7 @@ Future<void> commandBackgroundEntryPoint() async {
       final routineId = args['routineId']?.toString();
       final profileId = args['profileId']?.toString();
       final buttonId = args['buttonId']?.toString();
+      final clipboardText = args['clipboardText']?.toString();
       final suppressForegroundNotification =
           args['suppressForegroundNotification'] == true;
       final result = await executor.execute(
@@ -643,6 +707,7 @@ Future<void> commandBackgroundEntryPoint() async {
         routineId: routineId,
         profileId: profileId,
         buttonId: buttonId,
+        clipboardText: clipboardText,
         suppressForegroundNotification: suppressForegroundNotification,
       );
       return result.toMap();

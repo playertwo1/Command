@@ -53,12 +53,19 @@ class MdnsDiscoveryService {
   static final InternetAddress mdnsMulticastIpv4 = InternetAddress('224.0.0.251');
 
   /// Descobre dispositivos Command anunciados via mDNS ou fallback UDP.
+  ///
+  /// Quando [stopWhen] é fornecido e um datagrama recebido satisfaz o predicado,
+  /// o timer é cancelado e a busca termina imediatamente.
   Future<List<DiscoveredCommandDevice>> discoverDevices({
     Duration timeout = const Duration(seconds: 4),
     RawDatagramSocket? socketOverride,
+    bool Function(DiscoveredCommandDevice device)? stopWhen,
+    Future<void>? cancelSignal,
   }) async {
     final Map<String, DiscoveredCommandDevice> devicesByEndpoint = {};
     RawDatagramSocket? socket;
+    StreamSubscription<RawSocketEvent>? subscription;
+    Timer? timeoutTimer;
 
     try {
       socket = socketOverride ??
@@ -104,23 +111,34 @@ class MdnsDiscoveryService {
 
       final completer = Completer<List<DiscoveredCommandDevice>>();
 
-      socket.listen((event) {
+      void finish() {
+        timeoutTimer?.cancel();
+        timeoutTimer = null;
+        if (!completer.isCompleted) {
+          completer.complete(devicesByEndpoint.values.toList());
+        }
+      }
+
+      if (cancelSignal != null) {
+        unawaited(cancelSignal.then((_) => finish(), onError: (_) => finish()));
+      }
+
+      subscription = socket.listen((event) {
         if (event == RawSocketEvent.read) {
           final datagram = socket?.receive();
           if (datagram != null) {
             final parsed = parseDatagram(datagram);
             if (parsed != null) {
               devicesByEndpoint['${parsed.ip}:${parsed.port}'] = parsed;
+              if (stopWhen != null && stopWhen(parsed)) {
+                finish();
+              }
             }
           }
         }
       });
 
-      Timer(timeout, () {
-        if (!completer.isCompleted) {
-          completer.complete(devicesByEndpoint.values.toList());
-        }
-      });
+      timeoutTimer = Timer(timeout, finish);
 
       final result = await completer.future;
       ConnectionEventLog.instance.record(
@@ -142,6 +160,12 @@ class MdnsDiscoveryService {
       );
       return devicesByEndpoint.values.toList();
     } finally {
+      timeoutTimer?.cancel();
+      try {
+        await subscription?.cancel();
+      } catch (e) {
+        debugPrint('[mDNS] Falha ao cancelar listener de descoberta: $e');
+      }
       if (socketOverride == null) {
         try {
           socket?.close();

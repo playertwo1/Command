@@ -202,7 +202,21 @@ namespace Command.Services
             }
 
             var existingRoutines = _routineService.GetCustomRoutines().Select(r => r.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var existingPermissions = _securityPolicyService.GetDevicePermissions().Select(p => p.DeviceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            int permissionsAdded = 0;
+            int permissionsReplaced = 0;
+            int permissionsSkippedRemote = 0;
+            string? permissionsNotice = null;
+            if (isLocalRequest)
+            {
+                var existingPermissions = _securityPolicyService.GetDevicePermissions().Select(p => p.DeviceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                permissionsAdded = permissions.Count(p => !existingPermissions.Contains(p.DeviceId));
+                permissionsReplaced = permissions.Count(p => existingPermissions.Contains(p.DeviceId));
+            }
+            else if (permissions.Count > 0)
+            {
+                permissionsSkippedRemote = permissions.Count;
+                permissionsNotice = L.T("Permissões de dispositivos só podem ser restauradas localmente no PC (http://localhost:4787).");
+            }
 
             int privilegedCount = 0;
             int safeButtonCount = 0;
@@ -228,8 +242,8 @@ namespace Command.Services
                 ProfilesReplaced: replacedProfiles.Count,
                 RoutinesAdded: routines.Count(r => !existingRoutines.Contains(r.Id)),
                 RoutinesReplaced: routines.Count(r => existingRoutines.Contains(r.Id)),
-                PermissionsAdded: permissions.Count(p => !existingPermissions.Contains(p.DeviceId)),
-                PermissionsReplaced: permissions.Count(p => existingPermissions.Contains(p.DeviceId)),
+                PermissionsAdded: permissionsAdded,
+                PermissionsReplaced: permissionsReplaced,
                 AddedProfileNames: addedProfiles,
                 ReplacedProfileNames: replacedProfiles,
                 Format: "encrypted",
@@ -237,7 +251,9 @@ namespace Command.Services
                 CanStripPrivileged: canStripPrivileged,
                 PrivilegedCount: privilegedCount,
                 SafeButtonCount: safeButtonCount,
-                PrivilegedButtons: privilegedButtons);
+                PrivilegedButtons: privilegedButtons,
+                PermissionsSkippedRemote: permissionsSkippedRemote,
+                PermissionsNotice: permissionsNotice);
         }
 
         public EncryptedBackupRestoreResponse RestoreEncrypted(
@@ -373,7 +389,7 @@ namespace Command.Services
             }
 
             int restoredPermissions = 0;
-            if (payload?.Permissions != null)
+            if (isLocalRequest && payload?.Permissions != null)
             {
                 foreach (var perm in payload.Permissions)
                 {

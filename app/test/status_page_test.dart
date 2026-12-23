@@ -53,6 +53,7 @@ class _FakeReconnectionFallbackService extends ReconnectionFallbackService {
   Future<String?> resolveWorkingAddress(
     SavedPc pc, {
     Duration probeTimeout = const Duration(milliseconds: 1200),
+    Duration higherPriorityGraceWindow = const Duration(milliseconds: 200),
     List<DiscoveredCommandDevice>? discoveredDevices,
   }) async {
     calls++;

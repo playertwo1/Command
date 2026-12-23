@@ -101,57 +101,225 @@ class ReconnectionFallbackService {
     return candidates;
   }
 
-  /// Tenta conectar nos candidatos em ordem de prioridade.
-  /// Retorna o primeiro endereço que responder com sucesso, ou null se todos falharem.
+  /// Tenta conectar nos candidatos em paralelo respeitando a prioridade D0.3
+  /// (`mDNS LAN > saved LAN > Tailscale > fallback`) com janela curta de
+  /// preferência para candidatos de maior prioridade.
+  /// Retorna o endereço vencedor, ou null se todos falharem.
   Future<String?> resolveWorkingAddress(
     SavedPc pc, {
     Duration probeTimeout = const Duration(milliseconds: 1200),
+    Duration higherPriorityGraceWindow = const Duration(milliseconds: 200),
     List<DiscoveredCommandDevice>? discoveredDevices,
   }) async {
-    final candidateList = await getCandidates(pc, discoveredDevices: discoveredDevices);
     final usePinnedHttps =
         !kIsWeb && (pc.controlCertificatePin?.isNotEmpty ?? false);
+    final targetPin = pc.controlCertificatePin?.trim().toLowerCase();
 
-    for (final ip in candidateList) {
-      final probedPort = usePinnedHttps ? pc.controlPort : pc.port;
-      final success = usePinnedHttps
-          ? await probeAddress(
-              ip,
-              pc.controlPort,
-              bearerToken: pc.controlCredential,
-              certificatePin: pc.controlCertificatePin,
-              timeout: probeTimeout,
-            )
-          : await probeAddress(
-              ip,
-              pc.port,
-              apiKey: pc.apiKey,
-              timeout: probeTimeout,
-            );
-      ConnectionEventLog.instance.record(
-        category: 'reconnect',
-        level: success ? ConnectionEventLevel.info : ConnectionEventLevel.warning,
-        message: success
-            ? 'Fallback encontrou Bridge respondendo na porta $probedPort'
-            : 'Fallback sem resposta na porta $probedPort',
-        targetHost: ip,
-      );
-      if (success) {
-        // Se o IP funcional for diferente do salvo, atualiza o PcStore se a identidade bater
-        if (ip != pc.ip) {
-          if (pc.controlCertificatePin != null) {
-            await PcStore.updateIpIfIdentityMatches(
-              pcId: pc.id,
-              newIp: ip,
-              certPin: pc.controlCertificatePin,
-            );
-          }
-        }
-        return ip;
+    final initialCandidates = <({String ip, int priority})>[];
+    final seenIps = <String>{};
+
+    void addCandidate(String? ip, int priority) {
+      if (ip == null || ip.trim().isEmpty) return;
+      final clean = ip.trim();
+      if (seenIps.add(clean)) {
+        initialCandidates.add((ip: clean, priority: priority));
       }
     }
 
-    return null;
+    // 1. mDNS já fornecido pelo chamador (prioridade 0)
+    if (usePinnedHttps && discoveredDevices != null) {
+      for (final dev in discoveredDevices) {
+        if (dev.certPin != null &&
+            dev.certPin!.trim().toLowerCase() == targetPin) {
+          addCandidate(dev.ip, 0);
+          break;
+        }
+      }
+    }
+
+    // 2. LAN IP salvo (prioridade 1)
+    if (pc.lanIp != null && !isTailscaleIp(pc.lanIp!)) {
+      addCandidate(pc.lanIp, 1);
+    } else if (!isTailscaleIp(pc.ip)) {
+      addCandidate(pc.ip, 1);
+    }
+
+    // 3. Tailscale IP salvo (prioridade 2)
+    if (pc.tailscaleIp != null && isTailscaleIp(pc.tailscaleIp!)) {
+      addCandidate(pc.tailscaleIp, 2);
+    } else if (isTailscaleIp(pc.ip)) {
+      addCandidate(pc.ip, 2);
+    }
+
+    // 4. Fallback final (prioridade 3)
+    addCandidate(pc.ip, 3);
+
+    final shouldRunLiveMdns = usePinnedHttps && discoveredDevices == null;
+    if (initialCandidates.isEmpty && !shouldRunLiveMdns) {
+      return null;
+    }
+
+    final completer = Completer<String?>();
+    final mdnsCancel = Completer<void>();
+    final activeEphemeralClients = <http.Client>{};
+    final inFlightPriorities = <String, int>{};
+    var mdnsPending = shouldRunLiveMdns;
+    ({String ip, int priority})? bestWinner;
+    Timer? graceTimer;
+
+    void finish(String? winningIp) {
+      graceTimer?.cancel();
+      graceTimer = null;
+      if (!mdnsCancel.isCompleted) {
+        mdnsCancel.complete();
+      }
+      if (!completer.isCompleted) {
+        completer.complete(winningIp);
+      }
+    }
+
+    bool hasHigherPriorityPending(int winnerPriority) {
+      if (inFlightPriorities.values.any((p) => p < winnerPriority)) {
+        return true;
+      }
+      // Para LAN salvo (prioridade 1), não esperamos mDNS ao vivo se nenhum probe
+      // de prioridade 0 já estiver em andamento; para Tailscale/fallback (>= 2),
+      // respeitamos a janela de graça enquanto mDNS ainda procura a LAN.
+      if (winnerPriority >= 2 && mdnsPending) {
+        return true;
+      }
+      return false;
+    }
+
+    void evaluateState() {
+      if (completer.isCompleted) return;
+      final winner = bestWinner;
+      if (winner != null) {
+        if (!hasHigherPriorityPending(winner.priority)) {
+          finish(winner.ip);
+          return;
+        }
+        graceTimer ??= Timer(higherPriorityGraceWindow, () {
+          finish(bestWinner?.ip);
+        });
+        return;
+      }
+
+      if (inFlightPriorities.isEmpty && !mdnsPending) {
+        finish(null);
+      }
+    }
+
+    void launchProbe(String ip, int priority) {
+      if (completer.isCompleted) return;
+      inFlightPriorities[ip] = priority;
+      final probedPort = usePinnedHttps ? pc.controlPort : pc.port;
+
+      unawaited(() async {
+        final success = usePinnedHttps
+            ? await _probeAddressInternal(
+                ip,
+                pc.controlPort,
+                bearerToken: pc.controlCredential,
+                certificatePin: pc.controlCertificatePin,
+                timeout: probeTimeout,
+                activeEphemeralClients: activeEphemeralClients,
+              )
+            : await _probeAddressInternal(
+                ip,
+                pc.port,
+                apiKey: pc.apiKey,
+                timeout: probeTimeout,
+                activeEphemeralClients: activeEphemeralClients,
+              );
+
+        if (!completer.isCompleted) {
+          ConnectionEventLog.instance.record(
+            category: 'reconnect',
+            level: success
+                ? ConnectionEventLevel.info
+                : ConnectionEventLevel.warning,
+            message: success
+                ? 'Fallback encontrou Bridge respondendo na porta $probedPort'
+                : 'Fallback sem resposta na porta $probedPort',
+            targetHost: ip,
+          );
+        }
+
+        inFlightPriorities.remove(ip);
+        if (success &&
+            (bestWinner == null || priority < bestWinner!.priority)) {
+          bestWinner = (ip: ip, priority: priority);
+        }
+        evaluateState();
+      }());
+    }
+
+    for (final candidate in initialCandidates) {
+      launchProbe(candidate.ip, candidate.priority);
+    }
+
+    if (shouldRunLiveMdns) {
+      unawaited(() async {
+        try {
+          final discovered = await _discoveryService.discoverDevices(
+            timeout: const Duration(milliseconds: 1500),
+            stopWhen: (dev) =>
+                dev.certPin != null &&
+                dev.certPin!.trim().toLowerCase() == targetPin,
+            cancelSignal: mdnsCancel.future,
+          );
+
+          if (!completer.isCompleted) {
+            for (final dev in discovered) {
+              if (dev.certPin != null &&
+                  dev.certPin!.trim().toLowerCase() == targetPin) {
+                final cleanIp = dev.ip.trim();
+                if (cleanIp.isNotEmpty && seenIps.add(cleanIp)) {
+                  launchProbe(cleanIp, 0);
+                }
+                break;
+              }
+            }
+          }
+        } catch (_) {
+          // Falhas de mDNS são tratadas sem bloquear os probes salvos.
+        } finally {
+          mdnsPending = false;
+          evaluateState();
+        }
+      }());
+    }
+
+    evaluateState();
+
+    String? resolvedIp;
+    try {
+      resolvedIp = await completer.future;
+    } finally {
+      graceTimer?.cancel();
+      if (!mdnsCancel.isCompleted) {
+        mdnsCancel.complete();
+      }
+      for (final client in activeEphemeralClients.toList()) {
+        try {
+          client.close();
+        } catch (_) {}
+      }
+      activeEphemeralClients.clear();
+    }
+
+    if (resolvedIp != null &&
+        resolvedIp != pc.ip &&
+        pc.controlCertificatePin != null) {
+      await PcStore.updateIpIfIdentityMatches(
+        pcId: pc.id,
+        newIp: resolvedIp,
+        certPin: pc.controlCertificatePin,
+      );
+    }
+
+    return resolvedIp;
   }
 
   /// Testa rapidamente se o endpoint do PC responde na porta indicada.
@@ -164,6 +332,24 @@ class ReconnectionFallbackService {
     String? bearerToken,
     String? certificatePin,
     Duration timeout = const Duration(milliseconds: 1200),
+  }) =>
+      _probeAddressInternal(
+        ip,
+        port,
+        apiKey: apiKey,
+        bearerToken: bearerToken,
+        certificatePin: certificatePin,
+        timeout: timeout,
+      );
+
+  Future<bool> _probeAddressInternal(
+    String ip,
+    String port, {
+    String? apiKey,
+    String? bearerToken,
+    String? certificatePin,
+    Duration timeout = const Duration(milliseconds: 1200),
+    Set<http.Client>? activeEphemeralClients,
   }) async {
     http.Client? ephemeralClient;
     try {
@@ -204,12 +390,19 @@ class ReconnectionFallbackService {
         }
       }
 
+      if (ephemeralClient != null) {
+        activeEphemeralClients?.add(ephemeralClient);
+      }
+
       final streamedResponse = await client.send(request).timeout(timeout);
       return streamedResponse.statusCode >= 200 && streamedResponse.statusCode < 300;
     } catch (_) {
       return false;
     } finally {
-      ephemeralClient?.close();
+      if (ephemeralClient != null) {
+        activeEphemeralClients?.remove(ephemeralClient);
+        ephemeralClient.close();
+      }
     }
   }
 }

@@ -67,7 +67,7 @@ class _FakeVolumeClient extends CommandClient {
       };
 
   @override
-  Future<List<MediaSession>> getMediaSessions() async => const [];
+  Future<List<MediaSession>> getMediaSessions({bool includeThumbnails = true}) async => const [];
 
   @override
   Future<List<CommandJob>> getJobs({String? deviceId, int limit = 20}) async =>

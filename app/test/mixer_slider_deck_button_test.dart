@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/stream_deck/widgets/editor/info_section.dart';
@@ -122,9 +124,76 @@ void main() {
       const _MixerWrite(deviceId: 'mic-usb', volume: 0),
     ]);
   });
+
+  testWidgets(
+    'closes owned CommandClient on widget update, early unmount, and dispose, while keeping shared Injector client open',
+    (tester) async {
+      // 1. No PC saved -> uses shared Injector client and does NOT close it on dispose.
+      await tester.pumpWidget(_sliderApp(kind: 'output', deviceId: 'speaker-usb'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
+      await tester.pumpAndSettle();
+      expect(client.closeCalls, 0);
+
+      // 2. Saved PC present -> creates owned clients via factory and closes them on update & dispose.
+      const savedPc = SavedPc(
+        id: 'pc-1',
+        name: 'Desktop',
+        ip: '192.168.1.10',
+        port: '4787',
+      );
+      SharedPreferences.setMockInitialValues({
+        'pcs': jsonEncode([savedPc.toJson()]),
+        'pc_current': 'pc-1',
+      });
+      PcStore.currentId = 'pc-1';
+
+      final created = <_MixerClient>[];
+      CommandClient factory(SavedPc _) {
+        final c = _MixerClient();
+        created.add(c);
+        return c;
+      }
+
+      await tester.pumpWidget(
+        _sliderApp(kind: 'output', deviceId: 'speaker-usb', clientFactory: factory),
+      );
+      await tester.pumpAndSettle();
+      expect(created, hasLength(1));
+      expect(created[0].closeCalls, 0);
+
+      // Update deviceId -> previous owned client must be closed.
+      await tester.pumpWidget(
+        _sliderApp(kind: 'input', deviceId: 'mic-usb', clientFactory: factory),
+      );
+      await tester.pumpAndSettle();
+      expect(created, hasLength(2));
+      expect(created[0].closeCalls, 1);
+      expect(created[1].closeCalls, 0);
+
+      // Unmount -> second owned client must be closed.
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
+      await tester.pumpAndSettle();
+      expect(created[1].closeCalls, 1);
+
+      // Early unmount while _loadDevice() is awaiting PcStore.current() -> newly created client is closed immediately.
+      await tester.pumpWidget(
+        _sliderApp(kind: 'output', deviceId: 'speaker-usb', clientFactory: factory),
+      );
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
+      await tester.pumpAndSettle();
+      expect(created, hasLength(3));
+      expect(created[2].closeCalls, 1);
+      expect(client.closeCalls, 0);
+    },
+  );
 }
 
-Widget _sliderApp({required String kind, required String deviceId}) =>
+Widget _sliderApp({
+  required String kind,
+  required String deviceId,
+  CommandClient Function(SavedPc pc)? clientFactory,
+}) =>
     MaterialApp(
       home: Scaffold(
         body: SizedBox(
@@ -141,6 +210,7 @@ Widget _sliderApp({required String kind, required String deviceId}) =>
             ),
             onTap: () {},
             onLongPress: () {},
+            clientFactory: clientFactory,
           ),
         ),
       ),
@@ -151,6 +221,7 @@ class _MixerClient extends CommandClient {
 
   int listOutputsCalls = 0;
   int listInputsCalls = 0;
+  int closeCalls = 0;
   final getOutputIds = <String>[];
   final getInputIds = <String>[];
   final outputWrites = <_MixerWrite>[];
@@ -193,6 +264,12 @@ class _MixerClient extends CommandClient {
   Future<MixerMaster> setInput(String id, MixerData data) async {
     inputWrites.add(_MixerWrite(deviceId: id, volume: data.volume!));
     return MixerMaster(volume: data.volume!, mute: false);
+  }
+
+  @override
+  void close({bool force = false}) {
+    closeCalls++;
+    super.close(force: force);
   }
 }
 

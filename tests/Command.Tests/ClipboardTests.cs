@@ -46,12 +46,12 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Get_ReturnsPlainTextAndUtf8ByteLength()
+        public async Task Get_ReturnsPlainTextAndUtf8ByteLength()
         {
             var service = new WindowsClipboardService(readClipboardText: () => "Olá Command 🚀");
             var controller = new ClipboardController(service);
 
-            var result = Assert.IsType<OkObjectResult>(controller.Get());
+            var result = Assert.IsType<OkObjectResult>(await controller.Get());
             var payload = Assert.IsType<ClipboardReadResponse>(result.Value);
 
             Assert.True(payload.HasText);
@@ -60,12 +60,12 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Get_WhenClipboardHasNoText_ReturnsNonErrorEmptyState()
+        public async Task Get_WhenClipboardHasNoText_ReturnsNonErrorEmptyState()
         {
             var service = new WindowsClipboardService(readClipboardText: () => null);
             var controller = new ClipboardController(service);
 
-            var result = Assert.IsType<OkObjectResult>(controller.Get());
+            var result = Assert.IsType<OkObjectResult>(await controller.Get());
             var payload = Assert.IsType<ClipboardReadResponse>(result.Value);
 
             Assert.False(payload.HasText);
@@ -74,25 +74,25 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Get_WhenClipboardExceeds64KiB_Returns413()
+        public async Task Get_WhenClipboardExceeds64KiB_Returns413()
         {
             var oversized = new string('a', ClipboardLimits.MaxUtf8Bytes + 1);
             var service = new WindowsClipboardService(readClipboardText: () => oversized);
             var controller = new ClipboardController(service);
 
-            var result = Assert.IsType<ObjectResult>(controller.Get());
+            var result = Assert.IsType<ObjectResult>(await controller.Get());
             Assert.Equal(413, result.StatusCode);
         }
 
         [Fact]
-        public void Post_WritesLongUtf8TextUpTo64KiB()
+        public async Task Post_WritesLongUtf8TextUpTo64KiB()
         {
             string? captured = null;
             var service = new WindowsClipboardService(writeClipboardText: text => captured = text);
             var controller = new ClipboardController(service);
 
             var longText = new string('x', 2000) + " — café 🚀";
-            var result = Assert.IsType<OkObjectResult>(controller.Post(new ClipboardWriteRequest(longText)));
+            var result = Assert.IsType<OkObjectResult>(await controller.Post(new ClipboardWriteRequest(longText)));
             var payload = Assert.IsType<ClipboardWriteResponse>(result.Value);
 
             Assert.True(payload.Success);
@@ -102,7 +102,7 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Post_WhenTextExceeds64KiB_Returns413WithoutWriting()
+        public async Task Post_WhenTextExceeds64KiB_Returns413WithoutWriting()
         {
             var written = false;
             var service = new WindowsClipboardService(writeClipboardText: _ => written = true);
@@ -110,28 +110,28 @@ namespace Command.Tests
 
             // 16385 * 4-byte emoji = 65540 UTF-8 bytes (> 65536)
             var oversizedUtf8 = string.Concat(Enumerable.Repeat("🚀", 16385));
-            var result = Assert.IsType<ObjectResult>(controller.Post(new ClipboardWriteRequest(oversizedUtf8)));
+            var result = Assert.IsType<ObjectResult>(await controller.Post(new ClipboardWriteRequest(oversizedUtf8)));
 
             Assert.Equal(413, result.StatusCode);
             Assert.False(written);
         }
 
         [Fact]
-        public void Post_WhenTextIsNullOrEmpty_Returns400()
+        public async Task Post_WhenTextIsNullOrEmpty_Returns400()
         {
             var service = new WindowsClipboardService(writeClipboardText: _ => { });
             var controller = new ClipboardController(service);
 
-            Assert.IsType<BadRequestObjectResult>(controller.Post(null));
-            Assert.IsType<BadRequestObjectResult>(controller.Post(new ClipboardWriteRequest(null)));
-            Assert.IsType<BadRequestObjectResult>(controller.Post(new ClipboardWriteRequest(string.Empty)));
+            Assert.IsType<BadRequestObjectResult>(await controller.Post(null));
+            Assert.IsType<BadRequestObjectResult>(await controller.Post(new ClipboardWriteRequest(null)));
+            Assert.IsType<BadRequestObjectResult>(await controller.Post(new ClipboardWriteRequest(string.Empty)));
         }
 
         [Theory]
         [InlineData("https://example.com/path?q=1")]
         [InlineData("http://localhost:8080/status")]
         [InlineData("  https://github.com/playertwo1/Command  ")]
-        public void Post_WithOpenUrl_LaunchesValidatedHttpAndHttpsUrls(string url)
+        public async Task Post_WithOpenUrl_LaunchesValidatedHttpAndHttpsUrls(string url)
         {
             string? written = null;
             var launched = new List<Uri>();
@@ -140,7 +140,7 @@ namespace Command.Tests
                 launchUrl: uri => launched.Add(uri));
             var controller = new ClipboardController(service);
 
-            var result = Assert.IsType<OkObjectResult>(controller.Post(new ClipboardWriteRequest(url, OpenUrl: true)));
+            var result = Assert.IsType<OkObjectResult>(await controller.Post(new ClipboardWriteRequest(url, OpenUrl: true)));
             var payload = Assert.IsType<ClipboardWriteResponse>(result.Value);
 
             Assert.True(payload.Success);
@@ -158,7 +158,7 @@ namespace Command.Tests
         [InlineData("ftp://example.com/file.txt")]
         [InlineData("https://example.com && calc.exe")]
         [InlineData("not a url")]
-        public void Post_WithOpenUrl_RejectsDisallowedSchemesWith400(string disallowed)
+        public async Task Post_WithOpenUrl_RejectsDisallowedSchemesWith400(string disallowed)
         {
             var written = false;
             var launched = false;
@@ -168,7 +168,7 @@ namespace Command.Tests
             var controller = new ClipboardController(service);
 
             var result = Assert.IsType<BadRequestObjectResult>(
-                controller.Post(new ClipboardWriteRequest(disallowed, OpenUrl: true)));
+                await controller.Post(new ClipboardWriteRequest(disallowed, OpenUrl: true)));
 
             Assert.Equal(400, result.StatusCode);
             Assert.False(written);
@@ -389,6 +389,68 @@ namespace Command.Tests
                     g => g.RemoveFromGroupAsync("mobile-conn-1", DeckHub.ClipboardAutoSyncGroupName, It.IsAny<CancellationToken>()),
                     Times.Once);
             }
+        }
+
+        [Fact]
+        public async Task PersistentStaDispatcher_ReusesSingleStaWorkerAcrossConcurrentOperations_AndCleansUpOnDispose()
+        {
+            using var service = new WindowsClipboardService();
+
+            var tasks = Enumerable.Range(0, 20)
+                .Select(i => service.RunOnStaDispatcherAsync(() =>
+                {
+                    if (OperatingSystem.IsWindows())
+                    {
+                        Assert.Equal(ApartmentState.STA, Thread.CurrentThread.GetApartmentState());
+                    }
+
+                    return (Index: i, ThreadId: Environment.CurrentManagedThreadId);
+                }))
+                .ToArray();
+
+            var results = await Task.WhenAll(tasks);
+
+            Assert.Equal(20, results.Length);
+            Assert.Equal(1, service.StaWorkerCreationCount);
+            Assert.Single(results.Select(r => r.ThreadId).Distinct());
+
+            using var canceledCts = new CancellationTokenSource();
+            canceledCts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => service.ReadTextAsync(canceledCts.Token));
+
+            service.Dispose();
+            await Assert.ThrowsAsync<ObjectDisposedException>(
+                () => service.RunOnStaDispatcherAsync(() => "after-dispose"));
+        }
+
+        [Fact]
+        public async Task Controller_RespectsRequestAbortedCancellationToken()
+        {
+            var mockService = new Mock<IClipboardService>();
+            mockService
+                .Setup(s => s.ReadTextAsync(It.IsAny<CancellationToken>()))
+                .Returns<CancellationToken>(ct =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    return Task.FromResult(new ClipboardReadResult(true, "ok", 2, false));
+                });
+
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            var controller = new ClipboardController(mockService.Object)
+            {
+                ControllerContext = new ControllerContext
+                {
+                    HttpContext = new DefaultHttpContext
+                    {
+                        RequestAborted = cts.Token,
+                    },
+                },
+            };
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => controller.Get());
         }
 
         private sealed class TestHttpContextFeature : IHttpContextFeature
