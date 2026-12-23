@@ -12,12 +12,15 @@
         "failComment": false,
         "assets": [
           { "path": "dist/velopack/Command-Setup.exe", "label": "Command para Windows (instalador)" },
+          { "path": "dist/velopack/Command-Setup.exe.sha256", "label": "Command para Windows (checksum SHA-256 do instalador)" },
+          { "path": "dist/velopack/Command-Setup.manifest.json", "label": "Command para Windows (manifesto do instalador)" },
           { "path": "dist/Command-win-x64.zip", "label": "Command para Windows (.zip, sem instalar)" },
           { "path": "dist/velopack/*.nupkg", "label": "Command update packages" },
           { "path": "dist/velopack/releases.win.json", "label": "Command update feed" },
           { "path": "dist/velopack/assets.win.json", "label": "Command update assets" },
           { "path": "dist/velopack/RELEASES", "label": "Command release manifest" },
-          { "path": "dist/Command.apk", "label": "App Android (.apk)" }
+          { "path": "dist/Command.apk", "label": "App Android (.apk)" },
+          { "path": "dist/SHA256SUMS.txt", "label": "Checksums SHA-256 da release" }
         ]
       }
     ],

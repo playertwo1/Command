@@ -1,0 +1,59 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:command/core/core.dart';
+import 'desktop_stream_controller.dart';
+
+/// Shared video frame surface used by both the inline preview card and the
+/// fullscreen viewer. Isolates frame repaints inside a [RepaintBoundary] and
+/// listens only to [DesktopStreamController.frameListenable].
+class DesktopStreamVideoSurface extends StatelessWidget {
+  const DesktopStreamVideoSurface({
+    super.key,
+    required this.controller,
+    this.expand = false,
+  });
+
+  final DesktopStreamController controller;
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final semanticLabel = tr('Transmissão ao vivo da tela do PC');
+    return RepaintBoundary(
+      child: ValueListenableBuilder<DesktopStreamFrame>(
+        valueListenable: controller.frameListenable,
+        builder: (context, frame, _) {
+          final preview = frame.previewImage;
+          if (preview != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              controller.markRendered(preview);
+            });
+            return Semantics(
+              image: true,
+              label: semanticLabel,
+              child: RawImage(
+                image: preview,
+                fit: BoxFit.contain,
+                width: expand ? double.infinity : null,
+                height: expand ? double.infinity : null,
+              ),
+            );
+          }
+
+          final rawBytes = frame.rawBytes;
+          if (rawBytes != null) {
+            return AccessibleImage.memory(
+              rawBytes,
+              semanticLabel: semanticLabel,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              width: expand ? double.infinity : null,
+              height: expand ? double.infinity : null,
+            );
+          }
+
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+  }
+}

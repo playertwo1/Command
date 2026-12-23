@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Command.Auth;
 using Command.Controllers;
 using Command.Hubs;
 using Command.Models;
@@ -228,13 +229,18 @@ namespace Command.Tests
             var dstDeckConfig = CreateTempDeckConfig();
             var backupService = new EncryptedBackupService(dstRoutineService, dstSecurityService, dstDeckConfig);
 
-            var result = backupService.RestoreEncrypted(v1Envelope, passphrase, isLocalRequest: false);
+            var remoteResult = backupService.RestoreEncrypted(v1Envelope, passphrase, isLocalRequest: false);
 
-            Assert.True(result.Success);
-            Assert.Equal(0, result.RestoredProfilesCount);
-            Assert.Equal(1, result.RestoredRoutinesCount);
-            Assert.Equal(1, result.RestoredPermissionsCount);
+            Assert.True(remoteResult.Success);
+            Assert.Equal(0, remoteResult.RestoredProfilesCount);
+            Assert.Equal(1, remoteResult.RestoredRoutinesCount);
+            Assert.Equal(0, remoteResult.RestoredPermissionsCount);
             Assert.NotNull(dstRoutineService.GetRoutine("custom_v1_routine"));
+            Assert.DoesNotContain(dstSecurityService.GetDevicePermissions(), p => p.DeviceId == "legacy-phone");
+
+            var localResult = backupService.RestoreEncrypted(v1Envelope, passphrase, isLocalRequest: true);
+            Assert.True(localResult.Success);
+            Assert.Equal(1, localResult.RestoredPermissionsCount);
             Assert.Contains(dstSecurityService.GetDevicePermissions(), p => p.DeviceId == "legacy-phone" && p.Role == "FullControl");
         }
 
@@ -495,6 +501,68 @@ namespace Command.Tests
             Assert.Null(result.ErrorCode);
             mockRoutines.Verify(r => r.SaveCustomRoutine(It.Is<RoutineDefinitionDto>(d => d.Id == "custom_valid_routine")), Times.Once);
             mockSecurity.Verify(s => s.SetDeviceRole("dev-ok", "FullControl"), Times.Once);
+        }
+
+        [Fact]
+        public void RestoreEncrypted_RemoteRequest_NeverCallsSetDeviceRoleOrElevatesViewerOnlyInCredentialStore()
+        {
+            var backing = string.Empty;
+            var credentialStore = new PairedDeviceCredentialStore(
+                path: "in-memory-remote-restore-test",
+                readAllText: _ => backing,
+                writeAllText: (_, content) => backing = content);
+            var viewer = credentialStore.Create("Guest Tablet", "Android");
+            var liveSecurity = new SecurityPolicyService(credentialStore);
+            liveSecurity.SetDeviceRole(viewer.DeviceId, "ViewerOnly");
+
+            // Craft an encrypted backup that attempts to promote the ViewerOnly device to FullControl.
+            var craftedSecurity = new SecurityPolicyService();
+            craftedSecurity.SetDeviceRole(viewer.DeviceId, "FullControl");
+            var craftedEnvelope = new EncryptedBackupService(new RoutineService(_appCatalog), craftedSecurity)
+                .ExportEncrypted("MasterKey#2026");
+
+            // 1. Direct fallback path with Mock<ISecurityPolicyService>
+            var mockSecurity = new Mock<ISecurityPolicyService>();
+            mockSecurity.Setup(s => s.GetDevicePermissions()).Returns(Array.Empty<DevicePermissionDto>());
+            var fallbackService = new EncryptedBackupService(new RoutineService(_appCatalog), mockSecurity.Object);
+
+            var fallbackPreview = fallbackService.PreviewRestoreEncrypted(craftedEnvelope, "MasterKey#2026", isLocalRequest: false);
+            Assert.True(fallbackPreview.Success);
+            Assert.Equal(0, fallbackPreview.PermissionsAdded);
+            Assert.Equal(0, fallbackPreview.PermissionsReplaced);
+            Assert.Equal(1, fallbackPreview.PermissionsSkippedRemote);
+            Assert.False(string.IsNullOrWhiteSpace(fallbackPreview.PermissionsNotice));
+
+            var fallbackRestore = fallbackService.RestoreEncrypted(craftedEnvelope, "MasterKey#2026", isLocalRequest: false);
+            Assert.True(fallbackRestore.Success);
+            Assert.Equal(0, fallbackRestore.RestoredPermissionsCount);
+            mockSecurity.Verify(s => s.SetDeviceRole(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+
+            // 2. StagedRestoreCoordinator path with real PairedDeviceCredentialStore
+            var deckConfig = CreateTempDeckConfig();
+            var catalogDir = Path.Combine(Path.GetTempPath(), "command-remote-perm-catalog-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(catalogDir);
+            _tempDirs.Add(catalogDir);
+            var routines = new RoutineService(_appCatalog);
+            var catalog = new LocalBackupCatalogService(deckConfig, routines, liveSecurity, NullLogger<LocalBackupCatalogService>.Instance, catalogDir);
+            var coordinator = new StagedRestoreCoordinator(deckConfig, routines, liveSecurity, catalog, NullLogger<StagedRestoreCoordinator>.Instance);
+            var stagedService = new EncryptedBackupService(routines, liveSecurity, deckConfig, coordinator);
+
+            var stagedPreview = stagedService.PreviewRestoreEncrypted(craftedEnvelope, "MasterKey#2026", isLocalRequest: false);
+            Assert.True(stagedPreview.Success);
+            Assert.Equal(0, stagedPreview.PermissionsAdded);
+            Assert.Equal(0, stagedPreview.PermissionsReplaced);
+            Assert.Equal(1, stagedPreview.PermissionsSkippedRemote);
+            Assert.False(string.IsNullOrWhiteSpace(stagedPreview.PermissionsNotice));
+
+            var stagedRestore = stagedService.RestoreEncrypted(craftedEnvelope, "MasterKey#2026", isLocalRequest: false);
+            Assert.True(stagedRestore.Success);
+            Assert.Equal(0, stagedRestore.RestoredPermissionsCount);
+
+            // Verify ViewerOnly device was NOT promoted in PairedDeviceCredentialStore
+            Assert.True(credentialStore.TryAuthenticate(viewer.Credential, out var validated));
+            Assert.NotNull(validated);
+            Assert.Equal("ViewerOnly", validated!.Role);
         }
     }
 }

@@ -27,6 +27,10 @@
     <string name="qs_tile_action_wol">Wake-on-LAN</string>
     <string name="qs_tile_action_capture">Take Screenshot</string>
     <string name="qs_tile_action_work_mode">Work Mode</string>
+    <string name="qs_tile_action_send_clipboard">Send Clipboard</string>
+    <string name="qs_tile_send_clipboard_label">Send Clipboard</string>
+    <string name="qs_tile_send_clipboard_subtitle">Send to PC</string>
+    <string name="qs_tile_clipboard_empty">Device clipboard is empty.</string>
     <string name="bg_engine_unavailable">Background engine unavailable.</string>
     <string name="bg_action_timeout">Timed out while running action.</string>
     <string name="bg_action_completed">Action completed.</string>

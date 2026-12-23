@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Command.Models;
@@ -21,7 +22,9 @@ namespace Command.Services
     public interface IClipboardService
     {
         ClipboardReadResult ReadText();
+        Task<ClipboardReadResult> ReadTextAsync(CancellationToken cancellationToken = default);
         int WriteText(string text);
+        Task<int> WriteTextAsync(string text, CancellationToken cancellationToken = default);
         bool TryValidateWebUrl(string? text, out Uri? uri);
         void OpenUrl(Uri uri);
     }
@@ -30,6 +33,7 @@ namespace Command.Services
     {
         private const int MaxClipboardAttempts = 4;
         private const int RetryDelayMs = 25;
+        private const int StaQueueCapacity = 64;
         private const int WmClipboardUpdate = 0x031D;
         private const int WmQuit = 0x0012;
         private static readonly IntPtr HwndMessage = new(-3);
@@ -42,23 +46,35 @@ namespace Command.Services
             "Clipboard Viewer Ignore",
         };
 
-        private readonly Func<string?> _readClipboardText;
-        private readonly Action<string> _writeClipboardText;
+        private readonly Func<string?>? _customReadClipboardText;
+        private readonly Action<string>? _customWriteClipboardText;
         private readonly Action<Uri> _launchUrl;
         private readonly Func<IReadOnlyCollection<string>> _readClipboardFormats;
         private readonly TimeProvider _timeProvider;
         private readonly object _hashLock = new();
         private readonly object _listenerLock = new();
+        private readonly object _staWorkerLock = new();
+        private readonly Channel<StaWorkItem> _staChannel = Channel.CreateBounded<StaWorkItem>(
+            new BoundedChannelOptions(StaQueueCapacity)
+            {
+                SingleReader = true,
+                SingleWriter = false,
+                FullMode = BoundedChannelFullMode.Wait,
+            });
 
         private string? _lastContentHash;
         private Thread? _listenerThread;
         private ClipboardListenerWindow? _listenerWindow;
         private uint _listenerThreadId;
+        private Thread? _staWorkerThread;
+        private int _staWorkerCreationCount;
+        private int _pendingNativeDispatch;
         private bool _disposed;
 
         public event Action<ClipboardUpdatePayload>? ClipboardChanged;
 
         internal Func<bool>? ShouldProcessLiveUpdates { get; set; }
+        internal int StaWorkerCreationCount => Volatile.Read(ref _staWorkerCreationCount);
 
         public WindowsClipboardService(
             Func<string?>? readClipboardText = null,
@@ -67,8 +83,8 @@ namespace Command.Services
             Func<IReadOnlyCollection<string>>? readClipboardFormats = null,
             TimeProvider? timeProvider = null)
         {
-            _readClipboardText = readClipboardText ?? ReadWindowsClipboardSta;
-            _writeClipboardText = writeClipboardText ?? WriteWindowsClipboardSta;
+            _customReadClipboardText = readClipboardText;
+            _customWriteClipboardText = writeClipboardText;
             _launchUrl = launchUrl ?? LaunchDefaultBrowser;
             _readClipboardFormats = readClipboardFormats ?? ReadWindowsSensitiveClipboardFormats;
             _timeProvider = timeProvider ?? TimeProvider.System;
@@ -134,7 +150,9 @@ namespace Command.Services
             string? text;
             try
             {
-                text = _readClipboardText();
+                text = _customReadClipboardText != null
+                    ? _customReadClipboardText()
+                    : ReadWindowsClipboardDirectOrSta();
             }
 #pragma warning disable CA1031 // Best-effort clipboard read; skip update on lock contention or timeout
             catch (Exception ex)
@@ -308,6 +326,8 @@ namespace Command.Services
                 _disposed = true;
                 StopListeningLocked();
             }
+
+            StopStaWorker();
         }
 
         private void StopListeningLocked()
@@ -345,12 +365,89 @@ namespace Command.Services
 
         private void OnNativeClipboardUpdate()
         {
-            _ = Task.Run(ProcessClipboardChangeNotification);
+            // Runs directly on CommandClipboardListenerSTA; capture formats and text here
+            // without hopping to the ThreadPool to spawn another STA thread.
+            if (_disposed)
+            {
+                return;
+            }
+
+            var handler = ClipboardChanged;
+            if (handler is null)
+            {
+                return;
+            }
+
+            if (ShouldProcessLiveUpdates is { } shouldProcess && !shouldProcess())
+            {
+                return;
+            }
+
+            var update = TryCaptureClipboardUpdate();
+            if (update is null)
+            {
+                return;
+            }
+
+            // Coalesce rapid notification bursts while dispatching only the captured payload
+            // asynchronously to subscribers.
+            if (Interlocked.Exchange(ref _pendingNativeDispatch, 1) == 0)
+            {
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        InvokeClipboardChanged(handler, update);
+                    }
+                    finally
+                    {
+                        Interlocked.Exchange(ref _pendingNativeDispatch, 0);
+                    }
+                });
+            }
+            else
+            {
+                _ = Task.Run(() => InvokeClipboardChanged(handler, update));
+            }
+        }
+
+        private static void InvokeClipboardChanged(Action<ClipboardUpdatePayload> handler, ClipboardUpdatePayload update)
+        {
+            try
+            {
+                handler.Invoke(update);
+            }
+#pragma warning disable CA1031 // Isolate clipboard event subscriber failures
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Clipboard: falha no subscriber de ClipboardChanged");
+            }
+#pragma warning restore CA1031
         }
 
         public ClipboardReadResult ReadText()
         {
-            var text = _readClipboardText();
+            var text = _customReadClipboardText != null
+                ? _customReadClipboardText()
+                : ReadWindowsClipboardDirectOrSta();
+            return BuildReadResult(text);
+        }
+
+        public async Task<ClipboardReadResult> ReadTextAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_customReadClipboardText != null)
+            {
+                return BuildReadResult(_customReadClipboardText());
+            }
+
+            var text = await RunOnStaDispatcherAsync(ReadWindowsClipboardOnCurrentSta, cancellationToken)
+                .ConfigureAwait(false);
+            return BuildReadResult(text);
+        }
+
+        private static ClipboardReadResult BuildReadResult(string? text)
+        {
             if (string.IsNullOrEmpty(text))
             {
                 return new ClipboardReadResult(false, null, 0, false);
@@ -367,25 +464,66 @@ namespace Command.Services
 
         public int WriteText(string text)
         {
+            var utf8Bytes = ValidateWriteText(text);
+            if (_customWriteClipboardText != null)
+            {
+                _customWriteClipboardText(text);
+            }
+            else
+            {
+                WriteWindowsClipboardDirectOrSta(text);
+            }
+
+            RecordWrittenHash(utf8Bytes);
+            return utf8Bytes.Length;
+        }
+
+        public async Task<int> WriteTextAsync(string text, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var utf8Bytes = ValidateWriteText(text);
+            if (_customWriteClipboardText != null)
+            {
+                _customWriteClipboardText(text);
+            }
+            else
+            {
+                await RunOnStaDispatcherAsync(
+                    () =>
+                    {
+                        WriteWindowsClipboardOnCurrentSta(text);
+                        return true;
+                    },
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            RecordWrittenHash(utf8Bytes);
+            return utf8Bytes.Length;
+        }
+
+        private static byte[] ValidateWriteText(string text)
+        {
             if (string.IsNullOrEmpty(text))
             {
                 throw new ArgumentException("Clipboard text must not be empty.", nameof(text));
             }
 
             var utf8Bytes = Encoding.UTF8.GetBytes(text);
-            var byteLength = utf8Bytes.Length;
-            if (byteLength > ClipboardLimits.MaxUtf8Bytes)
+            if (utf8Bytes.Length > ClipboardLimits.MaxUtf8Bytes)
             {
                 throw new InvalidOperationException("Clipboard text exceeds 64 KiB UTF-8 limit.");
             }
 
-            _writeClipboardText(text);
+            return utf8Bytes;
+        }
+
+        private void RecordWrittenHash(byte[] utf8Bytes)
+        {
             var contentHash = ComputeContentHash(utf8Bytes);
             lock (_hashLock)
             {
                 _lastContentHash = contentHash;
             }
-            return byteLength;
         }
 
         public bool TryValidateWebUrl(string? text, out Uri? uri)
@@ -429,31 +567,55 @@ namespace Command.Services
             _launchUrl(validated);
         }
 
-        private static string? ReadWindowsClipboardSta()
+        private string? ReadWindowsClipboardDirectOrSta()
         {
-            return RunOnStaThread(() =>
+            if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
             {
-                return ExecuteWithRetry(() =>
-                {
-                    if (!Clipboard.ContainsText(TextDataFormat.UnicodeText))
-                    {
-                        return null;
-                    }
+                return ReadWindowsClipboardOnCurrentSta();
+            }
 
-                    return Clipboard.GetText(TextDataFormat.UnicodeText);
-                });
+            return RunOnStaDispatcherAsync(ReadWindowsClipboardOnCurrentSta, CancellationToken.None)
+                .GetAwaiter()
+                .GetResult();
+        }
+
+        private void WriteWindowsClipboardDirectOrSta(string text)
+        {
+            if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+            {
+                WriteWindowsClipboardOnCurrentSta(text);
+                return;
+            }
+
+            _ = RunOnStaDispatcherAsync(
+                () =>
+                {
+                    WriteWindowsClipboardOnCurrentSta(text);
+                    return true;
+                },
+                CancellationToken.None)
+                .GetAwaiter()
+                .GetResult();
+        }
+
+        private static string? ReadWindowsClipboardOnCurrentSta()
+        {
+            return ExecuteWithRetry(() =>
+            {
+                if (!Clipboard.ContainsText(TextDataFormat.UnicodeText))
+                {
+                    return null;
+                }
+
+                return Clipboard.GetText(TextDataFormat.UnicodeText);
             });
         }
 
-        private static void WriteWindowsClipboardSta(string text)
+        private static void WriteWindowsClipboardOnCurrentSta(string text)
         {
-            RunOnStaThread(() =>
+            ExecuteWithRetry(() =>
             {
-                ExecuteWithRetry(() =>
-                {
-                    Clipboard.SetText(text, TextDataFormat.UnicodeText);
-                    return true;
-                });
+                Clipboard.SetText(text, TextDataFormat.UnicodeText);
                 return true;
             });
         }
@@ -489,49 +651,146 @@ namespace Command.Services
             throw lastError ?? new InvalidOperationException("Failed to access Windows clipboard.");
         }
 
-        private static T RunOnStaThread<T>(Func<T> action)
+        internal async Task<T> RunOnStaDispatcherAsync<T>(Func<T> action, CancellationToken cancellationToken = default)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
             {
                 return action();
             }
 
-            T? result = default;
-            Exception? captured = null;
+            EnsureStaWorkerStarted();
 
-            var thread = new Thread(() =>
+            var tcs = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var workItem = new StaWorkItem(() => action(), tcs, cancellationToken);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(StaTimeout);
+
+            try
             {
-                try
-                {
-                    result = action();
-                }
-#pragma warning disable CA1031 // Capture any STA worker exception so it is marshaled and rethrown on the caller thread
-                catch (Exception ex)
-                {
-                    captured = ex;
-                }
-#pragma warning restore CA1031
-            })
+                await _staChannel.Writer.WriteAsync(workItem, timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (ChannelClosedException)
             {
-                IsBackground = true,
-                Name = "CommandClipboardSTA"
-            };
+                throw new ObjectDisposedException(nameof(WindowsClipboardService));
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException("Timed out waiting to enqueue Windows clipboard STA operation.");
+            }
 
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-
-            if (!thread.Join(StaTimeout))
+            try
+            {
+                var result = await tcs.Task.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
+                return (T)result!;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 throw new TimeoutException("Timed out waiting for Windows clipboard STA operation.");
             }
+        }
 
-            if (captured != null)
+        private void EnsureStaWorkerStarted()
+        {
+            if (_staWorkerThread is not null)
             {
-                throw new InvalidOperationException("Windows clipboard operation failed.", captured);
+                return;
             }
 
-            return result!;
+            lock (_staWorkerLock)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                if (_staWorkerThread is not null)
+                {
+                    return;
+                }
+
+                var worker = new Thread(RunStaWorkerLoop)
+                {
+                    IsBackground = true,
+                    Name = "CommandClipboardWorkerSTA",
+                };
+
+                if (OperatingSystem.IsWindows())
+                {
+                    worker.SetApartmentState(ApartmentState.STA);
+                }
+
+                _staWorkerThread = worker;
+                Interlocked.Increment(ref _staWorkerCreationCount);
+                worker.Start();
+            }
         }
+
+        private void RunStaWorkerLoop()
+        {
+            var reader = _staChannel.Reader;
+            try
+            {
+                while (reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
+                {
+                    while (reader.TryRead(out var item))
+                    {
+                        if (_disposed)
+                        {
+                            item.Completion.TrySetCanceled();
+                            continue;
+                        }
+
+                        if (item.CancellationToken.IsCancellationRequested)
+                        {
+                            item.Completion.TrySetCanceled(item.CancellationToken);
+                            continue;
+                        }
+
+                        try
+                        {
+                            var result = item.Work();
+                            item.Completion.TrySetResult(result);
+                        }
+#pragma warning disable CA1031 // Marshal any STA worker exception to the awaiting caller
+                        catch (Exception ex)
+                        {
+                            item.Completion.TrySetException(
+                                new InvalidOperationException("Windows clipboard operation failed.", ex));
+                        }
+#pragma warning restore CA1031
+                    }
+                }
+            }
+            finally
+            {
+                while (reader.TryRead(out var remaining))
+                {
+                    remaining.Completion.TrySetCanceled();
+                }
+            }
+        }
+
+        private void StopStaWorker()
+        {
+            _staChannel.Writer.TryComplete();
+
+            Thread? worker;
+            lock (_staWorkerLock)
+            {
+                worker = _staWorkerThread;
+                _staWorkerThread = null;
+            }
+
+            if (worker is not null && worker.IsAlive && Thread.CurrentThread != worker)
+            {
+                worker.Join(TimeSpan.FromSeconds(2));
+            }
+        }
+
+        private sealed record StaWorkItem(
+            Func<object?> Work,
+            TaskCompletionSource<object?> Completion,
+            CancellationToken CancellationToken);
 
         private static IReadOnlyCollection<string> ReadWindowsSensitiveClipboardFormats()
         {

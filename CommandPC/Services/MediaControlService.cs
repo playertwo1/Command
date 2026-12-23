@@ -1,7 +1,12 @@
 using Windows.Media.Control;
 using System.Collections.Generic;
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -53,6 +58,9 @@ namespace Command.Services
         private readonly ILogger<MediaControlService> _logger;
         private readonly SemaphoreSlim _gate = new(1, 1);
         private GlobalSystemMediaTransportControlsSessionManager? _manager;
+        private readonly MediaThumbnailCache _thumbnailCache = new();
+
+        internal MediaThumbnailCache ThumbnailCache => _thumbnailCache;
 
         /// <summary>Chamada de fundo: se já há operação em voo, desiste em vez de enfileirar.</summary>
         private static readonly TimeSpan BackgroundGateWait = TimeSpan.FromMilliseconds(500);
@@ -213,8 +221,9 @@ namespace Command.Services
 
         /// <param name="includeThumbnails">Ler a capa custa uma abertura de stream por sessão
         /// e é o que mais engorda a operação. Quem só quer id/estado passa false.</param>
-        public Task<List<MediaSessionInfo>> GetAllSessionsAsync(bool includeThumbnails = true) =>
-            RunAsync(async manager =>
+        public async Task<List<MediaSessionInfo>> GetAllSessionsAsync(bool includeThumbnails = true)
+        {
+            var pending = await RunAsync(async manager =>
             {
                 // Timings por passo ficam em Debug: o NLog roda em minlevel=Info, então não
                 // aparecem na operação normal, mas bastam pra achar qual chamada WinRT trava.
@@ -222,36 +231,56 @@ namespace Command.Services
                 var sessions = manager.GetSessions();
                 _logger.LogDebug("[diag] GetSessions() -> {N} sessoes em {Ms}ms", sessions.Count, sw.ElapsedMilliseconds);
 
-                var result = new List<MediaSessionInfo>();
+                var result = new List<SessionReadResult>();
+                var activeSessionIds = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var session in sessions)
                 {
                     var swS = Stopwatch.StartNew();
-                    var info = await GetSessionInfoAsync(session, includeThumbnails).ConfigureAwait(false);
+                    var read = await GetSessionInfoRawAsync(session, includeThumbnails).ConfigureAwait(false);
                     _logger.LogDebug("[diag] sessao '{Id}' total {Ms}ms", session.SourceAppUserModelId, swS.ElapsedMilliseconds);
-                    if (info != null) result.Add(info);
+                    if (read != null)
+                    {
+                        result.Add(read);
+                        if (!string.IsNullOrEmpty(read.Info.Id))
+                            activeSessionIds.Add(read.Info.Id);
+                    }
                 }
+
+                _thumbnailCache.EvictClosedSessions(activeSessionIds);
+
                 // Mesmo id em várias sessões (abas): se exatamente uma toca, só ela é listada,
                 // sem Ambiguous (é a que o comando vai controlar); senão todas ficam Ambiguous.
-                foreach (var dup in result.GroupBy(i => i.Id).Where(g => g.Count() > 1).ToList())
+                foreach (var dup in result.GroupBy(i => i.Info.Id).Where(g => g.Count() > 1).ToList())
                 {
-                    var playing = dup.Where(i => string.Equals(i.PlaybackStatus, "Playing", StringComparison.OrdinalIgnoreCase)).ToList();
+                    var playing = dup.Where(i => string.Equals(i.Info.PlaybackStatus, "Playing", StringComparison.OrdinalIgnoreCase)).ToList();
                     if (playing.Count == 1)
                     {
-                        playing[0].ResolvedByPlaying = true;
+                        playing[0].Info.ResolvedByPlaying = true;
                         foreach (var i in dup.Where(i => !ReferenceEquals(i, playing[0])).ToList()) result.Remove(i);
                     }
-                    else foreach (var i in dup) i.Ambiguous = true;
+                    else foreach (var i in dup) i.Info.Ambiguous = true;
                 }
                 return result;
             },
-            new List<MediaSessionInfo>(),
+            new List<SessionReadResult>(),
             nameof(GetAllSessionsAsync),
             Origin.Interactive,
             // Mais folgado quando lê a thumbnail de cada sessão.
-            includeThumbnails ? TimeSpan.FromSeconds(8) : TimeSpan.FromSeconds(4));
+            includeThumbnails ? TimeSpan.FromSeconds(8) : TimeSpan.FromSeconds(4)).ConfigureAwait(false);
 
-        public Task<MediaSessionInfo?> GetSessionByIdAsync(string sessionId) =>
-            RunAsync<MediaSessionInfo?>(async manager =>
+            // Resize and Base64-encode any newly read thumbnails outside _gate to avoid blocking WinRT commands.
+            var infos = new List<MediaSessionInfo>(pending.Count);
+            foreach (var item in pending)
+            {
+                FinalizeThumbnailOutsideGate(item);
+                infos.Add(item.Info);
+            }
+            return infos;
+        }
+
+        public async Task<MediaSessionInfo?> GetSessionByIdAsync(string sessionId, bool includeThumbnails = true)
+        {
+            var read = await RunAsync<SessionReadResult?>(async manager =>
             {
                 // Consulta por id é estrita de propósito: 404 quando o id não existe mais é a
                 // resposta certa para um GET. Comando também não tem fallback (ver MediaSessionSelector).
@@ -260,18 +289,23 @@ namespace Command.Services
                     .ToList();
                 var session = matches.FirstOrDefault(IsPlaying) ?? matches.FirstOrDefault();
                 if (session == null) return null;
-                var info = await GetSessionInfoAsync(session, true).ConfigureAwait(false);
+                var info = await GetSessionInfoRawAsync(session, includeThumbnails).ConfigureAwait(false);
                 // Só leitura: mostra o estado, mas avisa que o id não identifica uma aba só.
                 if (info != null && matches.Count > 1)
                 {
-                    if (matches.Count(IsPlaying) == 1) info.ResolvedByPlaying = true;
-                    else info.Ambiguous = true;
+                    if (matches.Count(IsPlaying) == 1) info.Info.ResolvedByPlaying = true;
+                    else info.Info.Ambiguous = true;
                 }
                 return info;
             },
             null,
             nameof(GetSessionByIdAsync),
-            Origin.Interactive);
+            Origin.Interactive).ConfigureAwait(false);
+
+            if (read == null) return null;
+            FinalizeThumbnailOutsideGate(read);
+            return read.Info;
+        }
 
         /// <summary>Escolha da sessão alvo: ver <see cref="MediaSessionSelector"/>. Nunca chuta —
         /// id que sumiu ou sessões indistinguíveis viram erro, não "a que está tocando".</summary>
@@ -364,7 +398,24 @@ namespace Command.Services
 #pragma warning restore CA1031
         }
 
-        private async Task<MediaSessionInfo?> GetSessionInfoAsync(
+        private sealed record SessionReadResult(
+            MediaSessionInfo Info,
+            byte[]? RawThumbnailBytes,
+            MediaThumbnailKey? ThumbnailKey);
+
+        private void FinalizeThumbnailOutsideGate(SessionReadResult read)
+        {
+            if (read.RawThumbnailBytes == null || read.RawThumbnailBytes.Length == 0 || read.ThumbnailKey == null)
+            {
+                return;
+            }
+
+            var encoded = MediaThumbnailCache.ResizeAndEncodeDataUri(read.RawThumbnailBytes);
+            _thumbnailCache.Set(read.ThumbnailKey.Value, encoded);
+            read.Info.ThumbnailBase64 = encoded;
+        }
+
+        private async Task<SessionReadResult?> GetSessionInfoRawAsync(
             GlobalSystemMediaTransportControlsSession session, bool includeThumbnail)
         {
             try
@@ -378,30 +429,51 @@ namespace Command.Services
                 var timelineProperties = session.GetTimelineProperties();
                 _logger.LogDebug("[diag]   GetPlaybackInfo+Timeline {Ms}ms", sw.ElapsedMilliseconds);
 
+                var sessionId = session.SourceAppUserModelId;
+                var hasThumbnail = mediaProperties.Thumbnail != null;
                 string? thumbnailBase64 = null;
-                if (includeThumbnail && mediaProperties.Thumbnail != null)
-                {
-                    var streamRef = mediaProperties.Thumbnail;
-                    sw.Restart();
-                    using var stream = await streamRef.OpenReadAsync();
-                    _logger.LogDebug("[diag]   thumb OpenReadAsync {Ms}ms", sw.ElapsedMilliseconds);
+                byte[]? rawThumbnailBytes = null;
+                MediaThumbnailKey? thumbnailKey = null;
 
-                    sw.Restart();
-                    using var reader = new DataReader(stream.GetInputStreamAt(0));
-                    var bytes = new byte[stream.Size];
-                    await reader.LoadAsync((uint)stream.Size);
-                    reader.ReadBytes(bytes);
-                    thumbnailBase64 = "data:image/png;base64," + Convert.ToBase64String(bytes);
-                    _logger.LogDebug("[diag]   thumb LoadAsync+Read {Bytes}B em {Ms}ms", bytes.Length, sw.ElapsedMilliseconds);
+                if (includeThumbnail && hasThumbnail)
+                {
+                    var key = MediaThumbnailKey.Create(
+                        sessionId,
+                        mediaProperties.Title,
+                        mediaProperties.Artist,
+                        mediaProperties.AlbumTitle);
+                    thumbnailKey = key;
+
+                    if (_thumbnailCache.TryGet(key, out var cachedThumbnail))
+                    {
+                        thumbnailBase64 = cachedThumbnail;
+                        _logger.LogDebug("[diag]   thumb cache hit para '{Id}'", sessionId);
+                    }
+                    else
+                    {
+                        var streamRef = mediaProperties.Thumbnail!;
+                        sw.Restart();
+                        using var stream = await streamRef.OpenReadAsync();
+                        _logger.LogDebug("[diag]   thumb OpenReadAsync {Ms}ms", sw.ElapsedMilliseconds);
+
+                        sw.Restart();
+                        using var reader = new DataReader(stream.GetInputStreamAt(0));
+                        var bytes = new byte[stream.Size];
+                        await reader.LoadAsync((uint)stream.Size);
+                        reader.ReadBytes(bytes);
+                        rawThumbnailBytes = bytes;
+                        _logger.LogDebug("[diag]   thumb LoadAsync+Read {Bytes}B em {Ms}ms", bytes.Length, sw.ElapsedMilliseconds);
+                    }
                 }
 
-                return new MediaSessionInfo
+                var info = new MediaSessionInfo
                 {
-                    Id = session.SourceAppUserModelId,
+                    Id = sessionId,
                     Title = mediaProperties.Title,
                     Artist = mediaProperties.Artist,
                     AlbumTitle = mediaProperties.AlbumTitle,
                     ThumbnailBase64 = thumbnailBase64,
+                    HasThumbnail = hasThumbnail,
                     PlaybackStatus = playbackInfo.PlaybackStatus.ToString(),
                     CanPlayPause = playbackInfo.Controls.IsPlayPauseToggleEnabled,
                     CanGoNext = playbackInfo.Controls.IsNextEnabled,
@@ -413,6 +485,7 @@ namespace Command.Services
                         ? timelineProperties.LastUpdatedTime.UtcDateTime
                         : null
                 };
+                return new SessionReadResult(info, rawThumbnailBytes, thumbnailKey);
             }
             catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD)
             {
@@ -435,20 +508,26 @@ namespace Command.Services
         /// O que está tocando agora (a sessão que as teclas de mídia controlariam), para o botão
         /// "tocando agora". Sem capa por padrão: quem chama pede a capa só quando a faixa muda.
         /// </summary>
-        public Task<MediaSessionInfo?> GetNowPlayingAsync(bool includeThumbnail) =>
-            RunAsync<MediaSessionInfo?>(async manager =>
+        public async Task<MediaSessionInfo?> GetNowPlayingAsync(bool includeThumbnail)
+        {
+            var read = await RunAsync<SessionReadResult?>(async manager =>
             {
                 // "Tocando agora" é só leitura: se há mais de uma candidata, não mostra nenhuma
                 // em vez de exibir a faixa da fonte errada.
                 var selection = ResolveSession(manager, null);
                 return selection.Session is GsmtcMediaSession g
-                    ? await GetSessionInfoAsync(g.Raw, includeThumbnail).ConfigureAwait(false) : null;
+                    ? await GetSessionInfoRawAsync(g.Raw, includeThumbnail).ConfigureAwait(false) : null;
             },
             null,
             nameof(GetNowPlayingAsync),
             // A capa so e lida quando a faixa muda: vale esperar a vez no portao.
             includeThumbnail ? Origin.Interactive : Origin.Background,
-            includeThumbnail ? TimeSpan.FromSeconds(6) : TimeSpan.FromSeconds(3));
+            includeThumbnail ? TimeSpan.FromSeconds(6) : TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+
+            if (read == null) return null;
+            FinalizeThumbnailOutsideGate(read);
+            return read.Info;
+        }
 
         /// <summary>True se há mídia TOCANDO (sessão atual ou qualquer uma). Leve — sem thumbnail/props.</summary>
         public Task<bool> IsAnythingPlayingAsync() =>
@@ -652,6 +731,7 @@ namespace Command.Services
         public string? Artist { get; set; }
         public string? AlbumTitle { get; set; }
         public string? ThumbnailBase64 { get; set; }
+        public bool HasThumbnail { get; set; }
         public string? PlaybackStatus { get; set; }
         public bool CanPlayPause { get; set; }
         public bool CanGoNext { get; set; }
@@ -668,5 +748,159 @@ namespace Command.Services
         /// <summary>True quando havia várias sessões com este Id mas só esta está tocando:
         /// é ela que recebe os comandos (o app mostra isso em vez de desligar os controles).</summary>
         public bool ResolvedByPlaying { get; set; }
+    }
+
+    internal readonly record struct MediaThumbnailKey(
+        string SessionId,
+        string Title,
+        string Artist,
+        string AlbumTitle)
+    {
+        public static MediaThumbnailKey Create(string? sessionId, string? title, string? artist, string? albumTitle) =>
+            new(
+                sessionId ?? string.Empty,
+                title ?? string.Empty,
+                artist ?? string.Empty,
+                albumTitle ?? string.Empty);
+    }
+
+    internal sealed class MediaThumbnailCache
+    {
+        public const int MaxThumbnailDimensionPx = 200;
+        private readonly int _maxEntries;
+        private readonly object _lock = new();
+        private readonly Dictionary<MediaThumbnailKey, (string DataUri, long LastAccessTick)> _entries = new();
+        private long _accessClock;
+
+        public MediaThumbnailCache(int maxEntries = 32)
+        {
+            _maxEntries = Math.Max(1, maxEntries);
+        }
+
+        public int Count
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _entries.Count;
+                }
+            }
+        }
+
+        public bool TryGet(MediaThumbnailKey key, out string? dataUri)
+        {
+            lock (_lock)
+            {
+                if (_entries.TryGetValue(key, out var entry))
+                {
+                    _entries[key] = (entry.DataUri, ++_accessClock);
+                    dataUri = entry.DataUri;
+                    return true;
+                }
+
+                dataUri = null;
+                return false;
+            }
+        }
+
+        public void Set(MediaThumbnailKey key, string dataUri)
+        {
+            lock (_lock)
+            {
+                // Replace any previous track thumbnail cached for the same session ID.
+                var staleSameSession = _entries.Keys
+                    .Where(k => string.Equals(k.SessionId, key.SessionId, StringComparison.Ordinal) && !k.Equals(key))
+                    .ToList();
+                foreach (var oldKey in staleSameSession)
+                {
+                    _entries.Remove(oldKey);
+                }
+
+                _entries[key] = (dataUri, ++_accessClock);
+
+                while (_entries.Count > _maxEntries)
+                {
+                    var oldest = _entries.OrderBy(kv => kv.Value.LastAccessTick).First().Key;
+                    _entries.Remove(oldest);
+                }
+            }
+        }
+
+        public void EvictClosedSessions(IReadOnlySet<string> activeSessionIds)
+        {
+            lock (_lock)
+            {
+                var closedKeys = _entries.Keys
+                    .Where(k => !activeSessionIds.Contains(k.SessionId))
+                    .ToList();
+                foreach (var key in closedKeys)
+                {
+                    _entries.Remove(key);
+                }
+            }
+        }
+
+        public async Task<string?> GetOrFetchAsync(
+            MediaThumbnailKey key,
+            bool includeThumbnail,
+            bool hasThumbnail,
+            Func<Task<byte[]?>> readRawBytesAsync)
+        {
+            if (!includeThumbnail || !hasThumbnail)
+            {
+                return null;
+            }
+
+            if (TryGet(key, out var cached))
+            {
+                return cached;
+            }
+
+            var rawBytes = await readRawBytesAsync().ConfigureAwait(false);
+            if (rawBytes == null || rawBytes.Length == 0)
+            {
+                return null;
+            }
+
+            var encoded = ResizeAndEncodeDataUri(rawBytes);
+            Set(key, encoded);
+            return encoded;
+        }
+
+        public static string ResizeAndEncodeDataUri(byte[] rawBytes, int maxDimension = MaxThumbnailDimensionPx)
+        {
+            try
+            {
+                using var input = new MemoryStream(rawBytes);
+                using var src = Image.FromStream(input);
+                int targetW = src.Width;
+                int targetH = src.Height;
+                if (src.Width > maxDimension || src.Height > maxDimension)
+                {
+                    var scale = (double)maxDimension / Math.Max(src.Width, src.Height);
+                    targetW = Math.Max(1, (int)(src.Width * scale));
+                    targetH = Math.Max(1, (int)(src.Height * scale));
+                }
+
+                using var dst = new Bitmap(targetW, targetH);
+                using (var g = Graphics.FromImage(dst))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(src, 0, 0, targetW, targetH);
+                }
+
+                using var output = new MemoryStream();
+                dst.Save(output, ImageFormat.Jpeg);
+                return "data:image/jpeg;base64," + Convert.ToBase64String(output.ToArray());
+            }
+#pragma warning disable CA1031 // Best-effort thumbnail resize falls back to original image bytes
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Midia: falha ao redimensionar miniatura");
+                return "data:image/png;base64," + Convert.ToBase64String(rawBytes);
+            }
+#pragma warning restore CA1031
+        }
     }
 }

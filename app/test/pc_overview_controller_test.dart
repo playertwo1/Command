@@ -24,6 +24,13 @@ class _FakeCommandClient extends CommandClient {
   Completer<PingResult>? pingCompleter;
   int clearCalls = 0;
   int pingCalls = 0;
+  int closeCalls = 0;
+
+  @override
+  void close({bool force = false}) {
+    closeCalls++;
+    super.close(force: force);
+  }
 
   @override
   Future<List<CommandJob>> getJobs({String? deviceId, int limit = 50}) async {
@@ -341,6 +348,43 @@ void main() {
       expect(failClient.clearCalls, 1);
       expect(controller.jobs, isEmpty);
       expect(controller.unavailableActivityPcIds, {pcSecondary.id});
+    });
+
+    test('prunes removed PC clients on loadPc and closes all target clients on dispose', () async {
+      const pcThird = SavedPc(
+        id: 'pc-gamma-9999',
+        name: 'Studio',
+        ip: '192.168.1.30',
+        port: '4787',
+        apiKey: 'key-c',
+      );
+      seedSavedPcs(const [pcPrimary, pcSecondary, pcThird], currentId: pcPrimary.id);
+
+      final primaryClient = _FakeCommandClient();
+      final secondaryClient = _FakeCommandClient();
+      final thirdClient = _FakeCommandClient();
+      final controller = PcOverviewController(
+        clientOverride: primaryClient,
+        clientForPc: (pc) => pc.id == pcSecondary.id ? secondaryClient : thirdClient,
+      );
+
+      await controller.loadPc();
+      // Populate _targetClients for both non-current PCs.
+      expect(controller.activityClientFor(pcSecondary), same(secondaryClient));
+      expect(controller.activityClientFor(pcThird), same(thirdClient));
+      expect(secondaryClient.closeCalls, 0);
+      expect(thirdClient.closeCalls, 0);
+
+      // Remove pcThird from saved PCs and reload -> thirdClient must be closed, secondaryClient stays open.
+      seedSavedPcs(const [pcPrimary, pcSecondary], currentId: pcPrimary.id);
+      await controller.loadPc();
+      expect(thirdClient.closeCalls, 1);
+      expect(secondaryClient.closeCalls, 0);
+
+      // Dispose -> remaining cached target clients are closed; primaryClient is untouched.
+      controller.dispose();
+      expect(secondaryClient.closeCalls, 1);
+      expect(primaryClient.closeCalls, 0);
     });
   });
 }

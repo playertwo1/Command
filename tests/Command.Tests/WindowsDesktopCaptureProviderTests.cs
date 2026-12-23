@@ -458,14 +458,22 @@ namespace Command.Tests
             }
 
             const int iterations = 50;
-            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < iterations; i++)
+            long allocatedBefore = 0;
+            long allocatedAfter = 0;
+            // The per-thread counter only means something if every read happens on the same thread. An
+            // await may resume on another pool thread, so the measured loop blocks a dedicated one.
+            var measuring = Task.Factory.StartNew(() =>
             {
-                using var result = await streaming.CaptureStreamFrameAsync(1.0, 70, 720, null);
-                Assert.Equal(DesktopSessionState.Ready, result.SessionState);
-                Assert.Equal(4, result.FrameBytes.Length);
-            }
-            long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+                allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < iterations; i++)
+                {
+                    using var result = streaming.CaptureStreamFrameAsync(1.0, 70, 720, null).GetAwaiter().GetResult();
+                    Assert.Equal(DesktopSessionState.Ready, result.SessionState);
+                    Assert.Equal(4, result.FrameBytes.Length);
+                }
+                allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            await measuring;
             double bytesPerFrame = (double)(allocatedAfter - allocatedBefore) / iterations;
 
             Assert.Equal(1, backend.GetDisplaysCallCount);
