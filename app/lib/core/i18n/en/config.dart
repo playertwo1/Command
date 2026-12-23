@@ -228,6 +228,50 @@ const Map<String, String> enConfig = {
   'Parear — aponte para o QR': 'Pair — point at the QR code',
   'Abra "Parear dispositivo (QR)" na bandeja do PC':
       'Open "Pair device (QR)" from the PC tray icon',
+  'Câmera indisponível': 'Camera unavailable',
+  'Permissão da câmera negada. Você pode parear sem câmera usando o PIN de 6 dígitos exibido no PC.':
+      'Camera permission denied. You can pair without a camera using the 6-digit PIN shown on the PC.',
+  'Não foi possível acessar a câmera deste dispositivo. Use o PIN de 6 dígitos exibido no PC para parear.':
+      'Could not access this device\'s camera. Use the 6-digit PIN shown on the PC to pair.',
+  'Parear com PIN': 'Pair with PIN',
+  'PIN': 'PIN',
+  'Parear com PIN ou código': 'Pair with PIN or code',
+  'Parear sem câmera': 'Pair without camera',
+  'Parear {pc} sem câmera': 'Pair {pc} without camera',
+  'Abra "Parear dispositivo" na bandeja do PC e digite o PIN de 6 dígitos ou cole o código copiado.':
+      'Open "Pair device" from the PC tray icon and enter the 6-digit PIN or paste the copied code.',
+  'PIN (6 dígitos)': 'PIN (6 digits)',
+  'Colar código': 'Paste code',
+  'PCs encontrados na rede:': 'PCs found on the network:',
+  'IP do PC (LAN ou Tailscale)': 'PC IP (LAN or Tailscale)',
+  'PIN de 6 dígitos': '6-digit PIN',
+  'Código de verificação (opcional)': 'Verification code (optional)',
+  'Opcional: confira o código exibido no PC para validar o certificado antes do envio.':
+      'Optional: check the code shown on the PC to verify the certificate before sending.',
+  'Código de pareamento (command://control-pair)':
+      'Pairing code (command://control-pair)',
+  'Colar': 'Paste',
+  'Parear com código': 'Pair with code',
+  'Informe o IP do PC (LAN ou Tailscale).':
+      'Enter the PC IP (LAN or Tailscale).',
+  'Digite o PIN de 6 dígitos exibido no PC.':
+      'Enter the 6-digit PIN shown on the PC.',
+  'Cole o código copiado da janela de pareamento do PC.':
+      'Paste the code copied from the PC pairing dialog.',
+  'Pareado com sucesso! Certificado: {code}':
+      'Paired successfully! Certificate: {code}',
+  'PIN inválido ou expirado. Gere um novo código na janela de pareamento do PC.':
+      'Invalid or expired PIN. Generate a new code in the PC pairing dialog.',
+  'Muitas tentativas de PIN. Aguarde um minuto e tente novamente.':
+      'Too many PIN attempts. Wait a minute and try again.',
+  'O código de verificação do certificado não corresponde ao PC. Pareamento cancelado por segurança.':
+      'The certificate verification code does not match the PC. Pairing cancelled for security.',
+  'O PC retornou uma resposta de pareamento inválida. Atualize o Command no PC e tente novamente.':
+      'The PC returned an invalid pairing response. Update Command on the PC and try again.',
+  'Não foi possível conectar ao PC na porta HTTPS 4788. Verifique o IP e se o Command está aberto no PC.':
+      'Could not connect to the PC on HTTPS port 4788. Check the IP and make sure Command is open on the PC.',
+  'Não foi possível parear com o PIN. Verifique o IP e se o código ainda está ativo no PC.':
+      'Could not pair with the PIN. Check the IP and make sure the code is still active on the PC.',
   'Configuração da soundboard salva.': 'Soundboard settings saved.',
   'Saída "cabo" (vai pro Discord/OBS)': '"Cable" output (goes to Discord/OBS)',
   'Ex.: "CABLE Input" (VB-Cable). Vazio = dispositivo padrão do Windows.':
@@ -321,6 +365,8 @@ const Map<String, String> enConfig = {
       'Authentication failed (invalid or expired key).\nPair again.',
   'O PC não reconheceu este aparelho (a chave mudou ou é de outro PC).\nPareie de novo pelo QR.':
       'The PC didn\'t recognize this device (the key changed or it\'s from another PC).\nPair again with the QR.',
+  'O certificado TLS do PC mudou e não corresponde ao pareamento salvo.\nRefaça o pareamento pelo QR.':
+      'The PC\'s TLS certificate changed and no longer matches the saved pairing.\nPair again via QR.',
   'Esse QR não é de pareamento do Command. Use o da janela "Parear dispositivo (QR)" do PC.':
       'That QR isn\'t a Command pairing code. Use the one in the PC\'s "Pair device (QR)" window.',
   'O PC não respondeu. Confira se o Command está aberto nele e se os dois estão na mesma rede.':
@@ -430,7 +476,25 @@ const Map<String, String> enConfig = {
   'Atualizar IP': 'Update IP',
   'Informe o novo IP local ou Tailscale de "{pcName}". O app validará o certificado fixado antes de salvar.':
       'Enter the new local or Tailscale IP for "{pcName}". The app will verify the pinned certificate before saving.',
+  'Atualize ou limpe os endereços LAN e Tailscale de "{pcName}". Novos endereços têm o certificado fixado verificado antes de salvar.':
+      'Update or clear the LAN and Tailscale addresses for "{pcName}". New addresses are verified against the pinned certificate before saving.',
   'Novo IP do PC': 'New PC IP',
+  'LAN': 'LAN',
+  'Tailscale': 'Tailscale',
+  'Ativo': 'Active',
+  'Não configurado': 'Not set',
+  'IP LAN': 'LAN IP',
+  'IP Tailscale': 'Tailscale IP',
+  'Limpar IP LAN': 'Clear LAN IP',
+  'Limpar IP Tailscale': 'Clear Tailscale IP',
+  'Informe pelo menos um endereço (LAN ou Tailscale).':
+      'Enter at least one address (LAN or Tailscale).',
+  'Endereços Tailscale (100.64.0.0/10) devem ir no campo Tailscale.':
+      'Tailscale addresses (100.64.0.0/10) must be entered in the Tailscale field.',
+  'Informe um endereço Tailscale válido (faixa 100.64.0.0/10).':
+      'Enter a valid Tailscale address (100.64.0.0/10 range).',
+  'Endereços de "{pcName}" atualizados com sucesso.':
+      'Addresses for "{pcName}" updated successfully.',
   'Verificar e salvar': 'Verify and save',
   'Não foi possível verificar o certificado em {ip}. O perfil não foi alterado. Se o PC foi reinstalado, pareie novamente pelo QR.':
       'Could not verify the certificate at {ip}. The profile was not changed. If the PC was reinstalled, pair again via QR.',
@@ -496,4 +560,11 @@ const Map<String, String> enConfig = {
   'Nenhuma ação de áudio selecionada': 'No audio action selected',
   'Ative "Pausar mídia em reprodução" ou "Mutar saídas de áudio do PC" para que ligações tenham efeito no computador.':
       'Enable "Pause playing media" or "Mute PC output audio" so incoming calls take effect on your PC.',
+  'Ativar pausa de mídia': 'Enable pause media',
+  'Mantenha pelo menos uma ação ativada (pausar mídia ou mutar o PC) enquanto o recurso estiver ligado.':
+      'Keep at least one action enabled (pause media or mute PC audio) while this feature is on.',
+  'Ative a opção acima para editar estas regras.':
+      'Turn on the option above to edit these rules.',
+  'Atualize o Command no PC para editar estas regras.':
+      'Update Command on your PC to edit these rules.',
 };

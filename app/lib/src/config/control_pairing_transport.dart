@@ -7,3 +7,8 @@ import 'control_pairing_transport_stub.dart'
 Future<ControlPairingCredential> exchangeControlPairingTicket(
   ControlPairingQr qr,
 ) => transport.exchangeControlPairingTicket(qr);
+
+Future<ControlPairingCredential> exchangeControlPairingPin(
+  ControlPairingPinRequest request,
+) => transport.exchangeControlPairingPin(request);
+

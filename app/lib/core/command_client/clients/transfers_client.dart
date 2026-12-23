@@ -40,15 +40,17 @@ class TransfersClient {
     return DirectoryBrowseResult.fromJson(response.data as Map<String, dynamic>);
   }
 
-  /// Baixa um arquivo localizado em subpastas de 'outbound'.
+  /// Baixa um arquivo localizado em subpastas de uma raiz autorizada ('outbound', 'inbound' ou pasta de destino).
   Future<FileDownloadData> downloadNestedFile(
     String relativePath, {
+    String rootId = 'outbound',
     String? deviceId,
     int? offset,
     int? length,
   }) async {
+    final encodedRoot = Uri.encodeComponent(rootId);
     final response = await _transport.dio.get<List<int>>(
-      '/api/transfers/outbound/download',
+      '/api/transfers/$encodedRoot/download',
       queryParameters: {
         'path': relativePath,
         if (offset != null) 'offset': offset,
@@ -108,6 +110,8 @@ class TransfersClient {
   Future<SharePushPayload> pushShareToPhone({
     required String kind,
     String? filePath,
+    String? rootId,
+    String? relativePath,
     String? url,
     String? deviceId,
   }) async {
@@ -116,6 +120,8 @@ class TransfersClient {
       data: {
         'kind': kind,
         if (filePath != null && filePath.trim().isNotEmpty) 'filePath': filePath.trim(),
+        if (rootId != null && rootId.trim().isNotEmpty) 'rootId': rootId.trim(),
+        if (relativePath != null && relativePath.trim().isNotEmpty) 'relativePath': relativePath.trim(),
         if (url != null && url.trim().isNotEmpty) 'url': url.trim(),
         if (deviceId != null && deviceId.trim().isNotEmpty) 'deviceId': deviceId.trim(),
       },

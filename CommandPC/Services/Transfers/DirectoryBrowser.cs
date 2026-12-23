@@ -8,33 +8,23 @@ namespace Command.Services.Transfers
 {
     internal sealed class DirectoryBrowser
     {
-        private readonly string _inboundRoot;
-        private readonly string _outboundRoot;
+        private readonly Func<string, string?> _resolveAuthorizedRoot;
 
-        public DirectoryBrowser(string inboundRoot, string outboundRoot)
+        public DirectoryBrowser(Func<string, string?> resolveAuthorizedRoot)
         {
-            _inboundRoot = inboundRoot;
-            _outboundRoot = outboundRoot;
+            _resolveAuthorizedRoot = resolveAuthorizedRoot;
         }
 
         public DirectoryBrowseResult Browse(string rootId, string? subPath)
         {
-            string baseRoot;
-            if (string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase))
-            {
-                baseRoot = _outboundRoot;
-            }
-            else if (string.Equals(rootId, "inbound", StringComparison.OrdinalIgnoreCase))
-            {
-                baseRoot = _inboundRoot;
-            }
-            else
+            var baseRoot = _resolveAuthorizedRoot(rootId);
+            if (baseRoot == null)
             {
                 return new DirectoryBrowseResult
                 {
                     Success = false,
                     ErrorCode = "INVALID_ROOT",
-                    ErrorMessage = "Apenas as raízes 'outbound' e 'inbound' são autorizadas para navegação."
+                    ErrorMessage = "Apenas as raízes autorizadas ('outbound', 'inbound' ou pastas configuradas) podem ser navegadas."
                 };
             }
 
@@ -76,7 +66,7 @@ namespace Command.Services.Transfers
                 };
             }
 
-            if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0)
+            if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0 || TransferPathPolicy.HasReparsePointInPath(baseRoot, targetDir))
             {
                 return new DirectoryBrowseResult
                 {
@@ -124,10 +114,15 @@ namespace Command.Services.Transfers
                 });
             }
 
+            string normalizedRootId =
+                string.Equals(rootId, "outbound", StringComparison.OrdinalIgnoreCase) ? "outbound" :
+                string.Equals(rootId, "inbound", StringComparison.OrdinalIgnoreCase) ? "inbound" :
+                rootId;
+
             return new DirectoryBrowseResult
             {
                 Success = true,
-                RootId = rootId.ToLowerInvariant(),
+                RootId = normalizedRootId,
                 CurrentPath = relativeSubPath,
                 Items = items.OrderByDescending(i => i.IsDirectory).ThenBy(i => i.Name).ToList()
             };

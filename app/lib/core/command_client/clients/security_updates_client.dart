@@ -107,6 +107,140 @@ class SecurityUpdatesClient {
     }
   }
 
+  /// Pré-visualiza o diff de um envelope criptografado antes da confirmação.
+  Future<BackupRestorePreviewModel> previewEncryptedBackupRestore(
+    EncryptedBackupEnvelopeModel envelope,
+    String passphrase,
+  ) async {
+    final response = await _transport.dio.post(
+      '/api/v1/backup/encrypted/preview',
+      data: {
+        'passphrase': passphrase,
+        'envelope': envelope.toJson(),
+      },
+    );
+    return BackupRestorePreviewModel.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  /// Lista o catálogo de backups locais, configurações de agendamento e último ponto de segurança.
+  Future<LocalBackupCatalogModel> getLocalBackupCatalog() async {
+    final response = await _transport.dio.get('/api/v1/backup/local');
+    return LocalBackupCatalogModel.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  /// Atualiza as configurações de agendamento e retenção de backups locais.
+  Future<LocalBackupScheduleSettingsModel> updateLocalBackupSettings(
+    LocalBackupScheduleSettingsModel settings,
+  ) async {
+    final response = await _transport.dio.put(
+      '/api/v1/backup/local/settings',
+      data: settings.toUpdateJson(),
+    );
+    return LocalBackupScheduleSettingsModel.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  /// Cria um snapshot local imediato.
+  Future<LocalBackupSnapshotModel> triggerLocalBackup({String? note}) async {
+    final response = await _transport.dio.post(
+      '/api/v1/backup/local/run',
+      data: {if (note != null && note.isNotEmpty) 'note': note},
+    );
+    return LocalBackupSnapshotModel.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  /// Fixa ou desafixa um snapshot local contra a limpeza automática.
+  Future<LocalBackupSnapshotModel> setLocalBackupPinned(
+    String snapshotId,
+    bool isPinned,
+  ) async {
+    final response = await _transport.dio.post(
+      '/api/v1/backup/local/${Uri.encodeComponent(snapshotId)}/pin',
+      data: {'isPinned': isPinned},
+    );
+    return LocalBackupSnapshotModel.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  /// Remove um snapshot local do catálogo.
+  Future<void> deleteLocalBackup(String snapshotId) async {
+    await _transport.dio.delete(
+      '/api/v1/backup/local/${Uri.encodeComponent(snapshotId)}',
+    );
+  }
+
+  /// Pré-visualiza o diff da restauração de um snapshot local.
+  Future<BackupRestorePreviewModel> previewLocalBackupRestore(
+    String snapshotId,
+  ) async {
+    final response = await _transport.dio.get(
+      '/api/v1/backup/local/${Uri.encodeComponent(snapshotId)}/preview',
+    );
+    return BackupRestorePreviewModel.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  /// Restaura um snapshot local com criação automática de ponto de segurança.
+  Future<EncryptedBackupRestoreResultModel> restoreLocalBackup(
+    String snapshotId, {
+    bool stripPrivileged = false,
+  }) async {
+    try {
+      final response = await _transport.dio.post(
+        '/api/v1/backup/local/${Uri.encodeComponent(snapshotId)}/restore',
+        queryParameters: stripPrivileged ? {'stripPrivileged': 'true'} : null,
+      );
+      return EncryptedBackupRestoreResultModel.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (e.response?.statusCode == 403 && data is Map) {
+        return EncryptedBackupRestoreResultModel.fromJson(
+          Map<String, dynamic>.from(data),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// Reverte para um ponto de segurança armazenado (ou o mais recente).
+  Future<EncryptedBackupRestoreResultModel> rollbackLocalBackup({
+    String? snapshotId,
+    bool stripPrivileged = false,
+  }) async {
+    try {
+      final response = await _transport.dio.post(
+        '/api/v1/backup/local/rollback',
+        data: {
+          if (snapshotId != null && snapshotId.isNotEmpty)
+            'snapshotId': snapshotId,
+          'stripPrivileged': stripPrivileged,
+        },
+      );
+      return EncryptedBackupRestoreResultModel.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (e.response?.statusCode == 403 && data is Map) {
+        return EncryptedBackupRestoreResultModel.fromJson(
+          Map<String, dynamic>.from(data),
+        );
+      }
+      rethrow;
+    }
+  }
+
   /// Consulta o status de atualizações e canal do sistema (Onda P2).
   Future<UpdateStatusModel> getUpdateStatus() async {
     final response = await _transport.dio.get('/api/v1/system/update/status');

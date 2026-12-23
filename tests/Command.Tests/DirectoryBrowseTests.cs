@@ -110,11 +110,33 @@ namespace Command.Tests
         [InlineData("CON")]
         [InlineData("NUL")]
         [InlineData("sub/COM1")]
+        [InlineData("sub/CON.tar.gz")]
         public void BrowseDirectory_BlocksReservedWindowsNames(string reservedPath)
         {
             var result = _service.BrowseDirectory("outbound", reservedPath, "test-device");
             Assert.False(result.Success);
             Assert.Equal("RESERVED_FILENAME", result.ErrorCode);
+        }
+
+        [Fact]
+        public void BrowseDirectory_BlocksControlCharacters()
+        {
+            var result = _service.BrowseDirectory("outbound", "docs\u0007/2026", "test-device");
+            Assert.False(result.Success);
+            Assert.Equal("INVALID_PATH_PATTERN", result.ErrorCode);
+        }
+
+        [Fact]
+        public void BrowseDirectory_AllowsParenthesesAndLocalizedNames()
+        {
+            string subDir = Path.Combine(_outboundDir, "Documentos (2026)", "Ação");
+            Directory.CreateDirectory(subDir);
+            File.WriteAllText(Path.Combine(subDir, "Relatório (1).pdf"), "ok");
+
+            var result = _service.BrowseDirectory("outbound", "Documentos (2026)/Ação", "test-device");
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Single(result.Items);
+            Assert.Equal("Relatório (1).pdf", result.Items[0].Name);
         }
 
         [Fact]

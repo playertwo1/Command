@@ -144,6 +144,35 @@ namespace Command
             return false;
         }
 
+        internal static async Task<Microsoft.AspNetCore.Http.IResult?> AuthorizeDiagnosticsAccessAsync(
+            Microsoft.AspNetCore.Http.HttpContext ctx)
+        {
+            var isAuthenticated = ctx.User?.Identity?.IsAuthenticated == true;
+            if (!isAuthenticated)
+            {
+                var pairedAuth = await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions
+                    .AuthenticateAsync(ctx, "PairedDevice");
+                isAuthenticated = pairedAuth.Succeeded;
+            }
+
+            if (!isAuthenticated)
+            {
+                var ip = ctx.Connection.RemoteIpAddress;
+                if (ip == null || !System.Net.IPAddress.IsLoopback(ip))
+                    return Microsoft.AspNetCore.Http.Results.StatusCode(401);
+
+                var secFetchSite = ctx.Request.Headers["Sec-Fetch-Site"].ToString();
+                if (!string.IsNullOrEmpty(secFetchSite) &&
+                    secFetchSite != "same-origin" && secFetchSite != "none")
+                    return Microsoft.AspNetCore.Http.Results.StatusCode(403);
+                var origin = ctx.Request.Headers["Origin"].ToString();
+                if (!string.IsNullOrEmpty(origin) && !IsLocalOrLanOrigin(origin))
+                    return Microsoft.AspNetCore.Http.Results.StatusCode(403);
+            }
+
+            return null;
+        }
+
         public static IHostBuilder CreateHostBuilder(string[] args)
         {
             // Em dev (dotnet run a partir de Command/) o wwwroot fonte está no diretório
@@ -193,6 +222,7 @@ namespace Command
 
                         services.AddSingleton<Command.Audio.IAudioDeviceEnumerator, Command.Audio.NAudioDeviceEnumerator>();
                         services.AddSingleton<Command.Services.MixerService>();
+                        services.AddSingleton<Command.Services.IServerLogDiagnosticsService, Command.Services.ServerLogDiagnosticsService>();
                         services.AddSingleton<Command.Services.INetworkDiagnosticsService, Command.Services.NetworkDiagnosticsService>();
                         // Cliente HTTP p/ integrações externas (ex.: busca de sons no MyInstants).
                         services.AddHttpClient();
@@ -343,31 +373,34 @@ namespace Command
                                 Command.Services.INetworkDiagnosticsService diagnostics,
                                 CancellationToken ct) =>
                             {
-                                var isAuthenticated = ctx.User?.Identity?.IsAuthenticated == true;
-                                if (!isAuthenticated)
-                                {
-                                    var pairedAuth = await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions
-                                        .AuthenticateAsync(ctx, "PairedDevice");
-                                    isAuthenticated = pairedAuth.Succeeded;
-                                }
-
-                                if (!isAuthenticated)
-                                {
-                                    var ip = ctx.Connection.RemoteIpAddress;
-                                    if (ip == null || !System.Net.IPAddress.IsLoopback(ip))
-                                        return Microsoft.AspNetCore.Http.Results.StatusCode(401);
-
-                                    var secFetchSite = ctx.Request.Headers["Sec-Fetch-Site"].ToString();
-                                    if (!string.IsNullOrEmpty(secFetchSite) &&
-                                        secFetchSite != "same-origin" && secFetchSite != "none")
-                                        return Microsoft.AspNetCore.Http.Results.StatusCode(403);
-                                    var origin = ctx.Request.Headers["Origin"].ToString();
-                                    if (!string.IsNullOrEmpty(origin) && !IsLocalOrLanOrigin(origin))
-                                        return Microsoft.AspNetCore.Http.Results.StatusCode(403);
-                                }
+                                var authError = await AuthorizeDiagnosticsAccessAsync(ctx);
+                                if (authError != null) return authError;
 
                                 var report = await diagnostics.RunAsync(ct);
                                 return Microsoft.AspNetCore.Http.Results.Ok(report);
+                            }).AllowAnonymous();
+
+                            // Tail de logs do servidor com redação por padrão: mesma guarda de auth/loopback do diagnóstico de rede.
+                            endpoints.MapGet("/api/v1/diagnostics/logs", async (
+                                Microsoft.AspNetCore.Http.HttpContext ctx,
+                                Command.Services.IServerLogDiagnosticsService logDiagnostics,
+                                int? limit,
+                                string? minLevel,
+                                bool? sanitize,
+                                CancellationToken ct) =>
+                            {
+                                var authError = await AuthorizeDiagnosticsAccessAsync(ctx);
+                                if (authError != null) return authError;
+
+                                var effectiveLimit = limit ?? Command.Services.ServerLogDiagnosticsService.DefaultLimit;
+                                var effectiveSanitize = sanitize ?? true;
+                                var response = await Task.Run(
+                                    () => logDiagnostics.GetRecentLogs(
+                                        limit: effectiveLimit,
+                                        minLevel: minLevel,
+                                        sanitize: effectiveSanitize),
+                                    ct);
+                                return Microsoft.AspNetCore.Http.Results.Ok(response);
                             }).AllowAnonymous();
 
                             // Telemetria de hardware (Command)

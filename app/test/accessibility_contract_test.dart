@@ -271,6 +271,7 @@ void main() {
   final hasExcludeSemanticsTrue = RegExp(r'\bexcludeSemantics\s*:\s*true\b');
   final hasExcludingFalse = RegExp(r'\bexcluding\s*:\s*false\b');
   final hasNonNullOnTap = RegExp(r'\bonTap\s*:\s*(?!null\b)');
+  final hasButtonTrue = RegExp(r'\bbutton\s*:\s*true\b');
 
   List<String> findExcludedInteractiveViolations(
     String source,
@@ -294,6 +295,25 @@ void main() {
 
     for (final call in findWidgetCalls(source, 'Semantics')) {
       final args = topLevelArgs(call.snippet);
+      final hasAccessibleSurface =
+          findWidgetCalls(call.snippet, 'AccessibleSurface').isNotEmpty;
+
+      if (hasButtonTrue.hasMatch(args) &&
+          findWidgetCalls(call.snippet, 'Listener').isNotEmpty &&
+          !hasAccessibleSurface) {
+        violations.add(
+          '$fileLabel:${call.line} Semantics(button: true) wraps raw Listener without AccessibleSurface (use AccessibleSurface)',
+        );
+      }
+
+      if (findWidgetCalls(call.snippet, 'InkWell').isNotEmpty &&
+          !hasExcludeSemanticsTrue.hasMatch(args) &&
+          !hasAccessibleSurface) {
+        violations.add(
+          '$fileLabel:${call.line} Semantics wraps InkWell without excludeSemantics: true or AccessibleSurface (use AccessibleSurface)',
+        );
+      }
+
       if (!hasExcludeSemanticsTrue.hasMatch(args)) continue;
       if (!wrapsInteractiveControl(call.snippet)) continue;
       if (!hasNonNullOnTap.hasMatch(args)) {
@@ -403,6 +423,70 @@ Widget build() {
     expect(
       findExcludedInteractiveViolations(
         decorativeExcludeFixture,
+        'fixture.dart',
+      ),
+      isEmpty,
+    );
+
+    const semanticsButtonListenerFixture = '''
+Widget build() {
+  return Semantics(
+    button: true,
+    enabled: true,
+    label: 'Pointer',
+    child: Listener(
+      onPointerDown: (_) {},
+      child: const Text('Pointer'),
+    ),
+  );
+}
+''';
+    expect(
+      findExcludedInteractiveViolations(
+        semanticsButtonListenerFixture,
+        'fixture.dart',
+      ),
+      isNotEmpty,
+    );
+
+    const semanticsUnexcludedInkWellFixture = '''
+Widget build() {
+  return Semantics(
+    button: true,
+    enabled: true,
+    label: 'Next slide',
+    child: Material(
+      child: InkWell(
+        onTap: () {},
+        child: const Text('Next'),
+      ),
+    ),
+  );
+}
+''';
+    expect(
+      findExcludedInteractiveViolations(
+        semanticsUnexcludedInkWellFixture,
+        'fixture.dart',
+      ),
+      isNotEmpty,
+    );
+
+    const semanticsNonButtonListenerFixture = '''
+Widget build() {
+  return Semantics(
+    container: true,
+    label: 'Trackpad surface',
+    child: Listener(
+      onPointerDown: (_) {},
+      child: const SizedBox.expand(),
+    ),
+  );
+}
+''';
+    expect(
+      findExcludedInteractiveViolations(
+        semanticsNonButtonListenerFixture,
         'fixture.dart',
       ),
       isEmpty,

@@ -452,12 +452,18 @@ class IntegrationWarning extends StatelessWidget {
       if (state['connected'] == true) return const SizedBox.shrink();
 
       final page = settingsPage(schema.settings);
+      final warningMessage = tr(
+        '{name} não está conectado — esta ação não funciona até conectar.',
+        {'name': schema.title},
+      );
       return StatusBanner(
         tone: StatusBannerTone.warning,
         icon: Icons.warning_amber_rounded,
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(10),
         borderRadius: 8,
+        liveRegion: true,
+        announcement: warningMessage,
         trailing: page != null
             ? TextButton(
                 onPressed: () => Navigator.of(context)
@@ -466,8 +472,7 @@ class IntegrationWarning extends StatelessWidget {
               )
             : null,
         child: Text(
-          tr('{name} não está conectado — esta ação não funciona até conectar.',
-              {'name': schema.title}),
+          warningMessage,
           style: const TextStyle(fontSize: 12),
         ),
       );

@@ -1,8 +1,10 @@
 import 'dart:ui' show Size;
 import 'package:command/src/desktop_stream/live_screen_viewport_controller.dart';
 import 'package:command/src/remote_input/trackpad_gesture_controller.dart';
+import 'package:command/src/remote_input/trackpad_settings.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('TrackpadGestureController', () {
@@ -614,6 +616,246 @@ void main() {
       expect(directTaps.last['normalizedX'], closeTo(0.25, 0.001));
       expect(directTaps.last['normalizedY'], closeTo(0.25, 0.001));
       expect(zoomedController.tapRipplePosition, Offset.zero);
+    });
+
+    test('setSettings scales single-finger moves in handlePanUpdate and handleScaleUpdate and notifies listeners', () {
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+
+      expect(controller.settings, TrackpadSettings.defaults);
+
+      controller.setSettings(const TrackpadSettings(pointerSensitivity: 2.0));
+      expect(notifications, 1);
+      expect(controller.settings.pointerSensitivity, 2.0);
+
+      // Setting identical values is a no-op.
+      controller.setSettings(const TrackpadSettings(pointerSensitivity: 2.0));
+      expect(notifications, 1);
+
+      // handlePanUpdate single-finger move.
+      controller.handlePointerDown(const PointerDownEvent(
+        pointer: 1,
+        position: Offset(50, 50),
+        timeStamp: Duration(milliseconds: 10),
+      ));
+      controller.handlePanUpdate(const Offset(10.0, -3.5));
+      expect(moves, [
+        {'dx': 20.0, 'dy': -7.0},
+      ]);
+
+      // handleScaleUpdate single-finger move.
+      controller.handleScaleUpdate(ScaleUpdateDetails(
+        focalPoint: const Offset(60, 40),
+        localFocalPoint: const Offset(60, 40),
+        focalPointDelta: const Offset(-4.0, 2.5),
+        scale: 1.0,
+        pointerCount: 1,
+      ));
+      expect(moves.last, {'dx': -8.0, 'dy': 5.0});
+    });
+
+    test('scroll speed scaling, fractional remainder accumulation, and scroll inversion work across updates', () {
+      controller.settings = const TrackpadSettings(
+        scrollSpeed: 0.25,
+        invertScroll: false,
+      );
+
+      controller.handlePointerDown(const PointerDownEvent(
+        pointer: 1,
+        position: Offset(100, 100),
+        timeStamp: Duration(milliseconds: 10),
+      ));
+      controller.handlePointerDown(const PointerDownEvent(
+        pointer: 2,
+        position: Offset(140, 100),
+        timeStamp: Duration(milliseconds: 15),
+      ));
+
+      // Four small updates of dy=1.0 at 0.25x accumulate to total dy=1.
+      for (var i = 0; i < 4; i++) {
+        controller.handlePanUpdate(const Offset(0.0, 1.0));
+      }
+      final totalDy = scrolls.fold<int>(0, (sum, e) => sum + e['dy']!);
+      expect(totalDy, 1);
+
+      // Invert scroll flips sign of both dx and dy.
+      scrolls.clear();
+      controller.setSettings(const TrackpadSettings(
+        scrollSpeed: 2.0,
+        invertScroll: true,
+      ));
+      controller.handlePanUpdate(const Offset(3.0, -4.0));
+      expect(scrolls, [
+        {'dx': -6, 'dy': 8},
+      ]);
+    });
+
+    test('two-finger scale scroll applies scrollSpeed and invertScroll', () {
+      controller.setSettings(const TrackpadSettings(
+        scrollSpeed: 1.5,
+        invertScroll: true,
+      ));
+
+      controller.handlePointerDown(const PointerDownEvent(
+        pointer: 1,
+        position: Offset(180, 100),
+        timeStamp: Duration(milliseconds: 10),
+      ));
+      controller.handlePointerDown(const PointerDownEvent(
+        pointer: 2,
+        position: Offset(220, 100),
+        timeStamp: Duration(milliseconds: 15),
+      ));
+      controller.handleScaleStart(ScaleStartDetails(
+        focalPoint: const Offset(200, 100),
+        localFocalPoint: const Offset(200, 100),
+        pointerCount: 2,
+      ));
+
+      controller.handlePointerMove(const PointerMoveEvent(
+        pointer: 1,
+        position: Offset(180, 120),
+        timeStamp: Duration(milliseconds: 25),
+      ));
+      controller.handleScaleUpdate(ScaleUpdateDetails(
+        focalPoint: const Offset(200, 110),
+        localFocalPoint: const Offset(200, 110),
+        focalPointDelta: const Offset(0, 10),
+        scale: 1.0,
+        pointerCount: 2,
+      ));
+
+      controller.handlePointerMove(const PointerMoveEvent(
+        pointer: 2,
+        position: Offset(220, 120),
+        timeStamp: Duration(milliseconds: 30),
+      ));
+      controller.handleScaleUpdate(ScaleUpdateDetails(
+        focalPoint: const Offset(200, 120),
+        localFocalPoint: const Offset(200, 120),
+        focalPointDelta: const Offset(0, 10),
+        scale: 1.0,
+        pointerCount: 2,
+      ));
+
+      // Pending delta = (0, 20), scaled by -1.5 => (0, -30).
+      expect(scrolls, [
+        {'dx': 0, 'dy': -30},
+      ]);
+
+      // Subsequent scroll update in locked scroll mode also scales & inverts.
+      controller.handleScaleUpdate(ScaleUpdateDetails(
+        focalPoint: const Offset(200, 130),
+        localFocalPoint: const Offset(200, 130),
+        focalPointDelta: const Offset(2, 10),
+        scale: 1.0,
+        pointerCount: 2,
+      ));
+      expect(scrolls.last, {'dx': -3, 'dy': -15});
+    });
+
+    test('fractional scroll remainder resets when pointerCount drops below 2 or settings change', () {
+      controller.setSettings(const TrackpadSettings(scrollSpeed: 0.4));
+
+      // Gesture 1: accumulate 0.4 remainder (below 0.5 rounding threshold -> not emitted).
+      controller.handlePointerDown(const PointerDownEvent(
+        pointer: 1,
+        position: Offset(100, 100),
+        timeStamp: Duration(milliseconds: 10),
+      ));
+      controller.handlePointerDown(const PointerDownEvent(
+        pointer: 2,
+        position: Offset(140, 100),
+        timeStamp: Duration(milliseconds: 15),
+      ));
+      controller.handlePanUpdate(const Offset(0.0, 1.0));
+      expect(scrolls, isEmpty);
+
+      // Lift one finger -> pointerCount drops below 2, remainder must reset.
+      controller.handlePointerUp(const PointerUpEvent(
+        pointer: 2,
+        position: Offset(140, 100),
+        timeStamp: Duration(milliseconds: 30),
+      ));
+      expect(controller.pointerCount, 1);
+
+      // Put second finger back down and send another 0.4 -> should NOT emit 1 (0.4 + 0.4 = 0.8 would have rounded to 1).
+      controller.handlePointerDown(const PointerDownEvent(
+        pointer: 3,
+        position: Offset(140, 100),
+        timeStamp: Duration(milliseconds: 40),
+      ));
+      controller.handlePanUpdate(const Offset(0.0, 1.0));
+      expect(scrolls, isEmpty);
+
+      // Changing settings also resets remainder so next 0.4 does not combine with previous 0.4.
+      controller.setSettings(const TrackpadSettings(scrollSpeed: 0.45));
+      controller.handlePanUpdate(const Offset(0.0, 1.0));
+      expect(scrolls, isEmpty);
+    });
+  });
+
+  group('TrackpadSettings & TrackpadSettingsStore', () {
+    test('sanitizes out-of-range, NaN, and infinite values to valid bounds', () {
+      final low = TrackpadSettings.sanitized(
+        pointerSensitivity: 0.01,
+        scrollSpeed: -5.0,
+        invertScroll: true,
+      );
+      expect(low.pointerSensitivity, TrackpadSettings.minPointerSensitivity);
+      expect(low.scrollSpeed, TrackpadSettings.minScrollSpeed);
+      expect(low.invertScroll, isTrue);
+
+      final high = TrackpadSettings.sanitized(
+        pointerSensitivity: 10.0,
+        scrollSpeed: 99.0,
+      );
+      expect(high.pointerSensitivity, TrackpadSettings.maxPointerSensitivity);
+      expect(high.scrollSpeed, TrackpadSettings.maxScrollSpeed);
+
+      final invalid = TrackpadSettings.sanitized(
+        pointerSensitivity: double.nan,
+        scrollSpeed: double.infinity,
+      );
+      expect(invalid.pointerSensitivity, TrackpadSettings.defaultPointerSensitivity);
+      expect(invalid.scrollSpeed, TrackpadSettings.defaultScrollSpeed);
+
+      final negInf = TrackpadSettings.sanitized(
+        pointerSensitivity: double.negativeInfinity,
+        scrollSpeed: double.nan,
+      );
+      expect(negInf, TrackpadSettings.defaults);
+      expect(negInf.isDefault, isTrue);
+    });
+
+    test('persists, loads, clamps, and resets settings via SharedPreferences', () async {
+      SharedPreferences.setMockInitialValues({});
+      const store = TrackpadSettingsStore();
+
+      expect(await store.load(), TrackpadSettings.defaults);
+
+      const custom = TrackpadSettings(
+        pointerSensitivity: 2.25,
+        scrollSpeed: 0.5,
+        invertScroll: true,
+      );
+      await store.save(custom);
+      expect(await store.load(), custom);
+
+      // Out-of-range and NaN values already in prefs are clamped on load.
+      SharedPreferences.setMockInitialValues({
+        TrackpadSettingsStore.pointerSensitivityKey: 9.5,
+        TrackpadSettingsStore.scrollSpeedKey: double.nan,
+        TrackpadSettingsStore.invertScrollKey: true,
+      });
+      final clamped = await store.load();
+      expect(clamped.pointerSensitivity, TrackpadSettings.maxPointerSensitivity);
+      expect(clamped.scrollSpeed, TrackpadSettings.defaultScrollSpeed);
+      expect(clamped.invertScroll, isTrue);
+
+      final afterReset = await store.reset();
+      expect(afterReset, TrackpadSettings.defaults);
+      expect(await store.load(), TrackpadSettings.defaults);
     });
   });
 }

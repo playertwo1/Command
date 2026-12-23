@@ -6,6 +6,7 @@ import '../command_http_transport.dart';
 import '../models/action_schema_models.dart';
 import '../models/deck_action.dart';
 import '../models/deck_profile.dart';
+import '../models/security_update_models.dart';
 import '../models/starter_template_models.dart';
 
 class StreamDeckClient {
@@ -105,6 +106,18 @@ class StreamDeckClient {
     final response = await _transport.dio.get<List<int>>('/api/backup',
         options: Options(responseType: ResponseType.bytes));
     return response.data ?? const [];
+  }
+
+  /// Pré-visualiza as alterações de um arquivo .command, .droiddeck ou .streamDeckProfile sem mutar perfis.
+  Future<BackupRestorePreviewModel> previewBackupImport(List<int> bytes) async {
+    final response = await _transport.dio.post(
+      '/api/backup/preview',
+      data: Uint8List.fromList(bytes),
+      options: Options(contentType: 'application/octet-stream'),
+    );
+    return BackupRestorePreviewModel.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
   /// Restaura backup .command, .droiddeck legado ou perfil Elgato .streamDeckProfile.

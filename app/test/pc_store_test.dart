@@ -260,4 +260,115 @@ void main() {
       expect(synced.last, isNull);
     },
   );
+
+  test(
+    'updateAddressesIfIdentityMatches valida identidade, limpa slots e promove rota ativa',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final synced = <SavedPc?>[];
+      NotificationMirroringService.targetSyncOverride = (pc) async {
+        synced.add(pc);
+      };
+
+      final pin = List.filled(64, 'd').join();
+      final pc = await PcStore.upsert(
+        ip: '192.168.1.20',
+        port: '4787',
+        lanIp: '192.168.1.20',
+        tailscaleIp: '100.70.1.5',
+        name: 'Dual-PC',
+      );
+      await PcStore.setControlCredential(
+        pcId: pc.id,
+        deviceId: 'dev-dual',
+        certificatePin: pin,
+        credential: 'cred-dual',
+      );
+
+      // Pin divergente é rejeitado.
+      expect(
+        await PcStore.updateAddressesIfIdentityMatches(
+          pcId: pc.id,
+          certPin: List.filled(64, 'e').join(),
+          clearTailscaleIp: true,
+        ),
+        isFalse,
+      );
+
+      // Limpar ambos os slots é rejeitado.
+      expect(
+        await PcStore.updateAddressesIfIdentityMatches(
+          pcId: pc.id,
+          certPin: pin,
+          clearLanIp: true,
+          clearTailscaleIp: true,
+        ),
+        isFalse,
+      );
+
+      // Tipo de rede incorreto é rejeitado.
+      expect(
+        await PcStore.updateAddressesIfIdentityMatches(
+          pcId: pc.id,
+          certPin: pin,
+          lanIp: '100.64.1.1',
+        ),
+        isFalse,
+      );
+      expect(
+        await PcStore.updateAddressesIfIdentityMatches(
+          pcId: pc.id,
+          certPin: pin,
+          tailscaleIp: '192.168.1.99',
+        ),
+        isFalse,
+      );
+
+      // Limpar o slot inativo (Tailscale) remove apenas tailscaleIp e preserva lanIp/ip.
+      expect(
+        await PcStore.updateAddressesIfIdentityMatches(
+          pcId: pc.id,
+          certPin: pin,
+          clearTailscaleIp: true,
+        ),
+        isTrue,
+      );
+      var loaded = (await PcStore.load()).single;
+      expect(loaded.ip, '192.168.1.20');
+      expect(loaded.lanIp, '192.168.1.20');
+      expect(loaded.tailscaleIp, isNull);
+
+      // Adicionar novo Tailscale mantém LAN ativa.
+      expect(
+        await PcStore.updateAddressesIfIdentityMatches(
+          pcId: pc.id,
+          certPin: pin,
+          tailscaleIp: '100.70.1.9',
+        ),
+        isTrue,
+      );
+      loaded = (await PcStore.load()).single;
+      expect(loaded.ip, '192.168.1.20');
+      expect(loaded.lanIp, '192.168.1.20');
+      expect(loaded.tailscaleIp, '100.70.1.9');
+
+      // Limpar a rota ativa (LAN) promove tailscaleIp para ip, atualiza SharedPreferences e sincroniza espelhamento.
+      expect(
+        await PcStore.updateAddressesIfIdentityMatches(
+          pcId: pc.id,
+          certPin: pin,
+          clearLanIp: true,
+        ),
+        isTrue,
+      );
+      loaded = (await PcStore.load()).single;
+      expect(loaded.ip, '100.70.1.9');
+      expect(loaded.lanIp, isNull);
+      expect(loaded.tailscaleIp, '100.70.1.9');
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(Constants.ipAddrKey), '100.70.1.9');
+      expect(synced.last?.baseUrl, 'https://100.70.1.9:4788');
+    },
+  );
 }

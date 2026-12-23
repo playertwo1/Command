@@ -534,7 +534,9 @@ void main() {
       addTearDown(() async => GetIt.I.reset());
       final client = _MockCommandClient();
       when(
-        () => client.getDiscordState(throwOnError: any(named: 'throwOnError')),
+        () => client.getDiscordState(
+          throwOnError: any(named: 'throwOnError'),
+        ),
       ).thenAnswer((_) async => null);
       GetIt.I.registerSingleton<CommandClient>(client);
       GetIt.I.registerSingleton<SignalRService>(SignalRService());

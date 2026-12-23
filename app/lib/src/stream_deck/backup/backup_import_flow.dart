@@ -30,15 +30,55 @@ Future<BackupImportResult?> runBackupImportFlow(
 
   if (bytes == null || !context.mounted) return null;
 
+  BackupRestorePreviewModel? preview;
+  try {
+    final candidate = await client.previewBackupImport(bytes);
+    if (candidate.success) preview = candidate;
+  } catch (_) {
+    // Bridge antiga ou cliente fake sem endpoint de prévia: segue com aviso padrão.
+  }
+
+  if (!context.mounted) return null;
+
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(tr('Importar perfil ou backup?')),
-      content: Text(
-        tr(
-          'Aceita backups do Command (.command), DroidDeck (.droiddeck) e perfis Elgato (.streamDeckProfile). '
-          'Um perfil que já existe aqui com o mesmo ID é substituído pela versão do arquivo.',
-        ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr(
+              'Aceita backups do Command (.command), DroidDeck (.droiddeck) e perfis Elgato (.streamDeckProfile). '
+              'Um perfil que já existe aqui com o mesmo ID é substituído pela versão do arquivo.',
+            ),
+          ),
+          if (preview != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              tr(
+                'Prévia: {added} perfil(is) novo(s), {replaced} substituído(s).',
+                {
+                  'added': preview.profilesAdded,
+                  'replaced': preview.profilesReplaced,
+                },
+              ),
+              key: const Key('backup_import_preview_summary'),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              tr(
+                'Um ponto de segurança automático será salvo no PC antes de aplicar estas alterações.',
+              ),
+              style: TextStyle(
+                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ],
       ),
       actions: [
         TextButton(
@@ -99,15 +139,58 @@ Future<BackupImportResult?> runBackupImportFlow(
 
   if (!context.mounted) return result;
 
+  Future<void> triggerRollback(String safetyId) async {
+    try {
+      final rb = await client.rollbackLocalBackup(snapshotId: safetyId);
+      if (rb.success) {
+        onImported?.call();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('Configuração revertida para o ponto de segurança.'),
+            ),
+          ),
+        );
+      } else {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              rb.errorMessage ?? tr('Falha ao reverter para o ponto de segurança.'),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_errorText(e))));
+    }
+  }
+
   if (result.skippedActions.isNotEmpty ||
       result.strippedPrivileged > 0 ||
       result.format == 'elgato') {
-    await _showImportReportDialog(context, result);
+    await _showImportReportDialog(
+      context,
+      result,
+      onRollback: result.safetySnapshotId != null
+          ? () => triggerRollback(result.safetySnapshotId!)
+          : null,
+    );
   } else {
     final msg = result.imported == 1
         ? tr('1 perfil importado.')
         : tr('{n} perfis importados.', {'n': result.imported});
-    messenger.showSnackBar(SnackBar(content: Text(msg)));
+    final safetyId = result.safetySnapshotId;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        action: safetyId != null
+            ? SnackBarAction(
+                label: tr('Reverter'),
+                onPressed: () => triggerRollback(safetyId),
+              )
+            : null,
+      ),
+    );
   }
 
   return result;
@@ -189,8 +272,9 @@ Future<bool?> showPrivilegedBackupWarningDialog(
 
 Future<void> _showImportReportDialog(
   BuildContext context,
-  BackupImportResult result,
-) {
+  BackupImportResult result, {
+  Future<void> Function()? onRollback,
+}) {
   final muted = Theme.of(context).colorScheme.onSurfaceVariant;
   return showDialog<void>(
     context: context,
@@ -246,6 +330,16 @@ Future<void> _showImportReportDialog(
         ),
       ),
       actions: [
+        if (onRollback != null)
+          TextButton.icon(
+            key: const Key('btn_rollback_import_report'),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await onRollback();
+            },
+            icon: const Icon(Icons.undo_rounded, size: 18),
+            label: Text(tr('Reverter')),
+          ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx),
           child: Text(tr('Fechar')),

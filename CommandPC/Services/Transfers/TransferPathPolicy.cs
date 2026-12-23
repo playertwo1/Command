@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace Command.Services.Transfers
@@ -23,6 +24,11 @@ namespace Command.Services.Transfers
             "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
         };
 
+        private static readonly HashSet<char> InvalidPathSegmentChars = new()
+        {
+            '<', '>', '"', '|', '?', '*', ':', '/', '\\'
+        };
+
         internal static (bool IsValid, string CleanFileName, string ErrorCode, string ErrorMessage) ValidateFileName(string? rawName)
         {
             if (string.IsNullOrWhiteSpace(rawName))
@@ -32,28 +38,38 @@ namespace Command.Services.Transfers
 
             string name = rawName.Trim();
 
-            // Rejeita caracteres de controle e barras
+            // Rejeita barras, traversal e dois-pontos (drive/ADS)
             if (name.Contains('/') || name.Contains('\\') || name.Contains("..") || name.Contains(':'))
             {
                 return (false, string.Empty, "PATH_TRAVERSAL", "Nome de arquivo contém caracteres ou sequências de traversal proibidos.");
             }
 
-            // Verifica padrão simples: letras, números, hífen, sublinhado, ponto e espaço
-            if (!Regex.IsMatch(name, @"^[a-zA-Z0-9_\-\. ]+\.[a-zA-Z0-9]+$"))
+            // Rejeita caracteres de controle, inválidos do Windows ou ponto/espaço finais
+            if (name.Any(c => char.IsControl(c) || InvalidPathSegmentChars.Contains(c)) ||
+                name.StartsWith('.') ||
+                name.EndsWith('.'))
             {
-                return (false, string.Empty, "INVALID_FILENAME_PATTERN", "Nome de arquivo deve conter apenas caracteres alfanuméricos simples e extensão.");
+                return (false, string.Empty, "INVALID_FILENAME_PATTERN", "Nome de arquivo contém caracteres inválidos.");
             }
 
             string ext = Path.GetExtension(name);
-            if (string.IsNullOrWhiteSpace(ext) || BlockedExtensions.Contains(ext))
+            string nameWithoutExt = Path.GetFileNameWithoutExtension(name).Trim();
+            if (string.IsNullOrWhiteSpace(nameWithoutExt) ||
+                string.IsNullOrWhiteSpace(ext) ||
+                !Regex.IsMatch(ext, @"^\.[a-zA-Z0-9]+$"))
+            {
+                return (false, string.Empty, "INVALID_FILENAME_PATTERN", "Nome de arquivo deve conter nome válido e extensão.");
+            }
+
+            if (BlockedExtensions.Contains(ext))
             {
                 return (false, string.Empty, "BLOCKED_EXTENSION", $"A extensão '{ext}' não é permitida por motivos de segurança.");
             }
 
-            string nameWithoutExt = Path.GetFileNameWithoutExtension(name).Trim();
-            if (ReservedWindowsNames.Contains(nameWithoutExt))
+            string firstSegment = name.Split('.')[0].Trim();
+            if (ReservedWindowsNames.Contains(nameWithoutExt) || ReservedWindowsNames.Contains(firstSegment))
             {
-                return (false, string.Empty, "RESERVED_FILENAME", $"O nome '{nameWithoutExt}' é um dispositivo reservado do Windows.");
+                return (false, string.Empty, "RESERVED_FILENAME", $"O nome '{firstSegment}' é um dispositivo reservado do Windows.");
             }
 
             return (true, name, string.Empty, string.Empty);
@@ -101,6 +117,11 @@ namespace Command.Services.Transfers
                 return (true, string.Empty, string.Empty, string.Empty);
             }
 
+            if (rawSubPath.Any(char.IsControl))
+            {
+                return (false, string.Empty, "INVALID_PATH_PATTERN", "Subcaminho contém caracteres de controle proibidos.");
+            }
+
             string clean = rawSubPath.Trim().Replace('\\', '/');
 
             // Rejeita traversal explícito e drives
@@ -118,13 +139,18 @@ namespace Command.Services.Transfers
                     return (false, string.Empty, "PATH_TRAVERSAL", "Segmento de caminho inválido.");
                 }
 
-                if (!Regex.IsMatch(segment, @"^[a-zA-Z0-9_\-\. ]+$"))
+                if (segment.Any(c => char.IsControl(c) || InvalidPathSegmentChars.Contains(c)) ||
+                    segment.EndsWith('.') ||
+                    segment.EndsWith(' '))
                 {
                     return (false, string.Empty, "INVALID_PATH_PATTERN", $"O segmento '{segment}' contém caracteres proibidos.");
                 }
 
                 string segWithoutExt = Path.GetFileNameWithoutExtension(segment).Trim();
-                if (ReservedWindowsNames.Contains(segWithoutExt) || ReservedWindowsNames.Contains(segment))
+                string firstPart = segment.Split('.')[0].Trim();
+                if (ReservedWindowsNames.Contains(segWithoutExt) ||
+                    ReservedWindowsNames.Contains(firstPart) ||
+                    ReservedWindowsNames.Contains(segment))
                 {
                     return (false, string.Empty, "RESERVED_FILENAME", $"O segmento '{segment}' é um nome reservado do Windows.");
                 }
@@ -132,6 +158,38 @@ namespace Command.Services.Transfers
 
             string normalized = string.Join('/', segments);
             return (true, normalized, string.Empty, string.Empty);
+        }
+
+        internal static bool HasReparsePointInPath(string baseRoot, string targetDir)
+        {
+            string normalizedRoot = Path.GetFullPath(baseRoot)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var rootInfo = new DirectoryInfo(normalizedRoot);
+            if (!rootInfo.Exists || (rootInfo.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                return true;
+            }
+
+            string normalizedTarget = Path.GetFullPath(targetDir)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var current = new DirectoryInfo(normalizedTarget);
+            while (current != null)
+            {
+                string currentPath = current.FullName.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.Equals(currentPath, normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+
+                if (current.Exists && (current.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    return true;
+                }
+
+                current = current.Parent;
+            }
+
+            return false;
         }
 
         internal static bool IsConflictPolicy(string? policy) => policy is "replace" or "keepBoth";

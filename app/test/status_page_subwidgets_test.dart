@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/connection/connection_event_log.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/home/export_health_report_sheet.dart';
 import 'package:command/src/home/pc_switcher_modal.dart';
@@ -18,6 +19,37 @@ import 'package:command/src/services/signalr_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeDiagnosticsClient extends CommandClient {
+  _FakeDiagnosticsClient({
+    this.networkReport,
+    this.serverLogs,
+    this.shouldFail = false,
+  }) : super(baseUrl: 'http://127.0.0.1:4787');
+
+  final PcNetworkDiagnosticsReport? networkReport;
+  final PcServerLogsResponse? serverLogs;
+  final bool shouldFail;
+
+  @override
+  Future<PcNetworkDiagnosticsReport?> getNetworkDiagnostics({
+    Duration? timeout,
+  }) async {
+    if (shouldFail) throw Exception('Connection timed out');
+    return networkReport;
+  }
+
+  @override
+  Future<PcServerLogsResponse?> getServerLogs({
+    int limit = 200,
+    String? minLevel,
+    bool sanitize = true,
+    Duration? timeout,
+  }) async {
+    if (shouldFail) throw Exception('Connection timed out');
+    return serverLogs;
+  }
+}
 
 class _TrackingHealthAlertService extends HealthAlertService {
   final List<SystemStats> evaluatedStats = [];
@@ -337,6 +369,137 @@ void main() {
         contains('"version"'),
       );
     });
+
+    testWidgets(
+      'ExportHealthReportSheet fetches PC diagnostics/logs asynchronously and toggles log inclusion',
+      (tester) async {
+        const pc = SavedPc(
+          id: 'pc-live',
+          name: 'Office',
+          ip: '192.168.1.42',
+          port: '4787',
+        );
+        final client = _FakeDiagnosticsClient(
+          networkReport: PcNetworkDiagnosticsReport(
+            generatedAtUtc: DateTime.utc(2026, 12, 22, 10, 0),
+            hostName: 'OFFICE-PC',
+            overallStatus: 'pass',
+            listeners: const [
+              PcListenerDiagnostic(
+                id: 'https',
+                protocol: 'TCP',
+                port: 4788,
+                listening: true,
+                detail: 'Listening',
+              ),
+            ],
+            firewall: const PcFirewallDiagnostic(
+              allRulesPresent: true,
+              rules: [
+                PcFirewallRuleDiagnostic(
+                  name: 'Command HTTPS',
+                  protocol: 'TCP',
+                  port: 4788,
+                  present: true,
+                ),
+              ],
+            ),
+          ),
+          serverLogs: PcServerLogsResponse(
+            generatedAtUtc: DateTime.utc(2026, 12, 22, 10, 1),
+            source: 'Command.log',
+            sanitized: true,
+            truncated: false,
+            totalMatched: 1,
+            entries: const [
+              PcServerLogEntry(
+                timestamp: '2026-12-22 10:00:50.0000',
+                level: 'Warn',
+                message: 'High latency warning on bridge',
+              ),
+            ],
+          ),
+        );
+
+        await tester.pumpWidget(
+          _wrap(
+            ExportHealthReportSheet(
+              pc: pc,
+              stats: SystemStats(cpuUsage: 12.0),
+              topProcesses: null,
+              latencyMs: 18,
+              jitterMs: 2,
+              client: client,
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        final previewFinder = find.byKey(const ValueKey('report_preview_text'));
+        final initialText = tester.widget<SelectableText>(previewFinder).data!;
+        expect(initialText, contains('OFFICE-PC'));
+        expect(initialText, contains('Command HTTPS'));
+        expect(initialText, contains('High latency warning on bridge'));
+
+        // Toggle off PC server logs inclusion
+        await tester.tap(
+          find.byKey(const ValueKey('include_pc_server_logs_switch')),
+        );
+        await tester.pump();
+
+        final omittedText = tester.widget<SelectableText>(previewFinder).data!;
+        expect(omittedText, isNot(contains('High latency warning on bridge')));
+        expect(omittedText, contains('Logs do servidor omitidos pelo usuário.'));
+      },
+    );
+
+    testWidgets(
+      'ExportHealthReportSheet keeps cached PC network diagnostics when Bridge is unreachable',
+      (tester) async {
+        const pc = SavedPc(
+          id: 'pc-offline',
+          name: 'Offline-PC',
+          ip: '192.168.1.90',
+          port: '4787',
+        );
+        ConnectionEventLog.instance.recordPcNetworkDiagnostics(
+          PcNetworkDiagnosticsReport(
+            generatedAtUtc: DateTime.utc(2026, 12, 22, 9, 0),
+            hostName: 'CACHED-HOST',
+            overallStatus: 'warning',
+          ),
+        );
+        addTearDown(ConnectionEventLog.instance.clear);
+
+        final failingClient = _FakeDiagnosticsClient(shouldFail: true);
+
+        await tester.pumpWidget(
+          _wrap(
+            ExportHealthReportSheet(
+              pc: pc,
+              stats: null,
+              topProcesses: null,
+              latencyMs: null,
+              jitterMs: null,
+              client: failingClient,
+              fetchTimeout: const Duration(milliseconds: 50),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        final preview = tester
+            .widget<SelectableText>(
+              find.byKey(const ValueKey('report_preview_text')),
+            )
+            .data!;
+        expect(preview, contains('CACHED-HOST'));
+        expect(preview, contains('em cache da última verificação'));
+        expect(preview, contains('Bridge inacessível ou tempo esgotado'));
+      },
+    );
     testWidgets('PcSwitcherModal lists PCs and triggers selection/manage', (
       tester,
     ) async {

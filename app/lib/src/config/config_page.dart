@@ -11,6 +11,8 @@ import 'package:command/core/core.dart';
 import 'package:command/src/config/integrations_page.dart';
 import 'package:command/src/config/pc_switcher.dart';
 import 'package:command/src/connection/pc_client_config.dart';
+import 'package:command/src/connection/pc_reachability_controller.dart';
+import 'package:command/src/connection/pc_reachability_widgets.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/pc_connections.dart';
 import 'package:command/src/connection/reconnection_fallback_service.dart';
@@ -25,12 +27,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_update_checker.dart';
 import 'pairing_flow.dart';
+import 'pin_pairing_sheet.dart';
 import 'qr_scan_page.dart';
 import 'appearance_settings_page.dart';
 import 'health_alert_settings_page.dart';
 import 'call_audio_settings_page.dart';
 import 'notification_mirroring_settings_page.dart';
 import '../home/friendly_pc_error.dart';
+import '../transfers/share_push_handler.dart';
 import '../welcome/welcome_page.dart';
 
 class ConfigPage extends StatefulWidget {
@@ -42,6 +46,7 @@ class ConfigPage extends StatefulWidget {
   final BiometricGuardService? guardService;
   final CommandClient? client;
   final ReconnectionFallbackService? reconnectionService;
+  final PcReachabilityController? reachabilityController;
 
   const ConfigPage({
     super.key,
@@ -52,6 +57,7 @@ class ConfigPage extends StatefulWidget {
     this.guardService,
     this.client,
     this.reconnectionService,
+    this.reachabilityController,
   });
 
   @override
@@ -63,6 +69,7 @@ class ConfigPageState extends State<ConfigPage> {
   bool _isLoading = false;
   bool _isCheckingAppUpdate = false;
   String? _appUpdateStatus;
+  bool _autoOpenSharedUrls = false;
   List<DiscoveredCommandDevice> _discoveredDevices = [];
   bool _scanReturnedEmpty = false;
 
@@ -78,10 +85,21 @@ class ConfigPageState extends State<ConfigPage> {
     }
   }
 
+  PcReachabilityController? _resolveReachability() =>
+      widget.reachabilityController ?? tryResolvePcReachabilityController();
+
   @override
   void initState() {
     super.initState();
     _loadIP();
+    _loadAutoOpenSharedUrls();
+  }
+
+  Future<void> _loadAutoOpenSharedUrls() async {
+    if (kIsWeb) return;
+    final enabled = await SharePushHandler.isAutoOpenUrlsEnabled();
+    if (!mounted) return;
+    setState(() => _autoOpenSharedUrls = enabled);
   }
 
   List<SavedPc> _pcs = [];
@@ -101,11 +119,148 @@ class ConfigPageState extends State<ConfigPage> {
       _pcs = pcs;
       _ipController.text = prefs.getString(Constants.ipAddrKey) ?? '';
     });
+    unawaited(_resolveReachability()?.refresh(pcs));
   }
 
-  /// PCs pareados: tocar troca de PC; o menu renomeia ou esquece.
+  Future<void> _refreshPcs() async {
+    await _loadIP();
+    await _resolveReachability()?.refresh(_pcs, force: true);
+  }
+
+  Future<void> _wakeOrConfigurePc(SavedPc pc) async {
+    final reachability = _resolveReachability();
+    if (pc.hasWakeOnLan) {
+      await wakePcWithFeedback(
+        context: context,
+        pc: pc,
+        reachabilityController: reachability,
+      );
+      return;
+    }
+    await configureAndOptionallyWakePc(
+      context: context,
+      pc: pc,
+      reachabilityController: reachability,
+      onPcUpdated: (_) => _loadIP(),
+    );
+  }
+
+  String? _effectiveLanIp(SavedPc pc) {
+    final explicit = pc.lanIp?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    final fallback = pc.ip.trim();
+    if (fallback.isNotEmpty &&
+        !ReconnectionFallbackService.isTailscaleIp(fallback)) {
+      return fallback;
+    }
+    return null;
+  }
+
+  String? _effectiveTailscaleIp(SavedPc pc) {
+    final explicit = pc.tailscaleIp?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    final fallback = pc.ip.trim();
+    if (fallback.isNotEmpty &&
+        ReconnectionFallbackService.isTailscaleIp(fallback)) {
+      return fallback;
+    }
+    return null;
+  }
+
+  Widget _buildPcAddressRow(
+    BuildContext context, {
+    required Key rowKey,
+    required IconData icon,
+    required String label,
+    required String? address,
+    required String port,
+    required bool isActive,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final hasAddress = address != null && address.isNotEmpty;
+    return Padding(
+      key: rowKey,
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: isActive
+                    ? colorScheme.primary
+                    : colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '$label:',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: isActive
+                      ? colorScheme.onSurface
+                      : colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          Text(
+            hasAddress ? '$address:$port' : tr('Não configurado'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontFamily: hasAddress ? 'monospace' : null,
+              fontFeatures: hasAddress
+                  ? const [FontFeature.tabularFigures()]
+                  : null,
+              fontStyle: hasAddress ? FontStyle.normal : FontStyle.italic,
+              color: hasAddress
+                  ? colorScheme.onSurface
+                  : colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (isActive)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_circle,
+                    size: 12,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    tr('Ativo'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// PCs pareados: tocar troca de PC; o menu renomeia, acorda ou esquece.
   Widget _buildPcList() {
     final connections = Injector.get<PcConnections>();
+    final reachability = _resolveReachability();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -119,13 +274,34 @@ class ConfigPageState extends State<ConfigPage> {
             final lastSeen = service?.lastSeen.watch(context);
             final stats = service?.systemStats.watch(context);
             final revoked = service?.isRevoked.watch(context) == true;
-            final online = status == 'Connected';
-            final parallel = !isCurrent && service != null;
             final isLegacy = !kIsWeb && !pc.hasPinnedControl;
+            final parallel = !isCurrent && service != null;
+
+            final PcReachabilityStatus reachabilityStatus;
+            if (reachability != null) {
+              reachabilityStatus = reachability.statusFor(pc);
+            } else {
+              reachabilityStatus = status == 'Connected'
+                  ? PcReachabilityStatus.online
+                  : revoked
+                  ? PcReachabilityStatus.revoked
+                  : PcReachabilityStatus.offline;
+            }
+            final online = reachabilityStatus == PcReachabilityStatus.online;
+            final isRevoked =
+                reachabilityStatus == PcReachabilityStatus.revoked || revoked;
             final displayPort = pc.hasPinnedControl ? pc.controlPort : pc.port;
+            final lanAddress = _effectiveLanIp(pc);
+            final tailscaleAddress = _effectiveTailscaleIp(pc);
+            final activeIp = pc.ip.trim();
             final seenText = lastSeen == null
                 ? tr('Nunca nesta sessão')
                 : '${tr('Visto')} ${TimeOfDay.fromDateTime(lastSeen).format(context)}';
+            final statusSummary = isLegacy
+                ? tr('Requer re-pareamento (QR)')
+                : '${pcReachabilityLabel(reachabilityStatus)}'
+                  '${online && stats != null ? ' · CPU ${stats.cpuUsage.toStringAsFixed(0)}% · RAM ${stats.ramUsage.toStringAsFixed(0)}%' : ''}'
+                  ' · $seenText';
             return ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(
@@ -134,24 +310,39 @@ class ConfigPageState extends State<ConfigPage> {
                     : Icons.radio_button_unchecked,
               ),
               title: Text(pc.name),
-              subtitle: Text(
-                isLegacy
-                    ? '${pc.ip}:${pc.port} · ${tr('Requer re-pareamento (QR)')}'
-                    : '${pc.ip}:$displayPort · ${online
-                        ? tr('Online')
-                        : revoked
-                        ? tr('Revogado')
-                        : parallel
-                        ? tr('Offline')
-                        : tr('Desconectado')}'
-                      '${online && stats != null ? ' · CPU ${stats.cpuUsage.toStringAsFixed(0)}% · RAM ${stats.ramUsage.toStringAsFixed(0)}%' : ''}'
-                      ' · $seenText',
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(statusSummary),
+                  _buildPcAddressRow(
+                    context,
+                    rowKey: Key('pc_lan_row_${pc.id}'),
+                    icon: Icons.lan_outlined,
+                    label: tr('LAN'),
+                    address: lanAddress,
+                    port: displayPort,
+                    isActive: lanAddress != null && lanAddress == activeIp,
+                  ),
+                  _buildPcAddressRow(
+                    context,
+                    rowKey: Key('pc_tailscale_row_${pc.id}'),
+                    icon: Icons.vpn_lock_outlined,
+                    label: tr('Tailscale'),
+                    address: tailscaleAddress,
+                    port: displayPort,
+                    isActive:
+                        tailscaleAddress != null &&
+                        tailscaleAddress == activeIp,
+                  ),
+                ],
               ),
               onTap: isCurrent ? null : () => switchToPc(context, pc),
               trailing: PopupMenuButton<String>(
                 onSelected: (v) async {
                   if (v == 'rename') await _renamePc(pc);
                   if (v == 'update_ip') await _updatePcIp(pc);
+                  if (v == 'wake') await _wakeOrConfigurePc(pc);
                   if (v == 'remove') await _removePc(pc);
                   if (v == 'connect') await connections.connectSecondary(pc);
                   if (v == 'disconnect') await connections.onPcRemoved(pc.id);
@@ -163,6 +354,15 @@ class ConfigPageState extends State<ConfigPage> {
                     PopupMenuItem(
                       value: 'update_ip',
                       child: Text(tr('Atualizar IP')),
+                    ),
+                  if (!isLegacy && !online && !isRevoked)
+                    PopupMenuItem(
+                      value: 'wake',
+                      child: Text(
+                        pc.hasWakeOnLan
+                            ? tr('Acordar (WoL)')
+                            : tr('Configurar WoL'),
+                      ),
                     ),
                   if (!isCurrent)
                     PopupMenuItem(
@@ -230,102 +430,77 @@ class ConfigPageState extends State<ConfigPage> {
   Future<void> _updatePcIp(SavedPc pc) async {
     if (kIsWeb || !pc.hasPinnedControl) return;
 
-    final ctrl = TextEditingController(text: pc.ip);
-    final rawInput = await showDialog<String>(
+    final initialLan = _effectiveLanIp(pc);
+    final initialTailscale = _effectiveTailscaleIp(pc);
+
+    final result = await showDialog<({String? lanIp, String? tailscaleIp})>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Atualizar IP')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr(
-                'Informe o novo IP local ou Tailscale de "{pcName}". O app validará o certificado fixado antes de salvar.',
-                {'pcName': pc.name},
-              ),
-            ),
-            const SizedBox(height: 12),
-            LabeledTextField(
-              key: const Key('update_pc_ip_field'),
-              controller: ctrl,
-              autofocus: true,
-              labelText: tr('Novo IP do PC'),
-              hintText: '192.168.x.x',
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Cancelar')),
-          ),
-          FilledButton(
-            key: const Key('btn_confirm_update_pc_ip'),
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: Text(tr('Verificar e salvar')),
-          ),
-        ],
+      builder: (_) => _DualIpEditDialog(
+        pcName: pc.name,
+        initialLanIp: initialLan,
+        initialTailscaleIp: initialTailscale,
       ),
     );
-    if (rawInput == null || !mounted) return;
+    if (result == null || !mounted) return;
 
-    var candidateIp = rawInput
-        .trim()
-        .replaceAll('http://', '')
-        .replaceAll('https://', '');
-    if (candidateIp.endsWith('/')) {
-      candidateIp = candidateIp.substring(0, candidateIp.length - 1);
-    }
-    if (candidateIp.contains(':')) {
-      candidateIp = candidateIp.substring(0, candidateIp.indexOf(':'));
-    }
-    candidateIp = candidateIp.trim();
-
-    if (candidateIp.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('Por favor insira um IP válido'))),
-      );
+    if (result.lanIp == initialLan && result.tailscaleIp == initialTailscale) {
       return;
     }
 
-    setState(() => _isLoading = true);
-    bool verified = false;
-    try {
-      final fallback =
-          widget.reconnectionService ?? ReconnectionFallbackService();
-      verified = await fallback.probeAddress(
-        candidateIp,
-        pc.controlPort,
-        bearerToken: pc.controlCredential,
-        certificatePin: pc.controlCertificatePin,
-        timeout: const Duration(seconds: 3),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
+    final addressesToProbe = <String>[
+      if (result.lanIp != null && result.lanIp != initialLan) result.lanIp!,
+      if (result.tailscaleIp != null && result.tailscaleIp != initialTailscale)
+        result.tailscaleIp!,
+    ];
+
+    if (addressesToProbe.isNotEmpty) {
+      setState(() => _isLoading = true);
+      String? failedIp;
+      try {
+        final fallback =
+            widget.reconnectionService ?? ReconnectionFallbackService();
+        for (final candidateIp in addressesToProbe) {
+          final verified = await fallback.probeAddress(
+            candidateIp,
+            pc.controlPort,
+            bearerToken: pc.controlCredential,
+            certificatePin: pc.controlCertificatePin,
+            timeout: const Duration(seconds: 3),
+          );
+          if (!verified) {
+            failedIp = candidateIp;
+            break;
+          }
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _isLoading = false);
+        }
+      }
+
+      if (!mounted) return;
+      if (failedIp != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                'Não foi possível verificar o certificado em {ip}. O perfil não foi alterado. Se o PC foi reinstalado, pareie novamente pelo QR.',
+                {'ip': failedIp},
+              ),
+            ),
+          ),
+        );
+        return;
       }
     }
 
-    if (!mounted) return;
-    if (!verified) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              'Não foi possível verificar o certificado em {ip}. O perfil não foi alterado. Se o PC foi reinstalado, pareie novamente pelo QR.',
-              {'ip': candidateIp},
-            ),
-          ),
-        ),
-      );
-      return;
-    }
-
-    final updated = await PcStore.updateIpIfIdentityMatches(
+    final updated = await PcStore.updateAddressesIfIdentityMatches(
       pcId: pc.id,
-      newIp: candidateIp,
       certPin: pc.controlCertificatePin,
+      lanIp: result.lanIp,
+      tailscaleIp: result.tailscaleIp,
+      clearLanIp: result.lanIp == null,
+      clearTailscaleIp: result.tailscaleIp == null,
     );
     if (!updated) {
       if (mounted) {
@@ -343,29 +518,39 @@ class ConfigPageState extends State<ConfigPage> {
     }
 
     final pcs = await PcStore.load();
-    final isTailscale = ReconnectionFallbackService.isTailscaleIp(candidateIp);
+    final activeWasTailscale = ReconnectionFallbackService.isTailscaleIp(pc.ip);
+    final fallbackNextIp = activeWasTailscale
+        ? (result.tailscaleIp ?? result.lanIp!)
+        : (result.lanIp ?? result.tailscaleIp!);
     final updatedPc =
         pcs.where((p) => p.id == pc.id).firstOrNull ??
         pc.copyWith(
-          ip: candidateIp,
-          lanIp: isTailscale ? pc.lanIp : candidateIp,
-          tailscaleIp: isTailscale ? candidateIp : pc.tailscaleIp,
+          ip: fallbackNextIp,
+          lanIp: result.lanIp,
+          tailscaleIp: result.tailscaleIp,
+          clearLanIp: result.lanIp == null,
+          clearTailscaleIp: result.tailscaleIp == null,
         );
 
-    if (pc.id == PcStore.currentId) {
-      final client = Injector.get<CommandClient>();
-      configureCommandClientForPc(client, updatedPc);
-      final signalR = Injector.get<SignalRService>();
-      await signalR.updateUrl(
-        updatedPc.baseUrl,
-        bearerToken: updatedPc.controlCredential,
-        certificatePin: updatedPc.controlCertificatePin,
-      );
-    } else {
-      final connections = Injector.get<PcConnections>();
-      if (connections.forPc(pc.id) != null) {
-        await connections.onPcRemoved(pc.id);
-        await connections.connectSecondary(updatedPc);
+    final activeRouteChanged = updatedPc.ip != pc.ip;
+    if (activeRouteChanged) {
+      if (pc.id == PcStore.currentId) {
+        final client = _resolveCommandClient();
+        if (client != null) {
+          configureCommandClientForPc(client, updatedPc);
+        }
+        final signalR = Injector.get<SignalRService>();
+        await signalR.updateUrl(
+          updatedPc.baseUrl,
+          bearerToken: updatedPc.controlCredential,
+          certificatePin: updatedPc.controlCertificatePin,
+        );
+      } else {
+        final connections = Injector.get<PcConnections>();
+        if (connections.forPc(pc.id) != null) {
+          await connections.onPcRemoved(pc.id);
+          await connections.connectSecondary(updatedPc);
+        }
       }
     }
 
@@ -374,7 +559,13 @@ class ConfigPageState extends State<ConfigPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            tr('IP atualizado para {ip} com sucesso.', {'ip': candidateIp}),
+            activeRouteChanged
+                ? tr('IP atualizado para {ip} com sucesso.', {
+                    'ip': updatedPc.ip,
+                  })
+                : tr('Endereços de "{pcName}" atualizados com sucesso.', {
+                    'pcName': updatedPc.name,
+                  }),
           ),
         ),
       );
@@ -417,6 +608,7 @@ class ConfigPageState extends State<ConfigPage> {
     final wasCurrent = pc.id == PcStore.currentId;
     await PcStore.remove(pc.id);
     await Injector.get<PcConnections>().onPcRemoved(pc.id);
+    _resolveReachability()?.onPcRemoved(pc.id);
     final next = await PcStore.current();
     if (!mounted) return;
     if (wasCurrent && next != null) {
@@ -731,7 +923,12 @@ class ConfigPageState extends State<ConfigPage> {
     return _saveAndGoBack();
   }
 
-  Future<void> _pairWithQr({String? hintOverride}) async {
+  Future<void> _pairWithQr({
+    String? hintOverride,
+    String? fallbackHost,
+    int? fallbackHttpPort,
+    String? fallbackPcName,
+  }) async {
     final result = widget.scanQr != null
         ? await widget.scanQr!(context, hintOverride: hintOverride)
         : await Navigator.of(context).push<String>(
@@ -740,10 +937,34 @@ class ConfigPageState extends State<ConfigPage> {
             ),
           );
     if (result == null || !mounted) return;
+    if (result == QrScanPage.pinFallbackResult) {
+      await _pairWithPin(
+        initialHost: fallbackHost,
+        initialHttpPort: fallbackHttpPort,
+        pcName: fallbackPcName,
+      );
+      return;
+    }
 
     await widget.pairingFlow.handleScannedQr(
       context,
       result,
+      onUpdated: _loadIP,
+    );
+  }
+
+  Future<void> _pairWithPin({
+    String? initialHost,
+    int? initialHttpPort,
+    String? pcName,
+  }) async {
+    await showPinPairingSheet(
+      context,
+      pairingFlow: widget.pairingFlow,
+      initialHost: initialHost,
+      initialHttpPort: initialHttpPort,
+      pcName: pcName,
+      discoveredDevices: _discoveredDevices,
       onUpdated: _loadIP,
     );
   }
@@ -806,9 +1027,11 @@ class ConfigPageState extends State<ConfigPage> {
     final activePc = _pcs.where((p) => p.id == PcStore.currentId).firstOrNull;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Configuração'))),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
+      body: RefreshIndicator(
+        onRefresh: _refreshPcs,
         child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -838,6 +1061,19 @@ class ConfigPageState extends State<ConfigPage> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('config_pair_pin_button'),
+                  onPressed: _pairWithPin,
+                  icon: const Icon(Icons.pin),
+                  label: Text(tr('Parear com PIN ou código')),
+                  style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),
@@ -906,28 +1142,43 @@ class ConfigPageState extends State<ConfigPage> {
                                   'Escaneie o QR de pareamento exibido em {pc}',
                                   {'pc': dev.name},
                                 ),
+                                fallbackHost: dev.ip,
+                                fallbackHttpPort: dev.port,
+                                fallbackPcName: dev.name,
                               );
                             }
                           },
-                          trailing: TextButton(
-                            onPressed: () {
-                              if (pairedPc != null) {
-                                switchToPc(context, pairedPc);
-                              } else {
-                                _pairWithQr(
-                                  hintOverride: tr(
-                                    'Escaneie o QR de pareamento exibido em {pc}',
-                                    {'pc': dev.name},
-                                  ),
-                                );
-                              }
-                            },
-                            child: Text(
-                              pairedPc != null
-                                  ? tr('Usar')
-                                  : tr('Parear (QR)'),
-                            ),
-                          ),
+                          trailing: pairedPc != null
+                              ? TextButton(
+                                  onPressed: () => switchToPc(context, pairedPc),
+                                  child: Text(tr('Usar')),
+                                )
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TextButton(
+                                      key: ValueKey('mdns_pair_pin_${dev.ip}'),
+                                      onPressed: () => _pairWithPin(
+                                        initialHost: dev.ip,
+                                        initialHttpPort: dev.port,
+                                        pcName: dev.name,
+                                      ),
+                                      child: Text(tr('PIN')),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => _pairWithQr(
+                                        hintOverride: tr(
+                                          'Escaneie o QR de pareamento exibido em {pc}',
+                                          {'pc': dev.name},
+                                        ),
+                                        fallbackHost: dev.ip,
+                                        fallbackHttpPort: dev.port,
+                                        fallbackPcName: dev.name,
+                                      ),
+                                      child: Text(tr('Parear (QR)')),
+                                    ),
+                                  ],
+                                ),
                         ),
                       );
                     },
@@ -1127,6 +1378,21 @@ class ConfigPageState extends State<ConfigPage> {
                     ),
                   ),
                 ),
+              if (!kIsWeb)
+                SwitchListTile(
+                  key: const Key('config_auto_open_shared_urls_switch'),
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.open_in_browser_outlined),
+                  title: Text(tr('Abrir links recebidos automaticamente')),
+                  subtitle: Text(
+                    tr('Abre no navegador do celular assim que um link for enviado pelo PC'),
+                  ),
+                  value: _autoOpenSharedUrls,
+                  onChanged: (value) async {
+                    setState(() => _autoOpenSharedUrls = value);
+                    await SharePushHandler.setAutoOpenUrlsEnabled(value);
+                  },
+                ),
               const Divider(height: 32),
               Align(
                 alignment: Alignment.centerLeft,
@@ -1183,5 +1449,220 @@ class ConfigPageState extends State<ConfigPage> {
   void dispose() {
     _ipController.dispose();
     super.dispose();
+  }
+}
+
+class _DualIpEditDialog extends StatefulWidget {
+  final String pcName;
+  final String? initialLanIp;
+  final String? initialTailscaleIp;
+
+  const _DualIpEditDialog({
+    required this.pcName,
+    required this.initialLanIp,
+    required this.initialTailscaleIp,
+  });
+
+  @override
+  State<_DualIpEditDialog> createState() => _DualIpEditDialogState();
+}
+
+class _DualIpEditDialogState extends State<_DualIpEditDialog> {
+  late final TextEditingController _lanCtrl;
+  late final TextEditingController _tailscaleCtrl;
+  String? _lanError;
+  String? _tailscaleError;
+  String? _formError;
+
+  @override
+  void initState() {
+    super.initState();
+    _lanCtrl = TextEditingController(text: widget.initialLanIp ?? '');
+    _tailscaleCtrl = TextEditingController(
+      text: widget.initialTailscaleIp ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _lanCtrl.dispose();
+    _tailscaleCtrl.dispose();
+    super.dispose();
+  }
+
+  String _sanitizeIpInput(String raw) {
+    var value = raw
+        .trim()
+        .replaceAll('http://', '')
+        .replaceAll('https://', '');
+    if (value.endsWith('/')) {
+      value = value.substring(0, value.length - 1);
+    }
+    if (value.contains(':')) {
+      value = value.substring(0, value.indexOf(':'));
+    }
+    return value.trim();
+  }
+
+  void _submit() {
+    final lan = _sanitizeIpInput(_lanCtrl.text);
+    final tailscale = _sanitizeIpInput(_tailscaleCtrl.text);
+
+    String? lanError;
+    String? tailscaleError;
+    String? formError;
+
+    if (lan.isEmpty && tailscale.isEmpty) {
+      formError = tr('Informe pelo menos um endereço (LAN ou Tailscale).');
+    } else {
+      if (lan.isNotEmpty && ReconnectionFallbackService.isTailscaleIp(lan)) {
+        lanError = tr(
+          'Endereços Tailscale (100.64.0.0/10) devem ir no campo Tailscale.',
+        );
+      }
+      if (tailscale.isNotEmpty &&
+          !ReconnectionFallbackService.isTailscaleIp(tailscale)) {
+        tailscaleError = tr(
+          'Informe um endereço Tailscale válido (faixa 100.64.0.0/10).',
+        );
+      }
+    }
+
+    if (formError != null || lanError != null || tailscaleError != null) {
+      setState(() {
+        _formError = formError;
+        _lanError = lanError;
+        _tailscaleError = tailscaleError;
+      });
+      return;
+    }
+
+    Navigator.pop(context, (
+      lanIp: lan.isEmpty ? null : lan,
+      tailscaleIp: tailscale.isEmpty ? null : tailscale,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: Text(tr('Atualizar IP')),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr(
+                'Atualize ou limpe os endereços LAN e Tailscale de "{pcName}". Novos endereços têm o certificado fixado verificado antes de salvar.',
+                {'pcName': widget.pcName},
+              ),
+            ),
+            const SizedBox(height: 12),
+            LabeledTextField(
+              key: const Key('update_pc_lan_ip_field'),
+              controller: _lanCtrl,
+              autofocus: true,
+              labelText: tr('IP LAN'),
+              hintText: '192.168.x.x',
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+              decoration: InputDecoration(
+                errorText: _lanError,
+                errorMaxLines: 2,
+                suffixIcon: _lanCtrl.text.isEmpty
+                    ? null
+                    : AccessibleIconButton(
+                        key: const Key('btn_clear_lan_ip'),
+                        icon: const Icon(Icons.clear),
+                        tooltip: tr('Limpar IP LAN'),
+                        onPressed: () {
+                          _lanCtrl.clear();
+                          setState(() {
+                            _lanError = null;
+                            _formError = null;
+                          });
+                        },
+                      ),
+              ),
+              onChanged: (_) => setState(() {
+                _lanError = null;
+                _formError = null;
+              }),
+            ),
+            const SizedBox(height: 12),
+            LabeledTextField(
+              key: const Key('update_pc_tailscale_ip_field'),
+              controller: _tailscaleCtrl,
+              labelText: tr('IP Tailscale'),
+              hintText: '100.64.x.x',
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+              decoration: InputDecoration(
+                errorText: _tailscaleError,
+                errorMaxLines: 2,
+                suffixIcon: _tailscaleCtrl.text.isEmpty
+                    ? null
+                    : AccessibleIconButton(
+                        key: const Key('btn_clear_tailscale_ip'),
+                        icon: const Icon(Icons.clear),
+                        tooltip: tr('Limpar IP Tailscale'),
+                        onPressed: () {
+                          _tailscaleCtrl.clear();
+                          setState(() {
+                            _tailscaleError = null;
+                            _formError = null;
+                          });
+                        },
+                      ),
+              ),
+              onChanged: (_) => setState(() {
+                _tailscaleError = null;
+                _formError = null;
+              }),
+            ),
+            if (_formError != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.error_outline,
+                    size: 16,
+                    color: colorScheme.error,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _formError!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(tr('Cancelar')),
+        ),
+        FilledButton(
+          key: const Key('btn_confirm_update_pc_ip'),
+          onPressed: _submit,
+          child: Text(tr('Verificar e salvar')),
+        ),
+      ],
+    );
   }
 }

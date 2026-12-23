@@ -18,6 +18,7 @@ class AccessibleStatusRegion extends StatefulWidget {
     this.assertiveness = Assertiveness.polite,
     this.semanticLabel,
     this.announce = true,
+    this.announceOnMount = true,
   });
 
   final Widget child;
@@ -34,6 +35,12 @@ class AccessibleStatusRegion extends StatefulWidget {
 
   /// Whether to send programmatic announcements via [SemanticsService].
   final bool announce;
+
+  /// Whether to announce the initial [announcement] when first mounted.
+  ///
+  /// When `false`, the initial message is seeded as already announced so only
+  /// subsequent changes trigger [SemanticsService.sendAnnouncement].
+  final bool announceOnMount;
 
   @override
   State<AccessibleStatusRegion> createState() => _AccessibleStatusRegionState();
@@ -53,6 +60,10 @@ class _AccessibleStatusRegionState extends State<AccessibleStatusRegion> {
   void initState() {
     super.initState();
     final initial = _normalize(widget.announcement);
+    if (!widget.announceOnMount) {
+      _lastAnnouncedMessage = initial;
+      return;
+    }
     if (widget.announce && initial != null) {
       _scheduleAnnouncement();
     }

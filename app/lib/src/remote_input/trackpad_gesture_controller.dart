@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show Size;
 import 'package:command/src/desktop_stream/live_screen_viewport_controller.dart';
 import 'package:command/src/desktop_stream/screen_coordinate_mapper.dart';
+import 'package:command/src/remote_input/trackpad_settings.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 
@@ -38,10 +39,14 @@ class TrackpadGestureController extends ChangeNotifier {
   final double scrollLockDistance;
 
   bool _directTouchMode;
+  TrackpadSettings _settings;
   bool _isDragLocked = false;
   Offset? _tapRipplePosition;
   Timer? _rippleTimer;
   bool _disposed = false;
+
+  double _scrollRemainderX = 0.0;
+  double _scrollRemainderY = 0.0;
 
   int _pointerCount = 0;
   final Map<int, Offset> _pointerDownPositions = <int, Offset>{};
@@ -72,6 +77,7 @@ class TrackpadGestureController extends ChangeNotifier {
     required double Function() getAspectRatio,
     LiveScreenViewportController? viewportController,
     bool initialDirectTouchMode = false,
+    TrackpadSettings initialSettings = TrackpadSettings.defaults,
     this.twoFingerTapTimeout = defaultTwoFingerTapTimeout,
     this.tapRippleDuration = defaultTapRippleDuration,
     this.touchSlop = kTouchSlop,
@@ -84,12 +90,57 @@ class TrackpadGestureController extends ChangeNotifier {
         _isInputBlocked = isInputBlocked,
         _getAspectRatio = getAspectRatio,
         _viewportController = viewportController,
-        _directTouchMode = initialDirectTouchMode;
+        _directTouchMode = initialDirectTouchMode,
+        _settings = TrackpadSettings.sanitized(
+          pointerSensitivity: initialSettings.pointerSensitivity,
+          scrollSpeed: initialSettings.scrollSpeed,
+          invertScroll: initialSettings.invertScroll,
+        );
 
   bool get directTouchMode => _directTouchMode;
+  TrackpadSettings get settings => _settings;
   bool get isDragLocked => _isDragLocked;
   int get pointerCount => _pointerCount;
   Offset? get tapRipplePosition => _tapRipplePosition;
+
+  set settings(TrackpadSettings value) => setSettings(value);
+
+  void setSettings(TrackpadSettings value) {
+    final sanitized = TrackpadSettings.sanitized(
+      pointerSensitivity: value.pointerSensitivity,
+      scrollSpeed: value.scrollSpeed,
+      invertScroll: value.invertScroll,
+    );
+    if (_settings == sanitized) return;
+    _settings = sanitized;
+    _resetScrollRemainder();
+    _notify();
+  }
+
+  void _resetScrollRemainder() {
+    _scrollRemainderX = 0.0;
+    _scrollRemainderY = 0.0;
+  }
+
+  void _emitScaledMove(Offset delta) {
+    final sensitivity = _settings.pointerSensitivity;
+    _onMouseMove(delta.dx * sensitivity, delta.dy * sensitivity);
+  }
+
+  void _emitScaledScroll(Offset delta) {
+    final factor = _settings.scrollSpeed * (_settings.invertScroll ? -1.0 : 1.0);
+    _scrollRemainderX += delta.dx * factor;
+    _scrollRemainderY += delta.dy * factor;
+
+    final intDx = _scrollRemainderX.round();
+    final intDy = _scrollRemainderY.round();
+    _scrollRemainderX -= intDx;
+    _scrollRemainderY -= intDy;
+
+    if (intDx != 0 || intDy != 0) {
+      _onMouseScroll(intDx, intDy);
+    }
+  }
 
   void toggleDirectTouchMode() {
     setDirectTouchMode(!_directTouchMode);
@@ -150,6 +201,7 @@ class TrackpadGestureController extends ChangeNotifier {
       _twoFingerMode = _TwoFingerMode.undecided;
       _pendingScrollDelta = Offset.zero;
       _twoFingerUpdateCount = 0;
+      _resetScrollRemainder();
       _movedPointers.clear();
     }
 
@@ -192,6 +244,9 @@ class TrackpadGestureController extends ChangeNotifier {
     _pointerPositions.remove(event.pointer);
     _movedPointers.remove(event.pointer);
     final count = _pointerDownPositions.length;
+    if (count < 2) {
+      _resetScrollRemainder();
+    }
 
     String? multiFingerTapButton;
     if (count == 0) {
@@ -237,6 +292,9 @@ class TrackpadGestureController extends ChangeNotifier {
     _movedPointers.remove(event.pointer);
     _multiFingerTapCandidate = false;
     final count = _pointerDownPositions.length;
+    if (count < 2) {
+      _resetScrollRemainder();
+    }
     if (count == 0) {
       if (_multiFingerGestureUsed || _maxPointerCountInGesture >= 2) {
         _suppressNextSingleTap = true;
@@ -292,9 +350,9 @@ class TrackpadGestureController extends ChangeNotifier {
 
   void handlePanUpdate(Offset delta) {
     if (_pointerCount >= 2) {
-      _onMouseScroll(delta.dx.round(), delta.dy.round());
+      _emitScaledScroll(delta);
     } else {
-      _onMouseMove(delta.dx, delta.dy);
+      _emitScaledMove(delta);
     }
   }
 
@@ -302,6 +360,7 @@ class TrackpadGestureController extends ChangeNotifier {
     _scaleStartFocalPoint = details.localFocalPoint;
     _pendingScrollDelta = Offset.zero;
     _twoFingerUpdateCount = 0;
+    _resetScrollRemainder();
 
     if (details.pointerCount >= 2) {
       _twoFingerMode = _directTouchMode
@@ -340,10 +399,7 @@ class TrackpadGestureController extends ChangeNotifier {
       if (_twoFingerMode == _TwoFingerMode.scroll) {
         _multiFingerGestureUsed = true;
         _multiFingerTapCandidate = false;
-        _onMouseScroll(
-          details.focalPointDelta.dx.round(),
-          details.focalPointDelta.dy.round(),
-        );
+        _emitScaledScroll(details.focalPointDelta);
         return;
       }
 
@@ -376,10 +432,7 @@ class TrackpadGestureController extends ChangeNotifier {
         _twoFingerMode = _TwoFingerMode.scroll;
         _multiFingerGestureUsed = true;
         _multiFingerTapCandidate = false;
-        _onMouseScroll(
-          _pendingScrollDelta.dx.round(),
-          _pendingScrollDelta.dy.round(),
-        );
+        _emitScaledScroll(_pendingScrollDelta);
         _pendingScrollDelta = Offset.zero;
       }
       return;
@@ -397,7 +450,7 @@ class TrackpadGestureController extends ChangeNotifier {
       return;
     }
 
-    _onMouseMove(details.focalPointDelta.dx, details.focalPointDelta.dy);
+    _emitScaledMove(details.focalPointDelta);
   }
 
   void handleScaleEnd(ScaleEndDetails details) {
@@ -408,6 +461,7 @@ class TrackpadGestureController extends ChangeNotifier {
     _twoFingerMode = _TwoFingerMode.undecided;
     _pendingScrollDelta = Offset.zero;
     _twoFingerUpdateCount = 0;
+    _resetScrollRemainder();
   }
 
   double _computeEffectiveScale(double detailsScale) {

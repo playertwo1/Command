@@ -71,13 +71,15 @@ namespace Command.Services
         private readonly Func<(bool Bound, string? Error)> _mdnsStatusProvider;
         private readonly Func<IReadOnlyList<NetworkAdapterInfo>> _adaptersProvider;
         private readonly Func<IReadOnlyList<FirewallRuleStatus>> _firewallRulesProvider;
+        private readonly IServerLogDiagnosticsService _serverLogDiagnostics;
 
-        public NetworkDiagnosticsService()
+        public NetworkDiagnosticsService(IServerLogDiagnosticsService? serverLogDiagnostics = null)
             : this(
                 CheckTcpPortListeningAsync,
                 GetDefaultMdnsStatus,
                 NetworkInfo.GetActiveAdapters,
-                () => FirewallSetup.GetRuleStatuses())
+                () => FirewallSetup.GetRuleStatuses(),
+                serverLogDiagnostics)
         {
         }
 
@@ -85,12 +87,14 @@ namespace Command.Services
             Func<int, CancellationToken, Task<bool>> tcpListenerCheck,
             Func<(bool Bound, string? Error)> mdnsStatusProvider,
             Func<IReadOnlyList<NetworkAdapterInfo>> adaptersProvider,
-            Func<IReadOnlyList<FirewallRuleStatus>> firewallRulesProvider)
+            Func<IReadOnlyList<FirewallRuleStatus>> firewallRulesProvider,
+            IServerLogDiagnosticsService? serverLogDiagnostics = null)
         {
             _tcpListenerCheck = tcpListenerCheck;
             _mdnsStatusProvider = mdnsStatusProvider;
             _adaptersProvider = adaptersProvider;
             _firewallRulesProvider = firewallRulesProvider;
+            _serverLogDiagnostics = serverLogDiagnostics ?? new ServerLogDiagnosticsService();
         }
 
         public async Task<NetworkDiagnosticsReport> RunAsync(CancellationToken cancellationToken = default)
@@ -199,6 +203,10 @@ namespace Command.Services
                 if (!string.IsNullOrWhiteSpace(c.Remediation))
                     sb.AppendLine($"  Fix: {c.Remediation}");
             }
+
+            sb.AppendLine();
+            sb.AppendLine("Recent Server Logs (Sanitized):");
+            sb.AppendLine(_serverLogDiagnostics.FormatSanitizedSupportLogTail());
 
             return sb.ToString();
         }

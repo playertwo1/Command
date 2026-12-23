@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/backup/backup_file.dart';
 import 'package:command/src/stream_deck/backup/backup_import_flow.dart';
+import 'package:command/src/stream_deck/backup/backup_restore_preview_dialog.dart';
 import '../home/friendly_pc_error.dart';
+import 'local_backups_tab.dart';
 
 typedef SaveEncryptedBackupFile = Future<void> Function(
   List<int> bytes,
@@ -54,6 +56,8 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
   String? _loadedFileSummary;
   EncryptedBackupRestoreResultModel? _restoreResult;
   String? _restoreError;
+  bool _isRollingBack = false;
+  String? _rollbackSuccessMessage;
 
   @override
   void dispose() {
@@ -260,12 +264,48 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
       _isProcessing = true;
       _restoreError = null;
       _restoreResult = null;
+      _rollbackSuccessMessage = null;
     });
 
     try {
       final Map<String, dynamic> parsed =
           jsonDecode(rawJson) as Map<String, dynamic>;
       final envelope = EncryptedBackupEnvelopeModel.fromJson(parsed);
+
+      BackupRestorePreviewModel? preview;
+      try {
+        final candidate = await widget.client.previewEncryptedBackupRestore(
+          envelope,
+          passphrase,
+        );
+        if (!candidate.success) {
+          if (mounted) {
+            setState(() {
+              _isProcessing = false;
+              _restoreError = candidate.errorMessage ??
+                  tr('Falha na restauração do backup.');
+            });
+          }
+          return;
+        }
+        preview = candidate;
+      } on DioException {
+        // Bridge antiga ou cliente fake sem endpoint de prévia: segue diretamente.
+      }
+
+      if (preview != null && mounted) {
+        setState(() => _isProcessing = false);
+        final confirmed = await showBackupRestorePreviewDialog(
+          context,
+          preview: preview,
+          title: tr('Confirmar restauração?'),
+          confirmButtonKey: const Key('btn_confirm_encrypted_restore_preview'),
+        );
+        if (confirmed != true || !mounted) {
+          return;
+        }
+        setState(() => _isProcessing = true);
+      }
 
       var result = await widget.client.restoreEncryptedBackup(
         envelope,
@@ -319,6 +359,56 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
     }
   }
 
+  Future<void> _handleRollback(String safetySnapshotId) async {
+    setState(() {
+      _isRollingBack = true;
+      _restoreError = null;
+      _rollbackSuccessMessage = null;
+    });
+    try {
+      var result = await widget.client.rollbackLocalBackup(
+        snapshotId: safetySnapshotId,
+      );
+      if (!result.success &&
+          result.errorCode == 'PRIVILEGED_ACTIONS_BLOCKED' &&
+          result.canStripPrivileged &&
+          mounted) {
+        setState(() => _isRollingBack = false);
+        final stripSafe = await showPrivilegedBackupWarningDialog(
+          context,
+          privilegedCount: result.privilegedCount,
+          safeButtonCount: result.safeButtonCount,
+          privilegedButtons: result.privilegedButtons,
+        );
+        if (stripSafe != true || !mounted) return;
+        setState(() => _isRollingBack = true);
+        result = await widget.client.rollbackLocalBackup(
+          snapshotId: safetySnapshotId,
+          stripPrivileged: true,
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _isRollingBack = false;
+        if (result.success) {
+          _rollbackSuccessMessage =
+              tr('Configuração revertida para o ponto de segurança.');
+        } else {
+          _restoreError = result.errorMessage ??
+              tr('Falha ao reverter para o ponto de segurança.');
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isRollingBack = false;
+          _restoreError = friendlyPcError(e);
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
@@ -342,7 +432,7 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
         ),
       ),
       child: DefaultTabController(
-        length: 2,
+        length: 3,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -400,11 +490,16 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
               tabs: [
                 Tab(text: tr('Exportar')),
                 Tab(text: tr('Restaurar')),
+                Tab(text: tr('Locais')),
               ],
             ),
             Flexible(
               child: TabBarView(
-                children: [_buildExportTab(), _buildRestoreTab()],
+                children: [
+                  _buildExportTab(),
+                  _buildRestoreTab(),
+                  LocalBackupsTab(client: widget.client),
+                ],
               ),
             ),
           ],
@@ -943,6 +1038,37 @@ class _EncryptedBackupSheetState extends State<EncryptedBackupSheet> {
                   ),
                 ),
             ],
+          ],
+          if (result.safetySnapshotId != null) ...[
+            Divider(height: 18, color: cmd.border),
+            if (_rollbackSuccessMessage != null)
+              Text(
+                _rollbackSuccessMessage!,
+                key: const Key('encrypted_rollback_success_text'),
+                style: TextStyle(
+                  color: cmd.success,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              )
+            else
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const Key('btn_rollback_encrypted_restore'),
+                  onPressed: _isRollingBack
+                      ? null
+                      : () => _handleRollback(result.safetySnapshotId!),
+                  icon: _isRollingBack
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.undo_rounded, size: 18),
+                  label: Text(tr('Reverter restauração')),
+                ),
+              ),
           ],
         ],
       ),

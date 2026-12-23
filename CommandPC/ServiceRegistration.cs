@@ -53,6 +53,9 @@ namespace Command
                 return power;
             });
             services.AddSingleton<ISecurityPolicyService, SecurityPolicyService>();
+            services.AddSingleton<LocalBackupCatalogService>();
+            services.AddSingleton<StagedRestoreCoordinator>();
+            services.AddHostedSingleton<BackupScheduleBackgroundService>();
             services.AddSingleton<IEncryptedBackupService, EncryptedBackupService>();
             services.AddSingleton<IUpdateVerificationService, UpdateVerificationService>();
             services.AddSingleton<ISystemStabilityMonitor, SystemStabilityMonitor>();
@@ -65,6 +68,7 @@ namespace Command
                 return registry;
             });
             services.AddSingleton<IClipboardService, WindowsClipboardService>();
+            services.AddHostedService<ClipboardAutoSyncService>();
             services.AddSingleton<INotificationMirrorService>(NotificationMirrorService.Shared);
             services.AddSingleton<ICallAudioMediaAdapter, DefaultCallAudioMediaAdapter>();
             services.AddSingleton<ICallAudioOutputAdapter, DefaultCallAudioOutputAdapter>();

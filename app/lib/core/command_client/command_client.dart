@@ -121,6 +121,8 @@ class CommandClient {
   Future<void> pressButton(String profileId, String buttonId, {String gesture = 'tap', bool confirmed = false}) =>
       streamDeck.pressButton(profileId, buttonId, gesture: gesture, confirmed: confirmed);
   Future<List<int>> exportBackup() => streamDeck.exportBackup();
+  Future<BackupRestorePreviewModel> previewBackupImport(List<int> bytes) =>
+      streamDeck.previewBackupImport(bytes);
   Future<BackupImportResult> importBackupDetailed(List<int> bytes, {bool stripPrivileged = false}) =>
       streamDeck.importBackupDetailed(bytes, stripPrivileged: stripPrivileged);
   Future<int> importBackup(List<int> bytes) => streamDeck.importBackup(bytes);
@@ -173,12 +175,26 @@ class CommandClient {
   Future<List<TransferItem>> listOutboundTransfers({String? deviceId}) => transfers.listOutboundTransfers(deviceId: deviceId);
   Future<DirectoryBrowseResult> browseDirectory(String rootId, {String? subPath, String? deviceId}) =>
       transfers.browseDirectory(rootId, subPath: subPath, deviceId: deviceId);
-  Future<FileDownloadData> downloadNestedFile(String relativePath, {String? deviceId, int? offset, int? length}) =>
-      transfers.downloadNestedFile(relativePath, deviceId: deviceId, offset: offset, length: length);
+  Future<FileDownloadData> downloadNestedFile(String relativePath, {String rootId = 'outbound', String? deviceId, int? offset, int? length}) =>
+      transfers.downloadNestedFile(relativePath, rootId: rootId, deviceId: deviceId, offset: offset, length: length);
   Future<FileDownloadData> downloadOutboundFile(String fileName, {String? deviceId, int? offset, int? length}) =>
       transfers.downloadOutboundFile(fileName, deviceId: deviceId, offset: offset, length: length);
-  Future<SharePushPayload> pushShareToPhone({required String kind, String? filePath, String? url, String? deviceId}) =>
-      transfers.pushShareToPhone(kind: kind, filePath: filePath, url: url, deviceId: deviceId);
+  Future<SharePushPayload> pushShareToPhone({
+    required String kind,
+    String? filePath,
+    String? rootId,
+    String? relativePath,
+    String? url,
+    String? deviceId,
+  }) =>
+      transfers.pushShareToPhone(
+        kind: kind,
+        filePath: filePath,
+        rootId: rootId,
+        relativePath: relativePath,
+        url: url,
+        deviceId: deviceId,
+      );
   Future<FileDownloadData> downloadPushedFile(String token, {String? fileName, String? deviceId}) =>
       transfers.downloadPushedFile(token, fileName: fileName, deviceId: deviceId);
   Future<List<DestinationFolder>> listDestinations() => transfers.listDestinations();
@@ -198,6 +214,20 @@ class CommandClient {
   Future<List<WindowsServiceItem>> getServices({List<String>? names}) => diagnostics.getServices(names: names);
   Future<TopProcessesData> getTopProcesses({int count = 5}) => diagnostics.getTopProcesses(count: count);
   Future<PingResult> ping() => diagnostics.ping();
+  Future<PcNetworkDiagnosticsReport?> getNetworkDiagnostics({Duration? timeout}) =>
+      diagnostics.getNetworkDiagnostics(timeout: timeout);
+  Future<PcServerLogsResponse?> getServerLogs({
+    int limit = 200,
+    String? minLevel,
+    bool sanitize = true,
+    Duration? timeout,
+  }) =>
+      diagnostics.getServerLogs(
+        limit: limit,
+        minLevel: minLevel,
+        sanitize: sanitize,
+        timeout: timeout,
+      );
 
   // ---- Routines ----
   Future<List<RoutineDefinitionData>> getRoutines() => routinesClient.getRoutines();
@@ -229,6 +259,46 @@ class CommandClient {
       security.restoreEncryptedBackup(
         envelope,
         passphrase,
+        stripPrivileged: stripPrivileged,
+      );
+  Future<BackupRestorePreviewModel> previewEncryptedBackupRestore(
+    EncryptedBackupEnvelopeModel envelope,
+    String passphrase,
+  ) =>
+      security.previewEncryptedBackupRestore(envelope, passphrase);
+  Future<LocalBackupCatalogModel> getLocalBackupCatalog() =>
+      security.getLocalBackupCatalog();
+  Future<LocalBackupScheduleSettingsModel> updateLocalBackupSettings(
+    LocalBackupScheduleSettingsModel settings,
+  ) =>
+      security.updateLocalBackupSettings(settings);
+  Future<LocalBackupSnapshotModel> triggerLocalBackup({String? note}) =>
+      security.triggerLocalBackup(note: note);
+  Future<LocalBackupSnapshotModel> setLocalBackupPinned(
+    String snapshotId,
+    bool isPinned,
+  ) =>
+      security.setLocalBackupPinned(snapshotId, isPinned);
+  Future<void> deleteLocalBackup(String snapshotId) =>
+      security.deleteLocalBackup(snapshotId);
+  Future<BackupRestorePreviewModel> previewLocalBackupRestore(
+    String snapshotId,
+  ) =>
+      security.previewLocalBackupRestore(snapshotId);
+  Future<EncryptedBackupRestoreResultModel> restoreLocalBackup(
+    String snapshotId, {
+    bool stripPrivileged = false,
+  }) =>
+      security.restoreLocalBackup(
+        snapshotId,
+        stripPrivileged: stripPrivileged,
+      );
+  Future<EncryptedBackupRestoreResultModel> rollbackLocalBackup({
+    String? snapshotId,
+    bool stripPrivileged = false,
+  }) =>
+      security.rollbackLocalBackup(
+        snapshotId: snapshotId,
         stripPrivileged: stripPrivileged,
       );
   Future<UpdateStatusModel> getUpdateStatus() => security.getUpdateStatus();
