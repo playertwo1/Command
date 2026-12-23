@@ -344,4 +344,109 @@ void main() {
       expect(pcs.single.controlCertificatePin, certPin);
     },
   );
+
+  testWidgets(
+    'PinPairingSheet shows inline StatusBanner error, auto-discovers LAN PCs, awaits onUpdated, and exposes heading semantics',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+      var onUpdatedCalled = false;
+      var failPin = true;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          routes: {
+            '/': (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        showPinPairingSheet(
+                          ctx,
+                          discoverDevices: () async => const [
+                            DiscoveredCommandDevice(
+                              name: 'STUDIO-PC',
+                              ip: '192.168.1.77',
+                              port: 4787,
+                            ),
+                          ],
+                          pairingFlow: PairingFlow(
+                            exchangePin: (_) async {
+                              if (failPin) {
+                                throw Exception('PIN inválido');
+                              }
+                              return ControlPairingCredential(
+                                deviceId:
+                                    '33333333-4444-5555-6666-777777777777',
+                                credential:
+                                    'DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD',
+                                apiKey: 'studio-api-key',
+                                certificatePin: List.filled(64, 'c').join(),
+                              );
+                            },
+                            fetchName: (_) async {},
+                            applyConnection: (_, __, {certificatePin}) async {},
+                            isDeckEmpty: () async => false,
+                          ),
+                          onUpdated: () async {
+                            onUpdatedCalled = true;
+                          },
+                        );
+                      },
+                      child: const Text('Open PIN'),
+                    ),
+                  ),
+                ),
+            '/home': (_) => const Scaffold(body: Text('home-route')),
+          },
+        ),
+      );
+
+      await tester.tap(find.text('Open PIN'));
+      await tester.pumpAndSettle();
+
+      // Auto LAN discovery populates chip and tapping fills host IP
+      expect(find.text('STUDIO-PC (192.168.1.77)'), findsOneWidget);
+      await tester.tap(find.text('STUDIO-PC (192.168.1.77)'));
+      await tester.pumpAndSettle();
+
+      final hostField = tester.widget<TextField>(
+        find.byKey(const ValueKey('pin_sheet_host_field')),
+      );
+      expect(hostField.controller?.text, '192.168.1.77');
+
+      // Failed PIN shows inline StatusBanner inside the sheet
+      await tester.enterText(
+        find.byKey(const ValueKey('pin_sheet_pin_field')),
+        '111222',
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('pin_sheet_submit_button')),
+      );
+      await tester.tap(find.byKey(const ValueKey('pin_sheet_submit_button')));
+      await tester.pumpAndSettle();
+
+      final errorBanner = find.byKey(const ValueKey('pin_sheet_error_banner'));
+      expect(errorBanner, findsOneWidget);
+      expect(
+        tester.getSemantics(errorBanner).flagsCollection.isLiveRegion,
+        isTrue,
+      );
+      expect(onUpdatedCalled, isFalse);
+
+      // Retry with valid PIN awaits onUpdated before navigating
+      failPin = false;
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('pin_sheet_submit_button')),
+      );
+      await tester.tap(find.byKey(const ValueKey('pin_sheet_submit_button')));
+      await tester.pumpAndSettle();
+
+      expect(onUpdatedCalled, isTrue);
+      expect(find.text('home-route'), findsOneWidget);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
 }

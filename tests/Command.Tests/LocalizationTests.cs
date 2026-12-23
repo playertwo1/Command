@@ -147,6 +147,48 @@ namespace Command.Tests
             }
         }
 
+        [Fact]
+        public void LocalizationDictionaries_ContainNoDuplicateKeys()
+        {
+            var commandPcDir = FindCommandPcDirectory();
+            var keyPattern = new Regex(@"^\s*\[""((?:\\.|[^""\\])*)""\]\s*=", RegexOptions.Multiline);
+
+            foreach (var fileName in new[] { "Localization.en.cs", "Localization.es.cs" })
+            {
+                var filePath = Path.Combine(commandPcDir, "Lib", fileName);
+                var content = File.ReadAllText(filePath);
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                var duplicates = new List<string>();
+
+                foreach (Match match in keyPattern.Matches(content))
+                {
+                    var key = UnescapeCSharpStringLiteral(match.Groups[1].Value);
+                    if (!seen.Add(key))
+                    {
+                        duplicates.Add(key);
+                    }
+                }
+
+                Assert.True(
+                    duplicates.Count == 0,
+                    $"{fileName} contém chaves duplicadas: {string.Join(", ", duplicates)}");
+            }
+
+            var previousCulture = CultureInfo.CurrentUICulture;
+            try
+            {
+                CultureInfo.CurrentUICulture = new CultureInfo("en-US");
+                Assert.Equal("Stopwatch", L.Ui("Cronômetro"));
+                Assert.Equal("Counter", L.Ui("Contador"));
+                Assert.Equal("Next", L.Ui("Próxima"));
+                Assert.Equal("Previous", L.Ui("Anterior"));
+            }
+            finally
+            {
+                CultureInfo.CurrentUICulture = previousCulture;
+            }
+        }
+
         private static string FindCommandPcDirectory()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);

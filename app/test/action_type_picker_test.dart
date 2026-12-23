@@ -1,8 +1,11 @@
+import 'dart:ui' show CheckedState;
+
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/action_type_picker_dialog.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -363,5 +366,96 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'mobile viewports with soft keyboard insets render without overflow and disable search autofocus on Android',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        try {
+          for (final scenario in const [
+            (size: Size(360, 640), keyboard: 300.0),
+            (size: Size(640, 360), keyboard: 200.0),
+          ]) {
+            tester.view.physicalSize = scenario.size;
+            tester.view.devicePixelRatio = 1.0;
+            tester.view.viewInsets = FakeViewPadding(bottom: scenario.keyboard);
+
+            await tester.pumpWidget(
+              _wrap(
+                ActionPicker(
+                  initial: DeckAction(type: 'media', parameters: const {}),
+                  onChanged: (_) {},
+                  remote: false,
+                  suggestLabel: (_) {},
+                  suggestIcon: (_) {},
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            await tester.tap(find.byKey(ActionPicker.typePickerKey));
+            await tester.pumpAndSettle();
+
+            expect(tester.takeException(), isNull);
+            expect(find.byType(ActionTypePickerDialog), findsOneWidget);
+            final searchField = tester.widget<TextField>(
+              find.descendant(
+                of: find.byKey(ActionTypePickerDialog.searchFieldKey),
+                matching: find.byType(TextField),
+              ),
+            );
+            expect(searchField.autofocus, isFalse);
+
+            await tester.tap(find.text(tr('Fechar')));
+            await tester.pumpAndSettle();
+          }
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+          tester.view.resetViewInsets();
+        }
+      },
+    );
+
+    testWidgets(
+      'current action type exposes checked semantics in ActionTypePickerDialog',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            _wrap(
+              ActionPicker(
+                initial: DeckAction(type: 'media', parameters: const {}),
+                onChanged: (_) {},
+                remote: false,
+                suggestLabel: (_) {},
+                suggestIcon: (_) {},
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byKey(ActionPicker.typePickerKey));
+          await tester.pumpAndSettle();
+
+          await tester.enterText(
+            find.byKey(ActionTypePickerDialog.searchFieldKey),
+            'midia',
+          );
+          await tester.pumpAndSettle();
+
+          final currentItem = find.ancestor(
+            of: find.text(tr('Mídia')),
+            matching: find.byType(ListTile),
+          );
+          expect(currentItem, findsOneWidget);
+          final node = tester.getSemantics(currentItem);
+          expect(node.flagsCollection.isChecked, CheckedState.isTrue);
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
   });
 }

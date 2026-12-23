@@ -71,13 +71,18 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final PageController _pageController = PageController();
   final ValueNotifier<AndroidShortcutRequest?> _shortcutRequestNotifier =
       ValueNotifier<AndroidShortcutRequest?>(null);
+  final ValueNotifier<int> _selectedIndexNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<bool> _showRoutineBindingPromptNotifier =
+      ValueNotifier<bool>(false);
   PcOverviewController? _ownedOverviewController;
-  int selectedIndex = 0;
+  late final ReadonlySignal<bool> _isAuthError;
+  late final ReadonlySignal<bool> _isCertMismatch;
+  SystemUiMode? _lastSystemUiMode;
   bool _isForeground = true;
   bool _isCurrentRoute = true;
   bool _hardwareVolumeInterceptEnabled = false;
-  bool _showRoutineBindingPrompt = false;
   void Function()? _deckOnlyCleanup;
+  void Function()? _systemUiModeCleanup;
   void Function()? _ringDialogCleanup;
   bool _ringDialogOpen = false;
   StreamSubscription<AndroidShortcutRequest>? _shortcutSub;
@@ -86,6 +91,9 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   static const int _audioTabIndex = 3;
   static const int _hardwareVolumeStep = 5;
+
+  int get selectedIndex => _selectedIndexNotifier.value;
+  set selectedIndex(int value) => _selectedIndexNotifier.value = value;
 
   PcOverviewController get overviewController =>
       widget.overviewController ?? _ownedOverviewController!;
@@ -106,6 +114,15 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
         clientOverride: widget.client,
       );
     }
+    _isAuthError = computed(() {
+      final err = controller.error.value ?? '';
+      return err.contains('401') || err.contains('403');
+    });
+    _isCertMismatch = computed(() {
+      final err = controller.error.value ?? '';
+      return (overviewController.signalR?.isCertMismatch.value == true) ||
+          isTlsCertificateMismatchError(err);
+    });
     if (!kIsWeb) {
       WidgetsBinding.instance.addObserver(this);
       _hardwareVolumeService.setVolumeKeyHandler(_handleHardwareVolumeKey);
@@ -119,6 +136,17 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _syncHardwareVolumeIntercept(deckOnly: deckOnly);
       });
     });
+    if (!kIsWeb) {
+      _systemUiModeCleanup = effect(() {
+        if (_isAuthError.value) return;
+        final nextMode = controller.isFullscreen.value
+            ? SystemUiMode.immersiveSticky
+            : SystemUiMode.edgeToEdge;
+        if (_lastSystemUiMode == nextMode) return;
+        _lastSystemUiMode = nextMode;
+        unawaited(SystemChrome.setEnabledSystemUIMode(nextMode));
+      });
+    }
     // No web o foco é configurar o deck; não precisa do polling de mixer.
     if (!kIsWeb) {
       if (_ownsController) controller.startPolling();
@@ -315,12 +343,10 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_pageController.hasClients) {
       _pageController.jumpToPage(1);
     }
-    setState(() {
-      selectedIndex = 1;
-      if (promptRoutineBinding) {
-        _showRoutineBindingPrompt = true;
-      }
-    });
+    _selectedIndexNotifier.value = 1;
+    if (promptRoutineBinding) {
+      _showRoutineBindingPromptNotifier.value = true;
+    }
     _syncHardwareVolumeIntercept();
   }
 
@@ -347,7 +373,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
           }
         });
       }
-      setState(() => selectedIndex = targetIndex);
+      _selectedIndexNotifier.value = targetIndex;
       _syncHardwareVolumeIntercept();
     }
     _shortcutRequestNotifier.value =
@@ -367,7 +393,10 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _sharePushSub?.cancel();
     _shortcutSub?.cancel();
     _shortcutRequestNotifier.dispose();
+    _selectedIndexNotifier.dispose();
+    _showRoutineBindingPromptNotifier.dispose();
     _deckOnlyCleanup?.call();
+    _systemUiModeCleanup?.call();
     _ringDialogCleanup?.call();
     if (_ownsController) controller.dispose();
     _ownedOverviewController?.dispose();
@@ -386,17 +415,12 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     final pageBody = Watch((context) {
       final deckOnly = ThemeController.instance.deckOnly.value;
-      final isAudioLoading = controller.isLoading.value &&
-          controller.outputs.value.isEmpty &&
-          controller.inputs.value.isEmpty;
-      final err = controller.error.value ?? '';
-      final isCertMismatch =
-          (overviewController.signalR?.isCertMismatch.value == true) ||
-          isTlsCertificateMismatchError(err);
+      final isAuthError = _isAuthError.value;
+      final isCertMismatch = _isCertMismatch.value;
+      final isFullscreen = controller.isFullscreen.value;
       // 401/403 = pareamento invalido: retry so falha de novo. Oferece voltar
       // ao pareamento pra nao prender o usuario nesta tela. Outros erros (PC
       // desligado) nao bloqueiam: o deck abre com o ultimo perfil salvo.
-      final isAuthError = err.contains('401') || err.contains('403');
       if (isAuthError) {
         return Center(
           child: Padding(
@@ -423,87 +447,60 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
         );
       }
 
-      // Toggle System UI based on fullscreen state
-      if (controller.isFullscreen.value) {
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-      } else {
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-      }
-
       final Widget content = deckOnly
           ? StreamDeckPage(
               onToggleFullscreen: controller.toggleFullscreen,
-              isFullscreen: controller.isFullscreen.value,
+              isFullscreen: isFullscreen,
               guardService: widget.guardService,
               shortcutRequestNotifier: _shortcutRequestNotifier,
             )
           : PageView(
               controller: _pageController,
               onPageChanged: (index) {
-                setState(() {
-                  selectedIndex = index;
-                });
+                _selectedIndexNotifier.value = index;
                 _syncHardwareVolumeIntercept();
               },
               children: [
                 StatusPage(
                   controller: overviewController,
-                  isFullscreen: controller.isFullscreen.value,
+                  isFullscreen: isFullscreen,
                   onToggleFullscreen: controller.toggleFullscreen,
                   shortcutRequestNotifier: _shortcutRequestNotifier,
                   guardService: widget.guardService,
                   onOpenActionsTab: _openActionsTab,
                 ),
-                ActionsPage(
-                  controller: overviewController,
-                  isFullscreen: controller.isFullscreen.value,
-                  onToggleFullscreen: controller.toggleFullscreen,
-                  guardService: widget.guardService,
-                  showRoutineBindingPrompt: _showRoutineBindingPrompt,
-                  onRoutineBindingPromptHandled: () {
-                    if (_showRoutineBindingPrompt && mounted) {
-                      setState(() => _showRoutineBindingPrompt = false);
-                    }
+                ValueListenableBuilder<bool>(
+                  valueListenable: _showRoutineBindingPromptNotifier,
+                  builder: (context, showRoutineBindingPrompt, _) {
+                    return ActionsPage(
+                      controller: overviewController,
+                      isFullscreen: isFullscreen,
+                      onToggleFullscreen: controller.toggleFullscreen,
+                      guardService: widget.guardService,
+                      showRoutineBindingPrompt: showRoutineBindingPrompt,
+                      onRoutineBindingPromptHandled: () {
+                        if (_showRoutineBindingPromptNotifier.value &&
+                            mounted) {
+                          _showRoutineBindingPromptNotifier.value = false;
+                        }
+                      },
+                      shortcutRequestNotifier: _shortcutRequestNotifier,
+                    );
                   },
-                  shortcutRequestNotifier: _shortcutRequestNotifier,
                 ),
                 StreamDeckPage(
                   onToggleFullscreen: controller.toggleFullscreen,
-                  isFullscreen: controller.isFullscreen.value,
+                  isFullscreen: isFullscreen,
                   guardService: widget.guardService,
                   shortcutRequestNotifier: _shortcutRequestNotifier,
                 ),
-                Column(
-                  children: [
-                    if (err.isNotEmpty && !isCertMismatch)
-                      MaterialBanner(
-                        leading: const Icon(Icons.wifi_off),
-                        content: Text(
-                          tr(
-                            'O PC não respondeu. Confira se o Command está aberto nele.',
-                          ),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: controller.refreshAudio,
-                            child: Text(tr('Tentar novamente')),
-                          ),
-                        ],
-                      ),
-                    Expanded(
-                      child: isAudioLoading
-                          ? const Center(child: CircularProgressIndicator())
-                          : AudioPage(
-                              controller: controller,
-                              isFullscreen: controller.isFullscreen.value,
-                              onToggleFullscreen: controller.toggleFullscreen,
-                            ),
-                    ),
-                  ],
+                _HomeAudioTab(
+                  controller: controller,
+                  isCertMismatch: _isCertMismatch,
                 ),
                 ActivityPage(
                   controller: overviewController,
-                  isFullscreen: controller.isFullscreen.value,
+                  isFullscreen: isFullscreen,
                   onToggleFullscreen: controller.toggleFullscreen,
                 ),
               ],
@@ -515,26 +512,32 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
         children: [
           SafeArea(
             bottom: false,
-            child: MaterialBanner(
-              key: const Key('tls_cert_mismatch_banner'),
-              leading: Icon(
-                Icons.gpp_maybe_outlined,
-                color: Theme.of(context).colorScheme.error,
+            child: AccessibleStatusRegion(
+              announcement: tr(
+                'O certificado TLS do PC mudou e não corresponde ao pareamento salvo.\nRefaça o pareamento pelo QR.',
               ),
-              content: Text(
-                tr(
-                  'O certificado TLS do PC mudou e não corresponde ao pareamento salvo.\nRefaça o pareamento pelo QR.',
+              assertiveness: Assertiveness.assertive,
+              child: MaterialBanner(
+                key: const Key('tls_cert_mismatch_banner'),
+                leading: Icon(
+                  Icons.gpp_maybe_outlined,
+                  color: Theme.of(context).colorScheme.error,
                 ),
+                content: Text(
+                  tr(
+                    'O certificado TLS do PC mudou e não corresponde ao pareamento salvo.\nRefaça o pareamento pelo QR.',
+                  ),
+                ),
+                actions: [
+                  TextButton.icon(
+                    key: const Key('btn_repair_tls_mismatch'),
+                    onPressed: () =>
+                        Navigator.of(context).pushReplacementNamed('/config'),
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: Text(tr('Refazer pareamento')),
+                  ),
+                ],
               ),
-              actions: [
-                TextButton.icon(
-                  key: const Key('btn_repair_tls_mismatch'),
-                  onPressed: () =>
-                      Navigator.of(context).pushReplacementNamed('/config'),
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: Text(tr('Refazer pareamento')),
-                ),
-              ],
             ),
           ),
           Expanded(child: content),
@@ -542,45 +545,99 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
     });
 
-    final bottomNavigation = Watch((context) {
-      if (controller.isFullscreen.value ||
-          ThemeController.instance.deckOnly.value) {
-        return const SizedBox.shrink();
-      }
-      return BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
-        items: <BottomNavigationBarItem>[
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.home_outlined),
-            activeIcon: const Icon(Icons.home),
-            label: tr('Início'),
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.bolt_outlined),
-            activeIcon: const Icon(Icons.bolt),
-            label: tr('Ações'),
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.grid_view),
-            activeIcon: Icon(Icons.grid_view_rounded),
-            label: 'Deck',
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.volume_up_outlined),
-            activeIcon: const Icon(Icons.volume_up),
-            label: tr('Áudio'),
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.timeline_outlined),
-            activeIcon: const Icon(Icons.timeline),
-            label: tr('Atividade'),
+    return _HomeChromeLayout(
+      controller: controller,
+      selectedIndexNotifier: _selectedIndexNotifier,
+      onSelectTab: _goToTab,
+      pageBody: pageBody,
+    );
+  }
+
+  void _goToTab(int index) {
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+    );
+    _selectedIndexNotifier.value = index;
+    _syncHardwareVolumeIntercept();
+  }
+}
+
+class _HomeAudioTab extends StatelessWidget {
+  const _HomeAudioTab({
+    required this.controller,
+    required this.isCertMismatch,
+  });
+
+  final HomeController controller;
+  final ReadonlySignal<bool> isCertMismatch;
+
+  @override
+  Widget build(BuildContext context) {
+    return Watch((context) {
+      final isAudioLoading = controller.isLoading.value &&
+          controller.outputs.value.isEmpty &&
+          controller.inputs.value.isEmpty;
+      final err = controller.error.value ?? '';
+      final certMismatch = isCertMismatch.value;
+      final isFullscreen = controller.isFullscreen.value;
+      return Column(
+        children: [
+          if (err.isNotEmpty && !certMismatch)
+            AccessibleStatusRegion(
+              announcement: tr(
+                'O PC não respondeu. Confira se o Command está aberto nele.',
+              ),
+              assertiveness: Assertiveness.polite,
+              child: MaterialBanner(
+                leading: const Icon(Icons.wifi_off),
+                content: Text(
+                  tr(
+                    'O PC não respondeu. Confira se o Command está aberto nele.',
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: controller.refreshAudio,
+                    child: Text(tr('Tentar novamente')),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: isAudioLoading
+                ? SectionStateView(
+                    kind: SectionStateKind.loading,
+                    title: tr('Carregando mixer de áudio...'),
+                  )
+                : AudioPage(
+                    controller: controller,
+                    isFullscreen: isFullscreen,
+                    onToggleFullscreen: controller.toggleFullscreen,
+                  ),
           ),
         ],
-        currentIndex: selectedIndex,
-        onTap: _goToTab,
       );
     });
+  }
+}
 
+class _HomeChromeLayout extends StatelessWidget {
+  const _HomeChromeLayout({
+    required this.controller,
+    required this.selectedIndexNotifier,
+    required this.onSelectTab,
+    required this.pageBody,
+  });
+
+  final HomeController controller;
+  final ValueNotifier<int> selectedIndexNotifier;
+  final ValueChanged<int> onSelectTab;
+  final Widget pageBody;
+
+  @override
+  Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final compactLandscape = size.width > size.height && size.height < 600;
     return Scaffold(
@@ -592,57 +649,96 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       ThemeController.instance.deckOnly.value) {
                     return const SizedBox.shrink();
                   }
-                  return SafeArea(
-                    right: false,
-                    child: NavigationRail(
-                      selectedIndex: selectedIndex,
-                      onDestinationSelected: _goToTab,
-                      labelType: NavigationRailLabelType.all,
-                      destinations: [
-                        NavigationRailDestination(
-                          icon: const Icon(Icons.home_outlined),
-                          selectedIcon: const Icon(Icons.home),
-                          label: Text(tr('Início')),
+                  return ValueListenableBuilder<int>(
+                    valueListenable: selectedIndexNotifier,
+                    builder: (context, selectedIndex, _) {
+                      return SafeArea(
+                        right: false,
+                        child: NavigationRail(
+                          selectedIndex: selectedIndex,
+                          onDestinationSelected: onSelectTab,
+                          labelType: NavigationRailLabelType.all,
+                          destinations: [
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.home_outlined),
+                              selectedIcon: const Icon(Icons.home),
+                              label: Text(tr('Início')),
+                            ),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.bolt_outlined),
+                              selectedIcon: const Icon(Icons.bolt),
+                              label: Text(tr('Ações')),
+                            ),
+                            const NavigationRailDestination(
+                              icon: Icon(Icons.grid_view),
+                              selectedIcon: Icon(Icons.grid_view_rounded),
+                              label: Text('Deck'),
+                            ),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.volume_up_outlined),
+                              selectedIcon: const Icon(Icons.volume_up),
+                              label: Text(tr('Áudio')),
+                            ),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.timeline_outlined),
+                              selectedIcon: const Icon(Icons.timeline),
+                              label: Text(tr('Atividade')),
+                            ),
+                          ],
                         ),
-                        NavigationRailDestination(
-                          icon: const Icon(Icons.bolt_outlined),
-                          selectedIcon: const Icon(Icons.bolt),
-                          label: Text(tr('Ações')),
-                        ),
-                        const NavigationRailDestination(
-                          icon: Icon(Icons.grid_view),
-                          selectedIcon: Icon(Icons.grid_view_rounded),
-                          label: Text('Deck'),
-                        ),
-                        NavigationRailDestination(
-                          icon: const Icon(Icons.volume_up_outlined),
-                          selectedIcon: const Icon(Icons.volume_up),
-                          label: Text(tr('Áudio')),
-                        ),
-                        NavigationRailDestination(
-                          icon: const Icon(Icons.timeline_outlined),
-                          selectedIcon: const Icon(Icons.timeline),
-                          label: Text(tr('Atividade')),
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   );
                 }),
                 Expanded(child: pageBody),
               ],
             )
           : pageBody,
-      bottomNavigationBar: compactLandscape ? null : bottomNavigation,
+      bottomNavigationBar: compactLandscape
+          ? null
+          : Watch((context) {
+              if (controller.isFullscreen.value ||
+                  ThemeController.instance.deckOnly.value) {
+                return const SizedBox.shrink();
+              }
+              return ValueListenableBuilder<int>(
+                valueListenable: selectedIndexNotifier,
+                builder: (context, selectedIndex, _) {
+                  return BottomNavigationBar(
+                    type: BottomNavigationBarType.fixed,
+                    items: <BottomNavigationBarItem>[
+                      BottomNavigationBarItem(
+                        icon: const Icon(Icons.home_outlined),
+                        activeIcon: const Icon(Icons.home),
+                        label: tr('Início'),
+                      ),
+                      BottomNavigationBarItem(
+                        icon: const Icon(Icons.bolt_outlined),
+                        activeIcon: const Icon(Icons.bolt),
+                        label: tr('Ações'),
+                      ),
+                      const BottomNavigationBarItem(
+                        icon: Icon(Icons.grid_view),
+                        activeIcon: Icon(Icons.grid_view_rounded),
+                        label: 'Deck',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: const Icon(Icons.volume_up_outlined),
+                        activeIcon: const Icon(Icons.volume_up),
+                        label: tr('Áudio'),
+                      ),
+                      BottomNavigationBarItem(
+                        icon: const Icon(Icons.timeline_outlined),
+                        activeIcon: const Icon(Icons.timeline),
+                        label: tr('Atividade'),
+                      ),
+                    ],
+                    currentIndex: selectedIndex,
+                    onTap: onSelectTab,
+                  );
+                },
+              );
+            }),
     );
-  }
-
-  void _goToTab(int index) {
-    _pageController.animateToPage(
-      index,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-    );
-    setState(() => selectedIndex = index);
-    _syncHardwareVolumeIntercept();
   }
 }

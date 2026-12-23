@@ -239,19 +239,14 @@ class _MultiplierSliderSection extends StatelessWidget {
                   ),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  valueText,
-                  style: cmd.telemetryStyle.copyWith(
-                    color: scheme.primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
+              AccessibleBadge(
+                label: valueText,
+                tintColor: scheme.primary,
+                usePrimaryToken: true,
+                surfaceColor: cmd.surface,
+                textStyle: cmd.telemetryStyle.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
             ],

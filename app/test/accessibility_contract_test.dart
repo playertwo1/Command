@@ -21,7 +21,7 @@ void main() {
     String widgetName, {
     Set<String> ignoredConstructors = const {},
   }) sync* {
-    final pattern = RegExp('\\b$widgetName(?:\\.(\\w+))?\\s*\\(');
+    final pattern = RegExp('\\b$widgetName(?:<[^>]+>)?(?:\\.(\\w+))?\\s*\\(');
     for (final match in pattern.allMatches(source)) {
       final ctor = match.group(1);
       if (ctor != null && ignoredConstructors.contains(ctor)) continue;
@@ -72,10 +72,75 @@ void main() {
   final minimumSizeSquarePattern = RegExp(
     r'\bminimumSize\s*:\s*(?:const\s+)?Size\.square\s*\(\s*([0-9]+(?:\.[0-9]+)?)\s*,?\s*\)',
   );
+  final hasNonEmptySemanticsLabel =
+      RegExp(r'\bsemanticsLabel\s*:\s*(?!null\b|""|\x27\x27)');
+  final hasStrokeWidth = RegExp(r'\bstrokeWidth\s*:');
   final bareFullBodyLoaderPattern = RegExp(
     r'\bbody\s*:\s*[^,;]*?\bCenter\s*\(\s*child\s*:\s*(?:const\s+)?CircularProgressIndicator\s*\(\s*\)\s*\)',
     dotAll: true,
   );
+
+  List<String> findUnlabeledRawDropdownFormFields(
+    String source,
+    String filePath,
+  ) {
+    final normalizedPath = filePath.replaceAll(r'\', '/');
+    if (normalizedPath.endsWith('labeled_dropdown_form_field.dart')) {
+      return const [];
+    }
+    final violations = <String>[];
+    for (final call in findWidgetCalls(source, 'DropdownButtonFormField')) {
+      if (!hasNonEmptyLabelText.hasMatch(call.snippet)) {
+        violations.add(
+          '$filePath:${call.line} raw DropdownButtonFormField missing labelText',
+        );
+      }
+    }
+    return violations;
+  }
+
+  List<String> findRawInkWells(String source, String filePath) {
+    final normalizedPath = filePath.replaceAll(r'\', '/');
+    if (normalizedPath.endsWith('lib/core/ui/accessible_surface.dart')) {
+      return const [];
+    }
+    final violations = <String>[];
+    for (final call in findWidgetCalls(source, 'InkWell')) {
+      violations.add(
+        '$filePath:${call.line} raw InkWell (use AccessibleSurface)',
+      );
+    }
+    return violations;
+  }
+
+  /// Flags bare [CircularProgressIndicator] calls outside shared UI primitives
+  /// that omit [semanticsLabel] and are not compact decorative inline spinners
+  /// (e.g. inside buttons or badges with explicit [strokeWidth]).
+  List<String> findBareCircularProgressIndicators(
+    String source,
+    String filePath, {
+    Set<String> decorativeAllowlistSuffixes = const {
+      'lib/core/ui/molecules/section_state_view.dart',
+      'lib/core/ui/atoms/accessible_status_region.dart',
+      'lib/core/ui/atoms/accessible_badge.dart',
+      'lib/core/ui/molecules/blocking_progress_dialog.dart',
+      'lib/src/desktop_stream/desktop_live_stream_viewer.dart',
+    },
+  }) {
+    final normalizedPath = filePath.replaceAll(r'\', '/');
+    if (decorativeAllowlistSuffixes.any(normalizedPath.endsWith)) {
+      return const [];
+    }
+    final violations = <String>[];
+    for (final call in findWidgetCalls(source, 'CircularProgressIndicator')) {
+      if (hasNonEmptySemanticsLabel.hasMatch(call.snippet)) continue;
+      if (hasStrokeWidth.hasMatch(call.snippet)) continue;
+      violations.add(
+        '$filePath:${call.line} bare CircularProgressIndicator missing semanticsLabel (use SectionStateView or AccessibleStatusRegion)',
+      );
+    }
+    return violations;
+  }
 
   List<String> findUnlabeledRawTextFields(String source, String filePath) {
     final normalizedPath = filePath.replaceAll(r'\', '/');
@@ -550,6 +615,46 @@ Widget build() {
   );
 
   test(
+    'every raw DropdownButtonFormField in lib/ outside labeled_dropdown_form_field.dart specifies a non-empty labelText',
+    () {
+      final violations = <String>[];
+      for (final file in libDartFiles()) {
+        final source = file.readAsStringSync();
+        violations.addAll(
+          findUnlabeledRawDropdownFormFields(source, file.path),
+        );
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    },
+  );
+
+  test(
+    'no file in lib/ outside accessible_surface.dart uses raw InkWell',
+    () {
+      final violations = <String>[];
+      for (final file in libDartFiles()) {
+        final source = file.readAsStringSync();
+        violations.addAll(findRawInkWells(source, file.path));
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    },
+  );
+
+  test(
+    'no file in lib/ outside shared UI primitives uses a bare CircularProgressIndicator without semanticsLabel',
+    () {
+      final violations = <String>[];
+      for (final file in libDartFiles()) {
+        final source = file.readAsStringSync();
+        violations.addAll(
+          findBareCircularProgressIndicators(source, file.path),
+        );
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    },
+  );
+
+  test(
     'contract detectors reject synthetic unlabeled TextField, undersized target, and bare body loader',
     () {
       const syntheticUnlabeledField = '''
@@ -754,6 +859,106 @@ Widget build(BuildContext context) {
       );
       expect(
         findBareFullBodyLoaders(syntheticAccessibleLoader, 'synthetic.dart'),
+        isEmpty,
+      );
+
+      const syntheticUnlabeledDropdown = '''
+Widget build(BuildContext context) {
+  return DropdownButtonFormField<String>(
+    value: 'a',
+    decoration: const InputDecoration(isDense: true),
+    items: const [],
+    onChanged: (_) {},
+  );
+}
+''';
+      const syntheticLabeledDropdown = '''
+Widget build(BuildContext context) {
+  return DropdownButtonFormField<String>(
+    value: 'a',
+    decoration: const InputDecoration(labelText: 'Target device'),
+    items: const [],
+    onChanged: (_) {},
+  );
+}
+''';
+      expect(
+        findUnlabeledRawDropdownFormFields(
+          syntheticUnlabeledDropdown,
+          'synthetic.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findUnlabeledRawDropdownFormFields(
+          syntheticLabeledDropdown,
+          'synthetic.dart',
+        ),
+        isEmpty,
+      );
+
+      const syntheticRawInkWell = '''
+Widget build(BuildContext context) {
+  return InkWell(
+    onTap: () {},
+    child: const Text('Open'),
+  );
+}
+''';
+      expect(
+        findRawInkWells(syntheticRawInkWell, 'lib/src/sample.dart'),
+        hasLength(1),
+      );
+      expect(
+        findRawInkWells(
+          syntheticRawInkWell,
+          'lib/core/ui/accessible_surface.dart',
+        ),
+        isEmpty,
+      );
+
+      const syntheticNestedBareLoader = '''
+Widget build(BuildContext context) {
+  return const Expanded(
+    child: Center(child: CircularProgressIndicator()),
+  );
+}
+''';
+      const syntheticLabeledLoader = '''
+Widget build(BuildContext context) {
+  return const Center(
+    child: CircularProgressIndicator(semanticsLabel: 'Loading'),
+  );
+}
+''';
+      const syntheticInlineButtonSpinner = '''
+Widget build(BuildContext context) {
+  return const SizedBox(
+    width: 16,
+    height: 16,
+    child: CircularProgressIndicator(strokeWidth: 2),
+  );
+}
+''';
+      expect(
+        findBareCircularProgressIndicators(
+          syntheticNestedBareLoader,
+          'lib/src/sample.dart',
+        ),
+        hasLength(1),
+      );
+      expect(
+        findBareCircularProgressIndicators(
+          syntheticLabeledLoader,
+          'lib/src/sample.dart',
+        ),
+        isEmpty,
+      );
+      expect(
+        findBareCircularProgressIndicators(
+          syntheticInlineButtonSpinner,
+          'lib/src/sample.dart',
+        ),
         isEmpty,
       );
     },

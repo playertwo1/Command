@@ -1,5 +1,35 @@
 /// Telas sem tradução até 2026-12-12: rotinas, energia, transferências, status, trackpad e Deck.
 const Map<String, String> enScreens = {
+  'Não foi possível carregar os celulares pareados.':
+      'Could not load paired phones.',
+  'Escolher pasta compartilhada': 'Choose shared folder',
+  'Carregando pasta...': 'Loading folder...',
+  'Excluir snapshot?': 'Delete snapshot?',
+  '{kind} · {date} · {size}': '{kind} · {date} · {size}',
+  'Este snapshot está fixado e deixará de ser protegido.':
+      'This snapshot is pinned and will no longer be protected.',
+  'Snapshot excluído com sucesso.': 'Snapshot deleted successfully.',
+  'Reverter para o ponto de segurança?': 'Revert to safety point?',
+  'As configurações atuais do PC serão substituídas pelo último ponto de segurança salvo.':
+      'Current PC settings will be replaced with the latest saved safety point.',
+  'Carregando backups locais...': 'Loading local backups...',
+  'Não foi possível carregar os backups locais':
+      'Could not load local backups',
+  'Atualizando backups locais...': 'Updating local backups...',
+  'Backups e Restauração': 'Backups & Restore',
+  'Backups Locais Agendados': 'Scheduled Local Backups',
+  'Agendamento automático, retenção e pontos de segurança no PC':
+      'Automatic scheduling, retention, and safety points on the PC',
+  'Carregando aplicativos...': 'Loading apps...',
+  'Buscar PCs na rede': 'Scan for PCs on network',
+  'Buscando PCs na rede...': 'Scanning for PCs on network...',
+  'Snapshots automáticos e restauração segura no PC':
+      'Automatic snapshots and safe restore on the PC',
+  'Verificando atualizações...': 'Checking for updates...',
+  'Pesquisando servidor...': 'Searching for server...',
+  'Carregando arquivos...': 'Loading files...',
+  'Carregando mixer de áudio...': 'Loading audio mixer...',
+  'Carregando...': 'Loading...',
   'Tela ao Vivo': 'Live Screen',
   'Qualidade do Stream': 'Stream Quality',
   'Tela Cheia com Toque': 'Full Screen with Touch',

@@ -221,76 +221,83 @@ class DeckErrorBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final message = offline
+        ? tr('PC desconectado. Mostrando o último deck salvo neste aparelho.')
+        : tr(
+            'O PC não respondeu e este aparelho ainda não tem um deck dele salvo. '
+            'Confira se o Command está aberto nele e na mesma rede.',
+          );
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
-        child: Card(
-          key: const ValueKey('deck_error_banner'),
-          color: colors.errorContainer,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(
-              color: colors.error.withValues(alpha: 0.35),
+        child: AccessibleStatusRegion(
+          announcement: message,
+          assertiveness: Assertiveness.assertive,
+          child: Card(
+            key: const ValueKey('deck_error_banner'),
+            color: colors.errorContainer,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(
+                color: colors.error.withValues(alpha: 0.35),
+              ),
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Icon(
-                        Icons.wifi_off,
-                        color: colors.error,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        offline
-                            ? tr('PC desconectado. Mostrando o último deck salvo neste aparelho.')
-                            : tr('O PC não respondeu e este aparelho ainda não tem um deck dele salvo. '
-                                'Confira se o Command está aberto nele e na mesma rede.'),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onErrorContainer,
-                          height: 1.35,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          Icons.wifi_off,
+                          color: colors.error,
+                          size: 20,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: onTroubleshoot,
-                      style: TextButton.styleFrom(
-                        foregroundColor: colors.onErrorContainer,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          message,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onErrorContainer,
+                            height: 1.35,
+                          ),
+                        ),
                       ),
-                      child: Text(tr('Diagnosticar')),
-                    ),
-                    FilledButton.tonalIcon(
-                      onPressed: onRefresh,
-                      style: FilledButton.styleFrom(
-                        backgroundColor:
-                            colors.onErrorContainer.withValues(alpha: 0.16),
-                        foregroundColor: colors.onErrorContainer,
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: onTroubleshoot,
+                        style: TextButton.styleFrom(
+                          foregroundColor: colors.onErrorContainer,
+                        ),
+                        child: Text(tr('Diagnosticar')),
                       ),
-                      icon: const Icon(Icons.refresh, size: 18),
-                      label: Text(tr('Atualizar')),
-                    ),
-                  ],
-                ),
-              ],
+                      FilledButton.tonalIcon(
+                        onPressed: onRefresh,
+                        style: FilledButton.styleFrom(
+                          backgroundColor:
+                              colors.onErrorContainer.withValues(alpha: 0.16),
+                          foregroundColor: colors.onErrorContainer,
+                        ),
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: Text(tr('Atualizar')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -392,24 +399,30 @@ class DeckEditModeBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final label = savingDrag
+        ? tr('Salvando…')
+        : tr('Modo de edição: toque num botão para editar');
     return Center(
-      child: Material(
-        color: scheme.primary,
-        borderRadius: const BorderRadius.vertical(
-          bottom: Radius.circular(8),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 4,
+      child: AccessibleStatusRegion(
+        announcement: label,
+        assertiveness: Assertiveness.polite,
+        announceOnMount: false,
+        child: Material(
+          color: scheme.primary,
+          borderRadius: const BorderRadius.vertical(
+            bottom: Radius.circular(8),
           ),
-          child: Text(
-            savingDrag
-                ? tr('Salvando…')
-                : tr('Modo de edição: toque num botão para editar'),
-            style: TextStyle(
-              fontSize: 12,
-              color: scheme.onPrimary,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 4,
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: scheme.onPrimary,
+              ),
             ),
           ),
         ),

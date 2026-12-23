@@ -7,6 +7,7 @@ import 'package:command/src/home/home_controller.dart';
 import 'package:command/src/home/home_page.dart';
 import 'package:command/src/services/signalr_service.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 
@@ -338,6 +339,67 @@ void main() {
         await tester.pump();
 
         expect(find.byKey(const Key('tls_cert_mismatch_banner')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'HomePage deduplicates SystemChrome.setEnabledSystemUIMode and marks TLS mismatch banner as live region',
+      (tester) async {
+        await GetIt.I.reset();
+        final client = FakeAudioCommandClient();
+        final signalR = SignalRService();
+        GetIt.I.registerSingleton<CommandClient>(client);
+        GetIt.I.registerSingleton<SignalRService>(signalR);
+        addTearDown(GetIt.I.reset);
+
+        final systemUiCalls = <String>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
+            systemUiCalls.add(call.arguments.toString());
+          }
+          return null;
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, null);
+        });
+
+        final controller = HomeController(client: client, signalR: signalR);
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HomePage(controller: controller, signalRService: signalR),
+          ),
+        );
+        await tester.pump();
+
+        expect(systemUiCalls, hasLength(1));
+
+        // Mutating audio outputs does not re-invoke SystemChrome
+        controller.outputs.value = [_device('out-1', 'Headset')];
+        await tester.pump();
+        controller.outputs.value = [_device('out-2', 'Speakers')];
+        await tester.pump();
+        expect(systemUiCalls, hasLength(1));
+
+        // Toggling fullscreen invokes SystemChrome once per actual transition
+        controller.toggleFullscreen();
+        await tester.pump();
+        expect(systemUiCalls, hasLength(2));
+
+        // TLS mismatch banner is wrapped in AccessibleStatusRegion (live region)
+        controller.error.value = 'CERTIFICATE_VERIFY_FAILED';
+        await tester.pump();
+        expect(find.byKey(const Key('tls_cert_mismatch_banner')), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('tls_cert_mismatch_banner')),
+            matching: find.byType(AccessibleStatusRegion),
+          ),
+          findsOneWidget,
+        );
       },
     );
   });

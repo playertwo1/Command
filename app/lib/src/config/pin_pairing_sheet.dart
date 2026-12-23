@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
 import 'package:command/src/config/control_pairing_credential.dart';
 import 'package:command/src/config/pairing_flow.dart';
 import 'package:command/src/connection/constants.dart';
 import 'package:command/src/services/mdns_discovery_service.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,6 +19,7 @@ Future<bool> showPinPairingSheet(
   int? initialHttpPort,
   String? pcName,
   List<DiscoveredCommandDevice> discoveredDevices = const [],
+  Future<List<DiscoveredCommandDevice>> Function()? discoverDevices,
   Future<void> Function()? onUpdated,
 }) async {
   final paired = await showModalBottomSheet<bool>(
@@ -28,6 +32,7 @@ Future<bool> showPinPairingSheet(
       initialHttpPort: initialHttpPort,
       pcName: pcName,
       discoveredDevices: discoveredDevices,
+      discoverDevices: discoverDevices,
       onUpdated: onUpdated,
     ),
   );
@@ -44,6 +49,7 @@ class PinPairingSheet extends StatefulWidget {
     this.initialHttpPort,
     this.pcName,
     this.discoveredDevices = const [],
+    this.discoverDevices,
     this.onUpdated,
   });
 
@@ -52,6 +58,7 @@ class PinPairingSheet extends StatefulWidget {
   final int? initialHttpPort;
   final String? pcName;
   final List<DiscoveredCommandDevice> discoveredDevices;
+  final Future<List<DiscoveredCommandDevice>> Function()? discoverDevices;
   final Future<void> Function()? onUpdated;
 
   @override
@@ -66,6 +73,9 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
 
   _PinPairingMode _mode = _PinPairingMode.pin;
   bool _submitting = false;
+  bool _discovering = false;
+  int _discoveryRequestId = 0;
+  late List<DiscoveredCommandDevice> _discoveredDevices;
   String? _errorText;
   late int _httpPort;
 
@@ -74,15 +84,47 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
     super.initState();
     _hostController = TextEditingController(text: widget.initialHost ?? '');
     _httpPort = widget.initialHttpPort ?? int.parse(Constants.defaultPort);
+    _discoveredDevices =
+        List<DiscoveredCommandDevice>.from(widget.discoveredDevices);
+    final hasInitialHost =
+        widget.initialHost != null && widget.initialHost!.trim().isNotEmpty;
+    final hasExplicitDiscoverer = widget.discoverDevices != null;
+    final isWidgetTestBinding =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    if (!hasInitialHost &&
+        _discoveredDevices.isEmpty &&
+        (hasExplicitDiscoverer || (!kIsWeb && !isWidgetTestBinding))) {
+      unawaited(_runDiscovery());
+    }
   }
 
   @override
   void dispose() {
+    _discoveryRequestId++;
     _hostController.dispose();
     _pinController.dispose();
     _checkCodeController.dispose();
     _uriController.dispose();
     super.dispose();
+  }
+
+  Future<void> _runDiscovery() async {
+    if (_discovering) return;
+    final requestId = ++_discoveryRequestId;
+    setState(() => _discovering = true);
+    try {
+      final discover = widget.discoverDevices ??
+          () => MdnsDiscoveryService().discoverDevices();
+      final devices = await discover();
+      if (!mounted || requestId != _discoveryRequestId) return;
+      setState(() {
+        _discoveredDevices = List<DiscoveredCommandDevice>.from(devices);
+        _discovering = false;
+      });
+    } catch (_) {
+      if (!mounted || requestId != _discoveryRequestId) return;
+      setState(() => _discovering = false);
+    }
   }
 
   ({String host, int httpsPort})? _parseHostAndHttpsPort(String raw) {
@@ -144,18 +186,25 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
       expectedCheckCode: checkCode.isEmpty ? null : checkCode,
     );
 
-    final ok = await widget.pairingFlow.pairWithPin(
+    final result = await widget.pairingFlow.pairWithPinDetailed(
       context,
       request,
       onUpdated: widget.onUpdated,
+      showErrorSnackBar: false,
     );
     if (!mounted) return;
-    if (ok) {
+    if (result.succeeded) {
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop(true);
       }
     } else {
-      setState(() => _submitting = false);
+      setState(() {
+        _submitting = false;
+        _errorText = result.errorMessage ??
+            tr(
+              'Não foi possível parear com o PIN. Verifique o IP e se o código ainda está ativo no PC.',
+            );
+      });
     }
   }
 
@@ -171,18 +220,25 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
       _errorText = null;
     });
 
-    final ok = await widget.pairingFlow.handleScannedQr(
+    final result = await widget.pairingFlow.handleScannedQrDetailed(
       context,
       rawUri,
       onUpdated: widget.onUpdated,
+      showErrorSnackBar: false,
     );
     if (!mounted) return;
-    if (ok) {
+    if (result.succeeded) {
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop(true);
       }
     } else {
-      setState(() => _submitting = false);
+      setState(() {
+        _submitting = false;
+        _errorText = result.errorMessage ??
+            tr(
+              'Não foi possível autorizar o controle remoto. O QR pode ter expirado ou o certificado não corresponde.',
+            );
+      });
     }
   }
 
@@ -196,10 +252,26 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
     });
   }
 
+  Widget _buildInlineErrorBanner() {
+    if (_errorText == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: StatusBanner(
+        key: const ValueKey('pin_sheet_error_banner'),
+        tone: StatusBannerTone.error,
+        icon: Icons.error_outline,
+        liveRegion: true,
+        announcement: _errorText!,
+        child: Text(_errorText!),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final canScanLan = widget.discoverDevices != null || !kIsWeb;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
@@ -208,11 +280,12 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              widget.pcName != null && widget.pcName!.isNotEmpty
+            AccessibleSectionHeader.sheet(
+              title: widget.pcName != null && widget.pcName!.isNotEmpty
                   ? tr('Parear {pc} sem câmera', {'pc': widget.pcName!})
                   : tr('Parear sem câmera'),
-              style: theme.textTheme.titleLarge?.copyWith(
+              headingLevel: 2,
+              titleStyle: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -225,7 +298,7 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             SegmentedButton<_PinPairingMode>(
               segments: [
                 ButtonSegment(
@@ -247,33 +320,91 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                         _errorText = null;
                       }),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             if (_mode == _PinPairingMode.pin) ...[
-              if (widget.discoveredDevices.isNotEmpty) ...[
-                Text(
-                  tr('PCs encontrados na rede:'),
-                  style: theme.textTheme.labelMedium,
+              if (_discoveredDevices.isNotEmpty || _discovering) ...[
+                AccessibleSectionHeader.section(
+                  title: tr('PCs encontrados na rede:'),
+                  headingLevel: 3,
+                  titleStyle: theme.textTheme.labelMedium,
+                  trailing: canScanLan
+                      ? AccessibleIconButton(
+                          key: const ValueKey('pin_sheet_rescan_button'),
+                          tooltip: tr('Buscar PCs na rede'),
+                          iconSize: 18,
+                          padding: const EdgeInsets.all(4),
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          icon: _discovering
+                              ? SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    semanticsLabel: tr('Buscando PCs na rede...'),
+                                  ),
+                                )
+                              : const Icon(Icons.refresh),
+                          onPressed: (_submitting || _discovering)
+                              ? null
+                              : _runDiscovery,
+                        )
+                      : null,
                 ),
+                if (_discovering) ...[
+                  const SizedBox(height: 6),
+                  AccessibleStatusRegion(
+                    announcement: tr('Buscando PCs na rede...'),
+                    assertiveness: Assertiveness.polite,
+                    child: Row(
+                      key: const ValueKey('pin_sheet_scanning_indicator'),
+                      children: [
+                        SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            semanticsLabel: tr('Buscando PCs na rede...'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            tr('Buscando PCs na rede...'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (_discoveredDevices.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final dev in _discoveredDevices)
+                        ActionChip(
+                          avatar: const Icon(Icons.computer, size: 16),
+                          label: Text('${dev.name} (${dev.ip})'),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _submitting
+                              ? null
+                              : () => setState(() {
+                                    _hostController.text = dev.ip;
+                                    _httpPort = dev.port;
+                                    _errorText = null;
+                                  }),
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final dev in widget.discoveredDevices)
-                      ActionChip(
-                        avatar: const Icon(Icons.computer, size: 16),
-                        label: Text('${dev.name} (${dev.ip})'),
-                        onPressed: _submitting
-                            ? null
-                            : () => setState(() {
-                                  _hostController.text = dev.ip;
-                                  _httpPort = dev.port;
-                                  _errorText = null;
-                                }),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
               ],
               TextField(
                 key: const ValueKey('pin_sheet_host_field'),
@@ -322,7 +453,8 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                   border: const OutlineInputBorder(),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              _buildInlineErrorBanner(),
               FilledButton.icon(
                 key: const ValueKey('pin_sheet_submit_button'),
                 onPressed: _submitting ? null : _submitPin,
@@ -335,7 +467,7 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                     : const Icon(Icons.lock_open),
                 label: Text(tr('Parear com PIN')),
                 style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
               ),
             ] else ...[
@@ -357,6 +489,7 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                 ),
               ),
               const SizedBox(height: 16),
+              _buildInlineErrorBanner(),
               FilledButton.icon(
                 key: const ValueKey('pin_sheet_submit_uri_button'),
                 onPressed: _submitting ? null : _submitPastedUri,
@@ -370,15 +503,6 @@ class _PinPairingSheetState extends State<PinPairingSheet> {
                 label: Text(tr('Parear com código')),
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
-            ],
-            if (_errorText != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _errorText!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
                 ),
               ),
             ],
