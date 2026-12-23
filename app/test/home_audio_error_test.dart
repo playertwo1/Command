@@ -39,7 +39,7 @@ class FakeAudioCommandClient extends CommandClient {
   }
 
   @override
-  Future<List<MediaSession>> getMediaSessions() async => [];
+  Future<List<MediaSession>> getMediaSessions({bool includeThumbnails = true}) async => [];
 
   @override
   Future<List<DeckProfile>> getProfiles() async => [];

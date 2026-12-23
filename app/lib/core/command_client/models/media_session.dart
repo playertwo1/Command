@@ -19,6 +19,9 @@ class MediaSession {
   @JsonKey(name: 'thumbnailBase64')
   final String? thumbnailBase64;
 
+  @JsonKey(name: 'hasThumbnail')
+  final bool hasThumbnail;
+
   @JsonKey(name: 'playbackStatus')
   final String? playbackStatus;
 
@@ -71,6 +74,7 @@ class MediaSession {
     this.artist,
     this.albumTitle,
     this.thumbnailBase64,
+    this.hasThumbnail = false,
     this.playbackStatus,
     this.canPlayPause = false,
     this.canGoNext = false,
@@ -100,6 +104,7 @@ class MediaSession {
     String? artist,
     String? albumTitle,
     String? thumbnailBase64,
+    bool? hasThumbnail,
     String? playbackStatus,
     bool? canPlayPause,
     bool? canGoNext,
@@ -121,6 +126,7 @@ class MediaSession {
         artist: artist ?? this.artist,
         albumTitle: albumTitle ?? this.albumTitle,
         thumbnailBase64: thumbnailBase64 ?? this.thumbnailBase64,
+        hasThumbnail: hasThumbnail ?? this.hasThumbnail,
         playbackStatus: playbackStatus ?? this.playbackStatus,
         canPlayPause: canPlayPause ?? this.canPlayPause,
         canGoNext: canGoNext ?? this.canGoNext,

@@ -322,6 +322,13 @@ class PcOverviewController extends ChangeNotifier {
           !pcs.any((pc) => pc.id == _targetPcId)) {
         _targetPcId = _currentPc?.id;
       }
+      final validIds = pcs.map((pc) => pc.id).toSet();
+      final staleIds = _targetClients.keys
+          .where((id) => !validIds.contains(id))
+          .toList();
+      for (final id in staleIds) {
+        _targetClients.remove(id)?.close();
+      }
       _notify();
     } catch (e) {
       debugPrint('[PcOverviewController] Failed to load saved PCs: $e');
@@ -990,6 +997,10 @@ class PcOverviewController extends ChangeNotifier {
     }
     _downloadCancelTokens.clear();
     _downloadProgress.clear();
+    for (final target in _targetClients.values) {
+      target.close();
+    }
+    _targetClients.clear();
     streamController.dispose();
     super.dispose();
   }

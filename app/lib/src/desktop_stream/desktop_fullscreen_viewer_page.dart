@@ -1,0 +1,811 @@
+import 'dart:async';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:command/core/core.dart';
+import 'desktop_fullscreen_overlays.dart';
+import 'desktop_stream_controller.dart';
+import 'desktop_stream_video_surface.dart';
+import 'live_screen_viewport_controller.dart';
+import '../home/friendly_pc_error.dart';
+import '../remote_input/keyboard_input_queue.dart';
+import '../remote_input/pointer_input_queue.dart';
+import '../remote_input/trackpad_gesture_controller.dart';
+import '../remote_input/trackpad_keyboard_panel.dart';
+import '../remote_input/trackpad_settings.dart';
+
+export 'desktop_fullscreen_overlays.dart' show DesktopFullScreenInteractionMode;
+
+class DesktopFullScreenViewerPage extends StatefulWidget {
+  final DesktopStreamController controller;
+  final String baseUrl;
+  final String? apiKey;
+  final CommandClient? client;
+  final List<DisplayInfo>? displays;
+  final String? selectedDisplayId;
+  final ValueChanged<DisplayInfo>? onSelectDisplay;
+  final TrackpadSettingsStore? settingsStore;
+
+  const DesktopFullScreenViewerPage({
+    super.key,
+    required this.controller,
+    required this.baseUrl,
+    this.apiKey,
+    this.client,
+    this.displays,
+    this.selectedDisplayId,
+    this.onSelectDisplay,
+    this.settingsStore,
+  });
+
+  @override
+  State<DesktopFullScreenViewerPage> createState() =>
+      _DesktopFullScreenViewerPageState();
+}
+
+class _DesktopFullScreenViewerPageState
+    extends State<DesktopFullScreenViewerPage>
+    with WidgetsBindingObserver {
+  final LiveScreenViewportController _viewportController =
+      LiveScreenViewportController();
+  late final KeyboardInputQueue _keyboardQueue;
+  late final TrackpadKeyboardController _keyboardController;
+  late final PointerInputQueue _pointerQueue;
+  late final TrackpadGestureController _gestureController;
+  late final TrackpadSettingsStore _settingsStore;
+
+  DesktopFullScreenInteractionMode _interactionMode =
+      DesktopFullScreenInteractionMode.touch;
+  String? _statusBannerMessage;
+  bool _statusBannerIsError = true;
+  bool _sessionStarted = false;
+  Future<void>? _sessionStartFuture;
+
+  Size? _lastContainerSize;
+  Orientation? _lastOrientation;
+
+  void _handleStreamChanged() {
+    final containerSize = _lastContainerSize;
+    if (containerSize == null) return;
+    _viewportController.syncLayout(
+      viewportSize: containerSize,
+      aspectRatio: widget.controller.aspectRatio,
+      orientation: _lastOrientation,
+      targetId: widget.baseUrl,
+      notify: true,
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    _keyboardQueue = KeyboardInputQueue(
+      onSendText: _dispatchTextInput,
+      onSendKey: _dispatchKeyInput,
+      onError: _handleKeyboardError,
+    );
+    _keyboardController = TrackpadKeyboardController(
+      isInputBlocked: () => false,
+      onSendKey: _sendKeyboardKey,
+      onEnqueueText: _enqueueKeyboardText,
+      onSendComposeText: _sendComposeText,
+      onResetQueue: _keyboardQueue.reset,
+    );
+    _pointerQueue = PointerInputQueue(
+      onSendMove: _dispatchMouseMove,
+      onSendScroll: _dispatchMouseScroll,
+      onError: _handlePointerError,
+    );
+    _gestureController = TrackpadGestureController(
+      onMouseMove: _enqueueMouseMove,
+      onMouseScroll: _enqueueMouseScroll,
+      onMouseClick: _sendRelativeMouseClick,
+      onDirectTap: _sendDirectMouseClick,
+      isInputBlocked: () => false,
+      getAspectRatio: () => widget.controller.aspectRatio,
+      viewportController: _viewportController,
+      initialDirectTouchMode: true,
+    );
+    _settingsStore = widget.settingsStore ?? const TrackpadSettingsStore();
+
+    widget.controller.addListener(_handleStreamChanged);
+    unawaited(_loadTrackpadSettings());
+    _initSessionIfNeeded();
+  }
+
+  Future<void> _loadTrackpadSettings() async {
+    final loaded = await _settingsStore.load();
+    if (!mounted) return;
+    _gestureController.setSettings(loaded);
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopFullScreenViewerPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_handleStreamChanged);
+      widget.controller.addListener(_handleStreamChanged);
+      _viewportController.reset();
+    } else if (oldWidget.baseUrl != widget.baseUrl) {
+      _viewportController.reset();
+    }
+    if (oldWidget.client != widget.client ||
+        oldWidget.baseUrl != widget.baseUrl) {
+      unawaited(_gestureController.releaseDragLockIfActive());
+      _pointerQueue.reset();
+      _keyboardQueue.reset();
+      _sessionStarted = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      unawaited(_gestureController.releaseDragLockIfActive());
+    }
+  }
+
+  Future<void> _initSessionIfNeeded() async {
+    final client = widget.client;
+    if (client == null || _sessionStarted) return;
+    if (_interactionMode == DesktopFullScreenInteractionMode.view &&
+        !_keyboardController.showPanel) {
+      return;
+    }
+    if (_sessionStartFuture != null) {
+      await _sessionStartFuture;
+      return;
+    }
+    final future = _startSession(client);
+    _sessionStartFuture = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_sessionStartFuture, future)) {
+        _sessionStartFuture = null;
+      }
+    }
+  }
+
+  Future<void> _startSession(CommandClient client) async {
+    try {
+      await client.startRemoteInputSession();
+      _sessionStarted = true;
+    } on RemoteInputLockedException catch (e) {
+      _gestureController.clearDragLockState();
+      _setStatusMessage(e.message, isError: true);
+    } on RemoteInputForbiddenException catch (e) {
+      _gestureController.clearDragLockState();
+      _setStatusMessage(e.message, isError: true);
+    } on RemoteInputConflictException catch (e) {
+      _gestureController.clearDragLockState();
+      _setStatusMessage(e.message, isError: true);
+    } on RemoteInputSessionExpiredException catch (e) {
+      _gestureController.clearDragLockState();
+      _setStatusMessage(e.message, isError: true);
+    } catch (_) {}
+  }
+
+  void _cycleInteractionMode() {
+    final nextMode = switch (_interactionMode) {
+      DesktopFullScreenInteractionMode.touch =>
+        DesktopFullScreenInteractionMode.view,
+      DesktopFullScreenInteractionMode.view =>
+        DesktopFullScreenInteractionMode.mouse,
+      DesktopFullScreenInteractionMode.mouse =>
+        DesktopFullScreenInteractionMode.touch,
+    };
+
+    if (_interactionMode == DesktopFullScreenInteractionMode.mouse &&
+        nextMode != DesktopFullScreenInteractionMode.mouse) {
+      unawaited(_gestureController.releaseDragLockIfActive());
+      _pointerQueue.reset();
+    }
+
+    setState(() {
+      _interactionMode = nextMode;
+    });
+    _gestureController.setDirectTouchMode(
+      nextMode != DesktopFullScreenInteractionMode.mouse,
+    );
+
+    if (nextMode != DesktopFullScreenInteractionMode.view) {
+      unawaited(_initSessionIfNeeded());
+    }
+  }
+
+  void _toggleDragLock() {
+    if (_interactionMode != DesktopFullScreenInteractionMode.mouse) return;
+    if (widget.client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    unawaited(_gestureController.toggleDragLock());
+  }
+
+  void _toggleKeyboardPanel() {
+    _keyboardController.togglePanel();
+    if (_keyboardController.showPanel) {
+      unawaited(_initSessionIfNeeded());
+    }
+  }
+
+  void _sendKeyboardKey(String key) {
+    if (widget.client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    _keyboardQueue.enqueueKey(key);
+  }
+
+  void _enqueueKeyboardText(String text) {
+    if (widget.client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    _keyboardQueue.enqueueText(text);
+  }
+
+  bool _sendComposeText(String text) {
+    if (text.isEmpty) return false;
+    if (widget.client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return false;
+    }
+    if (text.length > KeyboardInputQueue.maxTextLengthPerRequest) {
+      _setStatusMessage(
+        tr('Texto excede o limite máximo permitido de 500 caracteres.'),
+        isError: true,
+      );
+      return false;
+    }
+    _keyboardQueue.enqueueText(text);
+    return true;
+  }
+
+  Future<void> _dispatchTextInput(String text) async {
+    final client = widget.client;
+    if (client == null) return;
+    if (!_sessionStarted) {
+      await _initSessionIfNeeded();
+      if (!_sessionStarted) return;
+    }
+    await client.sendTextInput(text);
+    _clearStatusMessage();
+  }
+
+  Future<void> _dispatchKeyInput(String key) async {
+    final client = widget.client;
+    if (client == null) return;
+    if (!_sessionStarted) {
+      await _initSessionIfNeeded();
+      if (!_sessionStarted) return;
+    }
+    await client.sendKeyInput(key);
+    _clearStatusMessage();
+  }
+
+  void _enqueueMouseMove(double dx, double dy) {
+    if (_interactionMode != DesktopFullScreenInteractionMode.mouse) return;
+    if (widget.client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    _pointerQueue.enqueueMove(dx, dy);
+  }
+
+  void _enqueueMouseScroll(int deltaX, int deltaY) {
+    if (_interactionMode != DesktopFullScreenInteractionMode.mouse) return;
+    if (widget.client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    _pointerQueue.enqueueScroll(deltaX, deltaY);
+  }
+
+  Future<void> _dispatchMouseMove(double dx, double dy) async {
+    final client = widget.client;
+    if (client == null) return;
+    if (!_sessionStarted) {
+      await _initSessionIfNeeded();
+      if (!_sessionStarted) return;
+    }
+    await client.sendMouseMove(dx, dy);
+    _clearStatusMessage();
+  }
+
+  Future<void> _dispatchMouseScroll(int deltaX, int deltaY) async {
+    final client = widget.client;
+    if (client == null) return;
+    if (!_sessionStarted) {
+      await _initSessionIfNeeded();
+      if (!_sessionStarted) return;
+    }
+    await client.sendMouseScroll(deltaX, deltaY);
+    _clearStatusMessage();
+  }
+
+  Future<void> _sendRelativeMouseClick(
+    String button, {
+    String action = 'click',
+  }) async {
+    final client = widget.client;
+    if (client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    await _pointerQueue.flushMoves();
+    if (!_sessionStarted) {
+      await _initSessionIfNeeded();
+      if (!_sessionStarted) return;
+    }
+    try {
+      await client.sendMouseClick(button, action: action);
+      _clearStatusMessage();
+    } catch (e) {
+      _handlePointerError(e);
+    }
+  }
+
+  Future<void> _handleDirectTouchTap(
+    Offset localPosition,
+    Size containerSize, {
+    String button = 'left',
+  }) async {
+    if (_interactionMode != DesktopFullScreenInteractionMode.touch) return;
+    if (widget.client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    await _gestureController.handleDirectTapAt(
+      localPosition,
+      containerSize,
+      button: button,
+    );
+  }
+
+  Future<void> _sendDirectMouseClick(
+    String button, {
+    required double normalizedX,
+    required double normalizedY,
+  }) async {
+    final client = widget.client;
+    if (client == null) {
+      _setStatusMessage(
+        tr('Cliente de controle não configurado.'),
+        isError: true,
+      );
+      return;
+    }
+    try {
+      await client.sendMouseClick(
+        button,
+        normalizedX: normalizedX,
+        normalizedY: normalizedY,
+        displayId: widget.controller.displayId ?? widget.selectedDisplayId,
+      );
+      _clearStatusMessage();
+    } on RemoteInputLockedException catch (e) {
+      _setStatusMessage(e.message, isError: true);
+    } on RemoteInputForbiddenException catch (e) {
+      _setStatusMessage(e.message, isError: true);
+    } on RemoteInputConflictException catch (e) {
+      _setStatusMessage(e.message, isError: true);
+    } catch (e) {
+      _setStatusMessage(
+        '${tr("Falha ao enviar clique")}: ${friendlyPcError(e)}',
+        isError: true,
+      );
+    }
+  }
+
+  void _handlePointerError(Object error) {
+    if (error is RemoteInputLockedException) {
+      _pointerQueue.reset();
+      _gestureController.clearDragLockState();
+      _setStatusMessage(error.message, isError: true);
+    } else if (error is RemoteInputForbiddenException) {
+      _pointerQueue.reset();
+      _gestureController.clearDragLockState();
+      _setStatusMessage(error.message, isError: true);
+    } else if (error is RemoteInputConflictException) {
+      _pointerQueue.reset();
+      _gestureController.clearDragLockState();
+      _setStatusMessage(error.message, isError: true);
+    } else if (error is RemoteInputSessionExpiredException) {
+      _sessionStarted = false;
+      _pointerQueue.reset();
+      _gestureController.clearDragLockState();
+      final raw = error.message.trim();
+      final message = (raw.isEmpty || raw.toUpperCase() == 'NO_ACTIVE_SESSION')
+          ? tr('Sessão expirada por inatividade (60s). Toque para reconectar.')
+          : error.message;
+      _setStatusMessage(message, isError: true);
+    } else if (error is RemoteInputRateLimitException) {
+      _setStatusMessage(error.message, isError: true);
+    } else {
+      _gestureController.clearDragLockState();
+      _setStatusMessage(
+        '${tr("Falha ao enviar clique")}: ${friendlyPcError(error)}',
+        isError: true,
+      );
+    }
+  }
+
+  void _handleKeyboardError(Object error) {
+    if (error is RemoteInputLockedException) {
+      _keyboardQueue.reset();
+      _setStatusMessage(error.message, isError: true);
+    } else if (error is RemoteInputForbiddenException) {
+      _keyboardQueue.reset();
+      _setStatusMessage(error.message, isError: true);
+    } else if (error is RemoteInputConflictException) {
+      _keyboardQueue.reset();
+      _setStatusMessage(error.message, isError: true);
+    } else if (error is RemoteInputSessionExpiredException) {
+      _sessionStarted = false;
+      _keyboardQueue.reset();
+      _gestureController.clearDragLockState();
+      final raw = error.message.trim();
+      final message = (raw.isEmpty || raw.toUpperCase() == 'NO_ACTIVE_SESSION')
+          ? tr('Sessão expirada por inatividade (60s). Toque para reconectar.')
+          : error.message;
+      _setStatusMessage(message, isError: true);
+    } else if (error is RemoteInputTextTooLargeException) {
+      _setStatusMessage(error.message, isError: true);
+    } else if (error is RemoteInputRateLimitException) {
+      _setStatusMessage(error.message, isError: true);
+    } else {
+      _setStatusMessage(
+        '${tr("Falha ao enviar entrada de teclado")}: ${friendlyPcError(error)}',
+        isError: true,
+      );
+    }
+  }
+
+  void _setStatusMessage(String message, {bool isError = true}) {
+    if (!mounted) return;
+    setState(() {
+      _statusBannerMessage = message;
+      _statusBannerIsError = isError;
+    });
+  }
+
+  void _clearStatusMessage() {
+    if (_statusBannerMessage != null && mounted) {
+      setState(() {
+        _statusBannerMessage = null;
+      });
+    }
+  }
+
+  void _handleSelectDisplay(DisplayInfo display) {
+    _viewportController.reset();
+    widget.controller.setDisplayId(display.id);
+    widget.onSelectDisplay?.call(display);
+    if (widget.controller.isPlaying) {
+      unawaited(
+        widget.controller.start(
+          baseUrl: widget.baseUrl,
+          apiKey: widget.apiKey,
+          displayId: display.id,
+        ),
+      );
+    }
+  }
+
+  void _handleSelectPreset(StreamQualityPreset preset) {
+    widget.controller.setPreset(preset);
+    if (widget.controller.isPlaying) {
+      widget.controller.start(
+        baseUrl: widget.baseUrl,
+        apiKey: widget.apiKey,
+      );
+    }
+  }
+
+  void _handleTogglePlayback() {
+    if (widget.controller.isPlaying) {
+      widget.controller.stop();
+    } else {
+      widget.controller.start(
+        baseUrl: widget.baseUrl,
+        apiKey: widget.apiKey,
+      );
+    }
+  }
+
+  void _handleBackPressed() {
+    unawaited(_gestureController.releaseDragLockIfActive());
+    Navigator.of(context).pop();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.controller.removeListener(_handleStreamChanged);
+    final wasDragLocked = _gestureController.isDragLocked;
+    _gestureController.clearDragLockState();
+    _keyboardController.textFocusNode.unfocus();
+    _pointerQueue.dispose();
+    _keyboardQueue.dispose();
+    _gestureController.dispose();
+    _keyboardController.dispose();
+    _viewportController.dispose();
+    // R2.1: Encerrar stream ao sair da tela
+    widget.controller.stop();
+    if (_sessionStarted && widget.client != null) {
+      final client = widget.client!;
+      if (wasDragLocked) {
+        unawaited(
+          client
+              .sendMouseClick('left', action: 'up')
+              .catchError((_) => null)
+              .whenComplete(
+                () => client.endRemoteInputSession().catchError((_) => null),
+              ),
+        );
+      } else {
+        client.endRemoteInputSession().catchError((_) => null);
+      }
+    }
+    super.dispose();
+  }
+
+  Widget _buildInteractiveVideo(
+    BuildContext context,
+    Size containerSize,
+    DesktopStreamControlState state,
+  ) {
+    final theme = Theme.of(context);
+    final colors = CommandColors.of(context);
+    final primary = theme.colorScheme.primary;
+
+    if (!state.hasFrame) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (state.isPlaying)
+            CircularProgressIndicator(color: primary)
+          else
+            Icon(
+              Icons.tv_off,
+              size: 48,
+              color: colors.onScrimMuted.withValues(alpha: 0.6),
+            ),
+          const SizedBox(height: 12),
+          Text(
+            state.isPlaying
+                ? tr('Carregando stream...')
+                : tr('Transmissão pausada'),
+            style: TextStyle(color: colors.onScrimMuted),
+          ),
+        ],
+      );
+    }
+
+    final isTouch = _interactionMode == DesktopFullScreenInteractionMode.touch;
+    final isMouse = _interactionMode == DesktopFullScreenInteractionMode.mouse;
+
+    return Listener(
+      onPointerDown: _gestureController.handlePointerDown,
+      onPointerMove: _gestureController.handlePointerMove,
+      onPointerUp: _gestureController.handlePointerUp,
+      onPointerCancel: _gestureController.handlePointerCancel,
+      child: GestureDetector(
+        key: const ValueKey('desktop_preview_gesture_detector'),
+        behavior: HitTestBehavior.opaque,
+        onScaleStart: _gestureController.handleScaleStart,
+        onScaleUpdate: _gestureController.handleScaleUpdate,
+        onScaleEnd: _gestureController.handleScaleEnd,
+        onTap: isMouse ? _gestureController.handleTrackpadTap : null,
+        onDoubleTap:
+            isMouse ? _gestureController.handleTrackpadDoubleTap : null,
+        onTapUp: isTouch
+            ? (details) {
+                unawaited(
+                  _handleDirectTouchTap(
+                    details.localPosition,
+                    containerSize,
+                    button: 'left',
+                  ),
+                );
+              }
+            : null,
+        onSecondaryTapUp: isTouch
+            ? (details) {
+                unawaited(
+                  _handleDirectTouchTap(
+                    details.localPosition,
+                    containerSize,
+                    button: 'right',
+                  ),
+                );
+              }
+            : isMouse
+                ? (_) => unawaited(_sendRelativeMouseClick('right'))
+                : null,
+        onLongPressStart: isTouch
+            ? (details) {
+                if (_gestureController.pointerCount >= 2) {
+                  return;
+                }
+                HapticFeedback.mediumImpact();
+                unawaited(
+                  _handleDirectTouchTap(
+                    details.localPosition,
+                    containerSize,
+                    button: 'right',
+                  ),
+                );
+              }
+            : isMouse
+                ? (_) {
+                    if (_gestureController.pointerCount >= 2) {
+                      return;
+                    }
+                    HapticFeedback.mediumImpact();
+                    _gestureController.handleTrackpadLongPress();
+                  }
+                : null,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ClipRect(
+              child: ListenableBuilder(
+                listenable: _viewportController,
+                child: DesktopStreamVideoSurface(
+                  controller: widget.controller,
+                ),
+                builder: (context, child) => Transform(
+                  key: const ValueKey('desktop_viewport_transform'),
+                  transform: _viewportController.transform,
+                  child: child,
+                ),
+              ),
+            ),
+            ListenableBuilder(
+              listenable: _gestureController,
+              builder: (context, _) {
+                final ripplePos = _gestureController.tapRipplePosition;
+                if (ripplePos == null) return const SizedBox.shrink();
+                return DesktopFullScreenTapRipple(position: ripplePos);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
+    final orientation = MediaQuery.maybeOrientationOf(context);
+
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          unawaited(_gestureController.releaseDragLockIfActive());
+        }
+      },
+      child: Scaffold(
+        backgroundColor: colors.mediaCanvas,
+        body: SafeArea(
+          child: ListenableBuilder(
+            listenable: _keyboardController,
+            builder: (context, _) {
+              final showKeyboardPanel = _keyboardController.showPanel;
+              return LayoutBuilder(
+                builder: (context, outerConstraints) {
+                  final videoArea = LayoutBuilder(
+                    builder: (context, constraints) {
+                      final containerSize = Size(
+                        constraints.maxWidth,
+                        constraints.maxHeight,
+                      );
+                      _lastContainerSize = containerSize;
+                      _lastOrientation = orientation;
+                      _viewportController.syncLayout(
+                        viewportSize: containerSize,
+                        aspectRatio: widget.controller.aspectRatio,
+                        orientation: orientation,
+                        targetId: widget.baseUrl,
+                        notify: false,
+                      );
+
+                      return Stack(
+                        children: [
+                          Center(
+                            child: ValueListenableBuilder<
+                                DesktopStreamControlState>(
+                              valueListenable:
+                                  widget.controller.controlStateListenable,
+                              builder: (context, state, _) =>
+                                  _buildInteractiveVideo(
+                                context,
+                                containerSize,
+                                state,
+                              ),
+                            ),
+                          ),
+                          ListenableBuilder(
+                            listenable: _gestureController,
+                            builder: (context, _) => DesktopFullScreenTopBar(
+                              controller: widget.controller,
+                              viewportController: _viewportController,
+                              showKeyboardPanel: showKeyboardPanel,
+                              interactionMode: _interactionMode,
+                              isDragLocked: _gestureController.isDragLocked,
+                              displays: widget.displays,
+                              selectedDisplayId: widget.selectedDisplayId,
+                              onBack: _handleBackPressed,
+                              onToggleKeyboard: _toggleKeyboardPanel,
+                              onCycleMode: _cycleInteractionMode,
+                              onToggleDragLock: _toggleDragLock,
+                              onSelectDisplay: _handleSelectDisplay,
+                              onSelectPreset: _handleSelectPreset,
+                              onTogglePlayback: _handleTogglePlayback,
+                            ),
+                          ),
+                          if (_statusBannerMessage != null)
+                            DesktopFullScreenStatusBanner(
+                              message: _statusBannerMessage!,
+                              isError: _statusBannerIsError,
+                            ),
+                          if (!showKeyboardPanel)
+                            DesktopFullScreenModeHint(
+                              controller: widget.controller,
+                              interactionMode: _interactionMode,
+                            ),
+                        ],
+                      );
+                    },
+                  );
+
+                  if (!showKeyboardPanel) {
+                    return videoArea;
+                  }
+
+                  return DesktopFullScreenKeyboardDock(
+                    keyboardController: _keyboardController,
+                    outerConstraints: outerConstraints,
+                    videoArea: videoArea,
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}

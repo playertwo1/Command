@@ -120,7 +120,9 @@ namespace Command.Models
         int SafeButtonCount = 0,
         List<string>? PrivilegedButtons = null,
         string? ErrorCode = null,
-        string? ErrorMessage = null
+        string? ErrorMessage = null,
+        int PermissionsSkippedRemote = 0,
+        string? PermissionsNotice = null
     );
 
     public sealed record StagedRestoreResult(

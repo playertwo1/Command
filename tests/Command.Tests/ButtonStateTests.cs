@@ -1,7 +1,14 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Net.Http;
+using System.Threading.Tasks;
+using Command.Hubs;
 using Command.Models;
 using Command.Services;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Xunit;
 
 namespace Command.Tests
@@ -112,6 +119,102 @@ namespace Command.Tests
             Assert.Equal(5, InfoService.Interval(Info("command", new() { ["interval"] = "1" })).TotalSeconds);
             Assert.Equal(60, InfoService.Interval(Info("url", new())).TotalSeconds);
             Assert.Equal(15, InfoService.Interval(Info("weather", new())).TotalMinutes);
+        }
+
+        [Fact]
+        public async Task RunTickAsync_SkipsWhenNoClientsConnected_ResumesWhenConnected_AndPrunesStaleScheduleKeys()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), "command-info-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                var config = new StreamDeckConfigService(NullLogger<StreamDeckConfigService>.Instance, tempDir);
+                config.SaveProfile(new DeckProfile
+                {
+                    Id = "info-profile",
+                    Name = "Info",
+                    Buttons = new List<DeckButton>
+                    {
+                        new()
+                        {
+                            Id = "cmd-1",
+                            DynamicType = InfoService.TypeCommand,
+                            DynamicParameters = new() { ["command"] = "echo v1", ["interval"] = "60" },
+                        },
+                        new()
+                        {
+                            Id = "url-1",
+                            DynamicType = InfoService.TypeUrl,
+                            DynamicParameters = new() { ["url"] = "https://example.com/1", ["interval"] = "60" },
+                        },
+                    },
+                });
+
+                var clientProxy = new Mock<IClientProxy>();
+                var hubClients = new Mock<IHubClients>();
+                hubClients.Setup(c => c.All).Returns(clientProxy.Object);
+                var hubContext = new Mock<IHubContext<DeckHub>>();
+                hubContext.Setup(h => h.Clients).Returns(hubClients.Object);
+
+                var media = new MediaControlService(NullLogger<MediaControlService>.Instance);
+                var httpFactory = new Mock<IHttpClientFactory>();
+
+                var connectedCount = 0;
+                var refreshedIds = new List<string>();
+                using var service = new InfoService(
+                    NullLogger<InfoService>.Instance,
+                    hubContext.Object,
+                    config,
+                    media,
+                    httpFactory.Object,
+                    connectedCountProvider: () => connectedCount,
+                    refreshDispatcher: b =>
+                    {
+                        lock (refreshedIds) { refreshedIds.Add(b.Id); }
+                        return Task.CompletedTask;
+                    });
+
+                // 1. Zero clients connected -> zero refreshes and zero scheduled keys
+                await service.RunTickAsync(0);
+                Assert.Empty(refreshedIds);
+                Assert.Equal(0, service.ScheduledKeyCount);
+
+                // 2. Client connects -> both dynamic buttons scheduled and refreshed
+                connectedCount = 1;
+                await service.RunTickAsync(1);
+                Assert.Equal(2, service.ScheduledKeyCount);
+                Assert.Contains("cmd-1", refreshedIds);
+                Assert.Contains("url-1", refreshedIds);
+
+                // 3. Edit cmd-1 signature and delete url-1 -> stale keys pruned, only new key remains
+                config.SaveProfile(new DeckProfile
+                {
+                    Id = "info-profile",
+                    Name = "Info",
+                    Buttons = new List<DeckButton>
+                    {
+                        new()
+                        {
+                            Id = "cmd-1",
+                            DynamicType = InfoService.TypeCommand,
+                            DynamicParameters = new() { ["command"] = "echo v2", ["interval"] = "60" },
+                        },
+                    },
+                });
+
+                await service.RunTickAsync(2);
+                Assert.Equal(1, service.ScheduledKeyCount);
+                var soleKey = Assert.Single(service.ScheduledKeys);
+                Assert.StartsWith("cmd-1|", soleKey, StringComparison.Ordinal);
+                Assert.Contains("echo v2", soleKey, StringComparison.Ordinal);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
         }
     }
 }

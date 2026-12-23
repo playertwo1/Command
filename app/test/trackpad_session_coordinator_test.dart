@@ -12,6 +12,8 @@ class _FakeSessionClient extends CommandClient {
   final List<Map<String, dynamic>> moveCalls = [];
   final List<Map<String, dynamic>> clickCalls = [];
   final List<String> textCalls = [];
+  int closeCalls = 0;
+  Completer<void>? endGate;
 
   Exception? startException;
   Completer<void>? startGate;
@@ -39,6 +41,16 @@ class _FakeSessionClient extends CommandClient {
   @override
   Future<void> endRemoteInputSession({String? deviceId}) async {
     calls.add('end:${deviceId ?? ''}');
+    if (endGate != null) {
+      await endGate!.future;
+    }
+  }
+
+  @override
+  void close({bool force = false}) {
+    closeCalls++;
+    calls.add('close');
+    super.close(force: force);
   }
 
   @override
@@ -439,6 +451,56 @@ void main() {
 
       await coordinator.endSession();
       expect(clientB.calls, ['start:pc-2', 'click:left:down', 'end:pc-2']);
+    });
+
+    test('closes owned CommandClient on switchPc and after endSession on dispose, leaving injected client open', () async {
+      // 1. Constructor-injected client is never closed on switchPc or dispose.
+      final injectedClient = _FakeSessionClient();
+      final switchedClient = _FakeSessionClient()..endGate = Completer<void>();
+
+      final injectedCoordinator = TrackpadSessionCoordinator(
+        client: injectedClient,
+        initialPc: pcA,
+        availablePcs: const [pcA, pcB],
+        clientForPc: (_) => switchedClient,
+        streamController: streamController,
+      );
+      injectedCoordinator.toggleStream();
+      await injectedCoordinator.startSession();
+      await injectedCoordinator.switchPc(pcB);
+      expect(injectedClient.closeCalls, 0);
+
+      // Dispose must wait for endSession() to finish before closing owned switchedClient.
+      injectedCoordinator.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(switchedClient.closeCalls, 0);
+
+      switchedClient.endGate!.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(switchedClient.closeCalls, 1);
+      expect(switchedClient.calls, containsAllInOrder(['end:pc-2', 'close']));
+      expect(injectedClient.closeCalls, 0);
+
+      // 2. Bootstrapped owned client is closed on switchPc and new owned client closed on dispose.
+      final ownedA = _FakeSessionClient();
+      final ownedB = _FakeSessionClient();
+      final ownedCoordinator = TrackpadSessionCoordinator(
+        initialPc: pcA,
+        availablePcs: const [pcA, pcB],
+        clientForPc: (pc) => pc.id == pcA.id ? ownedA : ownedB,
+        streamController: streamController,
+      );
+      ownedCoordinator.toggleStream();
+      await ownedCoordinator.bootstrapAndStartSession();
+      expect(ownedA.closeCalls, 0);
+
+      await ownedCoordinator.switchPc(pcB);
+      expect(ownedA.closeCalls, 1);
+      expect(ownedB.closeCalls, 0);
+
+      ownedCoordinator.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(ownedB.closeCalls, 1);
     });
   });
 }

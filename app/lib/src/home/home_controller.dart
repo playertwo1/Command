@@ -28,6 +28,12 @@ class HomeController {
 
   Timer? _pollingTimer;
   Timer? _mediaRefreshDebounce;
+  Future<void>? _inFlightMediaRefresh;
+  DateTime? _lastMediaRefreshAt;
+  bool _disposed = false;
+  final Map<String, ({String trackKey, String? thumbnailBase64})>
+      _mediaThumbnailCache = {};
+  final Set<String> _inFlightThumbnailKeys = {};
   final Map<String, int> _lastVolumeUpdateTimestamps = {};
   void Function()? _volumeSubDispose;
   void Function()? _mediaSubDispose;
@@ -56,9 +62,7 @@ class HomeController {
     _mediaSubDispose = _signalR.mediaStateUpdates.subscribe((update) {
       if (update == null) return;
       _applyMediaStateUpdate(update);
-      _mediaRefreshDebounce?.cancel();
-      _mediaRefreshDebounce =
-          Timer(const Duration(milliseconds: 400), fetchMediaSessions);
+      _scheduleCoalescedMediaRefresh();
     });
 
     _volumeSubDispose = _signalR.volumeUpdates.subscribe(_handleVolumeUpdates);
@@ -489,8 +493,12 @@ class HomeController {
   }
 
   void dispose() {
+    _disposed = true;
     stopPolling();
     _mediaRefreshDebounce?.cancel();
+    _mediaRefreshDebounce = null;
+    _mediaThumbnailCache.clear();
+    _inFlightThumbnailKeys.clear();
     _lastVolumeUpdateTimestamps.clear();
     _volumeSubDispose?.call();
     _volumeSubDispose = null;
@@ -707,26 +715,129 @@ class HomeController {
     };
   }
 
-  Future<void> fetchMediaSessions() async {
-    try {
-      final sessions = await _client.getMediaSessions();
-      debugPrint('DEBUG: Fetched ${sessions.length} media sessions');
-      // Convert list to map by ID for easy lookup
-      final sessionMap = <String, MediaSession>{};
-      for (final session in sessions) {
-        if (session.id != null) {
-          sessionMap[session.id!] = session;
-          debugPrint(
-              'DEBUG: Media session ID: ${session.id} - Title: ${session.title}');
-        }
+  static const Duration _mediaRefreshCoalesceWindow =
+      Duration(milliseconds: 400);
+
+  String _mediaTrackKey(MediaSession session) =>
+      '${session.id ?? ''}\u0000${session.title ?? ''}\u0000${session.artist ?? ''}\u0000${session.albumTitle ?? ''}';
+
+  void _scheduleCoalescedMediaRefresh() {
+    if (_disposed) return;
+    if (_inFlightMediaRefresh != null) return;
+    final lastFetch = _lastMediaRefreshAt;
+    if (lastFetch != null &&
+        DateTime.now().difference(lastFetch) < _mediaRefreshCoalesceWindow) {
+      return;
+    }
+    _mediaRefreshDebounce?.cancel();
+    _mediaRefreshDebounce = Timer(_mediaRefreshCoalesceWindow, () {
+      if (_disposed) return;
+      unawaited(fetchMediaSessions());
+    });
+  }
+
+  Future<void> fetchMediaSessions() {
+    if (_disposed) return Future.value();
+    final existing = _inFlightMediaRefresh;
+    if (existing != null) return existing;
+
+    _mediaRefreshDebounce?.cancel();
+    _mediaRefreshDebounce = null;
+    _lastMediaRefreshAt = DateTime.now();
+
+    final future = _fetchMediaSessionsInternal();
+    _inFlightMediaRefresh = future;
+    return future.whenComplete(() {
+      if (identical(_inFlightMediaRefresh, future)) {
+        _inFlightMediaRefresh = null;
       }
+      _lastMediaRefreshAt = DateTime.now();
+    });
+  }
+
+  Future<void> _fetchMediaSessionsInternal() async {
+    try {
+      final sessions = await _client.getMediaSessions(includeThumbnails: false);
+      if (_disposed) return;
+      debugPrint('DEBUG: Fetched ${sessions.length} media sessions');
+      // Convert list to map by ID for easy lookup and preserve cached thumbnails
+      // for unchanged tracks while fetching covers only when track metadata changes.
+      final sessionMap = <String, MediaSession>{};
+      final thumbnailsToFetch = <({String id, String trackKey})>[];
+      for (final session in sessions) {
+        final id = session.id;
+        if (id == null) continue;
+        final trackKey = _mediaTrackKey(session);
+        final cached = _mediaThumbnailCache[id];
+
+        if (session.thumbnailBase64 != null &&
+            session.thumbnailBase64!.isNotEmpty) {
+          _mediaThumbnailCache[id] = (
+            trackKey: trackKey,
+            thumbnailBase64: session.thumbnailBase64,
+          );
+          sessionMap[id] = session;
+        } else if (cached != null && cached.trackKey == trackKey) {
+          sessionMap[id] = cached.thumbnailBase64 != null
+              ? session.copyWith(thumbnailBase64: cached.thumbnailBase64)
+              : session;
+        } else {
+          _mediaThumbnailCache.remove(id);
+          sessionMap[id] = session;
+          if (session.hasThumbnail) {
+            thumbnailsToFetch.add((id: id, trackKey: trackKey));
+          }
+        }
+        debugPrint(
+            'DEBUG: Media session ID: ${session.id} - Title: ${session.title}');
+      }
+
+      _mediaThumbnailCache.removeWhere((id, _) => !sessionMap.containsKey(id));
       mediaSessions.value = sessionMap;
       final current = selectedMediaSessionId.value;
       if (current == null || !sessionMap.containsKey(current)) {
         selectedMediaSessionId.value = _defaultMediaSessionId(sessionMap);
       }
+
+      for (final item in thumbnailsToFetch) {
+        unawaited(_fetchSessionThumbnail(item.id, item.trackKey));
+      }
     } catch (e) {
       debugPrint('DEBUG ERROR (media sessions): $e');
+    }
+  }
+
+  Future<void> _fetchSessionThumbnail(String sessionId, String trackKey) async {
+    if (_disposed) return;
+    if (!_inFlightThumbnailKeys.add(trackKey)) return;
+    try {
+      final detailed = await _client.getMediaSession(
+        sessionId,
+        includeThumbnails: true,
+      );
+      if (_disposed) return;
+      final current = mediaSessions.value[sessionId];
+      if (current == null || _mediaTrackKey(current) != trackKey) {
+        return;
+      }
+      final thumb = detailed.thumbnailBase64;
+      _mediaThumbnailCache[sessionId] = (
+        trackKey: trackKey,
+        thumbnailBase64: (thumb != null && thumb.isNotEmpty) ? thumb : null,
+      );
+      if (thumb != null && thumb.isNotEmpty) {
+        mediaSessions.value = {
+          ...mediaSessions.value,
+          sessionId: current.copyWith(
+            thumbnailBase64: thumb,
+            hasThumbnail: true,
+          ),
+        };
+      }
+    } catch (e) {
+      debugPrint('DEBUG ERROR (media thumbnail): $e');
+    } finally {
+      _inFlightThumbnailKeys.remove(trackKey);
     }
   }
 

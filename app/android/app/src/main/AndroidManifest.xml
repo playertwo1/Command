@@ -142,6 +142,27 @@
             </intent-filter>
         </service>
 
+        <!-- Quick Settings Tile dedicado para enviar a área de transferência ao PC em 1 toque -->
+        <service
+            android:name=".SendClipboardTileService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/qs_tile_send_clipboard_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
+
+        <!-- Activity translúcida para ler a área de transferência com foco no Android 10+ -->
+        <activity
+            android:name=".ClipboardSendActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+
         <!-- Espelhamento opt-in unidirecional de notificações Android -> Windows -->
         <service
             android:name=".CommandNotificationListenerService"

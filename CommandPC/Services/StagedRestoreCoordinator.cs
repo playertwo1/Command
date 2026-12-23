@@ -88,17 +88,27 @@ namespace Command.Services
                 else routinesAdded++;
             }
 
-            var existingPermissionIds = _securityPolicyService
-                .GetDevicePermissions()
-                .Select(p => p.DeviceId)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
             int permissionsAdded = 0;
             int permissionsReplaced = 0;
-            foreach (var perm in validPermissions)
+            int permissionsSkippedRemote = 0;
+            string? permissionsNotice = null;
+            if (isLocalRequest)
             {
-                if (existingPermissionIds.Contains(perm.DeviceId)) permissionsReplaced++;
-                else permissionsAdded++;
+                var existingPermissionIds = _securityPolicyService
+                    .GetDevicePermissions()
+                    .Select(p => p.DeviceId)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var perm in validPermissions)
+                {
+                    if (existingPermissionIds.Contains(perm.DeviceId)) permissionsReplaced++;
+                    else permissionsAdded++;
+                }
+            }
+            else if (validPermissions.Count > 0)
+            {
+                permissionsSkippedRemote = validPermissions.Count;
+                permissionsNotice = L.T("Permissões de dispositivos só podem ser restauradas localmente no PC (http://localhost:4787).");
             }
 
             int privilegedCount = 0;
@@ -136,7 +146,9 @@ namespace Command.Services
                 CanStripPrivileged: canStripPrivileged,
                 PrivilegedCount: privilegedCount,
                 SafeButtonCount: safeButtonCount,
-                PrivilegedButtons: privilegedButtons);
+                PrivilegedButtons: privilegedButtons,
+                PermissionsSkippedRemote: permissionsSkippedRemote,
+                PermissionsNotice: permissionsNotice);
         }
 
         public BackupRestorePreviewDto PreviewSnapshot(string snapshotId, bool isLocalRequest)
@@ -291,22 +303,25 @@ namespace Command.Services
                     }
 
                     int restoredPermissions = 0;
-                    foreach (var perm in permissions)
+                    if (isLocalRequest)
                     {
-                        _securityPolicyService.SetDeviceRole(perm.DeviceId, perm.Role);
-                        restoredPermissions++;
-                    }
-
-                    if (exactRollback)
-                    {
-                        var targetPermissionIds = permissions
-                            .Select(p => p.DeviceId)
-                            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                        foreach (var current in _securityPolicyService.GetDevicePermissions().ToList())
+                        foreach (var perm in permissions)
                         {
-                            if (!targetPermissionIds.Contains(current.DeviceId))
+                            _securityPolicyService.SetDeviceRole(perm.DeviceId, perm.Role);
+                            restoredPermissions++;
+                        }
+
+                        if (exactRollback)
+                        {
+                            var targetPermissionIds = permissions
+                                .Select(p => p.DeviceId)
+                                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                            foreach (var current in _securityPolicyService.GetDevicePermissions().ToList())
                             {
-                                _securityPolicyService.RemoveDeviceRole(current.DeviceId);
+                                if (!targetPermissionIds.Contains(current.DeviceId))
+                                {
+                                    _securityPolicyService.RemoveDeviceRole(current.DeviceId);
+                                }
                             }
                         }
                     }

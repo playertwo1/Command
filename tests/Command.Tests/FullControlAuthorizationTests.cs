@@ -126,6 +126,8 @@ namespace Command.Tests
             var routineMock = new Mock<IRoutineService>();
             routineMock.Setup(s => s.GetRoutines())
                 .Returns(() => routineStore.Values.ToList());
+            routineMock.Setup(s => s.GetCustomRoutines())
+                .Returns(() => routineStore.Values.ToList());
             routineMock.Setup(s => s.GetRoutine(It.IsAny<string>()))
                 .Returns((string id) => routineStore.TryGetValue(id, out var found) ? found : null);
             routineMock.Setup(s => s.SaveCustomRoutine(It.IsAny<RoutineDefinitionDto>()))
@@ -169,7 +171,8 @@ namespace Command.Tests
                                 typeof(PowerController),
                                 typeof(RoutinesController),
                                 typeof(SecurityPolicyController),
-                                typeof(CapabilitiesController)));
+                                typeof(CapabilitiesController),
+                                typeof(EncryptedBackupController)));
                         });
 
                     services.AddAuthentication(AuthSchemes.ApiKey)
@@ -184,6 +187,8 @@ namespace Command.Tests
                     services.AddSingleton<IWebhookNotificationService>(_webhookService);
                     services.AddSingleton<ISecurityPolicyService>(_securityPolicyService);
                     services.AddSingleton<ICallAudioPolicyService>(_callAudioPolicyService);
+                    services.AddSingleton<IEncryptedBackupService>(
+                        new EncryptedBackupService(routineMock.Object, _securityPolicyService));
                 })
                 .Configure(app =>
                 {
@@ -233,6 +238,9 @@ namespace Command.Tests
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/call-state", new { state = "ringing" })).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/api/v1/power/lock?confirmed=true", null)).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/security/devices/role", new { deviceId = _viewerDevice.DeviceId, role = "FullControl" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/backup/encrypted/export", new { passphrase = "MasterPassword123!" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/backup/encrypted/preview", new { passphrase = "MasterPassword123!", envelope = new { } })).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/backup/encrypted/restore", new { passphrase = "MasterPassword123!", envelope = new { } })).StatusCode);
         }
 
         [Fact]
@@ -280,6 +288,22 @@ namespace Command.Tests
             {
                 deviceId = _viewerDevice.DeviceId,
                 role = "FullControl",
+            })).StatusCode);
+
+            // EncryptedBackupController export, preview, and restore
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync("/api/v1/backup/encrypted/export", new
+            {
+                passphrase = "MasterPassword123!",
+            })).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync("/api/v1/backup/encrypted/preview", new
+            {
+                passphrase = "MasterPassword123!",
+                envelope = new { },
+            })).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync("/api/v1/backup/encrypted/restore", new
+            {
+                passphrase = "MasterPassword123!",
+                envelope = new { },
             })).StatusCode);
 
             // Confirm none of the mutating services executed
@@ -352,6 +376,29 @@ namespace Command.Tests
                 deviceId = _viewerDevice.DeviceId,
                 role = "ViewerOnly",
             })).StatusCode);
+
+            // EncryptedBackupController export, preview, and restore
+            var exportResponse = await client.PostAsJsonAsync("/api/v1/backup/encrypted/export", new
+            {
+                passphrase = "MasterPassword123!",
+            });
+            Assert.Equal(HttpStatusCode.OK, exportResponse.StatusCode);
+            var envelope = await exportResponse.Content.ReadFromJsonAsync<EncryptedBackupEnvelopeDto>();
+            Assert.NotNull(envelope);
+
+            var previewResponse = await client.PostAsJsonAsync("/api/v1/backup/encrypted/preview", new
+            {
+                passphrase = "MasterPassword123!",
+                envelope,
+            });
+            Assert.Equal(HttpStatusCode.OK, previewResponse.StatusCode);
+
+            var restoreResponse = await client.PostAsJsonAsync("/api/v1/backup/encrypted/restore", new
+            {
+                passphrase = "MasterPassword123!",
+                envelope,
+            });
+            Assert.Equal(HttpStatusCode.OK, restoreResponse.StatusCode);
         }
 
         [Fact]
