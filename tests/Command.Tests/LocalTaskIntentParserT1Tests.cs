@@ -89,7 +89,12 @@ namespace Command.Tests
                     HttpContext = new DefaultHttpContext
                     {
                         User = new ClaimsPrincipal(new ClaimsIdentity(
-                            new[] { new Claim("device_id", "dev-1") }, "PairedDevice"))
+                            new[]
+                            {
+                                new Claim("device_id", "dev-1"),
+                                new Claim("device_role", "FullControl")
+                            },
+                            "PairedDevice"))
                     }
                 }
             };
