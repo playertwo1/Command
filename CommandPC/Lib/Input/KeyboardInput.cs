@@ -54,7 +54,7 @@ namespace Command.Lib.Input
         private static void SendStroke(KeyStroke stroke, IntPtr hkl)
         {
             var mods = stroke.Modifiers;
-            INPUT keyDown, keyUp;
+            Win32SendInput.INPUT keyDown, keyUp;
 
             if (stroke.IsChar)
             {
@@ -91,11 +91,11 @@ namespace Command.Lib.Input
             if (mods.HasFlag(KeyModifiers.Shift)) modKeys.Add(VK_SHIFT);
             if (mods.HasFlag(KeyModifiers.Win)) modKeys.Add(VK_LWIN);
 
-            var down = new List<INPUT>(modKeys.Count + 1);
+            var down = new List<Win32SendInput.INPUT>(modKeys.Count + 1);
             foreach (var m in modKeys) down.Add(Key(m, hkl, up: false));
             down.Add(keyDown);
 
-            var up = new List<INPUT>(modKeys.Count + 1) { keyUp };
+            var up = new List<Win32SendInput.INPUT>(modKeys.Count + 1) { keyUp };
             for (int k = modKeys.Count - 1; k >= 0; k--) up.Add(Key(modKeys[k], hkl, up: true));
 
             Dispatch(down);
@@ -103,16 +103,16 @@ namespace Command.Lib.Input
             Dispatch(up);
         }
 
-        private static void Dispatch(List<INPUT> inputs)
+        private static void Dispatch(List<Win32SendInput.INPUT> inputs)
         {
             var arr = inputs.ToArray();
-            uint sent = SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
+            uint sent = Win32SendInput.SendInput((uint)arr.Length, arr, Marshal.SizeOf<Win32SendInput.INPUT>());
             // Bloqueio por UIPI (janela elevada) NAO aparece aqui: o Windows descarta calado.
             if (sent != arr.Length)
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "SendInput falhou");
         }
 
-        private static INPUT Key(ushort vk, IntPtr hkl, bool up)
+        private static Win32SendInput.INPUT Key(ushort vk, IntPtr hkl, bool up)
         {
             uint flags = up ? KEYEVENTF_KEYUP : 0;
             uint scan = MapVirtualKeyEx(vk, MAPVK_VK_TO_VSC_EX, hkl);
@@ -122,58 +122,22 @@ namespace Command.Lib.Input
                 if ((scan & 0xFF00) is 0xE000 or 0xE100 || ExtendedKeys.Contains(vk)) flags |= KEYEVENTF_EXTENDEDKEY;
             }
             // Sem scancode (teclas de midia/volume em alguns teclados): vai so pela virtual-key.
-            return new INPUT
+            return new Win32SendInput.INPUT
             {
-                type = INPUT_KEYBOARD,
-                u = new InputUnion { ki = new KEYBDINPUT { wVk = vk, wScan = (ushort)(scan & 0xFF), dwFlags = flags } },
+                type = Win32SendInput.INPUT_KEYBOARD,
+                u = new Win32SendInput.InputUnion { ki = new Win32SendInput.KEYBDINPUT { wVk = vk, wScan = (ushort)(scan & 0xFF), dwFlags = flags } },
             };
         }
 
-        private static INPUT Unicode(char c, bool up) => new()
+        private static Win32SendInput.INPUT Unicode(char c, bool up) => new()
         {
-            type = INPUT_KEYBOARD,
-            u = new InputUnion { ki = new KEYBDINPUT { wVk = 0, wScan = c, dwFlags = KEYEVENTF_UNICODE | (up ? KEYEVENTF_KEYUP : 0) } },
+            type = Win32SendInput.INPUT_KEYBOARD,
+            u = new Win32SendInput.InputUnion { ki = new Win32SendInput.KEYBDINPUT { wVk = 0, wScan = c, dwFlags = KEYEVENTF_UNICODE | (up ? KEYEVENTF_KEYUP : 0) } },
         };
 
         // ---- Win32 ----
-        private const uint INPUT_KEYBOARD = 1;
         private const uint KEYEVENTF_EXTENDEDKEY = 0x1, KEYEVENTF_KEYUP = 0x2, KEYEVENTF_UNICODE = 0x4, KEYEVENTF_SCANCODE = 0x8;
         private const uint MAPVK_VK_TO_VSC_EX = 4;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct INPUT
-        {
-            public uint type;
-            public InputUnion u;
-        }
-
-        // O union precisa do MOUSEINPUT (o maior membro) para o INPUT ter o tamanho que o
-        // SendInput espera; com so o KEYBDINPUT ele recusa tudo.
-        [StructLayout(LayoutKind.Explicit)]
-        private struct InputUnion
-        {
-            [FieldOffset(0)] public MOUSEINPUT mi;
-            [FieldOffset(0)] public KEYBDINPUT ki;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MOUSEINPUT
-        {
-            public int dx, dy;
-            public uint mouseData, dwFlags, time;
-            public IntPtr dwExtraInfo;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct KEYBDINPUT
-        {
-            public ushort wVk, wScan;
-            public uint dwFlags, time;
-            public IntPtr dwExtraInfo;
-        }
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
         [DllImport("user32.dll")]
         private static extern uint MapVirtualKeyEx(uint uCode, uint uMapType, IntPtr dwhkl);
