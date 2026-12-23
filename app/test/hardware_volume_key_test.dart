@@ -90,7 +90,7 @@ class _FakeVolumeClient extends CommandClient {
       );
 
   @override
-  Future<Map<String, int>?> getLayout() async => const {'rows': 3, 'columns': 4};
+  Future<Map<String, int>> getLayout() async => const {'rows': 3, 'columns': 4};
 
   @override
   Future<void> saveLayout(int rows, int columns) async {}

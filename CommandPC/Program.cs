@@ -386,15 +386,20 @@ namespace Command
                                 Command.Services.IServerLogDiagnosticsService logDiagnostics,
                                 int? limit,
                                 string? minLevel,
-                                bool? sanitize) =>
+                                bool? sanitize,
+                                CancellationToken ct) =>
                             {
                                 var authError = await AuthorizeDiagnosticsAccessAsync(ctx);
                                 if (authError != null) return authError;
 
-                                var response = logDiagnostics.GetRecentLogs(
-                                    limit: limit ?? Command.Services.ServerLogDiagnosticsService.DefaultLimit,
-                                    minLevel: minLevel,
-                                    sanitize: sanitize ?? true);
+                                var effectiveLimit = limit ?? Command.Services.ServerLogDiagnosticsService.DefaultLimit;
+                                var effectiveSanitize = sanitize ?? true;
+                                var response = await Task.Run(
+                                    () => logDiagnostics.GetRecentLogs(
+                                        limit: effectiveLimit,
+                                        minLevel: minLevel,
+                                        sanitize: effectiveSanitize),
+                                    ct);
                                 return Microsoft.AspNetCore.Http.Results.Ok(response);
                             }).AllowAnonymous();
 
