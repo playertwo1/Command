@@ -207,7 +207,7 @@ class StreamDeckClient {
   }
 
   /// Grade física do deck persistida no PC ({rows, columns}).
-  Future<Map<String, int>?> getLayout() async {
+  Future<Map<String, int>> getLayout() async {
     try {
       final r = await _transport.dio.get('/api/StreamDeck/layout');
       final m = (r.data as Map);
@@ -217,7 +217,7 @@ class StreamDeckClient {
       };
     } catch (e) {
       _transport.logWarning('getLayout', e);
-      return null;
+      rethrow;
     }
   }
 

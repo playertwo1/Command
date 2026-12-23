@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -138,8 +139,9 @@ namespace Command.Tests
                 var svc = new ServerLogDiagnosticsService(() => path);
                 var result = svc.GetRecentLogs(limit: 9999, sanitize: true);
 
-                Assert.Equal(600, result.TotalMatched);
                 Assert.True(result.Truncated);
+                Assert.True(result.Entries.Count > 0);
+                Assert.True(result.TotalMatched >= result.Entries.Count);
                 Assert.True(result.Entries.Count <= ServerLogDiagnosticsService.MaxLimit);
                 // Should keep the tail (most recent entry last)
                 Assert.Contains("Entry 599", result.Entries[^1].Message);
@@ -165,6 +167,201 @@ namespace Command.Tests
 
                 Assert.Single(result.Entries);
                 Assert.Equal("Concurrent write line", result.Entries[0].Message);
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void GetRecentLogs_DecodesUtf8MultibyteCharactersAcrossChunkBoundary()
+        {
+            const string boundaryText = "Conexão estabelecida — 日本語テスト 🚀🎉 café";
+            var entryLine = $"2026-12-22 10:00:01.0000|INFO|Utf8Test|{boundaryText}|";
+            var trailingEntry = "2026-12-22 10:00:02.0000|INFO|Utf8Test|Tail entry|";
+
+            // Test every possible split offset across the 64 KiB boundary from EOF (1, 2, 3 byte offsets)
+            foreach (var padDelta in new[] { 0, 1, 2, 3 })
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine("2026-12-22 10:00:00.0000|INFO|Utf8Test|Header entry|");
+                sb.AppendLine(entryLine);
+
+                // Pad after entryLine so that entryLine straddles the 64 KiB boundary from EOF
+                var tailFillerLine = "2026-12-22 10:00:01.5000|INFO|Utf8Test|" + new string('X', 200) + "|";
+                var tailBytes = Encoding.UTF8.GetByteCount(trailingEntry + "\n");
+                var fillerLineBytes = Encoding.UTF8.GetByteCount(tailFillerLine + "\n");
+                var targetTailBytes = ServerLogDiagnosticsService.DefaultChunkSize - 24 + padDelta;
+                var fillerCount = Math.Max(1, (targetTailBytes - tailBytes) / fillerLineBytes);
+
+                for (var i = 0; i < fillerCount; i++)
+                {
+                    sb.AppendLine(tailFillerLine);
+                }
+
+                // Fine-tune exact byte alignment so multi-byte characters land on the 64 KiB boundary
+                var currentTail = Encoding.UTF8.GetByteCount(sb.ToString()) - Encoding.UTF8.GetByteCount("2026-12-22 10:00:00.0000|INFO|Utf8Test|Header entry|\n" + entryLine + "\n");
+                var remaining = Math.Max(0, targetTailBytes - currentTail - tailBytes);
+                if (remaining > 0)
+                {
+                    sb.Append("2026-12-22 10:00:01.9000|INFO|Utf8Test|");
+                    sb.Append(new string('P', remaining));
+                    sb.AppendLine("|");
+                }
+
+                sb.AppendLine(trailingEntry);
+
+                var path = CreateTempLogFile(sb.ToString());
+                try
+                {
+                    var svc = new ServerLogDiagnosticsService(() => path);
+                    var result = svc.GetRecentLogs(limit: 500, sanitize: false);
+
+                    var matched = result.Entries.FirstOrDefault(e => e.Message.Contains("Conexão", StringComparison.Ordinal));
+                    Assert.NotNull(matched);
+                    Assert.Equal(boundaryText, matched!.Message);
+                    Assert.DoesNotContain('\uFFFD', matched.Message);
+                }
+                finally
+                {
+                    if (File.Exists(path)) File.Delete(path);
+                }
+            }
+        }
+
+        [Fact]
+        public void GetRecentLogs_AssemblesMultilineStackTraceSpanningChunkBoundary()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("2026-12-22 10:00:00.0000|INFO|Startup|Before error|");
+            sb.AppendLine("2026-12-22 10:00:01.0000|ERROR|Worker|Crash across boundary|System.InvalidOperationException: Root boom");
+            for (var frame = 0; frame < 40; frame++)
+            {
+                sb.AppendLine($"   at Command.Services.Worker.Step{frame:D2}() in C:\\Users\\rafael\\Worker.cs:line {frame + 10}");
+            }
+
+            // Add ~62 KiB after the stack trace so the stack trace itself straddles the 64 KiB chunk boundary from EOF
+            var filler = new string('B', 200);
+            for (var i = 0; i < 250; i++)
+            {
+                sb.AppendLine($"2026-12-22 10:01:00.0000|INFO|Noise|Filler {i} {filler}|");
+            }
+
+            var path = CreateTempLogFile(sb.ToString());
+            try
+            {
+                var svc = new ServerLogDiagnosticsService(() => path);
+                var result = svc.GetRecentLogs(limit: 50, minLevel: "Error", sanitize: true);
+
+                var errorEntry = Assert.Single(result.Entries);
+                Assert.Equal("Error", errorEntry.Level);
+                Assert.Equal("Crash across boundary", errorEntry.Message);
+                Assert.NotNull(errorEntry.Exception);
+
+                var lines = errorEntry.Exception!.Split('\n');
+                Assert.Equal(41, lines.Length);
+                Assert.Equal("System.InvalidOperationException: Root boom", lines[0]);
+                Assert.Contains("Step00()", lines[1]);
+                Assert.Contains("Step39()", lines[40]);
+                Assert.Contains("C:\\Users\\[REDACTED]\\Worker.cs", errorEntry.Exception);
+                Assert.DoesNotContain("rafael", errorEntry.Exception);
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void GetRecentLogs_SparseWarnTailStopsAfterLimit()
+        {
+            var sb = new StringBuilder();
+            var infoPadding = new string('I', 200);
+
+            // ~300 KiB file with 15 sparse warnings interspersed among many Info entries
+            for (var i = 0; i < 1200; i++)
+            {
+                if (i % 80 == 0)
+                {
+                    sb.AppendLine($"2026-12-22 10:00:00.0000|WARN|Sparse|Warning #{i / 80}|");
+                }
+                else
+                {
+                    sb.AppendLine($"2026-12-22 10:00:00.0000|INFO|Noise|Info {i} {infoPadding}|");
+                }
+            }
+
+            var path = CreateTempLogFile(sb.ToString());
+            try
+            {
+                var fileSize = new FileInfo(path).Length;
+                var svc = new ServerLogDiagnosticsService(() => path);
+                var result = svc.GetRecentLogs(limit: 5, minLevel: "Warn", sanitize: true);
+
+                Assert.Equal(5, result.Entries.Count);
+                Assert.True(result.Truncated);
+                Assert.True(result.TotalMatched >= 5);
+                Assert.Equal(
+                    new[] { "Warning #10", "Warning #11", "Warning #12", "Warning #13", "Warning #14" },
+                    result.Entries.Select(e => e.Message).ToArray());
+                Assert.True(svc.LastBytesRead < fileSize, $"Expected early stop before reading all {fileSize} bytes, read {svc.LastBytesRead}.");
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void GetRecentLogs_FiveMiBFileWithStackTraces_ReadsSmallTailQuickly()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"command-log-5mib-{Guid.NewGuid():N}.log");
+            try
+            {
+                using (var writer = new StreamWriter(path, append: false, Encoding.UTF8))
+                {
+                    var targetBytes = 5L * 1024 * 1024;
+                    var entryIndex = 0;
+                    while (writer.BaseStream.Position < targetBytes)
+                    {
+                        if (entryIndex % 20 == 0)
+                        {
+                            writer.WriteLine($"2026-12-22 10:00:00.0000|ERROR|Stress|Error #{entryIndex}|System.Exception: Boom {entryIndex}");
+                            for (var frame = 0; frame < 50; frame++)
+                            {
+                                writer.WriteLine($"   at Command.Stress.Frame{frame:D2}(Int32 arg) in C:\\Users\\rafael\\Stress.cs:line {frame + 1}");
+                            }
+                        }
+                        else
+                        {
+                            writer.WriteLine($"2026-12-22 10:00:00.0000|INFO|Stress|Info entry #{entryIndex} from 192.168.1.42|");
+                        }
+
+                        entryIndex++;
+                    }
+                }
+
+                var fileSize = new FileInfo(path).Length;
+                Assert.True(fileSize >= 5L * 1024 * 1024);
+
+                var svc = new ServerLogDiagnosticsService(() => path);
+                // Warm up static regex compilation / JIT before measuring tail latency on CI runners.
+                _ = svc.GetRecentLogs(limit: 1, sanitize: true);
+
+                var sw = Stopwatch.StartNew();
+                var result = svc.GetRecentLogs(limit: 200, sanitize: true);
+                sw.Stop();
+
+                Assert.True(result.Entries.Count > 0);
+                Assert.True(result.Truncated);
+                Assert.True(result.TotalMatched >= result.Entries.Count);
+                Assert.True(
+                    svc.LastBytesRead < 1024 * 1024,
+                    $"Expected tail read to scan far less than 5 MiB, but read {svc.LastBytesRead} bytes.");
+                Assert.True(
+                    sw.Elapsed < TimeSpan.FromSeconds(2),
+                    $"Expected fast tail read, but took {sw.Elapsed.TotalMilliseconds:F2} ms.");
             }
             finally
             {
