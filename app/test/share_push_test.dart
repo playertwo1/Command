@@ -63,18 +63,25 @@ class _FakeShareCommandClient extends CommandClient {
     this.pairedDevices = const [],
     this.destinations = const [],
     this.browseResponses = const {},
+    this.failGetPairedDevices = false,
   }) : super(baseUrl: 'http://127.0.0.1:4787');
 
   FileDownloadData? downloadResult;
   List<PairedDeviceModel> pairedDevices;
   List<DestinationFolder> destinations;
   Map<String, List<DirectoryBrowseItem>> browseResponses;
+  bool failGetPairedDevices;
   String? lastDownloadedToken;
   Map<String, dynamic>? lastPushRequest;
   final List<Map<String, dynamic>> pushRequests = [];
 
   @override
-  Future<List<PairedDeviceModel>> getPairedDevices() async => pairedDevices;
+  Future<List<PairedDeviceModel>> getPairedDevices() async {
+    if (failGetPairedDevices) {
+      throw Exception('network timeout');
+    }
+    return pairedDevices;
+  }
 
   @override
   Future<List<DestinationFolder>> listDestinations() async => destinations;
@@ -577,5 +584,72 @@ void main() {
 
       expect(await SharePushHandler.isAutoOpenUrlsEnabled(), isFalse);
     });
+  });
+
+  group('SharePushDialog paired-device error recovery and accessibility targets', () {
+    testWidgets(
+      'shows retryable StatusBanner on paired-device load failure and recovers on retry',
+      (tester) async {
+        final client = _FakeShareCommandClient(
+          failGetPairedDevices: true,
+          pairedDevices: [
+            const PairedDeviceModel(
+              deviceId: 'pixel-8-pro',
+              deviceName: 'Pixel 8 Pro',
+              platform: 'android',
+              role: 'FullControl',
+              createdAtUtc: '2026-12-01T00:00:00Z',
+              isConnected: true,
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: SharePushDialog(client: client),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('share-push-devices-error')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('share-push-retry-devices')),
+          findsOneWidget,
+        );
+
+        // Mode toggle touch targets meet >= 24dp floor
+        for (final key in const [
+          ValueKey('share-push-tab-url'),
+          ValueKey('share-push-tab-file'),
+        ]) {
+          final size = tester.getSize(find.byKey(key));
+          expect(size.width, greaterThanOrEqualTo(24.0));
+          expect(size.height, greaterThanOrEqualTo(24.0));
+        }
+
+        // Retry after backend recovers
+        client.failGetPairedDevices = false;
+        await tester.tap(
+          find.byKey(const ValueKey('share-push-retry-devices')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('share-push-devices-error')),
+          findsNothing,
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('share-push-device-dropdown')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Pixel 8 Pro'), findsOneWidget);
+      },
+    );
   });
 }

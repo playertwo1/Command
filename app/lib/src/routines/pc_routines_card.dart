@@ -655,8 +655,10 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
             ? tr('Preset')
             : tr('Personalizada');
 
-    return InkWell(
+    return AccessibleSurface(
       key: Key('routine_row_${routine.id}'),
+      enableInkSplash: true,
+      alignment: Alignment.centerLeft,
       borderRadius: BorderRadius.circular(10),
       onTap: () => _openRoutineDetails(routine),
       child: Padding(

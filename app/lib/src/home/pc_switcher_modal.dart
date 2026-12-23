@@ -210,22 +210,19 @@ class _PcSwitcherModalState extends State<PcSwitcherModal> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (isCurrent)
-                        Container(
+                        AccessibleBadge(
+                          label: tr('Ativo'),
+                          tintColor: primary,
+                          usePrimaryToken: true,
+                          tintAlpha: 0.2,
+                          borderRadius: 6,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
                             vertical: 2,
                           ),
-                          decoration: BoxDecoration(
-                            color: primary.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            tr('Ativo'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: primary,
-                            ),
+                          textStyle: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       if (isCurrent && trailingAction != null)

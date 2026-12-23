@@ -35,6 +35,8 @@ class _SharePushDialogState extends State<SharePushDialog> {
   // Paired phones state
   List<PairedDeviceModel> _pairedDevices = const [];
   bool _loadingDevices = true;
+  bool _loadingDevicesInFlight = false;
+  String? _devicesError;
   String? _selectedDeviceId;
 
   // Inline folder browser state
@@ -87,13 +89,22 @@ class _SharePushDialogState extends State<SharePushDialog> {
     super.dispose();
   }
 
-  Future<void> _loadPairedDevices() async {
+  Future<void> _loadPairedDevices({bool isRetry = false}) async {
+    if (_loadingDevicesInFlight) return;
+    _loadingDevicesInFlight = true;
+    if (isRetry && mounted) {
+      setState(() {
+        _loadingDevices = true;
+        _devicesError = null;
+      });
+    }
     try {
       final devices = await _client.getPairedDevices();
       if (!mounted) return;
       setState(() {
         _pairedDevices = devices;
         _loadingDevices = false;
+        _devicesError = null;
         if (_selectedDeviceId != null &&
             !devices.any((d) => d.deviceId == _selectedDeviceId)) {
           _selectedDeviceId = null;
@@ -104,7 +115,10 @@ class _SharePushDialogState extends State<SharePushDialog> {
       setState(() {
         _pairedDevices = const [];
         _loadingDevices = false;
+        _devicesError = tr('Não foi possível carregar os celulares pareados.');
       });
+    } finally {
+      _loadingDevicesInFlight = false;
     }
   }
 
@@ -326,8 +340,11 @@ class _SharePushDialogState extends State<SharePushDialog> {
         child: Material(
           color: selected ? scheme.primaryContainer : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
-          child: InkWell(
+          child: AccessibleSurface(
             key: key,
+            selected: selected,
+            minHeight: 36,
+            enableInkSplash: true,
             borderRadius: BorderRadius.circular(8),
             onTap: _submitting
                 ? null
@@ -399,12 +416,15 @@ class _SharePushDialogState extends State<SharePushDialog> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              InkWell(
+              AccessibleSurface(
                 key: const ValueKey('share-push-breadcrumb-root'),
                 borderRadius: BorderRadius.circular(4),
+                enableInkSplash: true,
+                minWidth: 24,
+                minHeight: 32,
                 onTap: _currentPath.isEmpty ? null : () => _navigateToSubPath(''),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                   child: Text(
                     _selectedRootLabel,
                     style: textTheme.bodySmall?.copyWith(
@@ -419,15 +439,18 @@ class _SharePushDialogState extends State<SharePushDialog> {
               ),
               for (int i = 0; i < segments.length; i++) ...[
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: Text(
                     '/',
                     style: textTheme.bodySmall?.copyWith(color: scheme.outline),
                   ),
                 ),
-                InkWell(
+                AccessibleSurface(
                   key: ValueKey('share-push-breadcrumb-$i'),
                   borderRadius: BorderRadius.circular(4),
+                  enableInkSplash: true,
+                  minWidth: 24,
+                  minHeight: 32,
                   onTap: i == segments.length - 1
                       ? null
                       : () => _navigateToSubPath(
@@ -435,7 +458,7 @@ class _SharePushDialogState extends State<SharePushDialog> {
                           ),
                   child: Padding(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                     child: Text(
                       segments[i],
                       style: textTheme.bodySmall?.copyWith(
@@ -478,29 +501,35 @@ class _SharePushDialogState extends State<SharePushDialog> {
               children: [
                 PopupMenuButton<String>(
                   key: const ValueKey('share-push-root-selector'),
+                  tooltip: tr('Escolher pasta compartilhada'),
                   initialValue: _selectedRootId,
                   onSelected: _selectRoot,
                   itemBuilder: (_) => [
                     for (final option in _rootOptions)
                       PopupMenuItem<String>(
                         value: option.id,
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.folder_shared_outlined,
-                              size: 18,
-                              color: option.id == _selectedRootId
-                                  ? scheme.primary
-                                  : scheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                option.label,
-                                overflow: TextOverflow.ellipsis,
+                        child: Semantics(
+                          selected: option.id == _selectedRootId,
+                          child: Row(
+                            children: [
+                              ExcludeSemantics(
+                                child: Icon(
+                                  Icons.folder_shared_outlined,
+                                  size: 18,
+                                  color: option.id == _selectedRootId
+                                      ? scheme.primary
+                                      : scheme.onSurfaceVariant,
+                                ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  option.label,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                   ],
@@ -549,51 +578,24 @@ class _SharePushDialogState extends State<SharePushDialog> {
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 88, maxHeight: 168),
             child: _loadingBrowse
-                ? const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
+                ? SectionStateView(
+                    kind: SectionStateKind.loading,
+                    title: tr('Carregando pasta...'),
+                    padding: const EdgeInsets.all(16),
                   )
                 : _browseError != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _browseError!,
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 8),
-                              TextButton.icon(
-                                onPressed: _loadDirectory,
-                                icon: const Icon(Icons.refresh, size: 16),
-                                label: Text(tr('Tentar novamente')),
-                              ),
-                            ],
-                          ),
-                        ),
+                    ? SectionStateView(
+                        kind: SectionStateKind.error,
+                        title: _browseError!,
+                        actionLabel: tr('Tentar novamente'),
+                        onAction: _loadDirectory,
+                        padding: const EdgeInsets.all(12),
                       )
                     : _browseItems.isEmpty
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Text(
-                                tr('Esta pasta está vazia.'),
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
+                        ? SectionStateView(
+                            kind: SectionStateKind.empty,
+                            title: tr('Esta pasta está vazia.'),
+                            padding: const EdgeInsets.all(16),
                           )
                         : ListView.separated(
                             shrinkWrap: true,
@@ -623,10 +625,13 @@ class _SharePushDialogState extends State<SharePushDialog> {
                                         )
                                       : BorderSide.none,
                                 ),
-                                child: InkWell(
+                                child: AccessibleSurface(
                                   key: ValueKey(
                                     'share-push-item-${item.relativePath}',
                                   ),
+                                  selected: isSelected,
+                                  enableInkSplash: true,
+                                  alignment: Alignment.centerLeft,
                                   borderRadius: BorderRadius.circular(8),
                                   onTap: () {
                                     if (item.isDirectory) {
@@ -642,14 +647,16 @@ class _SharePushDialogState extends State<SharePushDialog> {
                                     ),
                                     child: Row(
                                       children: [
-                                        Icon(
-                                          item.isDirectory
-                                              ? Icons.folder_outlined
-                                              : _iconForFile(item),
-                                          size: 20,
-                                          color: isSelected
-                                              ? scheme.primary
-                                              : scheme.onSurfaceVariant,
+                                        ExcludeSemantics(
+                                          child: Icon(
+                                            item.isDirectory
+                                                ? Icons.folder_outlined
+                                                : _iconForFile(item),
+                                            size: 20,
+                                            color: isSelected
+                                                ? scheme.primary
+                                                : scheme.onSurfaceVariant,
+                                          ),
                                         ),
                                         const SizedBox(width: 10),
                                         Expanded(
@@ -680,16 +687,20 @@ class _SharePushDialogState extends State<SharePushDialog> {
                                           ),
                                         ),
                                         if (item.isDirectory)
-                                          Icon(
-                                            Icons.chevron_right,
-                                            size: 18,
-                                            color: scheme.onSurfaceVariant,
+                                          ExcludeSemantics(
+                                            child: Icon(
+                                              Icons.chevron_right,
+                                              size: 18,
+                                              color: scheme.onSurfaceVariant,
+                                            ),
                                           )
                                         else if (isSelected)
-                                          Icon(
-                                            Icons.check,
-                                            size: 18,
-                                            color: scheme.primary,
+                                          ExcludeSemantics(
+                                            child: Icon(
+                                              Icons.check,
+                                              size: 18,
+                                              color: scheme.primary,
+                                            ),
                                           ),
                                       ],
                                     ),
@@ -737,20 +748,18 @@ class _SharePushDialogState extends State<SharePushDialog> {
               ),
             ),
             const SizedBox(width: 4),
-            InkWell(
+            AccessibleIconButton(
               key: const ValueKey('share-push-clear-selected-file'),
-              borderRadius: BorderRadius.circular(999),
-              onTap: () => setState(() => _selectedFile = null),
-              child: Tooltip(
-                message: tr('Remover arquivo selecionado'),
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Icon(
-                    Icons.close,
-                    size: 16,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
+              tooltip: tr('Remover arquivo selecionado'),
+              iconSize: 16,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => setState(() => _selectedFile = null),
+              icon: Icon(
+                Icons.close,
+                size: 16,
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -765,23 +774,29 @@ class _SharePushDialogState extends State<SharePushDialog> {
       children: [
         Align(
           alignment: Alignment.centerLeft,
-          child: InkWell(
+          child: AccessibleSurface(
             key: const ValueKey('share-push-manual-path-toggle'),
+            toggled: _manualPathExpanded,
+            minHeight: 28,
+            enableInkSplash: true,
+            alignment: Alignment.centerLeft,
             borderRadius: BorderRadius.circular(8),
             onTap: () => setState(() {
               _manualPathExpanded = !_manualPathExpanded;
             }),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    _manualPathExpanded
-                        ? Icons.expand_more
-                        : Icons.chevron_right,
-                    size: 18,
-                    color: scheme.onSurfaceVariant,
+                  ExcludeSemantics(
+                    child: Icon(
+                      _manualPathExpanded
+                          ? Icons.expand_more
+                          : Icons.chevron_right,
+                      size: 18,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(width: 4),
                   Text(
@@ -827,35 +842,17 @@ class _SharePushDialogState extends State<SharePushDialog> {
     TextTheme textTheme,
   ) {
     final badgeColor = connected ? status.success : scheme.onSurfaceVariant;
-    final bgColor = connected
-        ? status.success.withValues(alpha: 0.14)
-        : scheme.surfaceContainerHigh;
-    return Container(
+    return AccessibleBadge(
+      label: connected ? tr('Conectado') : tr('Offline'),
+      tintColor: badgeColor,
+      surfaceColor: scheme.surfaceContainer,
+      leadingDot: true,
+      leadingSpacing: 5,
+      borderRadius: 999,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: badgeColor,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            connected ? tr('Conectado') : tr('Offline'),
-            style: textTheme.labelSmall?.copyWith(
-              color: badgeColor,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
+      textStyle: textTheme.labelSmall?.copyWith(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
       ),
     );
   }
@@ -873,17 +870,12 @@ class _SharePushDialogState extends State<SharePushDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          tr('Enviar para'),
-          style: textTheme.labelMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 6),
-        DropdownButtonFormField<String?>(
-          key: const ValueKey('share-push-device-dropdown'),
+        LabeledDropdownFormField<String?>(
+          fieldKey: const ValueKey('share-push-device-dropdown'),
+          labelText: tr('Enviar para'),
           initialValue: validSelected,
           isExpanded: true,
+          isDense: false,
           decoration: InputDecoration(
             filled: true,
             fillColor: scheme.surfaceContainerLow,
@@ -954,7 +946,26 @@ class _SharePushDialogState extends State<SharePushDialog> {
                   });
                 },
         ),
-        if (!_loadingDevices && _pairedDevices.isEmpty) ...[
+        if (_devicesError != null) ...[
+          const SizedBox(height: 8),
+          StatusBanner(
+            key: const ValueKey('share-push-devices-error'),
+            tone: StatusBannerTone.error,
+            icon: Icons.error_outline,
+            surfaceColor: scheme.surfaceContainer,
+            liveRegion: true,
+            announcement: _devicesError,
+            trailing: TextButton.icon(
+              key: const ValueKey('share-push-retry-devices'),
+              onPressed: _loadingDevices
+                  ? null
+                  : () => _loadPairedDevices(isRetry: true),
+              icon: const Icon(Icons.refresh, size: 16),
+              label: Text(tr('Tentar novamente')),
+            ),
+            child: Text(_devicesError!),
+          ),
+        ] else if (!_loadingDevices && _pairedDevices.isEmpty) ...[
           const SizedBox(height: 6),
           Text(
             tr('Nenhum celular pareado ainda. Pareie um celular pelo QR code para enviar links e arquivos.'),
@@ -983,41 +994,41 @@ class _SharePushDialogState extends State<SharePushDialog> {
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 540),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: scheme.primary.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: scheme.primary.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.send_to_mobile,
-                      size: 20,
-                      color: scheme.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      tr('Enviar para o celular'),
-                      style: textTheme.titleLarge?.copyWith(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w600,
-                      ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+              AccessibleSectionHeader.sheet(
+                title: tr('Enviar para o celular'),
+                headingLevel: 2,
+                leadingSpacing: 12,
+                leading: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: scheme.primary.withValues(alpha: 0.3),
                     ),
                   ),
-                ],
+                  child: Icon(
+                    Icons.send_to_mobile,
+                    size: 20,
+                    color: scheme.primary,
+                  ),
+                ),
+                titleStyle: textTheme.titleLarge?.copyWith(
+                  color: scheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 14),
               _buildModeToggle(scheme, textTheme),
@@ -1050,53 +1061,72 @@ class _SharePushDialogState extends State<SharePushDialog> {
               _buildDevicePicker(scheme, status, textTheme),
               if (_errorMessage != null) ...[
                 const SizedBox(height: 10),
-                Text(
-                  _errorMessage!,
-                  style: TextStyle(color: status.error, fontSize: 13),
+                StatusBanner(
+                  tone: StatusBannerTone.error,
+                  icon: Icons.error_outline,
+                  surfaceColor: scheme.surfaceContainer,
+                  liveRegion: true,
+                  announcement: _errorMessage,
+                  child: Text(
+                    _errorMessage!,
+                    style: const TextStyle(fontSize: 13),
+                  ),
                 ),
               ],
               if (_successMessage != null) ...[
                 const SizedBox(height: 10),
-                Text(
-                  _successMessage!,
-                  style: TextStyle(color: status.success, fontSize: 13),
+                StatusBanner(
+                  tone: StatusBannerTone.success,
+                  icon: Icons.check_circle_outline,
+                  surfaceColor: scheme.surfaceContainer,
+                  liveRegion: true,
+                  announcement: _successMessage,
+                  child: Text(
+                    _successMessage!,
+                    style: const TextStyle(fontSize: 13),
+                  ),
                 ),
               ],
-              const SizedBox(height: 12),
-              Text(
-                tr('Disponível quando aberto localmente neste PC. Arquivos ficam disponíveis por 10 minutos.'),
-                style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: _submitting
-                        ? null
-                        : () => Navigator.of(context).pop(),
-                    child: Text(tr('Fechar')),
-                  ),
-                  const SizedBox(width: 10),
-                  FilledButton.icon(
-                    key: const ValueKey('share-push-submit-button'),
-                    onPressed: _submitting ? null : _submit,
-                    icon: _submitting
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send, size: 18),
-                    label: Text(tr('Enviar agora')),
+                  const SizedBox(height: 12),
+                  Text(
+                    tr('Disponível quando aberto localmente neste PC. Arquivos ficam disponíveis por 10 minutos.'),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
-            ],
+            ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: _submitting
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  child: Text(tr('Fechar')),
+                ),
+                const SizedBox(width: 10),
+                FilledButton.icon(
+                  key: const ValueKey('share-push-submit-button'),
+                  onPressed: _submitting ? null : _submit,
+                  icon: _submitting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.send, size: 18),
+                  label: Text(tr('Enviar agora')),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
       ),
     );
   }

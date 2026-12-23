@@ -847,8 +847,9 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
                         if (isLoading && profiles.isNotEmpty)
                           Container(
                             color: CommandColors.of(context).scrim,
-                            child: const Center(
-                              child: CircularProgressIndicator(),
+                            child: SectionStateView(
+                              kind: SectionStateKind.loading,
+                              title: tr('Carregando...'),
                             ),
                           ),
                         // Sobreposição da pasta aberta (perfil empilhado).

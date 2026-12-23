@@ -78,9 +78,13 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
       content: SizedBox(
         width: 360,
         child: _loading
-            ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: CircularProgressIndicator()),
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Center(
+                  child: CircularProgressIndicator(
+                    semanticsLabel: tr('Carregando...'),
+                  ),
+                ),
               )
             : _error != null
                 ? Text(_error!)

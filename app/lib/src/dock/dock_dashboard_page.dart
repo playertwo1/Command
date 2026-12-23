@@ -355,314 +355,476 @@ class _DockDashboardPageState extends State<DockDashboardPage> {
               ? tr('Nenhum PC conectado está selecionado.')
               : null;
 
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1. Top Bar: PC Name, Uptime, Freshness Pill, Clock Pill & Exit
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: scheme.primary.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: scheme.primary.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Icon(
-                        Icons.dock_outlined,
-                        color: scheme.primary,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _effectivePcName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: scheme.onSurface,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                          Text(
-                            'Uptime: ${stats.formattedUptime}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: cmd.telemetryStyle.copyWith(
-                              color: cmd.muted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _buildFreshnessPill(cmd, freshnessState, sampleAge),
-                    const SizedBox(width: 8),
-                    Container(
-                      key: const ValueKey('dock_clock_pill'),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cmd.surface,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: cmd.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.schedule,
-                            color: cmd.muted,
-                            size: 14,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            timeStr,
-                            key: const ValueKey('dock_clock_text'),
-                            style: cmd.telemetryStyle.copyWith(
-                              color: scheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      icon: Icon(
-                        Icons.fullscreen_exit,
-                        color: cmd.muted,
-                        size: 20,
-                      ),
-                      tooltip: tr('Sair do Dock'),
-                      style: IconButton.styleFrom(
-                        backgroundColor: cmd.surface,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(color: cmd.border),
-                        ),
-                      ),
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final isCompactPortrait = constraints.maxWidth < 600;
+              final needsScrollablePortrait =
+                  isCompactPortrait && constraints.maxHeight < 520;
 
-                // 2. Main Center Area: Four Horizontal Telemetry Cards
-                Expanded(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _buildMetricTile(
-                          context: context,
-                          key: const ValueKey('dock_tile_cpu'),
-                          label: 'CPU',
-                          value: '${stats.cpuUsage.toStringAsFixed(1)}%',
-                          icon: Icons.memory,
-                          ratio: (stats.cpuUsage / 100.0).clamp(0.0, 1.0),
-                          footer: sourceFooter,
-                          isStale: isStale,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildMetricTile(
-                          context: context,
-                          key: const ValueKey('dock_tile_ram'),
-                          label: 'RAM',
-                          value: '${stats.ramUsedPercent.toStringAsFixed(1)}%',
-                          icon: Icons.storage,
-                          ratio: (stats.ramUsedPercent / 100.0).clamp(0.0, 1.0),
-                          footer: isStale ? sourceFooter : ramFooter,
-                          isStale: isStale,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildMetricTile(
-                          context: context,
-                          key: const ValueKey('dock_tile_gpu'),
-                          label: 'GPU',
-                          value: '${stats.gpuUsage.toStringAsFixed(1)}%',
-                          icon: Icons.monitor,
-                          ratio: (stats.gpuUsage / 100.0).clamp(0.0, 1.0),
-                          footer: sourceFooter,
-                          isStale: isStale,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildMetricTile(
-                          context: context,
-                          key: const ValueKey('dock_tile_temp'),
-                          label: 'TEMP',
-                          value: tempValue,
-                          icon: Icons.thermostat,
-                          ratio: tempRatio,
-                          footer: tempFooter,
-                          isStale: isStale || !hasTemp,
-                          progressKey: const ValueKey('dock_temp_progress'),
-                        ),
-                      ),
-                    ],
+              final dockIconBadge = Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: scheme.primary.withValues(alpha: 0.35),
                   ),
                 ),
+                child: Icon(
+                  Icons.dock_outlined,
+                  color: scheme.primary,
+                  size: 20,
+                ),
+              );
 
-                // 3. Slim Inline Status / Action Feedback Strip
-                if (_runningAction != null ||
-                    _feedback != null ||
-                    disabledReason != null) ...[
-                  const SizedBox(height: 10),
-                  _buildStatusStrip(
-                    scheme: scheme,
-                    cmd: cmd,
-                    disabledReason: disabledReason,
+              final pcTitleColumn = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _effectivePcName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  Text(
+                    'Uptime: ${stats.formattedUptime}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: cmd.telemetryStyle.copyWith(
+                      color: cmd.muted,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
-                const SizedBox(height: 10),
+              );
 
-                // 4. Bottom Action Bar (3 buttons)
-                Row(
+              final freshnessPill = _buildFreshnessPill(
+                cmd,
+                freshnessState,
+                sampleAge,
+              );
+
+              final clockPill = Container(
+                key: const ValueKey('dock_clock_pill'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: cmd.surface,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: cmd.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        key: const ValueKey('dock_btn_lock'),
-                        icon: _runningAction == _DockAction.lock
-                            ? SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: scheme.primary,
-                                ),
-                              )
-                            : const Icon(Icons.lock_outline, size: 18),
-                        label: Text(
-                          _runningAction == _DockAction.lock
-                              ? tr('Bloqueando...')
-                              : tr('Bloquear PC'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: cmd.elevated,
-                          foregroundColor: scheme.onSurface,
-                          disabledBackgroundColor: cmd.surface,
-                          disabledForegroundColor:
-                              cmd.muted.withValues(alpha: 0.5),
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 12,
-                            horizontal: 8,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            side: BorderSide(
-                              color: canLock ? scheme.primary : cmd.border,
-                            ),
-                          ),
-                          textStyle: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                        onPressed: canLock ? _handleLockPc : null,
-                      ),
+                    Icon(
+                      Icons.schedule,
+                      color: cmd.muted,
+                      size: 14,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        key: const ValueKey('dock_btn_capture'),
-                        icon: _runningAction == _DockAction.capture
-                            ? SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: scheme.primary,
-                                ),
-                              )
-                            : const Icon(Icons.screenshot_monitor, size: 18),
-                        label: Text(
-                          _runningAction == _DockAction.capture
-                              ? tr('Capturando...')
-                              : tr('Capturar Tela'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: cmd.elevated,
-                          foregroundColor: scheme.onSurface,
-                          disabledBackgroundColor: cmd.surface,
-                          disabledForegroundColor:
-                              cmd.muted.withValues(alpha: 0.5),
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 12,
-                            horizontal: 8,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            side: BorderSide(color: cmd.border),
-                          ),
-                          textStyle: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                        onPressed: canCapture ? _handleCaptureScreen : null,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        key: const ValueKey('dock_btn_exit'),
-                        icon: const Icon(Icons.close, size: 18),
-                        label: Text(
-                          tr('Sair do Dock'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: cmd.surface,
-                          foregroundColor: cmd.muted,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 12,
-                            horizontal: 8,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            side: BorderSide(
-                              color: cmd.border.withValues(alpha: 0.7),
-                            ),
-                          ),
-                          textStyle: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                        onPressed: () => Navigator.of(context).maybePop(),
+                    const SizedBox(width: 5),
+                    Text(
+                      timeStr,
+                      key: const ValueKey('dock_clock_text'),
+                      style: cmd.telemetryStyle.copyWith(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
                       ),
                     ),
                   ],
                 ),
-              ],
-            ),
+              );
+
+              final exitIconButton = IconButton(
+                icon: Icon(
+                  Icons.fullscreen_exit,
+                  color: cmd.muted,
+                  size: 20,
+                ),
+                tooltip: tr('Sair do Dock'),
+                style: IconButton.styleFrom(
+                  backgroundColor: cmd.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(color: cmd.border),
+                  ),
+                ),
+                onPressed: () => Navigator.of(context).maybePop(),
+              );
+
+              final cpuTile = _buildMetricTile(
+                context: context,
+                key: const ValueKey('dock_tile_cpu'),
+                label: 'CPU',
+                value: '${stats.cpuUsage.toStringAsFixed(1)}%',
+                icon: Icons.memory,
+                ratio: (stats.cpuUsage / 100.0).clamp(0.0, 1.0),
+                footer: sourceFooter,
+                isStale: isStale,
+              );
+
+              final ramTile = _buildMetricTile(
+                context: context,
+                key: const ValueKey('dock_tile_ram'),
+                label: 'RAM',
+                value: '${stats.ramUsedPercent.toStringAsFixed(1)}%',
+                icon: Icons.storage,
+                ratio: (stats.ramUsedPercent / 100.0).clamp(0.0, 1.0),
+                footer: isStale ? sourceFooter : ramFooter,
+                isStale: isStale,
+              );
+
+              final gpuTile = _buildMetricTile(
+                context: context,
+                key: const ValueKey('dock_tile_gpu'),
+                label: 'GPU',
+                value: '${stats.gpuUsage.toStringAsFixed(1)}%',
+                icon: Icons.monitor,
+                ratio: (stats.gpuUsage / 100.0).clamp(0.0, 1.0),
+                footer: sourceFooter,
+                isStale: isStale,
+              );
+
+              final tempTile = _buildMetricTile(
+                context: context,
+                key: const ValueKey('dock_tile_temp'),
+                label: 'TEMP',
+                value: tempValue,
+                icon: Icons.thermostat,
+                ratio: tempRatio,
+                footer: tempFooter,
+                isStale: isStale || !hasTemp,
+                progressKey: const ValueKey('dock_temp_progress'),
+              );
+
+              final lockButton = ElevatedButton.icon(
+                key: const ValueKey('dock_btn_lock'),
+                icon: _runningAction == _DockAction.lock
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: scheme.primary,
+                        ),
+                      )
+                    : const Icon(Icons.lock_outline, size: 18),
+                label: Text(
+                  _runningAction == _DockAction.lock
+                      ? tr('Bloqueando...')
+                      : tr('Bloquear PC'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: cmd.elevated,
+                  foregroundColor: scheme.onSurface,
+                  disabledBackgroundColor: cmd.surface,
+                  disabledForegroundColor: cmd.muted.withValues(alpha: 0.5),
+                  elevation: 0,
+                  minimumSize: isCompactPortrait
+                      ? const Size(0, 48)
+                      : null,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(
+                      color: canLock ? scheme.primary : cmd.border,
+                    ),
+                  ),
+                  textStyle: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                onPressed: canLock ? _handleLockPc : null,
+              );
+
+              final captureButton = ElevatedButton.icon(
+                key: const ValueKey('dock_btn_capture'),
+                icon: _runningAction == _DockAction.capture
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: scheme.primary,
+                        ),
+                      )
+                    : const Icon(Icons.screenshot_monitor, size: 18),
+                label: Text(
+                  _runningAction == _DockAction.capture
+                      ? tr('Capturando...')
+                      : tr('Capturar Tela'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: cmd.elevated,
+                  foregroundColor: scheme.onSurface,
+                  disabledBackgroundColor: cmd.surface,
+                  disabledForegroundColor: cmd.muted.withValues(alpha: 0.5),
+                  elevation: 0,
+                  minimumSize: isCompactPortrait
+                      ? const Size(0, 48)
+                      : null,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(color: cmd.border),
+                  ),
+                  textStyle: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                onPressed: canCapture ? _handleCaptureScreen : null,
+              );
+
+              final exitButton = ElevatedButton.icon(
+                key: const ValueKey('dock_btn_exit'),
+                icon: const Icon(Icons.close, size: 18),
+                label: Text(
+                  tr('Sair do Dock'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: cmd.surface,
+                  foregroundColor: cmd.muted,
+                  elevation: 0,
+                  minimumSize: isCompactPortrait
+                      ? const Size(0, 48)
+                      : null,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(
+                      color: cmd.border.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  textStyle: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                onPressed: () => Navigator.of(context).maybePop(),
+              );
+
+              if (isCompactPortrait) {
+                final portraitContent = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: needsScrollablePortrait
+                      ? MainAxisSize.min
+                      : MainAxisSize.max,
+                  children: [
+                    // 1. Two-row compact portrait header
+                    Row(
+                      children: [
+                        dockIconBadge,
+                        const SizedBox(width: 10),
+                        Expanded(child: pcTitleColumn),
+                        const SizedBox(width: 6),
+                        exitIconButton,
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [freshnessPill, clockPill],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // 2. 2x2 Telemetry Grid
+                    if (needsScrollablePortrait) ...[
+                      SizedBox(
+                        height: 136,
+                        child: Row(
+                          children: [
+                            Expanded(child: cpuTile),
+                            const SizedBox(width: 10),
+                            Expanded(child: ramTile),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 136,
+                        child: Row(
+                          children: [
+                            Expanded(child: gpuTile),
+                            const SizedBox(width: 10),
+                            Expanded(child: tempTile),
+                          ],
+                        ),
+                      ),
+                    ] else
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Expanded(child: cpuTile),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: ramTile),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Expanded(child: gpuTile),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: tempTile),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                    // 3. Slim Inline Status / Action Feedback Strip
+                    if (_runningAction != null ||
+                        _feedback != null ||
+                        disabledReason != null) ...[
+                      const SizedBox(height: 10),
+                      _buildStatusStrip(
+                        scheme: scheme,
+                        cmd: cmd,
+                        disabledReason: disabledReason,
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+
+                    // 4. 2+1 Bottom Action Bar
+                    Row(
+                      children: [
+                        Expanded(child: lockButton),
+                        const SizedBox(width: 10),
+                        Expanded(child: captureButton),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: exitButton,
+                    ),
+                  ],
+                );
+
+                if (needsScrollablePortrait) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: (constraints.maxHeight - 20).clamp(
+                          0.0,
+                          double.infinity,
+                        ),
+                      ),
+                      child: portraitContent,
+                    ),
+                  );
+                }
+
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: portraitContent,
+                );
+              }
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // 1. Top Bar: PC Name, Uptime, Freshness Pill, Clock Pill & Exit
+                    Row(
+                      children: [
+                        dockIconBadge,
+                        const SizedBox(width: 10),
+                        Expanded(child: pcTitleColumn),
+                        const SizedBox(width: 8),
+                        freshnessPill,
+                        const SizedBox(width: 8),
+                        clockPill,
+                        const SizedBox(width: 6),
+                        exitIconButton,
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // 2. Main Center Area: Four Horizontal Telemetry Cards
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Expanded(child: cpuTile),
+                          const SizedBox(width: 10),
+                          Expanded(child: ramTile),
+                          const SizedBox(width: 10),
+                          Expanded(child: gpuTile),
+                          const SizedBox(width: 10),
+                          Expanded(child: tempTile),
+                        ],
+                      ),
+                    ),
+
+                    // 3. Slim Inline Status / Action Feedback Strip
+                    if (_runningAction != null ||
+                        _feedback != null ||
+                        disabledReason != null) ...[
+                      const SizedBox(height: 10),
+                      _buildStatusStrip(
+                        scheme: scheme,
+                        cmd: cmd,
+                        disabledReason: disabledReason,
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+
+                    // 4. Bottom Action Bar (3 buttons)
+                    Row(
+                      children: [
+                        Expanded(child: lockButton),
+                        const SizedBox(width: 10),
+                        Expanded(child: captureButton),
+                        const SizedBox(width: 10),
+                        Expanded(child: exitButton),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
           );
         }),
       ),

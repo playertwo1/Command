@@ -46,7 +46,10 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
     final gridRows = ((lay['rows'] as num?)?.toInt() ?? 3).clamp(1, 10);
 
     if (isLoading && profiles.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return SectionStateView(
+        kind: SectionStateKind.loading,
+        title: tr('Carregando...'),
+      );
     }
 
     return Scaffold(

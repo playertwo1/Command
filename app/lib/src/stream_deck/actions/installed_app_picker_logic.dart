@@ -1,43 +1,9 @@
 import 'action_schema.dart';
+import 'picker_list_logic.dart';
 
 /// Pure picker rules, shared by the dialog and its regression tests.
 class InstalledAppPickerLogic {
-  static const _accentGroups = <String, String>{
-    'a': 'àáâãäåāăąǎ',
-    'c': 'çćĉċč',
-    'd': 'ďđ',
-    'e': 'èéêëēĕėęě',
-    'g': 'ĝğġģ',
-    'h': 'ĥħ',
-    'i': 'ìíîïĩīĭįǐ',
-    'j': 'ĵ',
-    'k': 'ķ',
-    'l': 'ĺļľŀł',
-    'n': 'ñńņň',
-    'o': 'òóôõöōŏőǒ',
-    'r': 'ŕŗř',
-    's': 'śŝşš',
-    't': 'ţťŧ',
-    'u': 'ùúûüũūŭůűųǔ',
-    'w': 'ŵ',
-    'y': 'ýÿŷ',
-    'z': 'źżž',
-    'ae': 'æ',
-    'oe': 'œ',
-    'ss': 'ß',
-  };
-  static final _accentMap = <String, String>{
-    for (final group in _accentGroups.entries)
-      for (final letter in group.value.split('')) letter: group.key,
-  };
-  static final _accentPattern = RegExp('[${_accentMap.keys.join()}]');
-
-  static final _combiningMarks = RegExp(r'[\u0300-\u036f]');
-
-  static String normalize(String value) => value
-      .toLowerCase()
-      .replaceAllMapped(_accentPattern, (match) => _accentMap[match.group(0)]!)
-      .replaceAll(_combiningMarks, '');
+  static String normalize(String value) => PickerListLogic.normalize(value);
 
   static String displayName(String label) {
     final sep = label.indexOf(' — ');
@@ -116,5 +82,5 @@ class InstalledAppPickerLogic {
   }
 
   static int moveCursor(int current, int delta, int count) =>
-      count <= 0 ? 0 : (current + delta).clamp(0, count - 1).toInt();
+      PickerListLogic.moveCursor(current, delta, count);
 }

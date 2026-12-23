@@ -41,82 +41,48 @@ class PcReachabilityBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = CommandColors.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final (Color color, Widget indicator) = switch (status) {
-      PcReachabilityStatus.online => (
-        colors.success,
-        Icon(Icons.check_circle, size: compact ? 11 : 13, color: colors.success),
+    final label = pcReachabilityLabel(status);
+    final padding = EdgeInsets.symmetric(
+      horizontal: compact ? 6 : 8,
+      vertical: compact ? 2 : 3,
+    );
+
+    return switch (status) {
+      PcReachabilityStatus.online => AccessibleBadge(
+        label: label,
+        tintColor: colors.success,
+        leadingIcon: Icons.check_circle,
+        leadingIconSize: compact ? 12 : 13,
+        padding: padding,
       ),
-      PcReachabilityStatus.revoked => (
-        colors.danger,
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(color: colors.danger, shape: BoxShape.circle),
-        ),
+      PcReachabilityStatus.revoked => AccessibleBadge(
+        label: label,
+        tintColor: colors.danger,
+        leadingDot: true,
+        padding: padding,
       ),
-      PcReachabilityStatus.offline => (
-        colors.danger,
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(color: colors.danger, shape: BoxShape.circle),
-        ),
+      PcReachabilityStatus.offline => AccessibleBadge(
+        label: label,
+        tintColor: colors.danger,
+        leadingDot: true,
+        padding: padding,
       ),
-      PcReachabilityStatus.checking => (
-        scheme.onSurfaceVariant,
-        SizedBox(
-          width: compact ? 10 : 12,
-          height: compact ? 10 : 12,
-          child: CircularProgressIndicator(
-            strokeWidth: 1.8,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
+      PcReachabilityStatus.checking => AccessibleBadge(
+        label: label,
+        tintColor: scheme.onSurfaceVariant,
+        showSpinner: true,
+        spinnerSize: compact ? 10 : 12,
+        padding: padding,
       ),
-      PcReachabilityStatus.waking => (
-        scheme.primary,
-        SizedBox(
-          width: compact ? 10 : 12,
-          height: compact ? 10 : 12,
-          child: CircularProgressIndicator(
-            strokeWidth: 1.8,
-            color: scheme.primary,
-          ),
-        ),
+      PcReachabilityStatus.waking => AccessibleBadge(
+        label: label,
+        tintColor: scheme.primary,
+        usePrimaryToken: true,
+        showSpinner: true,
+        spinnerSize: compact ? 10 : 12,
+        padding: padding,
       ),
     };
-
-    final label = pcReachabilityLabel(status);
-
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 6 : 8,
-        vertical: compact ? 2 : 3,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          indicator,
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
-                fontSize: compact ? 11 : 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
