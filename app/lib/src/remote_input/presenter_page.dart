@@ -154,9 +154,7 @@ class _PresenterPageState extends State<PresenterPage>
           _volumeKeysNavigateSlides != volumeKeysEnabled;
       _gyroController.setMotionEnabled(motionEnabled);
       if (_volumeKeysNavigateSlides != volumeKeysEnabled && _platformActive) {
-        unawaited(
-          _platformControls.setVolumeKeyIntercept(volumeKeysEnabled),
-        );
+        unawaited(_platformControls.setVolumeKeyIntercept(volumeKeysEnabled));
       }
       if (changed) {
         setState(() {
@@ -197,9 +195,7 @@ class _PresenterPageState extends State<PresenterPage>
     if (_platformActive) {
       unawaited(_platformControls.setVolumeKeyIntercept(enabled));
     }
-    unawaited(
-      _persistBoolPreference(PresenterPage.volumeKeysPrefKey, enabled),
-    );
+    unawaited(_persistBoolPreference(PresenterPage.volumeKeysPrefKey, enabled));
   }
 
   @override
@@ -294,7 +290,8 @@ class _PresenterPageState extends State<PresenterPage>
   }
 
   Future<void> _openPresenterOptionsSheet() async {
-    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final isAndroid =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final colors = CommandColors.of(context);
     final accent = Theme.of(context).colorScheme.primary;
 
@@ -329,10 +326,7 @@ class _PresenterPageState extends State<PresenterPage>
                         AccessibleIconButton(
                           key: const Key('presenter-options-close'),
                           tooltip: tr('Fechar opções do apresentador'),
-                          icon: Icon(
-                            Icons.close_rounded,
-                            color: colors.muted,
-                          ),
+                          icon: Icon(Icons.close_rounded, color: colors.muted),
                           onPressed: () => Navigator.of(sheetContext).pop(),
                         ),
                       ],
@@ -350,10 +344,7 @@ class _PresenterPageState extends State<PresenterPage>
                         tr(
                           'Permite apontar movendo o celular. Desative para usar apenas os botões direcionais.',
                         ),
-                        style: TextStyle(
-                          color: colors.muted,
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: colors.muted, fontSize: 12),
                       ),
                       activeThumbColor: accent,
                       value: _motionPointerEnabled,
@@ -377,10 +368,7 @@ class _PresenterPageState extends State<PresenterPage>
                           tr(
                             'Desative para usar as teclas de volume no volume do sistema e do TalkBack.',
                           ),
-                          style: TextStyle(
-                            color: colors.muted,
-                            fontSize: 12,
-                          ),
+                          style: TextStyle(color: colors.muted, fontSize: 12),
                         ),
                         activeThumbColor: accent,
                         value: _volumeKeysNavigateSlides,
@@ -473,7 +461,8 @@ class _PresenterPageState extends State<PresenterPage>
   Widget build(BuildContext context) {
     final colors = CommandColors.of(context);
     final accent = Theme.of(context).colorScheme.primary;
-    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final isAndroid =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final maxPcSelectorWidth = screenWidth < 400 ? 104.0 : 130.0;
     final maxStatusBadgeWidth = screenWidth < 400 ? 104.0 : 140.0;
@@ -543,10 +532,14 @@ class _PresenterPageState extends State<PresenterPage>
               builder: (context, viewportConstraints) {
                 final textScale =
                     MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
-                final contentWidth =
-                    math.max(0.0, viewportConstraints.maxWidth - 32.0);
-                final minContentHeight =
-                    math.max(0.0, viewportConstraints.maxHeight - 28.0);
+                final contentWidth = math.max(
+                  0.0,
+                  viewportConstraints.maxWidth - 32.0,
+                );
+                final minContentHeight = math.max(
+                  0.0,
+                  viewportConstraints.maxHeight - 28.0,
+                );
                 final isLandscapeTwoPane =
                     viewportConstraints.maxWidth >= 560.0 &&
                     viewportConstraints.maxHeight < 480.0;
@@ -673,10 +666,7 @@ class _PresenterPageState extends State<PresenterPage>
                         child: Text(
                           tr('Botões de volume navegam os slides'),
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: colors.muted,
-                            fontSize: 12,
-                          ),
+                          style: TextStyle(color: colors.muted, fontSize: 12),
                         ),
                       ),
                     ],
@@ -861,10 +851,7 @@ class _PresenterTimerBar extends StatelessWidget {
   final PresenterTimerController controller;
   final Color accent;
 
-  const _PresenterTimerBar({
-    required this.controller,
-    required this.accent,
-  });
+  const _PresenterTimerBar({required this.controller, required this.accent});
 
   @override
   Widget build(BuildContext context) {
@@ -938,10 +925,7 @@ class _PresenterTimerBar extends StatelessWidget {
               AccessibleIconButton(
                 key: const Key('presenter-timer-reset'),
                 tooltip: tr('Zerar cronômetro'),
-                icon: Icon(
-                  Icons.replay_rounded,
-                  color: colors.muted,
-                ),
+                icon: Icon(Icons.replay_rounded, color: colors.muted),
                 onPressed: controller.reset,
               ),
             ],
@@ -1280,10 +1264,7 @@ class _GyroPointerButtonState extends State<_GyroPointerButton> {
         decoration: BoxDecoration(
           color: bgColor,
           borderRadius: borderRadius,
-          border: Border.all(
-            color: borderColor,
-            width: isPointing ? 2 : 1,
-          ),
+          border: Border.all(color: borderColor, width: isPointing ? 2 : 1),
         ),
         child: Opacity(
           opacity: enabled ? 1.0 : 0.45,
@@ -1293,9 +1274,7 @@ class _GyroPointerButtonState extends State<_GyroPointerButton> {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: isPointing
-                      ? accent
-                      : accent.withValues(alpha: 0.15),
+                  color: isPointing ? accent : accent.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 alignment: Alignment.center,
@@ -1333,8 +1312,10 @@ class _GyroPointerButtonState extends State<_GyroPointerButton> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: isPointing
                       ? accent.withValues(alpha: 0.2)
@@ -1549,10 +1530,7 @@ class _SlideNavButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: borderRadius,
-        border: Border.all(
-          color: borderColor,
-          width: isPrimary ? 2 : 1.5,
-        ),
+        border: Border.all(color: borderColor, width: isPrimary ? 2 : 1.5),
       ),
       child: Opacity(
         opacity: enabled ? 1.0 : 0.45,

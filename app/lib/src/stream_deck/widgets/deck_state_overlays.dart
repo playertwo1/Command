@@ -151,7 +151,9 @@ class ZeroProfilesCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    tr('Escolha um modelo pronto, importe um backup ou crie seu primeiro perfil para começar.'),
+                    tr(
+                      'Escolha um modelo pronto, importe um backup ou crie seu primeiro perfil para começar.',
+                    ),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
@@ -238,9 +240,7 @@ class DeckErrorBanner extends StatelessWidget {
             color: colors.errorContainer,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              side: BorderSide(
-                color: colors.error.withValues(alpha: 0.35),
-              ),
+              side: BorderSide(color: colors.error.withValues(alpha: 0.35)),
             ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
@@ -287,8 +287,9 @@ class DeckErrorBanner extends StatelessWidget {
                       FilledButton.tonalIcon(
                         onPressed: onRefresh,
                         style: FilledButton.styleFrom(
-                          backgroundColor:
-                              colors.onErrorContainer.withValues(alpha: 0.16),
+                          backgroundColor: colors.onErrorContainer.withValues(
+                            alpha: 0.16,
+                          ),
                           foregroundColor: colors.onErrorContainer,
                         ),
                         icon: const Icon(Icons.refresh, size: 18),
@@ -338,15 +339,19 @@ class EmptyDeckHint extends StatelessWidget {
               children: [
                 Text(
                   tr('Seu deck está vazio'),
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  tr('Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.'),
-                  style: TextStyle(color: colors.onSurfaceVariant, height: 1.35),
+                  tr(
+                    'Comece rápido com um modelo pronto, importe um perfil (.command, .droiddeck ou .streamDeckProfile) ou toque em + para criar um botão.',
+                  ),
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    height: 1.35,
+                  ),
                 ),
                 if (!editing) ...[
                   const SizedBox(height: 12),
@@ -409,20 +414,12 @@ class DeckEditModeBanner extends StatelessWidget {
         announceOnMount: false,
         child: Material(
           color: scheme.primary,
-          borderRadius: const BorderRadius.vertical(
-            bottom: Radius.circular(8),
-          ),
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(8)),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 4,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: Text(
               label,
-              style: TextStyle(
-                fontSize: 12,
-                color: scheme.onPrimary,
-              ),
+              style: TextStyle(fontSize: 12, color: scheme.onPrimary),
             ),
           ),
         ),

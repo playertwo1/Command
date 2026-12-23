@@ -97,9 +97,7 @@ class _StatusTopProcessesCardState extends State<StatusTopProcessesCard> {
               fontFamily: 'monospace',
               fontWeight: FontWeight.w600,
               fontSize: 12,
-              color: isMemory
-                  ? colors.info
-                  : theme.colorScheme.primary,
+              color: isMemory ? colors.info : theme.colorScheme.primary,
             ),
           ),
         ],

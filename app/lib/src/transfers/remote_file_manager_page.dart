@@ -18,9 +18,9 @@ class _TransferProgressState {
   int _lastSampleBytes;
 
   _TransferProgressState({required this.totalBytes})
-      : transferredBytes = 0,
-        _lastSampleAt = DateTime.now(),
-        _lastSampleBytes = 0;
+    : transferredBytes = 0,
+      _lastSampleAt = DateTime.now(),
+      _lastSampleBytes = 0;
 
   double? get fraction =>
       totalBytes > 0 ? (transferredBytes / totalBytes).clamp(0.0, 1.0) : null;
@@ -146,13 +146,13 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   String _fileKey(DirectoryBrowseItem item) => '$_rootId::${item.relativePath}';
 
   static IconData _destinationIconFor(String icon) => switch (icon) {
-        'tv' => Icons.tv,
-        'movie' => Icons.movie,
-        'doc' => Icons.description,
-        'music' => Icons.music_note,
-        'image' => Icons.image,
-        _ => Icons.folder_outlined,
-      };
+    'tv' => Icons.tv,
+    'movie' => Icons.movie,
+    'doc' => Icons.description,
+    'music' => Icons.music_note,
+    'image' => Icons.image,
+    _ => Icons.folder_outlined,
+  };
 
   Future<void> _loadDestinations() async {
     try {
@@ -188,7 +188,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = tr('Falha ao listar pasta: {e}', {'e': friendlyPcError(e)});
+          _errorMessage = tr('Falha ao listar pasta: {e}', {
+            'e': friendlyPcError(e),
+          });
           _isLoading = false;
         });
       }
@@ -226,7 +228,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
 
   String _writeLocalTempFile(String fileName, Uint8List bytes) {
     final safeName = fileName.replaceAll(RegExp(r'[/\\:*?"<>|]'), '_');
-    final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}command_downloads');
+    final dir = Directory(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}command_downloads',
+    );
     if (!dir.existsSync()) {
       dir.createSync(recursive: true);
     }
@@ -323,10 +327,15 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       );
 
       // Validação de integridade SHA-256 no cliente
-      final clientSha = sha256.convert(downloadData.bytes).toString().toLowerCase();
+      final clientSha = sha256
+          .convert(downloadData.bytes)
+          .toString()
+          .toLowerCase();
       if (downloadData.checksumSha256.isNotEmpty &&
           clientSha != downloadData.checksumSha256.toLowerCase()) {
-        throw Exception(tr('Inconsistência de integridade SHA-256 no arquivo baixado.'));
+        throw Exception(
+          tr('Inconsistência de integridade SHA-256 no arquivo baixado.'),
+        );
       }
 
       final saveFn = widget.saveFile ?? _defaultSaveFile;
@@ -396,16 +405,13 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     if (savedPath == null) return;
 
     try {
-      await SharePlus.instance.share(ShareParams(
-        files: [
-          XFile(
-            savedPath,
-            name: item.name,
-          ),
-        ],
-        fileNameOverrides: [item.name],
-        subject: tr('Arquivo baixado do PC: {name}', {'name': item.name}),
-      ));
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(savedPath, name: item.name)],
+          fileNameOverrides: [item.name],
+          subject: tr('Arquivo baixado do PC: {name}', {'name': item.name}),
+        ),
+      );
     } catch (e) {
       if (mounted) {
         final colors = CommandColors.of(context);
@@ -452,7 +458,8 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
 
         Uint8List? bytes = picked.bytes;
         final filePath = picked.path;
-        final canStreamFromDisk = !kIsWeb &&
+        final canStreamFromDisk =
+            !kIsWeb &&
             bytes == null &&
             filePath != null &&
             await File(filePath).exists();
@@ -564,14 +571,15 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         }
         if (uploadedCount > 0) {
           final message = uploadedCount == 1
-              ? tr('{name} enviado com sucesso!', {'name': lastUploadedName ?? ''})
-              : tr('{count} arquivos enviados com sucesso!', {'count': '$uploadedCount'});
+              ? tr('{name} enviado com sucesso!', {
+                  'name': lastUploadedName ?? '',
+                })
+              : tr('{count} arquivos enviados com sucesso!', {
+                  'count': '$uploadedCount',
+                });
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                message,
-                style: TextStyle(color: colors.onSuccess),
-              ),
+              content: Text(message, style: TextStyle(color: colors.onSuccess)),
               backgroundColor: colors.success,
             ),
           );
@@ -579,7 +587,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         }
       }
     } on DioException catch (e) {
-      if (e.type == DioExceptionType.cancel || _uploadCancelled || cancelToken.isCancelled) {
+      if (e.type == DioExceptionType.cancel ||
+          _uploadCancelled ||
+          cancelToken.isCancelled) {
         if (mounted && uploadedCount > 0) {
           await _fetchDirectory();
         }
@@ -636,9 +646,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: InputDecoration(
-            labelText: tr('Nome da pasta'),
-          ),
+          decoration: InputDecoration(labelText: tr('Nome da pasta')),
           onSubmitted: (value) => Navigator.of(ctx).pop(value.trim()),
         ),
         actions: [
@@ -700,9 +708,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: InputDecoration(
-            labelText: tr('Novo nome'),
-          ),
+          decoration: InputDecoration(labelText: tr('Novo nome')),
           onSubmitted: (value) => Navigator.of(ctx).pop(value.trim()),
         ),
         actions: [
@@ -718,7 +724,10 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       ),
     );
     controller.dispose();
-    if (newName == null || newName.isEmpty || newName == item.name || !mounted) {
+    if (newName == null ||
+        newName.isEmpty ||
+        newName == item.name ||
+        !mounted) {
       return;
     }
 
@@ -865,7 +874,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(
+          alpha: 0.45,
+        ),
         border: Border(
           bottom: BorderSide(
             color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
@@ -877,7 +888,11 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         children: [
           Row(
             children: [
-              Icon(Icons.upload_file_outlined, size: 18, color: theme.colorScheme.primary),
+              Icon(
+                Icons.upload_file_outlined,
+                size: 18,
+                color: theme.colorScheme.primary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -887,7 +902,10 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                       _uploadingFileName ?? tr('Enviando arquivos...'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     Text(
                       statusText,
@@ -946,7 +964,8 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     final colors = CommandColors.of(context);
     final crumbs = _currentPath.isEmpty ? <String>[] : _currentPath.split('/');
     final rootLabel = _rootLabel;
-    final location = '$rootLabel${_currentPath.isNotEmpty ? '/$_currentPath' : ''}';
+    final location =
+        '$rootLabel${_currentPath.isNotEmpty ? '/$_currentPath' : ''}';
 
     return Scaffold(
       appBar: AppBar(
@@ -1038,8 +1057,13 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
               child: Container(
                 width: double.infinity,
                 alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.2),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.2,
+                ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -1081,8 +1105,13 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                           ),
                           for (int i = 0; i < crumbs.length; i++) ...[
                             Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 2),
-                              child: Text('/', style: TextStyle(color: colors.muted)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
+                              child: Text(
+                                '/',
+                                style: TextStyle(color: colors.muted),
+                              ),
                             ),
                             AccessibleSurface(
                               key: ValueKey('breadcrumb_crumb_$i'),
@@ -1137,132 +1166,152 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                     ),
                   )
                 : _errorMessage != null
-                    ? Center(
-                        child: SingleChildScrollView(
-                          child: SectionStateView(
-                            kind: SectionStateKind.error,
-                            title: _errorMessage!,
-                            actionLabel: tr('Tentar Novamente'),
-                            onAction: _fetchDirectory,
-                          ),
-                        ),
-                      )
-                    : _items.isEmpty
-                        ? Center(
-                            child: SingleChildScrollView(
-                              child: SectionStateView(
-                                kind: SectionStateKind.empty,
-                                icon: Icons.folder_open,
-                                title: tr('Esta pasta está vazia'),
-                              ),
+                ? Center(
+                    child: SingleChildScrollView(
+                      child: SectionStateView(
+                        kind: SectionStateKind.error,
+                        title: _errorMessage!,
+                        actionLabel: tr('Tentar Novamente'),
+                        onAction: _fetchDirectory,
+                      ),
+                    ),
+                  )
+                : _items.isEmpty
+                ? Center(
+                    child: SingleChildScrollView(
+                      child: SectionStateView(
+                        kind: SectionStateKind.empty,
+                        icon: Icons.folder_open,
+                        title: tr('Esta pasta está vazia'),
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: _items.length,
+                    separatorBuilder: (_, __) =>
+                        const Divider(height: 1, indent: 64),
+                    itemBuilder: (context, index) {
+                      final item = _items[index];
+                      final fileKey = _fileKey(item);
+                      final isDownloaded = _savedFilePaths.containsKey(fileKey);
+                      final isDownloading = _downloadingPaths.contains(fileKey);
+                      final dlProgress = _downloadProgress[fileKey];
+
+                      if (item.isDirectory) {
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: scheme.primary.withValues(
+                              alpha: 0.14,
                             ),
-                          )
-                        : ListView.separated(
-                            itemCount: _items.length,
-                            separatorBuilder: (_, __) => const Divider(height: 1, indent: 64),
-                            itemBuilder: (context, index) {
-                              final item = _items[index];
-                              final fileKey = _fileKey(item);
-                              final isDownloaded = _savedFilePaths.containsKey(fileKey);
-                              final isDownloading = _downloadingPaths.contains(fileKey);
-                              final dlProgress = _downloadProgress[fileKey];
-
-                              if (item.isDirectory) {
-                                return ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor: scheme.primary.withValues(alpha: 0.14),
-                                    child: Icon(Icons.folder, color: scheme.primary),
-                                  ),
-                                  title: Text(
-                                    item.name,
-                                    style: const TextStyle(fontWeight: FontWeight.bold),
-                                  ),
-                                  subtitle: Text(
-                                    tr('Pasta de arquivos'),
-                                    style: TextStyle(fontSize: 12, color: colors.muted),
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (_canUpload) _buildItemActionsMenu(item),
-                                      Icon(Icons.chevron_right, color: colors.muted),
-                                    ],
-                                  ),
-                                  onTap: () => _navigateToSubfolder(item.relativePath),
-                                );
-                              }
-
-                              final iconData = _getFileIcon(item.extension);
-                              final iconColor = _getFileColor(item.extension, colors, scheme);
-                              final dlPct = dlProgress?.percent;
-                              final dlSpeed = _TransferProgressState.formatSpeed(
-                                dlProgress?.bytesPerSecond,
-                              );
-
-                              return ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor: iconColor.withValues(alpha: 0.15),
-                                  child: Icon(iconData, color: iconColor),
-                                ),
-                                title: Text(
-                                  item.name,
-                                  style: const TextStyle(fontWeight: FontWeight.w500),
-                                ),
-                                subtitle: isDownloading
-                                    ? Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          const SizedBox(height: 4),
-                                          LinearProgressIndicator(
-                                            value: dlProgress?.fraction,
-                                            minHeight: 4,
-                                            borderRadius: BorderRadius.circular(4),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            [
-                                              if (dlPct != null) '$dlPct%',
-                                              if (dlSpeed.isNotEmpty) dlSpeed,
-                                              if (dlPct == null && dlSpeed.isEmpty)
-                                                tr('Baixando...'),
-                                            ].join(' · '),
-                                            style: TextStyle(fontSize: 12, color: colors.muted),
-                                          ),
-                                        ],
-                                      )
-                                    : Text(
-                                        '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
-                                        style: TextStyle(fontSize: 12, color: colors.muted),
-                                      ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (isDownloading)
-                                      IconButton(
-                                        icon: const Icon(Icons.close, size: 20),
-                                        tooltip: tr('Cancelar download'),
-                                        onPressed: () => _cancelDownload(fileKey),
-                                      )
-                                    else if (isDownloaded) ...[
-                                      IconButton(
-                                        icon: Icon(Icons.share_outlined, color: scheme.primary),
-                                        tooltip: tr('Compartilhar'),
-                                        onPressed: () => _shareFile(item),
-                                      ),
-                                      Icon(Icons.check_circle, color: colors.success, size: 20),
-                                    ] else
-                                      IconButton(
-                                        icon: const Icon(Icons.download_outlined),
-                                        tooltip: tr('Baixar'),
-                                        onPressed: () => _downloadFile(item),
-                                      ),
-                                    if (_canUpload && !isDownloading)
-                                      _buildItemActionsMenu(item),
-                                  ],
-                                ),
-                              );
-                            },
+                            child: Icon(Icons.folder, color: scheme.primary),
                           ),
+                          title: Text(
+                            item.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            tr('Pasta de arquivos'),
+                            style: TextStyle(fontSize: 12, color: colors.muted),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_canUpload) _buildItemActionsMenu(item),
+                              Icon(Icons.chevron_right, color: colors.muted),
+                            ],
+                          ),
+                          onTap: () => _navigateToSubfolder(item.relativePath),
+                        );
+                      }
+
+                      final iconData = _getFileIcon(item.extension);
+                      final iconColor = _getFileColor(
+                        item.extension,
+                        colors,
+                        scheme,
+                      );
+                      final dlPct = dlProgress?.percent;
+                      final dlSpeed = _TransferProgressState.formatSpeed(
+                        dlProgress?.bytesPerSecond,
+                      );
+
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: iconColor.withValues(alpha: 0.15),
+                          child: Icon(iconData, color: iconColor),
+                        ),
+                        title: Text(
+                          item.name,
+                          style: const TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                        subtitle: isDownloading
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const SizedBox(height: 4),
+                                  LinearProgressIndicator(
+                                    value: dlProgress?.fraction,
+                                    minHeight: 4,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    [
+                                      if (dlPct != null) '$dlPct%',
+                                      if (dlSpeed.isNotEmpty) dlSpeed,
+                                      if (dlPct == null && dlSpeed.isEmpty)
+                                        tr('Baixando...'),
+                                    ].join(' · '),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: colors.muted,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Text(
+                                '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.muted,
+                                ),
+                              ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isDownloading)
+                              IconButton(
+                                icon: const Icon(Icons.close, size: 20),
+                                tooltip: tr('Cancelar download'),
+                                onPressed: () => _cancelDownload(fileKey),
+                              )
+                            else if (isDownloaded) ...[
+                              IconButton(
+                                icon: Icon(
+                                  Icons.share_outlined,
+                                  color: scheme.primary,
+                                ),
+                                tooltip: tr('Compartilhar'),
+                                onPressed: () => _shareFile(item),
+                              ),
+                              Icon(
+                                Icons.check_circle,
+                                color: colors.success,
+                                size: 20,
+                              ),
+                            ] else
+                              IconButton(
+                                icon: const Icon(Icons.download_outlined),
+                                tooltip: tr('Baixar'),
+                                onPressed: () => _downloadFile(item),
+                              ),
+                            if (_canUpload && !isDownloading)
+                              _buildItemActionsMenu(item),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

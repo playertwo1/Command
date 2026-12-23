@@ -25,6 +25,7 @@ class ThemePreset {
   }) : ptName = name;
 
   final String id;
+
   /// Nome em português (chave de tradução); a tela usa [name].
   final String ptName;
   String get name => tr(ptName);
@@ -116,10 +117,8 @@ const kThemePresets = <ThemePreset>[
 /// Opção de cor de destaque com nome localizável para leitores de tela e tooltips.
 @immutable
 class AccentChoice {
-  const AccentChoice({
-    required this.color,
-    required String name,
-  }) : ptName = name;
+  const AccentChoice({required this.color, required String name})
+    : ptName = name;
 
   final Color color;
 
@@ -211,10 +210,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
   final style = s.effectiveTileStyle;
   final dark = brightness == Brightness.dark;
 
-  var scheme = ColorScheme.fromSeed(
-    seedColor: accent,
-    brightness: brightness,
-  );
+  var scheme = ColorScheme.fromSeed(seedColor: accent, brightness: brightness);
 
   DeckTheme deck;
   CommandTheme command;
@@ -360,10 +356,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       fontSize: 14,
       height: 20 / 14,
     ),
-    bodySmall: baseTextTheme.bodySmall?.copyWith(
-      fontSize: 12,
-      height: 16 / 12,
-    ),
+    bodySmall: baseTextTheme.bodySmall?.copyWith(fontSize: 12, height: 16 / 12),
     labelMedium: baseTextTheme.labelMedium?.copyWith(
       fontSize: 12,
       fontWeight: FontWeight.w600,
@@ -387,10 +380,7 @@ ThemeData buildAppTheme(ThemeSettings s, Brightness brightness) {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: cardBorderColor,
-          width: 1.0,
-        ),
+        side: BorderSide(color: cardBorderColor, width: 1.0),
       ),
     ),
     appBarTheme: AppBarTheme(

@@ -159,10 +159,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
 
     final saved = await Navigator.of(context).push<RoutineDefinitionData>(
       MaterialPageRoute(
-        builder: (_) => RoutineBuilderPage(
-          client: client,
-          initialRoutine: initialRoutine,
-        ),
+        builder: (_) =>
+            RoutineBuilderPage(client: client, initialRoutine: initialRoutine),
       ),
     );
 
@@ -232,9 +230,10 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
             style: TextStyle(color: colors.foreground),
           ),
           content: Text(
-            tr('Deseja excluir "{name}" do PC? Essa ação não pode ser desfeita.', {
-              'name': routine.name,
-            }),
+            tr(
+              'Deseja excluir "{name}" do PC? Essa ação não pode ser desfeita.',
+              {'name': routine.name},
+            ),
             style: TextStyle(color: colors.muted),
           ),
           actions: [
@@ -306,8 +305,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
       if (!mounted || result == null) return;
 
       final statusLower = result.overallStatus.toLowerCase();
-      final isFailed = statusLower.contains('fail') ||
-          statusLower.contains('error');
+      final isFailed =
+          statusLower.contains('fail') || statusLower.contains('error');
       _showSnack(
         isFailed
             ? tr('Rotina "{name}" falhou ({status}).', {
@@ -385,14 +384,14 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
           style: isError
               ? TextStyle(color: colors.onDanger)
               : isSuccess
-                  ? TextStyle(color: colors.onSuccess)
-                  : null,
+              ? TextStyle(color: colors.onSuccess)
+              : null,
         ),
         backgroundColor: isError
             ? colors.danger
             : isSuccess
-                ? colors.success
-                : null,
+            ? colors.success
+            : null,
       ),
     );
   }
@@ -423,11 +422,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
             children: [
               // Header
               AccessibleSectionHeader.card(
-                leading: Icon(
-                  Icons.auto_awesome,
-                  color: accent,
-                  size: 22,
-                ),
+                leading: Icon(Icons.auto_awesome, color: accent, size: 22),
                 leadingSpacing: 10,
                 title: tr('Rotinas do PC'),
                 titleStyle: theme.textTheme.titleMedium?.copyWith(
@@ -439,9 +434,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                   key: const Key('btn_new_routine'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: accent,
-                    side: BorderSide(
-                      color: accent.withValues(alpha: 0.6),
-                    ),
+                    side: BorderSide(color: accent.withValues(alpha: 0.6)),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 6,
@@ -475,17 +468,11 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                   decoration: BoxDecoration(
                     color: accent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.4),
-                    ),
+                    border: Border.all(color: accent.withValues(alpha: 0.4)),
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.push_pin_outlined,
-                        color: accent,
-                        size: 18,
-                      ),
+                      Icon(Icons.push_pin_outlined, color: accent, size: 18),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -508,7 +495,9 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
               // Body states
               if (widget.client == null)
                 AccessibleStatusRegion(
-                  announcement: tr('Nenhum PC conectado para carregar rotinas.'),
+                  announcement: tr(
+                    'Nenhum PC conectado para carregar rotinas.',
+                  ),
                   assertiveness: Assertiveness.assertive,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -526,18 +515,11 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.sync,
-                          size: 16,
-                          color: accent,
-                        ),
+                        Icon(Icons.sync, size: 16, color: accent),
                         const SizedBox(width: 8),
                         Text(
                           tr('Carregando rotinas…'),
-                          style: TextStyle(
-                            color: colors.muted,
-                            fontSize: 13,
-                          ),
+                          style: TextStyle(color: colors.muted, fontSize: 13),
                         ),
                       ],
                     ),
@@ -565,10 +547,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                         Expanded(
                           child: Text(
                             _error!,
-                            style: TextStyle(
-                              color: colors.muted,
-                              fontSize: 12,
-                            ),
+                            style: TextStyle(color: colors.muted, fontSize: 12),
                           ),
                         ),
                         TextButton(
@@ -600,11 +579,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                   children: [
                     for (var i = 0; i < routines.length; i++) ...[
                       if (i > 0)
-                        Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: colors.border,
-                        ),
+                        Divider(height: 1, thickness: 1, color: colors.border),
                       _buildRoutineRow(
                         routines[i],
                         isBound: routines[i].id == _boundRoutineId,
@@ -625,10 +600,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                         'Confirmação exibida antes de executar rotinas. Ative o PIN no Centro de Segurança para proteção extra.',
                       ),
                 key: const Key('routines_pin_footer'),
-                style: TextStyle(
-                  color: colors.muted,
-                  fontSize: 12,
-                ),
+                style: TextStyle(color: colors.muted, fontSize: 12),
               ),
             ],
           ),
@@ -652,8 +624,8 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
     final badgeLabel = isBound
         ? tr('Atalho Android')
         : routine.isPreset
-            ? tr('Preset')
-            : tr('Personalizada');
+        ? tr('Preset')
+        : tr('Personalizada');
 
     return AccessibleSurface(
       key: Key('routine_row_${routine.id}'),
@@ -697,10 +669,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
                       routine.description,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.muted,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: colors.muted, fontSize: 12),
                     ),
                   ],
                 ],
@@ -816,10 +785,7 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
         icon: iconWidget,
         label: Text(
           tr('Executar'),
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
       );
     }
@@ -832,18 +798,13 @@ class _PcRoutinesCardState extends State<PcRoutinesCard> {
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         minimumSize: const Size(0, 36),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(999),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       ),
       onPressed: isRunning ? null : () => _executeRoutine(routine),
       icon: iconWidget,
       label: Text(
         tr('Executar'),
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-        ),
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -947,8 +908,7 @@ class _RoutineInspectSheet extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     for (var i = 0; i < routine.steps.length; i++) ...[
-                      if (i > 0)
-                        Divider(height: 14, color: colors.border),
+                      if (i > 0) Divider(height: 14, color: colors.border),
                       Row(
                         children: [
                           Icon(

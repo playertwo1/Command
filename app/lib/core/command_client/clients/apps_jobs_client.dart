@@ -22,10 +22,7 @@ class AppsJobsClient {
   }) async {
     final response = await _transport.dio.post(
       '/api/apps/$appId/launch',
-      data: {
-        'requestId': requestId,
-        'deviceId': deviceId,
-      },
+      data: {'requestId': requestId, 'deviceId': deviceId},
     );
     return CommandJob.fromJson(response.data as Map<String, dynamic>);
   }
@@ -70,9 +67,7 @@ class AppsJobsClient {
   Future<void> clearJobs({String? deviceId}) async {
     await _transport.dio.delete(
       '/api/jobs',
-      queryParameters: {
-        if (deviceId != null) 'deviceId': deviceId,
-      },
+      queryParameters: {if (deviceId != null) 'deviceId': deviceId},
     );
   }
 }

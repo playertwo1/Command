@@ -144,7 +144,9 @@ class _StatusPageState extends State<StatusPage>
       _registerHealthAlertEffect();
     }
     if (oldWidget.shortcutRequestNotifier != widget.shortcutRequestNotifier) {
-      oldWidget.shortcutRequestNotifier?.removeListener(_onShortcutRequestChanged);
+      oldWidget.shortcutRequestNotifier?.removeListener(
+        _onShortcutRequestChanged,
+      );
       widget.shortcutRequestNotifier?.addListener(_onShortcutRequestChanged);
       if (_shortcutReady) _consumePendingShortcutRequest();
     }
@@ -153,7 +155,9 @@ class _StatusPageState extends State<StatusPage>
   Future<void> _initialize() async {
     await overviewController.initialize();
     unawaited(
-      tryResolvePcReachabilityController()?.refresh(overviewController.savedPcs),
+      tryResolvePcReachabilityController()?.refresh(
+        overviewController.savedPcs,
+      ),
     );
     _shareReady = true;
     _shortcutReady = true;
@@ -283,7 +287,9 @@ class _StatusPageState extends State<StatusPage>
       if (mounted) {
         showShareErrorSnackBar(
           context,
-          tr('Falha ao executar rotina: {error}', {'error': friendlyPcError(e)}),
+          tr('Falha ao executar rotina: {error}', {
+            'error': friendlyPcError(e),
+          }),
         );
       }
     }
@@ -465,11 +471,7 @@ class _StatusPageState extends State<StatusPage>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  Icons.arrow_downward,
-                  size: 14,
-                  color: status.success,
-                ),
+                Icon(Icons.arrow_downward, size: 14, color: status.success),
                 const SizedBox(width: 4),
                 Flexible(
                   child: Text(
@@ -487,11 +489,7 @@ class _StatusPageState extends State<StatusPage>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  Icons.arrow_upward,
-                  size: 14,
-                  color: status.accent,
-                ),
+                Icon(Icons.arrow_upward, size: 14, color: status.accent),
                 const SizedBox(width: 4),
                 Flexible(
                   child: Text(
@@ -555,10 +553,7 @@ class _StatusPageState extends State<StatusPage>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   networkSection,
-                  Divider(
-                    height: 20,
-                    color: cmd.border,
-                  ),
+                  Divider(height: 20, color: cmd.border),
                   buildUptimeSection(CrossAxisAlignment.start),
                 ],
               );
@@ -626,7 +621,9 @@ class _StatusPageState extends State<StatusPage>
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      tr('Gráficos 60s, volumes de disco, processos e diagnóstico'),
+                      tr(
+                        'Gráficos 60s, volumes de disco, processos e diagnóstico',
+                      ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -666,7 +663,8 @@ class _StatusPageState extends State<StatusPage>
 
   @override
   Widget build(BuildContext context) {
-    final signalR = overviewController.signalR ?? Injector.get<SignalRService>();
+    final signalR =
+        overviewController.signalR ?? Injector.get<SignalRService>();
     final theme = Theme.of(context);
     final cmd = CommandTheme.of(context);
     final status = StatusTheme.of(context);
@@ -781,15 +779,12 @@ class _StatusPageState extends State<StatusPage>
                           children: [
                             Row(
                               children: [
-                                Icon(
-                                  Icons.wifi_off,
-                                  color: errorFg,
-                                  size: 24,
-                                ),
+                                Icon(Icons.wifi_off, color: errorFg, size: 24),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         disconnectedTitle,
@@ -802,11 +797,13 @@ class _StatusPageState extends State<StatusPage>
                                       const SizedBox(height: 2),
                                       Text(
                                         disconnectedDetail,
-                                        style: theme.textTheme.bodySmall?.copyWith(
-                                          color:
-                                              theme.colorScheme.onSurfaceVariant,
-                                          fontSize: 12,
-                                        ),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                              fontSize: 12,
+                                            ),
                                       ),
                                     ],
                                   ),
@@ -832,7 +829,8 @@ class _StatusPageState extends State<StatusPage>
                                   onPressed: () {
                                     showConnectionTroubleshooterSheet(
                                       context: context,
-                                      pc: overviewController.targetPc ??
+                                      pc:
+                                          overviewController.targetPc ??
                                           overviewController.currentPc,
                                       onOpenSettings: () async {
                                         await Navigator.of(
@@ -844,7 +842,10 @@ class _StatusPageState extends State<StatusPage>
                                       onRepairWithQr: _repairWithQr,
                                     );
                                   },
-                                  icon: const Icon(Icons.troubleshoot, size: 16),
+                                  icon: const Icon(
+                                    Icons.troubleshoot,
+                                    size: 16,
+                                  ),
                                   label: Text(tr('Diagnosticar')),
                                 ),
                                 TextButton.icon(
@@ -868,7 +869,9 @@ class _StatusPageState extends State<StatusPage>
                                   label: Text(tr('Configurações')),
                                 ),
                                 TextButton.icon(
-                                  key: const ValueKey('reconnect_bridge_button'),
+                                  key: const ValueKey(
+                                    'reconnect_bridge_button',
+                                  ),
                                   style: TextButton.styleFrom(
                                     foregroundColor: reconnectFg,
                                     minimumSize: const Size(48, 48),

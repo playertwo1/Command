@@ -14,10 +14,12 @@ String describeMediaCommandError(Object error) {
     switch (code) {
       case 'ambiguous':
         return tr(
-            'Há mais de uma aba ou janela com este player e o Windows não as distingue. Pause ou feche as outras e tente de novo.');
+          'Há mais de uma aba ou janela com este player e o Windows não as distingue. Pause ou feche as outras e tente de novo.',
+        );
       case 'not_found':
         return tr(
-            'Este player não está mais ativo no PC. Abra-o de novo e atualize a lista.');
+          'Este player não está mais ativo no PC. Abra-o de novo e atualize a lista.',
+        );
       case 'no_session':
         return tr('Nenhum player de mídia ativo no PC.');
       case 'rejected':

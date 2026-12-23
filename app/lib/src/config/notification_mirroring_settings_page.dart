@@ -143,7 +143,9 @@ class _NotificationMirroringSettingsPageState
       if (announceResult) {
         if (errorMessage == null) {
           _statusAssertiveness = Assertiveness.polite;
-          _statusAnnouncement = tr('Status e lista de aplicativos atualizados.');
+          _statusAnnouncement = tr(
+            'Status e lista de aplicativos atualizados.',
+          );
         } else {
           _statusAssertiveness = Assertiveness.assertive;
           _statusAnnouncement = errorMessage;
@@ -420,9 +422,7 @@ class _NotificationMirroringSettingsPageState
     }).toList();
   }
 
-  Widget? _buildUnifiedStatusBanner(
-    ThemeData theme,
-  ) {
+  Widget? _buildUnifiedStatusBanner(ThemeData theme) {
     // Prioridade: 1) Permissão Android ausente, 2) Pausa na bandeja do Windows,
     // 3) Espelhamento ativo com zero apps permitidos.
     if (!_permissionGranted) {
@@ -448,10 +448,7 @@ class _NotificationMirroringSettingsPageState
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              body,
-              style: theme.textTheme.bodySmall,
-            ),
+            Text(body, style: theme.textTheme.bodySmall),
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerRight,
@@ -490,10 +487,7 @@ class _NotificationMirroringSettingsPageState
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              body,
-              style: theme.textTheme.bodySmall,
-            ),
+            Text(body, style: theme.textTheme.bodySmall),
           ],
         ),
       );
@@ -522,10 +516,7 @@ class _NotificationMirroringSettingsPageState
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              body,
-              style: theme.textTheme.bodySmall,
-            ),
+            Text(body, style: theme.textTheme.bodySmall),
           ],
         ),
       );
@@ -633,10 +624,10 @@ class _NotificationMirroringSettingsPageState
     final statusAnnouncement = !_permissionGranted
         ? tr('Acesso às notificações desativado')
         : _windowsPaused == true
-            ? tr('Espelhamento pausado no Windows')
-            : (_enabled && _allowedPackages.isEmpty)
-                ? tr('Nenhum app permitido')
-                : tr('Acesso às notificações concedido');
+        ? tr('Espelhamento pausado no Windows')
+        : (_enabled && _allowedPackages.isEmpty)
+        ? tr('Nenhum app permitido')
+        : tr('Acesso às notificações concedido');
 
     return Scaffold(
       appBar: AppBar(
@@ -680,8 +671,7 @@ class _NotificationMirroringSettingsPageState
                         const SizedBox(height: 12),
                       ],
                       AccessibleStatusRegion(
-                        announcement:
-                            _statusAnnouncement ?? statusAnnouncement,
+                        announcement: _statusAnnouncement ?? statusAnnouncement,
                         assertiveness: _statusAssertiveness,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -804,31 +794,29 @@ class _NotificationMirroringSettingsPageState
                               ),
                             )
                           : _searchQuery.trim().isNotEmpty
-                              ? SectionStateView(
-                                  key: const Key(
-                                    'notification_mirror_empty_search_state',
-                                  ),
-                                  kind: SectionStateKind.empty,
-                                  icon: Icons.search_off_rounded,
-                                  title: tr(
-                                    'Nenhum aplicativo corresponde à busca.',
-                                  ),
-                                  message: tr(
-                                    'Tente outro nome ou limpe o filtro de busca.',
-                                  ),
-                                  actionLabel: tr('Limpar busca'),
-                                  actionIcon: Icons.clear,
-                                  onAction: _clearSearch,
-                                )
-                              : SectionStateView(
-                                  key: const Key(
-                                    'notification_mirror_empty_allowed_state',
-                                  ),
-                                  kind: SectionStateKind.empty,
-                                  title: tr(
-                                    'Nenhum aplicativo permitido ainda.',
-                                  ),
-                                ),
+                          ? SectionStateView(
+                              key: const Key(
+                                'notification_mirror_empty_search_state',
+                              ),
+                              kind: SectionStateKind.empty,
+                              icon: Icons.search_off_rounded,
+                              title: tr(
+                                'Nenhum aplicativo corresponde à busca.',
+                              ),
+                              message: tr(
+                                'Tente outro nome ou limpe o filtro de busca.',
+                              ),
+                              actionLabel: tr('Limpar busca'),
+                              actionIcon: Icons.clear,
+                              onAction: _clearSearch,
+                            )
+                          : SectionStateView(
+                              key: const Key(
+                                'notification_mirror_empty_allowed_state',
+                              ),
+                              kind: SectionStateKind.empty,
+                              title: tr('Nenhum aplicativo permitido ainda.'),
+                            ),
                     ),
                   )
                 else
@@ -912,9 +900,7 @@ class _NotificationMirroringSettingsPageState
         app.appLabel,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
+        style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
       ),
       subtitle: hasDuplicateLabel
           ? Text(
@@ -969,7 +955,9 @@ class _AppMonogramAvatar extends StatelessWidget {
     final theme = Theme.of(context);
     final statusTheme = StatusTheme.of(context);
     final trimmed = label.trim();
-    final initial = trimmed.isEmpty ? '?' : trimmed.substring(0, 1).toUpperCase();
+    final initial = trimmed.isEmpty
+        ? '?'
+        : trimmed.substring(0, 1).toUpperCase();
 
     final palette = [
       statusTheme.accent,

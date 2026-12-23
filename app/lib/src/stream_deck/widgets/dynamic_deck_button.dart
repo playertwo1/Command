@@ -34,7 +34,6 @@ class DynamicDeckButton extends StatelessWidget {
     this.failed = false,
   });
 
-
   @override
   Widget build(BuildContext context) {
     // If no dynamic type, render standard button
@@ -57,7 +56,9 @@ class DynamicDeckButton extends StatelessWidget {
     if (button.dynamicType == 'mixer_slider') {
       final parameters = button.dynamicParameters ?? const <String, String>{};
       return MixerSliderDeckButton(
-        key: ValueKey('${PcStore.currentId}:${button.id}:${parameters['deviceKind']}:${parameters['deviceId']}'),
+        key: ValueKey(
+          '${PcStore.currentId}:${button.id}:${parameters['deviceKind']}:${parameters['deviceId']}',
+        ),
         button: button,
         onTap: onTap,
         onLongPress: onLongPress,
@@ -248,10 +249,10 @@ class DynamicDeckButton extends StatelessWidget {
             SizedBox.square(
               dimension: diameter,
               child: CircularProgressIndicator(
-                  value: p,
-                  strokeWidth: small ? 4 : 6,
-                  backgroundColor: fg.withValues(alpha: 0.12),
-                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                value: p,
+                strokeWidth: small ? 4 : 6,
+                backgroundColor: fg.withValues(alpha: 0.12),
+                valueColor: AlwaysStoppedAnimation<Color>(color),
               ),
             ),
             // Encolhe o texto para caber dentro do anel em botões pequenos.

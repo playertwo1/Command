@@ -75,10 +75,7 @@ class DesktopStreamControlState {
 
 @immutable
 class DesktopStreamFrame {
-  const DesktopStreamFrame({
-    this.previewImage,
-    this.rawBytes,
-  });
+  const DesktopStreamFrame({this.previewImage, this.rawBytes});
 
   final ui.Image? previewImage;
   final Uint8List? rawBytes;
@@ -337,13 +334,16 @@ class DesktopStreamController extends ChangeNotifier {
     final pinnedConfig = !kIsWeb
         ? PinnedTlsConfig.tryFromBaseUrl(baseUrl, certificatePin)
         : null;
-    _httpClient = clientOverride ??
+    _httpClient =
+        clientOverride ??
         (pinnedConfig != null
             ? createPinnedHttpClient(pinnedConfig)
             : http.Client());
 
     final cleanBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
-    final sizeLimit = _preset == StreamQualityPreset.fluid ? '&maxShortSide=720' : '';
+    final sizeLimit = _preset == StreamQualityPreset.fluid
+        ? '&maxShortSide=720'
+        : '';
     final activeDisplayId = _displayId;
     final displayQuery = (activeDisplayId != null && activeDisplayId.isNotEmpty)
         ? '&displayId=${Uri.encodeQueryComponent(activeDisplayId)}'
@@ -368,14 +368,16 @@ class DesktopStreamController extends ChangeNotifier {
       }
 
       if (response.statusCode == 409) {
-        _errorMessage = 'Ocupado: outro cliente já está conectado ao streaming.';
+        _errorMessage =
+            'Ocupado: outro cliente já está conectado ao streaming.';
         _isPlaying = false;
         notifyListeners();
         return;
       }
 
       if (response.statusCode != 200) {
-        _errorMessage = 'Falha ao iniciar streaming (HTTP ${response.statusCode}).';
+        _errorMessage =
+            'Falha ao iniciar streaming (HTTP ${response.statusCode}).';
         _isPlaying = false;
         notifyListeners();
         return;
@@ -431,7 +433,8 @@ class DesktopStreamController extends ChangeNotifier {
       _latestFrame = frameBytes;
       if (!decodePreview) {
         final dims = ScreenCoordinateMapper.extractJpegDimensions(frameBytes);
-        if (dims != null && dims.aspectRatio > 0) _aspectRatio = dims.aspectRatio;
+        if (dims != null && dims.aspectRatio > 0)
+          _aspectRatio = dims.aspectRatio;
       }
       _fps = _recordWindowSample(_receivedTimesMs);
       changed = true;

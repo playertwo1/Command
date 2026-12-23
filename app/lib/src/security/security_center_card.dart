@@ -187,8 +187,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   Widget build(BuildContext context) {
     final cmd = CommandTheme.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final versionLabel =
-        _appVersion != null ? 'Command v$_appVersion' : 'Command';
+    final versionLabel = _appVersion != null
+        ? 'Command v$_appVersion'
+        : 'Command';
 
     return Container(
       margin: EdgeInsets.zero,
@@ -279,15 +280,13 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                         ),
                         subtitle: Text(
                           tr('Protege comandos de sessão, backups e rotinas'),
-                          style: TextStyle(
-                            color: cmd.muted,
-                            fontSize: 12,
-                          ),
+                          style: TextStyle(color: cmd.muted, fontSize: 12),
                         ),
                         value: _guard.isGuardEnabled,
                         activeThumbColor: scheme.primary,
-                        activeTrackColor:
-                            scheme.primary.withValues(alpha: 0.35),
+                        activeTrackColor: scheme.primary.withValues(
+                          alpha: 0.35,
+                        ),
                         onChanged: _handleTogglePinGuard,
                       ),
                     ),
@@ -331,7 +330,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      tr('PIN personalizado salvo com segurança'),
+                                      tr(
+                                        'PIN personalizado salvo com segurança',
+                                      ),
                                       style: TextStyle(
                                         color: cmd.muted,
                                         fontSize: 12,
@@ -393,7 +394,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      tr('Recuperar com código ou redefinir sem PIN'),
+                                      tr(
+                                        'Recuperar com código ou redefinir sem PIN',
+                                      ),
                                       style: TextStyle(
                                         color: cmd.muted,
                                         fontSize: 12,
@@ -446,7 +449,10 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
               ),
               label: Text(
                 tr('Dispositivos Pareados'),
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
               ),
             ),
           ),
@@ -505,8 +511,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                   side: BorderSide(color: cmd.border),
                 ),
               ),
-              onPressed:
-                  _isCheckingSystem ? null : _handleCheckUpdatesAndStability,
+              onPressed: _isCheckingSystem
+                  ? null
+                  : _handleCheckUpdatesAndStability,
               icon: _isCheckingSystem
                   ? const SizedBox(
                       width: 18,
@@ -547,10 +554,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 children: [
                   Text(
                     _checkError!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.35,
-                    ),
+                    style: const TextStyle(fontSize: 12, height: 1.35),
                   ),
                   const SizedBox(height: 6),
                   Align(
@@ -588,19 +592,19 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                 final updateText = _updateStatus == null
                     ? null
                     : (_updateStatus!.updateAvailable
-                        ? tr('Atualização disponível: {version}', {
-                            'version': _updateStatus!.latestVersion,
-                          })
-                        : tr('Bridge atualizada: {version} ({channel})', {
-                            'version': _updateStatus!.currentVersion,
-                            'channel': _updateStatus!.channel,
-                          }));
+                          ? tr('Atualização disponível: {version}', {
+                              'version': _updateStatus!.latestVersion,
+                            })
+                          : tr('Bridge atualizada: {version} ({channel})', {
+                              'version': _updateStatus!.currentVersion,
+                              'channel': _updateStatus!.channel,
+                            }));
                 final stabilityText = _stabilityStatus == null
                     ? null
                     : 'Status: ${_stabilityStatus!.healthStatus} | '
-                        'Mem: ${_stabilityStatus!.workingSetMb.toStringAsFixed(1)} MB | '
-                        'Threads: ${_stabilityStatus!.threadCount} | '
-                        'Handles: ${_stabilityStatus!.handleCount}';
+                          'Mem: ${_stabilityStatus!.workingSetMb.toStringAsFixed(1)} MB | '
+                          'Threads: ${_stabilityStatus!.threadCount} | '
+                          'Handles: ${_stabilityStatus!.handleCount}';
                 final announcement = [
                   if (updateText != null) updateText,
                   if (stabilityText != null) stabilityText,

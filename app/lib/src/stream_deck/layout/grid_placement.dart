@@ -201,7 +201,8 @@ bool canSwapButtons({
   required int maxColumns,
 }) {
   if (dragged.id == target.id) return false;
-  if (dragged.row == target.row && dragged.column == target.column) return false;
+  if (dragged.row == target.row && dragged.column == target.column)
+    return false;
 
   final draggedRows = dragged.rowSpan.clamp(1, 4).toInt();
   final draggedCols = dragged.columnSpan.clamp(1, 4).toInt();

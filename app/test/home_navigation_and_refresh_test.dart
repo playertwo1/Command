@@ -153,7 +153,10 @@ void main() {
       // Início mostra apenas 1 PC card unificado e sem botão swap_horiz na AppBar
       expect(find.byType(PcDashboardCard), findsOneWidget);
       expect(find.byIcon(Icons.swap_horiz), findsNothing);
-      expect(find.byKey(const ValueKey('pc_details_entry_card')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('pc_details_entry_card')),
+        findsOneWidget,
+      );
     },
   );
 

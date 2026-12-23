@@ -108,11 +108,7 @@ Future<void> fetchPcName(SavedPc pc, {Dio? dioClient}) async {
 
 /// Botão da barra do deck para trocar de PC. Só aparece com mais de um PC pareado.
 class PcMenuButton extends StatefulWidget {
-  const PcMenuButton({
-    super.key,
-    this.reachabilityController,
-    this.onSelectPc,
-  });
+  const PcMenuButton({super.key, this.reachabilityController, this.onSelectPc});
 
   final PcReachabilityController? reachabilityController;
   final Future<void> Function(SavedPc pc)? onSelectPc;

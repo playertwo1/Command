@@ -63,9 +63,9 @@ class AccessibleSectionHeader extends StatelessWidget {
     this.uppercase = false,
     this.crossAxisAlignment = CrossAxisAlignment.center,
   }) : assert(
-          headingLevel == null || (headingLevel >= 1 && headingLevel <= 6),
-          'AccessibleSectionHeader headingLevel must be between 1 and 6.',
-        );
+         headingLevel == null || (headingLevel >= 1 && headingLevel <= 6),
+         'AccessibleSectionHeader headingLevel must be between 1 and 6.',
+       );
 
   /// Section title variant (default [headingLevel] = 2).
   const AccessibleSectionHeader.section({
@@ -88,11 +88,11 @@ class AccessibleSectionHeader extends StatelessWidget {
     this.maxLines,
     this.uppercase = false,
     this.crossAxisAlignment = CrossAxisAlignment.center,
-  })  : variant = AccessibleSectionHeaderVariant.section,
-        assert(
-          headingLevel == null || (headingLevel >= 1 && headingLevel <= 6),
-          'AccessibleSectionHeader headingLevel must be between 1 and 6.',
-        );
+  }) : variant = AccessibleSectionHeaderVariant.section,
+       assert(
+         headingLevel == null || (headingLevel >= 1 && headingLevel <= 6),
+         'AccessibleSectionHeader headingLevel must be between 1 and 6.',
+       );
 
   /// Card title variant (default [headingLevel] = 3).
   const AccessibleSectionHeader.card({
@@ -115,11 +115,11 @@ class AccessibleSectionHeader extends StatelessWidget {
     this.maxLines,
     this.uppercase = false,
     this.crossAxisAlignment = CrossAxisAlignment.center,
-  })  : variant = AccessibleSectionHeaderVariant.card,
-        assert(
-          headingLevel == null || (headingLevel >= 1 && headingLevel <= 6),
-          'AccessibleSectionHeader headingLevel must be between 1 and 6.',
-        );
+  }) : variant = AccessibleSectionHeaderVariant.card,
+       assert(
+         headingLevel == null || (headingLevel >= 1 && headingLevel <= 6),
+         'AccessibleSectionHeader headingLevel must be between 1 and 6.',
+       );
 
   /// Modal bottom sheet title variant (default [headingLevel] = 2).
   const AccessibleSectionHeader.sheet({
@@ -142,11 +142,11 @@ class AccessibleSectionHeader extends StatelessWidget {
     this.maxLines,
     this.uppercase = false,
     this.crossAxisAlignment = CrossAxisAlignment.center,
-  })  : variant = AccessibleSectionHeaderVariant.sheet,
-        assert(
-          headingLevel == null || (headingLevel >= 1 && headingLevel <= 6),
-          'AccessibleSectionHeader headingLevel must be between 1 and 6.',
-        );
+  }) : variant = AccessibleSectionHeaderVariant.sheet,
+       assert(
+         headingLevel == null || (headingLevel >= 1 && headingLevel <= 6),
+         'AccessibleSectionHeader headingLevel must be between 1 and 6.',
+       );
 
   TextStyle? _defaultTitleStyle(ThemeData theme) {
     switch (variant) {
@@ -183,11 +183,13 @@ class AccessibleSectionHeader extends StatelessWidget {
 
     final Widget textBlock;
     if (eyebrow != null || subtitle != null) {
-      final resolvedEyebrowStyle = eyebrowStyle ??
+      final resolvedEyebrowStyle =
+          eyebrowStyle ??
           theme.textTheme.labelMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           );
-      final resolvedSubtitleStyle = subtitleStyle ??
+      final resolvedSubtitleStyle =
+          subtitleStyle ??
           theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           );

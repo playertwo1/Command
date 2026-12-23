@@ -60,7 +60,8 @@ const Map<String, String> enCore = {
   'Este player não está mais ativo no PC. Abra-o de novo e atualize a lista.':
       'This player is no longer active on the PC. Open it again and refresh the list.',
   'Nenhum player de mídia ativo no PC.': 'No active media player on the PC.',
-  'O player não aceitou este comando.': 'The player did not accept this command.',
+  'O player não aceitou este comando.':
+      'The player did not accept this command.',
   'O player foi fechado antes do comando chegar.':
       'The player was closed before the command arrived.',
   'O controle de mídia do Windows não está respondendo.':
@@ -127,7 +128,8 @@ const Map<String, String> enCore = {
   'Cor {name}': '{name} color',
   'Cinza escuro': 'Dark gray',
   'Preto': 'Black',
-  'Espaço vazio linha {row}, coluna {col}': 'Empty slot row {row}, column {col}',
+  'Espaço vazio linha {row}, coluna {col}':
+      'Empty slot row {row}, column {col}',
   'Na tomada: {ac} · Na bateria: {dc}': 'On AC: {ac} · On battery: {dc}',
   'Ao desativar, restaura: {action}': 'When disabled, restores: {action}',
   'Exigir PIN em Ações Críticas': 'Require PIN for Critical Actions',

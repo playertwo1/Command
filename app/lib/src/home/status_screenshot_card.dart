@@ -127,11 +127,7 @@ class StatusScreenshotCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.lock_outline,
-                      color: colors.danger,
-                      size: 20,
-                    ),
+                    Icon(Icons.lock_outline, color: colors.danger, size: 20),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(

@@ -148,10 +148,7 @@ void main() {
     test(
       'resolves primary client and caches per-PC clients across lookups',
       () async {
-        seedSavedPcs(
-          const [pcPrimary, pcSecondary],
-          currentId: pcPrimary.id,
-        );
+        seedSavedPcs(const [pcPrimary, pcSecondary], currentId: pcPrimary.id);
         final primaryClient = _FakeCommandClient(baseUrl: pcPrimary.baseUrl);
         var factoryCalls = 0;
         final controller = PcOverviewController(
@@ -189,19 +186,16 @@ void main() {
     test(
       'activityPcs includes primary and secondary, or falls back to current when none saved',
       () async {
-        seedSavedPcs(
-          const [pcPrimary, pcSecondary],
-          currentId: pcPrimary.id,
-        );
+        seedSavedPcs(const [pcPrimary, pcSecondary], currentId: pcPrimary.id);
         final primaryClient = _FakeCommandClient();
         final controller = PcOverviewController(clientOverride: primaryClient);
         addTearDown(controller.dispose);
 
         await controller.loadPc();
-        expect(
-          controller.activityPcs.map((pc) => pc.id),
-          [pcPrimary.id, pcSecondary.id],
-        );
+        expect(controller.activityPcs.map((pc) => pc.id), [
+          pcPrimary.id,
+          pcSecondary.id,
+        ]);
 
         // Fallback when no PCs are saved but a primary client is available.
         SharedPreferences.setMockInitialValues({});
@@ -225,38 +219,41 @@ void main() {
   });
 
   group('PcOverviewController activity labels, jobs, and clearing', () {
-    test('activityPcLabel disambiguates duplicate names using ID prefix', () async {
-      seedSavedPcs(const [pcPrimary, pcSecondary], currentId: pcPrimary.id);
-      final uniqueController = PcOverviewController(
-        clientOverride: _FakeCommandClient(),
-      );
-      addTearDown(uniqueController.dispose);
-      await uniqueController.loadPc();
-      expect(uniqueController.activityPcLabel(pcPrimary), 'Workstation');
-      expect(uniqueController.activityPcLabel(pcSecondary), 'Laptop');
+    test(
+      'activityPcLabel disambiguates duplicate names using ID prefix',
+      () async {
+        seedSavedPcs(const [pcPrimary, pcSecondary], currentId: pcPrimary.id);
+        final uniqueController = PcOverviewController(
+          clientOverride: _FakeCommandClient(),
+        );
+        addTearDown(uniqueController.dispose);
+        await uniqueController.loadPc();
+        expect(uniqueController.activityPcLabel(pcPrimary), 'Workstation');
+        expect(uniqueController.activityPcLabel(pcSecondary), 'Laptop');
 
-      const dup1 = SavedPc(
-        id: 'abcdef123',
-        name: 'Desktop',
-        ip: '10.0.0.1',
-        port: '4787',
-      );
-      const dup2 = SavedPc(
-        id: '987654321',
-        name: 'Desktop',
-        ip: '10.0.0.2',
-        port: '4787',
-      );
-      seedSavedPcs(const [dup1, dup2], currentId: dup1.id);
-      final dupController = PcOverviewController(
-        clientOverride: _FakeCommandClient(),
-      );
-      addTearDown(dupController.dispose);
-      await dupController.loadPc();
+        const dup1 = SavedPc(
+          id: 'abcdef123',
+          name: 'Desktop',
+          ip: '10.0.0.1',
+          port: '4787',
+        );
+        const dup2 = SavedPc(
+          id: '987654321',
+          name: 'Desktop',
+          ip: '10.0.0.2',
+          port: '4787',
+        );
+        seedSavedPcs(const [dup1, dup2], currentId: dup1.id);
+        final dupController = PcOverviewController(
+          clientOverride: _FakeCommandClient(),
+        );
+        addTearDown(dupController.dispose);
+        await dupController.loadPc();
 
-      expect(dupController.activityPcLabel(dup1), 'Desktop · abcdef');
-      expect(dupController.activityPcLabel(dup2), 'Desktop · 987654');
-    });
+        expect(dupController.activityPcLabel(dup1), 'Desktop · abcdef');
+        expect(dupController.activityPcLabel(dup2), 'Desktop · 987654');
+      },
+    );
 
     test(
       'fetchJobs merges and sorts descending, filters visibleJobs, and tracks unavailable PCs',
@@ -338,9 +335,10 @@ void main() {
       await controller.fetchJobs();
       expect(controller.jobs.length, 1);
 
-      final result = await controller.clearVisibleJobs(
-        const [pcPrimary, pcSecondary],
-      );
+      final result = await controller.clearVisibleJobs(const [
+        pcPrimary,
+        pcSecondary,
+      ]);
 
       expect(result.clearedLabels, ['Workstation']);
       expect(result.failedLabels, ['Laptop']);
@@ -350,41 +348,52 @@ void main() {
       expect(controller.unavailableActivityPcIds, {pcSecondary.id});
     });
 
-    test('prunes removed PC clients on loadPc and closes all target clients on dispose', () async {
-      const pcThird = SavedPc(
-        id: 'pc-gamma-9999',
-        name: 'Studio',
-        ip: '192.168.1.30',
-        port: '4787',
-        apiKey: 'key-c',
-      );
-      seedSavedPcs(const [pcPrimary, pcSecondary, pcThird], currentId: pcPrimary.id);
+    test(
+      'prunes removed PC clients on loadPc and closes all target clients on dispose',
+      () async {
+        const pcThird = SavedPc(
+          id: 'pc-gamma-9999',
+          name: 'Studio',
+          ip: '192.168.1.30',
+          port: '4787',
+          apiKey: 'key-c',
+        );
+        seedSavedPcs(const [
+          pcPrimary,
+          pcSecondary,
+          pcThird,
+        ], currentId: pcPrimary.id);
 
-      final primaryClient = _FakeCommandClient();
-      final secondaryClient = _FakeCommandClient();
-      final thirdClient = _FakeCommandClient();
-      final controller = PcOverviewController(
-        clientOverride: primaryClient,
-        clientForPc: (pc) => pc.id == pcSecondary.id ? secondaryClient : thirdClient,
-      );
+        final primaryClient = _FakeCommandClient();
+        final secondaryClient = _FakeCommandClient();
+        final thirdClient = _FakeCommandClient();
+        final controller = PcOverviewController(
+          clientOverride: primaryClient,
+          clientForPc: (pc) =>
+              pc.id == pcSecondary.id ? secondaryClient : thirdClient,
+        );
 
-      await controller.loadPc();
-      // Populate _targetClients for both non-current PCs.
-      expect(controller.activityClientFor(pcSecondary), same(secondaryClient));
-      expect(controller.activityClientFor(pcThird), same(thirdClient));
-      expect(secondaryClient.closeCalls, 0);
-      expect(thirdClient.closeCalls, 0);
+        await controller.loadPc();
+        // Populate _targetClients for both non-current PCs.
+        expect(
+          controller.activityClientFor(pcSecondary),
+          same(secondaryClient),
+        );
+        expect(controller.activityClientFor(pcThird), same(thirdClient));
+        expect(secondaryClient.closeCalls, 0);
+        expect(thirdClient.closeCalls, 0);
 
-      // Remove pcThird from saved PCs and reload -> thirdClient must be closed, secondaryClient stays open.
-      seedSavedPcs(const [pcPrimary, pcSecondary], currentId: pcPrimary.id);
-      await controller.loadPc();
-      expect(thirdClient.closeCalls, 1);
-      expect(secondaryClient.closeCalls, 0);
+        // Remove pcThird from saved PCs and reload -> thirdClient must be closed, secondaryClient stays open.
+        seedSavedPcs(const [pcPrimary, pcSecondary], currentId: pcPrimary.id);
+        await controller.loadPc();
+        expect(thirdClient.closeCalls, 1);
+        expect(secondaryClient.closeCalls, 0);
 
-      // Dispose -> remaining cached target clients are closed; primaryClient is untouched.
-      controller.dispose();
-      expect(secondaryClient.closeCalls, 1);
-      expect(primaryClient.closeCalls, 0);
-    });
+        // Dispose -> remaining cached target clients are closed; primaryClient is untouched.
+        controller.dispose();
+        expect(secondaryClient.closeCalls, 1);
+        expect(primaryClient.closeCalls, 0);
+      },
+    );
   });
 }

@@ -57,13 +57,13 @@ class DisplayInfo {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'index': index,
-        'name': name,
-        'isPrimary': isPrimary,
-        'x': x,
-        'y': y,
-        'width': width,
-        'height': height,
-      };
+    'id': id,
+    'index': index,
+    'name': name,
+    'isPrimary': isPrimary,
+    'x': x,
+    'y': y,
+    'width': width,
+    'height': height,
+  };
 }

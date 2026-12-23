@@ -17,7 +17,10 @@ void main() {
     column: 1,
     label: 'Cena',
     action: DeckAction(type: 'obs', parameters: {'operation': 'setScene'}),
-    longPressAction: DeckAction(type: 'timer', parameters: {'operation': 'reset'}),
+    longPressAction: DeckAction(
+      type: 'timer',
+      parameters: {'operation': 'reset'},
+    ),
     doubleTapAction: DeckAction(type: 'media', parameters: {'command': 'next'}),
   );
 
@@ -36,12 +39,20 @@ void main() {
 
   test('gestos e apps do perfil vão e voltam no JSON', () {
     final profile = DeckProfile(
-        id: 'p', name: 'Live', buttons: [button], autoSwitchApps: ['obs64']);
+      id: 'p',
+      name: 'Live',
+      buttons: [button],
+      autoSwitchApps: ['obs64'],
+    );
     // Ida e volta como no cache offline e na API (jsonEncode chama os toJson aninhados).
-    final json = jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>;
+    final json =
+        jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>;
     final back = DeckProfile.fromJson(json);
     expect(back.autoSwitchApps, ['obs64']);
-    expect(back.buttons.single.longPressAction?.parameters['operation'], 'reset');
+    expect(
+      back.buttons.single.longPressAction?.parameters['operation'],
+      'reset',
+    );
     expect(back.buttons.single.doubleTapAction?.type, 'media');
   });
 
@@ -52,7 +63,12 @@ void main() {
   });
 
   test('grade fixa respeita 2×2 a 8×6 e a automática continua pela tela', () {
-    final fixed = fitDeckGrid(width: 1000, height: 900, customColumns: 20, customRows: 1);
+    final fixed = fitDeckGrid(
+      width: 1000,
+      height: 900,
+      customColumns: 20,
+      customRows: 1,
+    );
     expect(fixed.columns, 8);
     expect(fixed.rows, 2);
 
@@ -60,10 +76,19 @@ void main() {
     expect(auto.columns, inInclusiveRange(1, 20));
     expect(auto.rows, inInclusiveRange(1, 20));
 
-    final profile = DeckProfile(id: 'p', rows: 6, columns: 8, useCustomGrid: true);
-    final json = jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>;
+    final profile = DeckProfile(
+      id: 'p',
+      rows: 6,
+      columns: 8,
+      useCustomGrid: true,
+    );
+    final json =
+        jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>;
     expect(DeckProfile.fromJson(json).useCustomGrid, isTrue);
-    expect(DeckProfile.fromJson({'id': 'old', 'name': 'Antigo'}).useCustomGrid, isFalse);
+    expect(
+      DeckProfile.fromJson({'id': 'old', 'name': 'Antigo'}).useCustomGrid,
+      isFalse,
+    );
   });
 
   test('HEX livre aceita cor com opacidade', () {
@@ -87,7 +112,9 @@ void main() {
       haptic: 'light',
       dynamicType: 'temp_monitor',
     );
-    final back = DeckButton.fromJson(jsonDecode(jsonEncode(button.toJson())) as Map<String, dynamic>);
+    final back = DeckButton.fromJson(
+      jsonDecode(jsonEncode(button.toJson())) as Map<String, dynamic>,
+    );
     expect(back.hideLabel, isTrue);
     expect(back.labelFontSize, 8);
     expect(back.cornerRadius, 40);
@@ -96,7 +123,10 @@ void main() {
 
     final bytes = utf8.encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
     expect(buttonImageKind(bytes), ButtonImageKind.svg);
-    expect(buttonImageKind([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]), ButtonImageKind.gif);
+    expect(
+      buttonImageKind([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]),
+      ButtonImageKind.gif,
+    );
   });
 
   test('espaço da grade fica entre 4 e 24', () {
@@ -108,14 +138,16 @@ void main() {
 
   testWidgets('campo HEX aplica a cor digitada', (tester) async {
     Color? chosen;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: HexColorField(
-          color: const Color(0xFF112233),
-          onChanged: (color) => chosen = color,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HexColorField(
+            color: const Color(0xFF112233),
+            onChanged: (color) => chosen = color,
+          ),
         ),
       ),
-    ));
+    );
 
     await tester.enterText(find.byType(TextField), '#A78BFA');
     await tester.pump();

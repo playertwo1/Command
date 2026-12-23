@@ -15,12 +15,14 @@ class MdnsDiscoverySection extends StatelessWidget {
     String? fallbackHost,
     int? fallbackHttpPort,
     String? fallbackPcName,
-  }) onPairWithQr;
+  })
+  onPairWithQr;
   final void Function({
     String? initialHost,
     int? initialHttpPort,
     String? pcName,
-  }) onPairWithPin;
+  })
+  onPairWithPin;
   final VoidCallback onOpenTroubleshooter;
 
   const MdnsDiscoverySection({
@@ -49,10 +51,9 @@ class MdnsDiscoverySection extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               tr('PCs Encontrados na Rede (mDNS)'),
-              style: Theme.of(context)
-                  .textTheme
-                  .titleSmall
-                  ?.copyWith(fontWeight: FontWeight.bold),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
             ),
           ),
           const SizedBox(height: 8),

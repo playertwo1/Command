@@ -22,12 +22,12 @@ class ActionTypeOption {
   });
 
   factory ActionTypeOption.fromSchema(ActionSchema schema) => ActionTypeOption(
-        type: schema.type,
-        title: schema.title,
-        iconData: schema.iconData,
-        category: schema.category,
-        description: schema.description,
-      );
+    type: schema.type,
+    title: schema.title,
+    iconData: schema.iconData,
+    category: schema.category,
+    description: schema.description,
+  );
 }
 
 /// Pure search and grouping logic for [ActionTypePickerDialog].
@@ -38,8 +38,9 @@ class ActionTypePickerLogic {
         PickerListLogic.normalize(schema.category).contains(normalizedQuery) ||
         PickerListLogic.normalize(schema.type).contains(normalizedQuery) ||
         (schema.description != null &&
-            PickerListLogic.normalize(schema.description!)
-                .contains(normalizedQuery));
+            PickerListLogic.normalize(
+              schema.description!,
+            ).contains(normalizedQuery));
   }
 
   static bool matchesNone(String noneLabel, String normalizedQuery) {
@@ -60,9 +61,7 @@ class ActionTypePickerLogic {
     final grouped = <String, List<ActionTypeOption>>{};
 
     if (matchesNone(noneLabel, q)) {
-      grouped[''] = [
-        ActionTypeOption(type: 'none', title: noneLabel),
-      ];
+      grouped[''] = [ActionTypeOption(type: 'none', title: noneLabel)];
     }
 
     for (final schema in schemas) {
@@ -114,36 +113,34 @@ class ActionTypePickerDialog extends StatelessWidget {
       onSelect: (option) {
         Navigator.of(context).pop(option.type);
       },
-      itemBuilder: (
-        itemContext,
-        option, {
-        required isCursorSelected,
-        required itemKey,
-        required onSelect,
-      }) {
-        final isCurrent = option.type == currentType;
-        return Semantics(
-          checked: isCurrent,
-          child: ListTile(
-            key: itemKey,
-            dense: true,
-            selected: isCursorSelected,
-            leading: Icon(
-              option.iconData ?? Icons.block,
-              size: 20,
-              color: option.iconData == null ? muted : null,
-            ),
-            title: Text(
-              option.title,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: isCurrent
-                ? const ExcludeSemantics(child: Icon(Icons.check, size: 18))
-                : null,
-            onTap: onSelect,
-          ),
-        );
-      },
+      itemBuilder:
+          (
+            itemContext,
+            option, {
+            required isCursorSelected,
+            required itemKey,
+            required onSelect,
+          }) {
+            final isCurrent = option.type == currentType;
+            return Semantics(
+              checked: isCurrent,
+              child: ListTile(
+                key: itemKey,
+                dense: true,
+                selected: isCursorSelected,
+                leading: Icon(
+                  option.iconData ?? Icons.block,
+                  size: 20,
+                  color: option.iconData == null ? muted : null,
+                ),
+                title: Text(option.title, overflow: TextOverflow.ellipsis),
+                trailing: isCurrent
+                    ? const ExcludeSemantics(child: Icon(Icons.check, size: 18))
+                    : null,
+                onTap: onSelect,
+              ),
+            );
+          },
     );
   }
 }

@@ -30,8 +30,7 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _emit());
   }
 
-  void _emit() =>
-      widget.args.onChanged({if (_appId != null) 'appId': _appId!});
+  void _emit() => widget.args.onChanged({if (_appId != null) 'appId': _appId!});
 
   Future<void> _load() async {
     try {
@@ -43,11 +42,14 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
       if (mounted) {
         setState(() {
           _games = list;
-          _error = list.isEmpty ? tr('Nenhum jogo da Steam encontrado neste PC.') : null;
+          _error = list.isEmpty
+              ? tr('Nenhum jogo da Steam encontrado neste PC.')
+              : null;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _error = tr('Não foi possível listar os jogos.'));
+      if (mounted)
+        setState(() => _error = tr('Não foi possível listar os jogos.'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -141,7 +143,10 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
           ),
         ],
         EditorHint(
-            tr('Ao escolher, o botão ganha o nome e a capa do jogo. Tocar abre o jogo pela Steam no PC.')),
+          tr(
+            'Ao escolher, o botão ganha o nome e a capa do jogo. Tocar abre o jogo pela Steam no PC.',
+          ),
+        ),
       ],
     );
   }

@@ -26,7 +26,8 @@ class ClipboardClient {
       );
     } else if (statusCode == 401 || statusCode == 403) {
       throw ClipboardUnauthorizedException(
-        reason ?? 'Dispositivo não autorizado para acessar a área de transferência.',
+        reason ??
+            'Dispositivo não autorizado para acessar a área de transferência.',
       );
     }
     throw e;
@@ -53,10 +54,7 @@ class ClipboardClient {
     try {
       final response = await _transport.dio.post(
         '/api/v1/clipboard',
-        data: {
-          'text': text,
-          'openUrl': openUrl,
-        },
+        data: {'text': text, 'openUrl': openUrl},
       );
       return ClipboardWriteResult.fromJson(
         Map<String, dynamic>.from(response.data as Map),

@@ -175,7 +175,8 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
         return widget.child;
       }
       final tooltipText = widget.tooltip?.trim();
-      final effectiveLabel = widget.semanticLabel ??
+      final effectiveLabel =
+          widget.semanticLabel ??
           (tooltipText != null && tooltipText.isNotEmpty ? tooltipText : null);
       return Semantics(
         container: true,
@@ -298,8 +299,9 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
         ),
         child: DecoratedBox(
           position: DecorationPosition.foreground,
-          decoration:
-              _focused ? _focusDecoration(context) : const BoxDecoration(),
+          decoration: _focused
+              ? _focusDecoration(context)
+              : const BoxDecoration(),
           child: interactiveChild,
         ),
       ),
@@ -318,7 +320,8 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       container: true,
       button: widget.button,
       enabled: _isInteractive,
-      label: widget.semanticLabel ??
+      label:
+          widget.semanticLabel ??
           (tooltipText != null && tooltipText.isNotEmpty ? tooltipText : null),
       hint: widget.semanticHint,
       onLongPressHint: widget.onLongPressHint,

@@ -27,7 +27,8 @@ class DefaultButtonRenderer extends ButtonRenderer {
 class MediaButtonRenderer extends ButtonRenderer {
   const MediaButtonRenderer();
 
-  String _command(ButtonLook look) => (look.params['command'] ?? 'playpause').toLowerCase();
+  String _command(ButtonLook look) =>
+      (look.params['command'] ?? 'playpause').toLowerCase();
 
   bool _isPlayPause(String c) => c == 'playpause' || c == 'toggle';
 
@@ -50,7 +51,10 @@ class MediaButtonRenderer extends ButtonRenderer {
       default:
         // Pause quando está tocando, play quando parado.
         final playing = Injector.get<SignalRService>().mediaPlaying.value;
-        (icon, label) = (playing ? Icons.pause : Icons.play_arrow, 'Play/Pause');
+        (icon, label) = (
+          playing ? Icons.pause : Icons.play_arrow,
+          'Play/Pause',
+        );
     }
     return look.tile(
       active: false,
@@ -61,7 +65,8 @@ class MediaButtonRenderer extends ButtonRenderer {
 
   @override
   void optimisticTap(ButtonLook look, SignalRService signalR) {
-    if (_isPlayPause(_command(look))) signalR.mediaPlaying.value = !signalR.mediaPlaying.value;
+    if (_isPlayPause(_command(look)))
+      signalR.mediaPlaying.value = !signalR.mediaPlaying.value;
   }
 }
 
@@ -73,7 +78,9 @@ class MixerButtonRenderer extends ButtonRenderer {
   String? _muteProcess(ButtonLook look) {
     final op = look.op('toggleMute');
     final process = look.params['processName'];
-    return process != null && process.isNotEmpty && op.contains('mute') ? process : null;
+    return process != null && process.isNotEmpty && op.contains('mute')
+        ? process
+        : null;
   }
 
   @override
@@ -83,10 +90,13 @@ class MixerButtonRenderer extends ButtonRenderer {
     try {
       final sr = Injector.get<SignalRService>();
       if (sr.muteStates.value.containsKey(process)) return;
-      Injector.get<CommandClient>().getMuteState(process).then((muted) {
-        if (muted == null) return;
-        sr.muteStates.value = {...sr.muteStates.value, process: muted};
-      }).catchError((_) {});
+      Injector.get<CommandClient>()
+          .getMuteState(process)
+          .then((muted) {
+            if (muted == null) return;
+            sr.muteStates.value = {...sr.muteStates.value, process: muted};
+          })
+          .catchError((_) {});
     } catch (_) {}
   }
 

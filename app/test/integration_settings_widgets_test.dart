@@ -4,13 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
-      home: Scaffold(
-        body: Padding(
-          padding: const EdgeInsets.all(16),
-          child: child,
-        ),
-      ),
-    );
+  home: Scaffold(
+    body: Padding(padding: const EdgeInsets.all(16), child: child),
+  ),
+);
 
 void main() {
   group('IntegrationGuideCard', () {
@@ -22,10 +19,7 @@ void main() {
             const IntegrationGuideCard(
               title: 'Como configurar',
               steps: ['Primeiro passo', 'Segundo passo'],
-              trailing: [
-                SizedBox(height: 8),
-                Text('Observação extra'),
-              ],
+              trailing: [SizedBox(height: 8), Text('Observação extra')],
             ),
           ),
         );
@@ -229,26 +223,26 @@ void main() {
   });
 
   group('IntegrationSettingsScaffold', () {
-    testWidgets(
-      'renders SectionStateView loading state when loading is true',
-      (tester) async {
-        await tester.pumpWidget(
-          const MaterialApp(
-            home: IntegrationSettingsScaffold(
-              title: 'Discord',
-              loading: true,
-              children: [Text('Conteúdo')],
-            ),
+    testWidgets('renders SectionStateView loading state when loading is true', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: IntegrationSettingsScaffold(
+            title: 'Discord',
+            loading: true,
+            children: [Text('Conteúdo')],
           ),
-        );
+        ),
+      );
 
-        expect(find.text('Discord'), findsOneWidget);
-        final stateView =
-            tester.widget<SectionStateView>(find.byType(SectionStateView));
-        expect(stateView.kind, SectionStateKind.loading);
-        expect(find.text('Conteúdo'), findsNothing);
-      },
-    );
+      expect(find.text('Discord'), findsOneWidget);
+      final stateView = tester.widget<SectionStateView>(
+        find.byType(SectionStateView),
+      );
+      expect(stateView.kind, SectionStateKind.loading);
+      expect(find.text('Conteúdo'), findsNothing);
+    });
 
     testWidgets(
       'renders SectionStateView error state with retry callback when errorMessage is set',
@@ -265,8 +259,9 @@ void main() {
           ),
         );
 
-        final stateView =
-            tester.widget<SectionStateView>(find.byType(SectionStateView));
+        final stateView = tester.widget<SectionStateView>(
+          find.byType(SectionStateView),
+        );
         expect(stateView.kind, SectionStateKind.error);
         expect(find.text('O PC não respondeu.'), findsOneWidget);
         expect(find.text('Conteúdo'), findsNothing);
@@ -277,31 +272,30 @@ void main() {
       },
     );
 
-    testWidgets(
-      'centers ListView content at maxWidth 560 when loaded',
-      (tester) async {
-        await tester.pumpWidget(
-          const MaterialApp(
-            home: IntegrationSettingsScaffold(
-              title: 'Tuya',
-              children: [Text('Conteúdo carregado')],
-            ),
+    testWidgets('centers ListView content at maxWidth 560 when loaded', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: IntegrationSettingsScaffold(
+            title: 'Tuya',
+            children: [Text('Conteúdo carregado')],
           ),
-        );
+        ),
+      );
 
-        expect(find.byType(SectionStateView), findsNothing);
-        expect(find.text('Conteúdo carregado'), findsOneWidget);
-        final constrained = tester.widget<ConstrainedBox>(
-          find
-              .ancestor(
-                of: find.byType(ListView),
-                matching: find.byType(ConstrainedBox),
-              )
-              .first,
-        );
-        expect(constrained.constraints.maxWidth, 560);
-      },
-    );
+      expect(find.byType(SectionStateView), findsNothing);
+      expect(find.text('Conteúdo carregado'), findsOneWidget);
+      final constrained = tester.widget<ConstrainedBox>(
+        find
+            .ancestor(
+              of: find.byType(ListView),
+              matching: find.byType(ConstrainedBox),
+            )
+            .first,
+      );
+      expect(constrained.constraints.maxWidth, 560);
+    });
   });
 
   group('IntegrationSecretField', () {
@@ -327,8 +321,9 @@ void main() {
 
         var field = tester.widget<TextField>(find.byType(TextField));
         expect(field.obscureText, isTrue);
-        var toggle = tester
-            .widget<AccessibleIconButton>(find.byType(AccessibleIconButton));
+        var toggle = tester.widget<AccessibleIconButton>(
+          find.byType(AccessibleIconButton),
+        );
         expect(toggle.tooltip, 'Mostrar segredo');
         expect(toggle.toggled, isFalse);
 
@@ -337,8 +332,9 @@ void main() {
 
         field = tester.widget<TextField>(find.byType(TextField));
         expect(field.obscureText, isFalse);
-        toggle = tester
-            .widget<AccessibleIconButton>(find.byType(AccessibleIconButton));
+        toggle = tester.widget<AccessibleIconButton>(
+          find.byType(AccessibleIconButton),
+        );
         expect(toggle.tooltip, 'Ocultar segredo');
         expect(toggle.toggled, isTrue);
       },

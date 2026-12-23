@@ -156,16 +156,13 @@ class CommandColors extends ThemeExtension<CommandColors> {
     final dark = scheme.brightness == Brightness.dark;
     final refSurface =
         surfaceColor ??
-        _worstCaseSurface(
-          [
-            scheme.surface,
-            scheme.surfaceContainerLow,
-            scheme.surfaceContainer,
-            scheme.surfaceContainerHigh,
-            scheme.surfaceContainerHighest,
-          ],
-          dark: dark,
-        );
+        _worstCaseSurface([
+          scheme.surface,
+          scheme.surfaceContainerLow,
+          scheme.surfaceContainer,
+          scheme.surfaceContainerHigh,
+          scheme.surfaceContainerHighest,
+        ], dark: dark);
     return StatusTheme.onTintedSurface(
       scheme.primary,
       refSurface,
@@ -215,13 +212,16 @@ class CommandColors extends ThemeExtension<CommandColors> {
     final shell = preset.surface;
     final surface = preset.tile;
     final elevated = elevatedForPreset(preset);
-    final referenceSurface = _worstCaseSurface(
-      [canvas, shell, surface, elevated],
-      dark: true,
-    );
+    final referenceSurface = _worstCaseSurface([
+      canvas,
+      shell,
+      surface,
+      elevated,
+    ], dark: true);
     final border = _guardBorder(scheme.outlineVariant, referenceSurface);
-    final rawMuted =
-        isAmetista ? const Color(0xFFA99FB8) : scheme.onSurfaceVariant;
+    final rawMuted = isAmetista
+        ? const Color(0xFFA99FB8)
+        : scheme.onSurfaceVariant;
     final muted = ensureMinContrast(
       rawMuted,
       referenceSurface,
@@ -255,10 +255,12 @@ class CommandColors extends ThemeExtension<CommandColors> {
       final shell = scheme.surface;
       final surface = scheme.surfaceContainer;
       final elevated = scheme.surfaceContainerHigh;
-      final referenceSurface = _worstCaseSurface(
-        [canvas, shell, surface, elevated],
-        dark: true,
-      );
+      final referenceSurface = _worstCaseSurface([
+        canvas,
+        shell,
+        surface,
+        elevated,
+      ], dark: true);
       final status = StatusTheme.fromScheme(
         scheme,
         referenceSurface: referenceSurface,
@@ -287,10 +289,12 @@ class CommandColors extends ThemeExtension<CommandColors> {
     final shell = scheme.surfaceContainerLow;
     final surface = scheme.surfaceContainer;
     final elevated = scheme.surfaceContainerHigh;
-    final referenceSurface = _worstCaseSurface(
-      [canvas, shell, surface, elevated],
-      dark: false,
-    );
+    final referenceSurface = _worstCaseSurface([
+      canvas,
+      shell,
+      surface,
+      elevated,
+    ], dark: false);
     final status = StatusTheme.fromScheme(
       scheme,
       referenceSurface: referenceSurface,
@@ -402,10 +406,18 @@ class CommandColors extends ThemeExtension<CommandColors> {
       muted: Color.lerp(muted, other.muted, t)!,
       success: Color.lerp(success, other.success, t)!,
       onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
-      successContainer: Color.lerp(successContainer, other.successContainer, t)!,
+      successContainer: Color.lerp(
+        successContainer,
+        other.successContainer,
+        t,
+      )!,
       warning: Color.lerp(warning, other.warning, t)!,
       onWarning: Color.lerp(onWarning, other.onWarning, t)!,
-      warningContainer: Color.lerp(warningContainer, other.warningContainer, t)!,
+      warningContainer: Color.lerp(
+        warningContainer,
+        other.warningContainer,
+        t,
+      )!,
       danger: Color.lerp(danger, other.danger, t)!,
       onDanger: Color.lerp(onDanger, other.onDanger, t)!,
       dangerContainer: Color.lerp(dangerContainer, other.dangerContainer, t)!,
@@ -414,7 +426,11 @@ class CommandColors extends ThemeExtension<CommandColors> {
       infoContainer: Color.lerp(infoContainer, other.infoContainer, t)!,
       neutral: Color.lerp(neutral, other.neutral, t)!,
       onNeutral: Color.lerp(onNeutral, other.onNeutral, t)!,
-      neutralContainer: Color.lerp(neutralContainer, other.neutralContainer, t)!,
+      neutralContainer: Color.lerp(
+        neutralContainer,
+        other.neutralContainer,
+        t,
+      )!,
       mediaCanvas: Color.lerp(mediaCanvas, other.mediaCanvas, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
       onScrim: Color.lerp(onScrim, other.onScrim, t)!,

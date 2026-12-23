@@ -141,7 +141,8 @@ TuyaPhase tuyaPhase({
 }) {
   if (device == null) return TuyaPhase.failed;
   if (device['online'] == false) return TuyaPhase.offline;
-  if (state['connected'] != true || state['push'] != true) return TuyaPhase.stale;
+  if (state['connected'] != true || state['push'] != true)
+    return TuyaPhase.stale;
 
   // O PC (TuyaService) é a fonte da verdade quando já publicou a fase do botão: ele é
   // quem vê o push confirmar. Sem isso (PC antigo, nada tocado ainda) vale o fallback local.
@@ -154,7 +155,8 @@ TuyaPhase tuyaPhase({
   if (pending != null) {
     final current = (device['status'] as Map? ?? const {})[code];
     if (current is bool && current != pending.from) return TuyaPhase.confirmed;
-    if (now.difference(pending.at) >= tuyaConfirmTimeout) return TuyaPhase.failed;
+    if (now.difference(pending.at) >= tuyaConfirmTimeout)
+      return TuyaPhase.failed;
     return TuyaPhase.sending;
   }
   return TuyaPhase.available;
@@ -176,21 +178,20 @@ TuyaPhase? tuyaBackendPhase(Map state, String deviceId, String code) {
 
 /// Texto curto do selo de fase (null quando não há o que avisar).
 String? tuyaPhaseLabel(TuyaPhase phase) => switch (phase) {
-      TuyaPhase.available || TuyaPhase.confirmed => null,
-      TuyaPhase.sending => 'Enviando…',
-      TuyaPhase.failed => 'Falha',
-      TuyaPhase.offline => 'Offline',
-      TuyaPhase.stale => 'Desatualizado',
-    };
+  TuyaPhase.available || TuyaPhase.confirmed => null,
+  TuyaPhase.sending => 'Enviando…',
+  TuyaPhase.failed => 'Falha',
+  TuyaPhase.offline => 'Offline',
+  TuyaPhase.stale => 'Desatualizado',
+};
 
 /// Brilho só quando o aparelho declara um DP inteiro de brilho.
-bool tuyaSupportsBrightness(Map functions) => tuyaBrightnessCode(functions) != null;
+bool tuyaSupportsBrightness(Map functions) =>
+    tuyaBrightnessCode(functions) != null;
 
 const String tuyaUnassignedRoom = 'Sem cômodo';
 
-const Set<String> tuyaAllowedCategories = {
-  'dj', 'dd', 'dc', 'cz', 'pc', 'kg',
-};
+const Set<String> tuyaAllowedCategories = {'dj', 'dd', 'dc', 'cz', 'pc', 'kg'};
 
 /// Somente categorias seguras de luz, interruptor e tomada.
 bool tuyaIsAllowedCategory(String? category) {
@@ -207,7 +208,8 @@ bool tuyaIsAllowedDevice(Map device) {
 bool tuyaIsAllowedFunction(String code, Map fn, {String? category}) {
   final type = ('${fn['type'] ?? ''}').trim().toLowerCase();
   if (type == 'boolean') return _isTuyaSwitchCode(code);
-  if (!tuyaIsLightCategory(category ?? fn['category']?.toString())) return false;
+  if (!tuyaIsLightCategory(category ?? fn['category']?.toString()))
+    return false;
   if (type == 'integer') {
     return code.startsWith('bright') || code.startsWith('temp_value');
   }
@@ -260,9 +262,11 @@ Map<String, List<Map<String, dynamic>>> tuyaGroupDevicesByRoom(List devices) {
   }
 
   for (final list in grouped.values) {
-    list.sort((a, b) => '${a['name'] ?? ''}'
-        .toLowerCase()
-        .compareTo('${b['name'] ?? ''}'.toLowerCase()));
+    list.sort(
+      (a, b) => '${a['name'] ?? ''}'.toLowerCase().compareTo(
+        '${b['name'] ?? ''}'.toLowerCase(),
+      ),
+    );
   }
 
   final keys = grouped.keys.toList()
@@ -279,7 +283,8 @@ Map<String, List<Map<String, dynamic>>> tuyaGroupDevicesByRoom(List devices) {
 String? tuyaBrightnessCode(Map functions) {
   final codes = [
     for (final e in functions.entries)
-      if ('${e.key}'.startsWith('bright') && (e.value as Map)['type'] == 'Integer')
+      if ('${e.key}'.startsWith('bright') &&
+          (e.value as Map)['type'] == 'Integer')
         '${e.key}',
   ];
   if (codes.contains('bright_value_v2')) return 'bright_value_v2';

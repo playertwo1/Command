@@ -32,13 +32,13 @@ class BackgroundActionResult {
   final String? launchUri;
 
   Map<String, dynamic> toMap() => {
-        'ok': ok,
-        'message': message,
-        'requiresForeground': requiresForeground,
-        if (routineId != null) 'routineId': routineId,
-        if (errorCode != null) 'errorCode': errorCode,
-        if (launchUri != null) 'launchUri': launchUri,
-      };
+    'ok': ok,
+    'message': message,
+    'requiresForeground': requiresForeground,
+    if (routineId != null) 'routineId': routineId,
+    if (errorCode != null) 'errorCode': errorCode,
+    if (launchUri != null) 'launchUri': launchUri,
+  };
 }
 
 /// Executor de ações em segundo plano reutilizando `PcStore`, `CommandClient` e `WakeOnLanService`.
@@ -50,13 +50,13 @@ class BackgroundActionExecutor {
     MobileNotificationService? notificationService,
     Future<String?> Function(String pcId)? loadBoundRoutineId,
     Future<bool> Function()? isPinGuardEnabled,
-  })  : _loadCurrentPc = loadCurrentPc ?? PcStore.current,
-        _clientFactory = clientFactory ?? _defaultClientFactory,
-        _wakeSender = wakeSender,
-        _notificationService =
-            notificationService ?? MobileNotificationService.instance,
-        _loadBoundRoutineId = loadBoundRoutineId ?? _defaultLoadBoundRoutineId,
-        _isPinGuardEnabled = isPinGuardEnabled ?? _defaultIsPinGuardEnabled;
+  }) : _loadCurrentPc = loadCurrentPc ?? PcStore.current,
+       _clientFactory = clientFactory ?? _defaultClientFactory,
+       _wakeSender = wakeSender,
+       _notificationService =
+           notificationService ?? MobileNotificationService.instance,
+       _loadBoundRoutineId = loadBoundRoutineId ?? _defaultLoadBoundRoutineId,
+       _isPinGuardEnabled = isPinGuardEnabled ?? _defaultIsPinGuardEnabled;
 
   final Future<SavedPc?> Function() _loadCurrentPc;
   final CommandClient Function(SavedPc pc) _clientFactory;
@@ -133,10 +133,7 @@ class BackgroundActionExecutor {
             suppressForegroundNotification: suppressForegroundNotification,
           );
         case 'send_clipboard':
-          return await _executeSendClipboard(
-            pc,
-            clipboardText: clipboardText,
-          );
+          return await _executeSendClipboard(pc, clipboardText: clipboardText);
         default:
           final msg = tr('Ação desconhecida: {action}', {'action': normalized});
           return BackgroundActionResult(ok: false, message: msg);
@@ -254,10 +251,7 @@ class BackgroundActionExecutor {
     final client = _clientFactory(pc);
     try {
       final reqId = 'bg_sc_${DateTime.now().millisecondsSinceEpoch}';
-      await client.captureScreenshot(
-        requestId: reqId,
-        deviceId: pc.id,
-      );
+      await client.captureScreenshot(requestId: reqId, deviceId: pc.id);
       final msg = MobileNotificationService.sanitizeNotificationText(
         tr('Tela capturada em {name}.', {'name': pc.name}),
       );
@@ -337,9 +331,10 @@ class BackgroundActionExecutor {
       final target = selectWorkModeRoutine(routines, preferredId: effectiveId);
       if (target == null) {
         final msg = MobileNotificationService.sanitizeNotificationText(
-          tr('A rotina vinculada não foi encontrada em {name}. Escolha outra em Ações.', {
-            'name': pc.name,
-          }),
+          tr(
+            'A rotina vinculada não foi encontrada em {name}. Escolha outra em Ações.',
+            {'name': pc.name},
+          ),
         );
         final launchUri = MobileNotificationService.workModePayload();
         if (!suppressForegroundNotification) {
@@ -384,18 +379,18 @@ class BackgroundActionExecutor {
         );
       }
 
-      await client.executeRoutine(
-        target.id,
-        confirmed: true,
-        deviceId: pc.id,
-      );
+      await client.executeRoutine(target.id, confirmed: true, deviceId: pc.id);
       final msg = MobileNotificationService.sanitizeNotificationText(
         tr('Rotina "{routine}" executada em {name}.', {
           'routine': target.name,
           'name': pc.name,
         }),
       );
-      return BackgroundActionResult(ok: true, message: msg, routineId: target.id);
+      return BackgroundActionResult(
+        ok: true,
+        message: msg,
+        routineId: target.id,
+      );
     } finally {
       client.close();
     }
@@ -467,9 +462,10 @@ class BackgroundActionExecutor {
       final errorCode = _extractErrorCode(e.response?.data);
       if (statusCode == 409 && errorCode == 'CONFIRMATION_REQUIRED') {
         final msg = MobileNotificationService.sanitizeNotificationText(
-          tr('Abra o Command para confirmar a execução deste botão em {name}.', {
-            'name': pc.name,
-          }),
+          tr(
+            'Abra o Command para confirmar a execução deste botão em {name}.',
+            {'name': pc.name},
+          ),
         );
         if (!suppressForegroundNotification) {
           _notificationService.notifyJobCompleted(
@@ -507,9 +503,10 @@ class BackgroundActionExecutor {
       }
       if (statusCode == 404) {
         final msg = MobileNotificationService.sanitizeNotificationText(
-          tr('Botão do Deck não encontrado em {name}. Abra o Command para sincronizar.', {
-            'name': pc.name,
-          }),
+          tr(
+            'Botão do Deck não encontrado em {name}. Abra o Command para sincronizar.',
+            {'name': pc.name},
+          ),
         );
         return BackgroundActionResult(
           ok: false,
@@ -569,7 +566,8 @@ class BackgroundActionExecutor {
     }
 
     final rawTimestamp = args['timestamp']?.toString() ?? '';
-    final parsedTimestamp = DateTime.tryParse(rawTimestamp) ??
+    final parsedTimestamp =
+        DateTime.tryParse(rawTimestamp) ??
         (args['postTimeMs'] is num
             ? DateTime.fromMillisecondsSinceEpoch(
                 (args['postTimeMs'] as num).toInt(),

@@ -20,9 +20,11 @@ class TransferItem {
     return TransferItem(
       name: json['name'] as String? ?? json['fileName'] as String? ?? '',
       sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
-      sha256: json['sha256'] as String? ?? json['checksumSha256'] as String? ?? '',
+      sha256:
+          json['sha256'] as String? ?? json['checksumSha256'] as String? ?? '',
       modifiedAtUtc: json['modifiedAtUtc'] != null
-          ? DateTime.tryParse(json['modifiedAtUtc'].toString())?.toUtc() ?? DateTime.now().toUtc()
+          ? DateTime.tryParse(json['modifiedAtUtc'].toString())?.toUtc() ??
+                DateTime.now().toUtc()
           : DateTime.now().toUtc(),
     );
   }
@@ -36,7 +38,8 @@ class TransferItem {
 
   String get formattedSize {
     if (sizeBytes < 1024) return '$sizeBytes B';
-    if (sizeBytes < 1024 * 1024) return '${(sizeBytes / 1024).toStringAsFixed(1)} KB';
+    if (sizeBytes < 1024 * 1024)
+      return '${(sizeBytes / 1024).toStringAsFixed(1)} KB';
     return '${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 }
@@ -46,11 +49,7 @@ class UploadTransferResult {
   final String? message;
   final TransferItem? item;
 
-  const UploadTransferResult({
-    required this.success,
-    this.message,
-    this.item,
-  });
+  const UploadTransferResult({required this.success, this.message, this.item});
 }
 
 /// Pasta de destino nomeada cadastrada no PC. O caminho real nunca chega ao celular.
@@ -59,9 +58,14 @@ class DestinationFolder {
   final String name;
   final String icon;
 
-  const DestinationFolder({required this.id, required this.name, required this.icon});
+  const DestinationFolder({
+    required this.id,
+    required this.name,
+    required this.icon,
+  });
 
-  factory DestinationFolder.fromJson(Map<String, dynamic> json) => DestinationFolder(
+  factory DestinationFolder.fromJson(Map<String, dynamic> json) =>
+      DestinationFolder(
         id: json['id'] as String? ?? '',
         name: json['name'] as String? ?? '',
         icon: json['icon'] as String? ?? 'folder',
@@ -103,7 +107,8 @@ class DirectoryBrowseItem {
       relativePath: json['relativePath'] as String? ?? '',
       sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
       modifiedAtUtc: json['modifiedAtUtc'] != null
-          ? DateTime.tryParse(json['modifiedAtUtc'].toString())?.toUtc() ?? DateTime.now().toUtc()
+          ? DateTime.tryParse(json['modifiedAtUtc'].toString())?.toUtc() ??
+                DateTime.now().toUtc()
           : DateTime.now().toUtc(),
       extension: json['extension'] as String? ?? '',
       isDirectory: json['isDirectory'] as bool? ?? false,
@@ -122,7 +127,8 @@ class DirectoryBrowseItem {
   String get formattedSize {
     if (isDirectory) return '';
     if (sizeBytes < 1024) return '$sizeBytes B';
-    if (sizeBytes < 1024 * 1024) return '${(sizeBytes / 1024).toStringAsFixed(1)} KB';
+    if (sizeBytes < 1024 * 1024)
+      return '${(sizeBytes / 1024).toStringAsFixed(1)} KB';
     return '${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 }
@@ -143,7 +149,9 @@ class DirectoryBrowseResult {
     return DirectoryBrowseResult(
       rootId: json['rootId'] as String? ?? '',
       currentPath: json['currentPath'] as String? ?? '',
-      items: list.map((e) => DirectoryBrowseItem.fromJson(e as Map<String, dynamic>)).toList(),
+      items: list
+          .map((e) => DirectoryBrowseItem.fromJson(e as Map<String, dynamic>))
+          .toList(),
     );
   }
 }
@@ -188,7 +196,9 @@ class ChunkUploadResponse {
       isComplete: json['isComplete'] as bool? ?? false,
       lateDigest: json['lateDigest'] as bool? ?? false,
       awaitingDigest: json['awaitingDigest'] as bool? ?? false,
-      item: json['item'] != null ? TransferItem.fromJson(json['item'] as Map<String, dynamic>) : null,
+      item: json['item'] != null
+          ? TransferItem.fromJson(json['item'] as Map<String, dynamic>)
+          : null,
     );
   }
 }
@@ -265,7 +275,10 @@ class SharePushPayload {
   }
 
   factory SharePushPayload.fromJson(Map<String, dynamic> json) {
-    final rawKind = (json['kind'] ?? json['Kind'] ?? '').toString().trim().toLowerCase();
+    final rawKind = (json['kind'] ?? json['Kind'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
     final rawExpires = json['expiresAtUtc'] ?? json['ExpiresAtUtc'];
     return SharePushPayload(
       pushId: (json['pushId'] ?? json['PushId'] ?? '').toString().trim(),
@@ -277,7 +290,9 @@ class SharePushPayload {
       sha256: (json['sha256'] ?? json['Sha256'])?.toString(),
       token: (json['token'] ?? json['Token'])?.toString(),
       url: (json['url'] ?? json['Url'])?.toString(),
-      senderHost: (json['senderHost'] ?? json['SenderHost'] ?? '').toString().trim(),
+      senderHost: (json['senderHost'] ?? json['SenderHost'] ?? '')
+          .toString()
+          .trim(),
       expiresAtUtc: rawExpires != null
           ? DateTime.tryParse(rawExpires.toString())?.toUtc()
           : null,
@@ -285,16 +300,14 @@ class SharePushPayload {
   }
 
   Map<String, dynamic> toJson() => {
-        'pushId': pushId,
-        'kind': kind,
-        if (fileName != null) 'fileName': fileName,
-        if (sizeBytes != null) 'sizeBytes': sizeBytes,
-        if (sha256 != null) 'sha256': sha256,
-        if (token != null) 'token': token,
-        if (url != null) 'url': url,
-        'senderHost': senderHost,
-        if (expiresAtUtc != null) 'expiresAtUtc': expiresAtUtc!.toIso8601String(),
-      };
+    'pushId': pushId,
+    'kind': kind,
+    if (fileName != null) 'fileName': fileName,
+    if (sizeBytes != null) 'sizeBytes': sizeBytes,
+    if (sha256 != null) 'sha256': sha256,
+    if (token != null) 'token': token,
+    if (url != null) 'url': url,
+    'senderHost': senderHost,
+    if (expiresAtUtc != null) 'expiresAtUtc': expiresAtUtc!.toIso8601String(),
+  };
 }
-
-

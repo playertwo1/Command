@@ -77,7 +77,10 @@ class IconGrid extends StatelessWidget {
         Wrap(spacing: spacing, runSpacing: spacing, children: [option(null)]),
         for (final entry in iconCategories.entries) ...[
           const SizedBox(height: 8),
-          Text(tr(entry.key), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          Text(
+            tr(entry.key),
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
           const SizedBox(height: 4),
           Wrap(
             spacing: spacing,
@@ -147,14 +150,20 @@ class HexColorField extends StatefulWidget {
   final Color color;
   final ValueChanged<Color> onChanged;
 
-  const HexColorField({super.key, required this.color, required this.onChanged});
+  const HexColorField({
+    super.key,
+    required this.color,
+    required this.onChanged,
+  });
 
   @override
   State<HexColorField> createState() => _HexColorFieldState();
 }
 
 class _HexColorFieldState extends State<HexColorField> {
-  late final TextEditingController _hex = TextEditingController(text: colorToHex(widget.color));
+  late final TextEditingController _hex = TextEditingController(
+    text: colorToHex(widget.color),
+  );
 
   @override
   void didUpdateWidget(HexColorField oldWidget) {
@@ -201,7 +210,8 @@ class _HexColorFieldState extends State<HexColorField> {
                 label: tr('Opacidade'),
                 value: alpha,
                 semanticFormatterCallback: (val) => '${(val * 100).round()}%',
-                onChanged: (value) => widget.onChanged(widget.color.withValues(alpha: value)),
+                onChanged: (value) =>
+                    widget.onChanged(widget.color.withValues(alpha: value)),
               ),
             ),
             Text('${(alpha * 100).round()}%'),
@@ -263,7 +273,9 @@ class ColorRow extends StatelessWidget {
               border: selected == c
                   ? Border.all(color: Colors.white, width: 2)
                   : null,
-              boxShadow: const [BoxShadow(blurRadius: 2, color: Colors.black26)],
+              boxShadow: const [
+                BoxShadow(blurRadius: 2, color: Colors.black26),
+              ],
             ),
           ),
         );
@@ -288,11 +300,16 @@ class ActivePreview extends StatelessWidget {
   });
 
   /// Ícones da prévia conforme a ação — espelha o deck.
-  static (IconData, IconData) iconsFor(DeckAction? action) => switch (action?.type) {
-        'discord' => action?.parameters['operation'] == 'toggleDeafen'
-            ? (Icons.headset_mic, Icons.headset_off)
-            : (Icons.mic, Icons.mic_off),
-        'obs' => (Icons.fiber_manual_record_outlined, Icons.fiber_manual_record),
+  static (IconData, IconData) iconsFor(DeckAction? action) =>
+      switch (action?.type) {
+        'discord' =>
+          action?.parameters['operation'] == 'toggleDeafen'
+              ? (Icons.headset_mic, Icons.headset_off)
+              : (Icons.mic, Icons.mic_off),
+        'obs' => (
+          Icons.fiber_manual_record_outlined,
+          Icons.fiber_manual_record,
+        ),
         'tuya' || 'homeassistant' => (Icons.lightbulb_outline, Icons.lightbulb),
         'timer' => (Icons.hourglass_bottom, Icons.alarm),
         'windows' => (Icons.headphones, Icons.headphones),
@@ -303,22 +320,22 @@ class ActivePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     Widget chip(String label, bool active, IconData icon) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 56,
-              height: 56,
-              child: DeckTile(
-                color: color,
-                active: active,
-                activeColor: activeColor,
-                child: Icon(icon, size: 26),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(label, style: TextStyle(fontSize: 12, color: muted)),
-          ],
-        );
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 56,
+          height: 56,
+          child: DeckTile(
+            color: color,
+            active: active,
+            activeColor: activeColor,
+            child: Icon(icon, size: 26),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(label, style: TextStyle(fontSize: 12, color: muted)),
+      ],
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),

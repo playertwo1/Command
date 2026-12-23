@@ -27,6 +27,7 @@ class ActionPicker extends StatefulWidget {
   final String? activeProfileId;
   final ValueChanged<String> suggestLabel;
   final ValueChanged<String> suggestIcon;
+
   /// Rótulo do seletor; null = "Ação".
   final String? label;
 
@@ -92,10 +93,7 @@ class ActionPicker extends StatefulWidget {
             ? rawParams.map((k, v) => MapEntry('$k', v?.toString() ?? ''))
             : const <String, String>{};
         return isPrivileged(
-          DeckAction(
-            type: '${s['type'] ?? ''}',
-            parameters: params,
-          ),
+          DeckAction(type: '${s['type'] ?? ''}', parameters: params),
         );
       });
     } catch (_) {
@@ -111,8 +109,10 @@ class _ActionPickerState extends State<ActionPicker> {
   final _catalog = ActionCatalog.instance;
   late String _type;
   late Map<String, String> _params;
+
   /// App instalado é privilegiado, mas o celular pareado pode trocá-lo: o PC valida o ID.
-  late final bool _locked = widget.remote &&
+  late final bool _locked =
+      widget.remote &&
       ActionPicker.isPrivileged(widget.initial) &&
       widget.initial?.type != 'catalog_app';
 
@@ -129,7 +129,10 @@ class _ActionPickerState extends State<ActionPicker> {
   void _emit() {
     if (_locked) return; // a ação travada segue como está
     widget.onChanged(
-        _type == 'none' ? null : DeckAction(type: _type, parameters: Map.of(_params)));
+      _type == 'none'
+          ? null
+          : DeckAction(type: _type, parameters: Map.of(_params)),
+    );
   }
 
   void _selectType(String type) {
@@ -156,7 +159,9 @@ class _ActionPickerState extends State<ActionPicker> {
   /// No celular: atalho só entra se a tecla passar na allowlist do PC.
   /// App do catálogo já não é privilegiado. Caminho livre, janela e HTTP continuam no PC.
   bool _phoneCanCreate(ActionSchema schema) =>
-      !schema.privileged || schema.type == 'hotkey' || schema.type == 'catalog_app';
+      !schema.privileged ||
+      schema.type == 'hotkey' ||
+      schema.type == 'catalog_app';
 
   @override
   Widget build(BuildContext context) {
@@ -165,10 +170,7 @@ class _ActionPickerState extends State<ActionPicker> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_locked) ...[
-            _lockedNotice(),
-            const SizedBox(height: 16),
-          ],
+          if (_locked) ...[_lockedNotice(), const SizedBox(height: 16)],
           _typePicker(context),
           const SizedBox(height: 16),
           _editor(),
@@ -220,10 +222,7 @@ class _ActionPickerState extends State<ActionPicker> {
     } else {
       // Tipo que este PC não anuncia (botão de uma versão mais nova/antiga).
       valueLabel = tr('{type} (desconhecido)', {'type': _type});
-      valueChild = Text(
-        valueLabel,
-        overflow: TextOverflow.ellipsis,
-      );
+      valueChild = Text(valueLabel, overflow: TextOverflow.ellipsis);
     }
 
     final fieldLabel = widget.label ?? tr('Ação');
@@ -293,7 +292,9 @@ class _ActionPickerState extends State<ActionPicker> {
       case 'hotkey':
         summary = tr('Atalho: {keys}', {'keys': a.parameters['keys'] ?? ''});
       case 'type_text':
-        final raw = (a.parameters['text'] ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+        final raw = (a.parameters['text'] ?? '')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
         final preview = raw.length > 40 ? '${raw.substring(0, 40)}…' : raw;
         summary = tr('Digitar texto: {text}', {'text': preview});
       case 'launch_app':
@@ -319,9 +320,11 @@ class _ActionPickerState extends State<ActionPicker> {
           Text(summary, style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
           Text(
-            tr('Ações que abrem programas, enviam atalhos ou fazem requisições '
-                'só podem ser alteradas no configurador do PC (http://localhost:4787). '
-                'Aqui você pode mudar o nome, o ícone e as cores.'),
+            tr(
+              'Ações que abrem programas, enviam atalhos ou fazem requisições '
+              'só podem ser alteradas no configurador do PC (http://localhost:4787). '
+              'Aqui você pode mudar o nome, o ícone e as cores.',
+            ),
           ),
         ],
       ),

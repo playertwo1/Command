@@ -135,19 +135,12 @@ class StatusTransferCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.error_outline,
-                      color: colors.danger,
-                      size: 18,
-                    ),
+                    Icon(Icons.error_outline, color: colors.danger, size: 18),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         error!,
-                        style: TextStyle(
-                          color: colors.danger,
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: colors.danger, fontSize: 12),
                       ),
                     ),
                   ],
@@ -262,7 +255,9 @@ class StatusTransferCard extends StatelessWidget {
                             child: OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(8),
                                 ),
@@ -277,7 +272,9 @@ class StatusTransferCard extends StatelessWidget {
                                     )
                                   : const Icon(Icons.download, size: 16),
                               label: Text(
-                                isDownloading ? tr('Baixando...') : tr('Baixar'),
+                                isDownloading
+                                    ? tr('Baixando...')
+                                    : tr('Baixar'),
                               ),
                               onPressed: isDownloading
                                   ? null
@@ -302,7 +299,10 @@ class StatusTransferCard extends StatelessWidget {
                   foregroundColor: theme.colorScheme.primary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
-                    side: BorderSide(color: theme.colorScheme.primary, width: 1),
+                    side: BorderSide(
+                      color: theme.colorScheme.primary,
+                      width: 1,
+                    ),
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),

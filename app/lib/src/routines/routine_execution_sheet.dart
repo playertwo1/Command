@@ -156,11 +156,7 @@ class RoutineConfirmationSheet extends StatelessWidget {
                     color: accent.withValues(alpha: 0.16),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
-                    Icons.auto_awesome,
-                    color: accent,
-                    size: 22,
-                  ),
+                  child: Icon(Icons.auto_awesome, color: accent, size: 22),
                 ),
                 leadingSpacing: 12,
                 eyebrow: tr('Confirmar execução'),
@@ -217,11 +213,7 @@ class RoutineConfirmationSheet extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       for (var i = 0; i < routine.steps.length; i++) ...[
-                        if (i > 0)
-                          Divider(
-                            height: 16,
-                            color: colors.border,
-                          ),
+                        if (i > 0) Divider(height: 16, color: colors.border),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -273,10 +265,7 @@ class RoutineConfirmationSheet extends StatelessWidget {
                     Expanded(
                       child: Text(
                         tr('O PIN de 4 dígitos será solicitado a seguir.'),
-                        style: TextStyle(
-                          color: colors.muted,
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: colors.muted, fontSize: 12),
                       ),
                     ),
                   ],

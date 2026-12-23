@@ -60,18 +60,13 @@ class LabeledSwitchRow extends StatelessWidget {
             padding: padding ?? EdgeInsets.zero,
             child: Row(
               children: [
-                if (leading != null) ...[
-                  leading!,
-                  const SizedBox(width: 12),
-                ],
+                if (leading != null) ...[leading!, const SizedBox(width: 12)],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      ExcludeSemantics(
-                        child: Text(label, style: labelStyle),
-                      ),
+                      ExcludeSemantics(child: Text(label, style: labelStyle)),
                       if (subtitle != null) ...[
                         const SizedBox(height: 2),
                         subtitle!,

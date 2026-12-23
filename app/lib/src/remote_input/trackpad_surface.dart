@@ -107,7 +107,8 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
         listenable: _surfaceListenable,
         builder: (context, _) {
           final preview = widget.streamController.previewImage;
-          final hasFrame = widget.streamEnabled &&
+          final hasFrame =
+              widget.streamEnabled &&
               (widget.streamController.decodePreview
                   ? preview != null
                   : widget.streamController.latestFrame != null);
@@ -121,7 +122,10 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
 
           return LayoutBuilder(
             builder: (context, constraints) {
-              final containerSize = Size(constraints.maxWidth, constraints.maxHeight);
+              final containerSize = Size(
+                constraints.maxWidth,
+                constraints.maxHeight,
+              );
               widget.viewportController.syncLayout(
                 viewportSize: containerSize,
                 aspectRatio: widget.streamController.aspectRatio,
@@ -148,18 +152,24 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                       actions: <Type, Action<Intent>>{
                         _TrackpadScrollUpIntent:
                             CallbackAction<_TrackpadScrollUpIntent>(
-                          onInvoke: (_) {
-                            widget.onPointerScroll(0, TrackpadSurface._scrollStepDelta);
-                            return null;
-                          },
-                        ),
+                              onInvoke: (_) {
+                                widget.onPointerScroll(
+                                  0,
+                                  TrackpadSurface._scrollStepDelta,
+                                );
+                                return null;
+                              },
+                            ),
                         _TrackpadScrollDownIntent:
                             CallbackAction<_TrackpadScrollDownIntent>(
-                          onInvoke: (_) {
-                            widget.onPointerScroll(0, -TrackpadSurface._scrollStepDelta);
-                            return null;
-                          },
-                        ),
+                              onInvoke: (_) {
+                                widget.onPointerScroll(
+                                  0,
+                                  -TrackpadSurface._scrollStepDelta,
+                                );
+                                return null;
+                              },
+                            ),
                       },
                       onShowFocusHighlight: (focused) {
                         if (_trackpadFocused != focused) {
@@ -179,10 +189,13 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                               )
                             : const BoxDecoration(),
                         child: Listener(
-                          onPointerDown: widget.gestureController.handlePointerDown,
-                          onPointerMove: widget.gestureController.handlePointerMove,
+                          onPointerDown:
+                              widget.gestureController.handlePointerDown,
+                          onPointerMove:
+                              widget.gestureController.handlePointerMove,
                           onPointerUp: widget.gestureController.handlePointerUp,
-                          onPointerCancel: widget.gestureController.handlePointerCancel,
+                          onPointerCancel:
+                              widget.gestureController.handlePointerCancel,
                           onPointerSignal: (signal) {
                             if (signal is PointerScrollEvent) {
                               widget.onPointerScroll(
@@ -194,22 +207,26 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                           child: GestureDetector(
                             key: const Key('trackpad-gesture-area'),
                             behavior: HitTestBehavior.opaque,
-                            onScaleStart: widget.gestureController.handleScaleStart,
-                            onScaleUpdate: widget.gestureController.handleScaleUpdate,
+                            onScaleStart:
+                                widget.gestureController.handleScaleStart,
+                            onScaleUpdate:
+                                widget.gestureController.handleScaleUpdate,
                             onScaleEnd: widget.gestureController.handleScaleEnd,
                             onTapUp: directTouchMode
-                                ? (details) => widget.gestureController.handleDirectTapAt(
-                                      details.localPosition,
-                                      containerSize,
-                                      button: 'left',
-                                    )
+                                ? (details) => widget.gestureController
+                                      .handleDirectTapAt(
+                                        details.localPosition,
+                                        containerSize,
+                                        button: 'left',
+                                      )
                                 : null,
                             onSecondaryTapUp: directTouchMode
-                                ? (details) => widget.gestureController.handleDirectTapAt(
-                                      details.localPosition,
-                                      containerSize,
-                                      button: 'right',
-                                    )
+                                ? (details) => widget.gestureController
+                                      .handleDirectTapAt(
+                                        details.localPosition,
+                                        containerSize,
+                                        button: 'right',
+                                      )
                                 : null,
                             onLongPressStart: directTouchMode
                                 ? (details) {
@@ -221,14 +238,22 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                     );
                                   }
                                 : null,
-                            onTap: directTouchMode ? null : widget.gestureController.handleTrackpadTap,
-                            onSecondaryTap: directTouchMode ? null : () => widget.onMouseClick('right'),
+                            onTap: directTouchMode
+                                ? null
+                                : widget.gestureController.handleTrackpadTap,
+                            onSecondaryTap: directTouchMode
+                                ? null
+                                : () => widget.onMouseClick('right'),
                             onDoubleTap: directTouchMode
                                 ? null
-                                : widget.gestureController.handleTrackpadDoubleTap,
+                                : widget
+                                      .gestureController
+                                      .handleTrackpadDoubleTap,
                             onLongPress: directTouchMode
                                 ? null
-                                : widget.gestureController.handleTrackpadLongPress,
+                                : widget
+                                      .gestureController
+                                      .handleTrackpadLongPress,
                             child: Container(
                               clipBehavior: Clip.antiAlias,
                               decoration: BoxDecoration(
@@ -242,14 +267,23 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                   if (hasFrame) ...[
                                     ClipRect(
                                       child: Transform(
-                                        key: const Key('trackpad-viewport-transform'),
-                                        transform: widget.viewportController.transform,
+                                        key: const Key(
+                                          'trackpad-viewport-transform',
+                                        ),
+                                        transform:
+                                            widget.viewportController.transform,
                                         child: preview != null
-                                            ? RawImage(image: preview, fit: BoxFit.contain)
+                                            ? RawImage(
+                                                image: preview,
+                                                fit: BoxFit.contain,
+                                              )
                                             : AccessibleImage.memory(
-                                                widget.streamController.latestFrame!,
-                                                semanticLabel:
-                                                    tr('Transmissão ao vivo da tela do PC'),
+                                                widget
+                                                    .streamController
+                                                    .latestFrame!,
+                                                semanticLabel: tr(
+                                                  'Transmissão ao vivo da tela do PC',
+                                                ),
                                                 fit: BoxFit.contain,
                                                 gaplessPlayback: true,
                                               ),
@@ -265,14 +299,17 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                             height: 36,
                                             decoration: BoxDecoration(
                                               shape: BoxShape.circle,
-                                              color: scheme.primary.withValues(alpha: 0.4),
+                                              color: scheme.primary.withValues(
+                                                alpha: 0.4,
+                                              ),
                                               border: Border.all(
                                                 color: scheme.primary,
                                                 width: 2,
                                               ),
                                               boxShadow: [
                                                 BoxShadow(
-                                                  color: scheme.primary.withValues(alpha: 0.6),
+                                                  color: scheme.primary
+                                                      .withValues(alpha: 0.6),
                                                   blurRadius: 10,
                                                   spreadRadius: 2,
                                                 ),
@@ -290,18 +327,24 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                           child: Column(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              if (widget.streamEnabled && widget.streamController.isPlaying) ...[
+                                              if (widget.streamEnabled &&
+                                                  widget
+                                                      .streamController
+                                                      .isPlaying) ...[
                                                 SizedBox(
                                                   width: 28,
                                                   height: 28,
-                                                  child: CircularProgressIndicator(
-                                                    strokeWidth: 2.5,
-                                                    color: scheme.primary,
-                                                  ),
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2.5,
+                                                        color: scheme.primary,
+                                                      ),
                                                 ),
                                                 const SizedBox(height: 12),
                                                 Text(
-                                                  tr('Aguardando transmissão da tela...'),
+                                                  tr(
+                                                    'Aguardando transmissão da tela...',
+                                                  ),
                                                   style: TextStyle(
                                                     color: cmd.muted,
                                                     fontSize: 13,
@@ -324,13 +367,16 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                                 ),
                                                 const SizedBox(height: 4),
                                                 Text(
-                                                  tr('Arraste: mover · Toque: esquerdo · Duplo: abrir\n2 dedos: direito · 3 dedos: meio · 2 dedos arraste: rolar\nSegure Esquerdo: travar arraste'),
+                                                  tr(
+                                                    'Arraste: mover · Toque: esquerdo · Duplo: abrir\n2 dedos: direito · 3 dedos: meio · 2 dedos arraste: rolar\nSegure Esquerdo: travar arraste',
+                                                  ),
                                                   textAlign: TextAlign.center,
                                                   style: TextStyle(
                                                     color: ensureMinContrast(
                                                       scheme.onSurfaceVariant,
                                                       cmd.surface,
-                                                      minRatio: kWcagMinNormalTextContrast,
+                                                      minRatio:
+                                                          kWcagMinNormalTextContrast,
                                                     ),
                                                     fontSize: 12,
                                                   ),
@@ -375,7 +421,8 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                             borderRadius: BorderRadius.circular(10),
                             focusBackgroundColor: colors.mediaCanvas,
                             onTap: () => unawaited(
-                              widget.gestureController.releaseDragLockIfActive(),
+                              widget.gestureController
+                                  .releaseDragLockIfActive(),
                             ),
                             child: Container(
                               constraints: const BoxConstraints(minHeight: 28),
@@ -384,10 +431,14 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                 vertical: 6,
                               ),
                               decoration: BoxDecoration(
-                                color: colors.mediaCanvas.withValues(alpha: 0.78),
+                                color: colors.mediaCanvas.withValues(
+                                  alpha: 0.78,
+                                ),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: warningOnOverlay.withValues(alpha: 0.8),
+                                  color: warningOnOverlay.withValues(
+                                    alpha: 0.8,
+                                  ),
                                 ),
                               ),
                               child: Row(
@@ -439,17 +490,18 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                                 child: Text(
                                   widget.streamController.decodePreview
                                       ? (constraints.maxWidth < 440
-                                          ? '${widget.streamController.renderedFps} FPS'
-                                          : tr(
-                                              '{rendered} FPS exib. · {received} receb.',
-                                              {
-                                                'rendered': widget
-                                                    .streamController
-                                                    .renderedFps,
-                                                'received':
-                                                    widget.streamController.fps,
-                                              },
-                                            ))
+                                            ? '${widget.streamController.renderedFps} FPS'
+                                            : tr(
+                                                '{rendered} FPS exib. · {received} receb.',
+                                                {
+                                                  'rendered': widget
+                                                      .streamController
+                                                      .renderedFps,
+                                                  'received': widget
+                                                      .streamController
+                                                      .fps,
+                                                },
+                                              ))
                                       : '${widget.streamController.fps} FPS',
                                   style: cmd.telemetryStyle.copyWith(
                                     color: cmd.success,
@@ -463,15 +515,22 @@ class _TrackpadSurfaceState extends State<TrackpadSurface> {
                               minHeight: 28,
                               toggled: directTouchMode,
                               semanticLabel: directTouchMode
-                                  ? tr('Modo: Toque Direto. Alternar para Trackpad')
-                                  : tr('Modo: Trackpad. Alternar para Toque Direto'),
+                                  ? tr(
+                                      'Modo: Toque Direto. Alternar para Trackpad',
+                                    )
+                                  : tr(
+                                      'Modo: Trackpad. Alternar para Toque Direto',
+                                    ),
                               excludeSemantics: true,
                               borderRadius: BorderRadius.circular(10),
                               focusBackgroundColor: cmd.surface,
-                              onTap:
-                                  widget.gestureController.toggleDirectTouchMode,
+                              onTap: widget
+                                  .gestureController
+                                  .toggleDirectTouchMode,
                               child: Container(
-                                constraints: const BoxConstraints(minHeight: 28),
+                                constraints: const BoxConstraints(
+                                  minHeight: 28,
+                                ),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
                                   vertical: 6,

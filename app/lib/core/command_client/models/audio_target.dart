@@ -13,12 +13,9 @@ class AudioTarget {
   @JsonKey(name: 'Mute')
   final bool? mute;
 
-  AudioTarget({
-    this.processName,
-    this.processId,
-    this.mute,
-  });
+  AudioTarget({this.processName, this.processId, this.mute});
 
-  factory AudioTarget.fromJson(Map<String, dynamic> json) => _$AudioTargetFromJson(json);
+  factory AudioTarget.fromJson(Map<String, dynamic> json) =>
+      _$AudioTargetFromJson(json);
   Map<String, dynamic> toJson() => _$AudioTargetToJson(this);
 }

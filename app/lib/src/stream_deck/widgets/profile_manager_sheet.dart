@@ -77,9 +77,7 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
       }
       return;
     }
-    messenger.showSnackBar(
-      SnackBar(content: Text(tr('Perfil duplicado.'))),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(tr('Perfil duplicado.'))));
   }
 
   Future<void> _importShared() async {
@@ -89,9 +87,7 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
       controller: widget.controller,
     );
     if (!mounted || imported == null) return;
-    messenger.showSnackBar(
-      SnackBar(content: Text(tr('Perfil importado.'))),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(tr('Perfil importado.'))));
   }
 
   Future<void> _confirmDelete(DeckProfile profile) async {
@@ -174,8 +170,8 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                   child: Text(
                     tr('Perfis e pastas'),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -205,7 +201,8 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                       children: [
                         Text(
                           tr('Perfis principais'),
-                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
                                 color: scheme.onSurfaceVariant,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -214,9 +211,8 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                           const Spacer(),
                           Text(
                             tr('Arraste para reordenar'),
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
                           ),
                         ],
                       ],
@@ -278,7 +274,10 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                                   value: 'share',
                                   child: Row(
                                     children: [
-                                      const Icon(Icons.share_outlined, size: 18),
+                                      const Icon(
+                                        Icons.share_outlined,
+                                        size: 18,
+                                      ),
                                       const SizedBox(width: 8),
                                       Text(tr('Compartilhar perfil')),
                                     ],
@@ -294,9 +293,12 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                               icon: const Icon(Icons.delete_outline),
                               tooltip: canDelete
                                   ? tr('Excluir perfil')
-                                  : tr('Mantenha pelo menos um perfil principal.'),
-                              onPressed:
-                                  canDelete ? () => _confirmDelete(profile) : null,
+                                  : tr(
+                                      'Mantenha pelo menos um perfil principal.',
+                                    ),
+                              onPressed: canDelete
+                                  ? () => _confirmDelete(profile)
+                                  : null,
                             ),
                           ],
                         ),
@@ -312,9 +314,9 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                     child: Text(
                       tr('Pastas'),
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   if (folders.isEmpty)
@@ -323,8 +325,8 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                       child: Text(
                         tr('Nenhuma pasta criada.'),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     )
                   else
@@ -337,8 +339,9 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                         trailing: IconButton(
                           icon: const Icon(Icons.delete_outline),
                           tooltip: tr('Excluir pasta'),
-                          onPressed:
-                              offline ? null : () => _confirmDelete(folder),
+                          onPressed: offline
+                              ? null
+                              : () => _confirmDelete(folder),
                         ),
                         onTap: () {
                           Navigator.pop(context);

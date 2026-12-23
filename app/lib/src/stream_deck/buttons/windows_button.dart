@@ -31,7 +31,9 @@ class WindowsButtonRenderer extends ButtonRenderer {
         // acende quando o dispositivo escolhido já é o padrão.
         final onMain = current != null && current == params['deviceId'];
         active = !hasAlt && onMain;
-        icon = input ? Icons.mic : (hasAlt && !onMain ? Icons.speaker : Icons.headphones);
+        icon = input
+            ? Icons.mic
+            : (hasAlt && !onMain ? Icons.speaker : Icons.headphones);
         label = input ? tr('Microfone') : tr('Saída de áudio');
     }
     return look.tile(
