@@ -51,5 +51,30 @@ namespace Command.Controllers
         {
             return Ok(_securityPolicy.GetAuditLog(limit));
         }
+
+        [HttpGet("scripts")]
+        public ActionResult GetScriptsPolicy()
+        {
+            return Ok(new { enabled = _securityPolicy.ScriptsEnabled });
+        }
+
+        [HttpPost("scripts")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public ActionResult SetScriptsPolicy([FromBody] UpdateScriptsPolicyRequest? request)
+        {
+            if (request == null) return BadRequest("Payload cannot be null.");
+            if (!ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress))
+            {
+                return StatusCode(403, new { error = "A permissão de scripts só pode ser alterada localmente no PC." });
+            }
+
+            _securityPolicy.SetScriptsEnabled(request.Enabled, "host");
+            return Ok(new { enabled = _securityPolicy.ScriptsEnabled });
+        }
+    }
+
+    public sealed class UpdateScriptsPolicyRequest
+    {
+        public bool Enabled { get; set; }
     }
 }

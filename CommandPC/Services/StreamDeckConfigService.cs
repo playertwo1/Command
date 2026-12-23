@@ -211,6 +211,63 @@ namespace Command.Services
             }
         }
 
+        public DeckProfile DuplicateProfile(string id)
+        {
+            if (!IsValidProfileId(id))
+                throw new DeckEditException(400, "Perfil inválido.");
+
+            lock (_lock)
+            {
+                var source = _cache.Find(p => p.Id == id);
+                if (source == null)
+                    throw new DeckEditException(404, "Perfil não encontrado.");
+
+                var copy = Clone(source);
+                copy.Id = Guid.NewGuid().ToString();
+                copy.IsDefault = false;
+                copy.Name = $"{source.Name} ({L.Ui("cópia")})";
+                copy.Revision = NewRevision();
+                if (copy.Buttons != null)
+                {
+                    foreach (var btn in copy.Buttons)
+                    {
+                        btn.Id = Guid.NewGuid().ToString();
+                    }
+                }
+
+                var next = new List<DeckProfile>(_cache) { copy };
+                Commit(next);
+                return Clone(copy);
+            }
+        }
+
+        public DeckProfile ImportSharedProfile(DeckProfile imported, bool remote)
+        {
+            if (imported == null)
+                throw new DeckEditException(400, "Perfil inválido.");
+
+            if (remote && ActionPolicy.FindRemoteViolation(imported, saved: null) != null)
+                throw PrivilegedButton();
+
+            lock (_lock)
+            {
+                var copy = Clone(imported);
+                copy.Id = Guid.NewGuid().ToString();
+                copy.IsDefault = false;
+                copy.Name = string.IsNullOrWhiteSpace(copy.Name) ? "Imported Profile" : copy.Name.Trim();
+                copy.Revision = NewRevision();
+                copy.Buttons ??= new List<DeckButton>();
+                foreach (var btn in copy.Buttons)
+                {
+                    btn.Id = Guid.NewGuid().ToString();
+                }
+
+                var next = new List<DeckProfile>(_cache) { copy };
+                Commit(next);
+                return Clone(copy);
+            }
+        }
+
         public List<DeckProfile> ReorderProfiles(IReadOnlyList<string> profileIds)
         {
             if (profileIds == null)

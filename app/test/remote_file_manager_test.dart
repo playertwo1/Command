@@ -69,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Gerenciador de Arquivos'), findsOneWidget);
-    expect(find.text('outbound'), findsAtLeast(1));
+    expect(find.text('Pasta de saída'), findsAtLeast(1));
     expect(find.text('relatorios'), findsOneWidget);
     expect(find.text('manual.pdf'), findsOneWidget);
     expect(find.textContaining('2.0 KB'), findsOneWidget);
@@ -108,8 +108,8 @@ void main() {
     expect(find.byIcon(Icons.table_chart_outlined), findsOneWidget);
     expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
 
-    // Toca no crumb 'outbound' para voltar à raiz
-    await tester.tap(find.text('outbound').first);
+    // Toca no crumb 'Pasta de saída' para voltar à raiz
+    await tester.tap(find.text('Pasta de saída').first);
     await tester.pumpAndSettle();
 
     expect(find.text('manual.pdf'), findsOneWidget);
@@ -126,7 +126,12 @@ void main() {
               items: testItemsRoot,
             ));
 
-    when(() => mockClient.downloadNestedFile('manual.pdf', deviceId: any(named: 'deviceId')))
+    when(() => mockClient.downloadNestedFile(
+          'manual.pdf',
+          deviceId: any(named: 'deviceId'),
+          onReceiveProgress: any(named: 'onReceiveProgress'),
+          cancelToken: any(named: 'cancelToken'),
+        ))
         .thenAnswer((_) async => FileDownloadData(
               fileName: 'manual.pdf',
               bytes: fileBytes,
@@ -189,6 +194,8 @@ void main() {
           'Relatório (1).pdf',
           rootId: destId,
           deviceId: any(named: 'deviceId'),
+          onReceiveProgress: any(named: 'onReceiveProgress'),
+          cancelToken: any(named: 'cancelToken'),
         )).thenAnswer((_) async => FileDownloadData(
           fileName: 'Relatório (1).pdf',
           bytes: fileBytes,
@@ -237,6 +244,8 @@ void main() {
           'Relatório (1).pdf',
           rootId: destId,
           deviceId: any(named: 'deviceId'),
+          onReceiveProgress: any(named: 'onReceiveProgress'),
+          cancelToken: any(named: 'cancelToken'),
         )).called(1);
   });
 
@@ -279,6 +288,9 @@ void main() {
           expectedSha256: uploadSha,
           rootId: destId,
           deviceId: any(named: 'deviceId'),
+          subPath: any(named: 'subPath'),
+          onSendProgress: any(named: 'onSendProgress'),
+          cancelToken: any(named: 'cancelToken'),
         )).thenAnswer((_) async => UploadTransferResult(
           success: true,
           item: TransferItem(

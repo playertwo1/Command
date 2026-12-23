@@ -117,6 +117,96 @@ namespace Command.Controllers
             return MapError(result);
         }
 
+        [HttpPost("sessions/{id}/shuffle")]
+        public async Task<IActionResult> SetShuffle(string id, [FromBody] MediaShuffleData? data)
+        {
+            if (data == null)
+            {
+                return BadRequest(new { error = MediaErrors.UnknownCommand, candidates = 0 });
+            }
+
+            var result = await _mediaService.SendShuffleAsync(id, data.Enabled);
+            if (result.Success)
+            {
+                await _hubContext.Clients.All.SendAsync("ReceiveMediaState", new
+                {
+                    sessionId = result.SessionId,
+                    command = "shuffle",
+                    shuffle = result.Shuffle,
+                    playing = result.Playing
+                });
+
+                return Ok(new
+                {
+                    sessionId = result.SessionId,
+                    shuffle = result.Shuffle,
+                    playing = result.Playing
+                });
+            }
+
+            return MapError(result);
+        }
+
+        [HttpPost("sessions/{id}/repeat")]
+        public async Task<IActionResult> SetRepeat(string id, [FromBody] MediaRepeatData? data)
+        {
+            if (data == null || MediaCommandRunner.NormalizeRepeatMode(data.Mode) == null)
+            {
+                return BadRequest(new { error = MediaErrors.InvalidRepeatMode, candidates = 0 });
+            }
+
+            var result = await _mediaService.SendRepeatModeAsync(id, data.Mode);
+            if (result.Success)
+            {
+                await _hubContext.Clients.All.SendAsync("ReceiveMediaState", new
+                {
+                    sessionId = result.SessionId,
+                    command = "repeat",
+                    repeatMode = result.RepeatMode,
+                    playing = result.Playing
+                });
+
+                return Ok(new
+                {
+                    sessionId = result.SessionId,
+                    repeatMode = result.RepeatMode,
+                    playing = result.Playing
+                });
+            }
+
+            return MapError(result);
+        }
+
+        [HttpPost("sessions/{id}/skip")]
+        public async Task<IActionResult> SkipRelative(string id, [FromBody] MediaSkipData? data)
+        {
+            if (data == null || !double.IsFinite(data.DeltaSeconds))
+            {
+                return BadRequest(new { error = MediaErrors.InvalidPosition, candidates = 0 });
+            }
+
+            var result = await _mediaService.SendSkipRelativeAsync(id, data.DeltaSeconds);
+            if (result.Success)
+            {
+                await _hubContext.Clients.All.SendAsync("ReceiveMediaState", new
+                {
+                    sessionId = result.SessionId,
+                    command = "skip",
+                    position = result.Position,
+                    playing = result.Playing
+                });
+
+                return Ok(new
+                {
+                    sessionId = result.SessionId,
+                    position = result.Position,
+                    playing = result.Playing
+                });
+            }
+
+            return MapError(result);
+        }
+
         private IActionResult MapError(MediaCommandResult result)
         {
             var body = new { error = result.Error ?? "failed", candidates = result.Candidates };
@@ -139,5 +229,20 @@ namespace Command.Controllers
     public class MediaSeekData
     {
         public double PositionSeconds { get; set; }
+    }
+
+    public class MediaShuffleData
+    {
+        public bool Enabled { get; set; }
+    }
+
+    public class MediaRepeatData
+    {
+        public string Mode { get; set; } = string.Empty;
+    }
+
+    public class MediaSkipData
+    {
+        public double DeltaSeconds { get; set; }
     }
 }

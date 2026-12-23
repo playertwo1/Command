@@ -51,7 +51,56 @@ namespace Command.Lib.Input
             }
         }
 
+        public static void KeyDown(KeyStroke stroke)
+        {
+            var hwnd = GetForegroundWindow();
+            var hkl = GetKeyboardLayout(hwnd == IntPtr.Zero ? 0 : GetWindowThreadProcessId(hwnd, out _));
+            BuildStrokeInputs(stroke, hkl, out var down, out _);
+            Dispatch(down);
+        }
+
+        public static void KeyUp(KeyStroke stroke)
+        {
+            var hwnd = GetForegroundWindow();
+            var hkl = GetKeyboardLayout(hwnd == IntPtr.Zero ? 0 : GetWindowThreadProcessId(hwnd, out _));
+            BuildStrokeInputs(stroke, hkl, out _, out var up);
+            Dispatch(up);
+        }
+
+        public static (int DelayMs, int IntervalMs) GetSystemRepeatSettings()
+        {
+            int delayMs = 500;
+            int intervalMs = 33;
+            try
+            {
+                uint delay = 1;
+                if (SystemParametersInfo(SPI_GETKEYBOARDDELAY, 0, ref delay, 0))
+                {
+                    delayMs = (int)((Math.Clamp(delay, 0u, 3u) + 1) * 250);
+                }
+
+                uint speed = 31;
+                if (SystemParametersInfo(SPI_GETKEYBOARDSPEED, 0, ref speed, 0))
+                {
+                    // 0 = ~2.5 Hz (400ms), 31 = ~30 Hz (33ms)
+                    double hz = 2.5 + (Math.Clamp(speed, 0u, 31u) / 31.0) * 27.5;
+                    intervalMs = Math.Max(20, (int)Math.Round(1000.0 / hz));
+                }
+            }
+            catch (DllNotFoundException) { }
+            catch (EntryPointNotFoundException) { }
+            return (delayMs, intervalMs);
+        }
+
         private static void SendStroke(KeyStroke stroke, IntPtr hkl)
+        {
+            BuildStrokeInputs(stroke, hkl, out var down, out var up);
+            Dispatch(down);
+            Thread.Sleep(HoldMs);
+            Dispatch(up);
+        }
+
+        private static void BuildStrokeInputs(KeyStroke stroke, IntPtr hkl, out List<INPUT> down, out List<INPUT> up)
         {
             var mods = stroke.Modifiers;
             INPUT keyDown, keyUp;
@@ -91,17 +140,19 @@ namespace Command.Lib.Input
             if (mods.HasFlag(KeyModifiers.Shift)) modKeys.Add(VK_SHIFT);
             if (mods.HasFlag(KeyModifiers.Win)) modKeys.Add(VK_LWIN);
 
-            var down = new List<INPUT>(modKeys.Count + 1);
+            down = new List<INPUT>(modKeys.Count + 1);
             foreach (var m in modKeys) down.Add(Key(m, hkl, up: false));
             down.Add(keyDown);
 
-            var up = new List<INPUT>(modKeys.Count + 1) { keyUp };
+            up = new List<INPUT>(modKeys.Count + 1) { keyUp };
             for (int k = modKeys.Count - 1; k >= 0; k--) up.Add(Key(modKeys[k], hkl, up: true));
-
-            Dispatch(down);
-            Thread.Sleep(HoldMs);
-            Dispatch(up);
         }
+
+        private const uint SPI_GETKEYBOARDSPEED = 0x000A;
+        private const uint SPI_GETKEYBOARDDELAY = 0x0016;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, ref uint pvParam, uint fWinIni);
 
         private static void Dispatch(List<INPUT> inputs)
         {

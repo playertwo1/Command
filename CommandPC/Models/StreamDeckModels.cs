@@ -62,6 +62,12 @@ namespace Command.Models
         /// <summary>Acao do toque duplo. Com ela, o toque simples espera um instante para diferenciar.</summary>
         public DeckAction? DoubleTapAction { get; set; }
 
+        /// <summary>Quando verdadeiro (em botões hotkey), mantém a tecla pressionada enquanto o dedo estiver no botão.</summary>
+        public bool HoldToPress { get; set; }
+
+        /// <summary>Quando verdadeiro junto com HoldToPress, repete a tecla conforme a taxa do Windows.</summary>
+        public bool HoldRepeat { get; set; } = true;
+
         // ---- Dois estados ----
 
         /// <summary>
@@ -132,6 +138,15 @@ namespace Command.Models
         public Dictionary<string, string> Parameters { get; set; } = new Dictionary<string, string>();
     }
 
+    /// <summary>Condição de estado opcional avaliada antes de executar um passo de multi-ação.</summary>
+    public class StepCondition
+    {
+        public string? Type { get; set; }
+        public string? Target { get; set; }
+        public string? Value { get; set; }
+        public bool Negate { get; set; }
+    }
+
     /// <summary>Um passo de multi-ação: parameters["steps"] guarda uma lista destes em JSON.</summary>
     public class MultiStep
     {
@@ -139,6 +154,7 @@ namespace Command.Models
         public Dictionary<string, string>? Parameters { get; set; }
         public int DelayMs { get; set; }
         public bool ContinueOnError { get; set; } = false;
+        public StepCondition? If { get; set; }
     }
 
     /// <summary>

@@ -225,5 +225,111 @@ namespace Command.Services.Transfers
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+
+        internal static (bool IsValid, string CleanName, string ErrorCode, string ErrorMessage) ValidateDirectoryName(string? rawName)
+        {
+            if (string.IsNullOrWhiteSpace(rawName))
+            {
+                return (false, string.Empty, "INVALID_NAME", "Nome de pasta ausente ou vazio.");
+            }
+
+            string name = rawName.Trim();
+            if (name.Contains('/') || name.Contains('\\') || name.Contains("..") || name.Contains(':'))
+            {
+                return (false, string.Empty, "PATH_TRAVERSAL", "Nome de pasta contém caracteres ou sequências proibidos.");
+            }
+
+            if (name == "." ||
+                name.Any(c => char.IsControl(c) || InvalidPathSegmentChars.Contains(c)) ||
+                name.StartsWith('.') ||
+                name.EndsWith('.'))
+            {
+                return (false, string.Empty, "INVALID_NAME", "Nome de pasta contém caracteres inválidos.");
+            }
+
+            string nameWithoutExt = Path.GetFileNameWithoutExtension(name).Trim();
+            string firstSegment = name.Split('.')[0].Trim();
+            if (ReservedWindowsNames.Contains(name) ||
+                ReservedWindowsNames.Contains(nameWithoutExt) ||
+                ReservedWindowsNames.Contains(firstSegment))
+            {
+                return (false, string.Empty, "RESERVED_FILENAME", $"O nome '{firstSegment}' é um dispositivo reservado do Windows.");
+            }
+
+            return (true, name, string.Empty, string.Empty);
+        }
+
+        internal static bool IsProtectedUploadTempName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return false;
+            return name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) ||
+                   name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) ||
+                   (name.StartsWith(".command-", StringComparison.OrdinalIgnoreCase) &&
+                    name.EndsWith(".uploading", StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal static bool TryResolveSubDirectory(
+            string root,
+            string? rawSubPath,
+            out string targetDirectory,
+            out string normalizedSubPath,
+            out string errorCode,
+            out string errorMessage)
+        {
+            targetDirectory = Path.GetFullPath(root);
+            normalizedSubPath = string.Empty;
+            errorCode = string.Empty;
+            errorMessage = string.Empty;
+
+            if (string.IsNullOrWhiteSpace(rawSubPath))
+            {
+                if (HasReparsePointInPath(root, targetDirectory))
+                {
+                    errorCode = "ACCESS_DENIED";
+                    errorMessage = "Links simbólicos ou junctions não são permitidos.";
+                    return false;
+                }
+                return true;
+            }
+
+            var subValidation = ValidateSubPath(rawSubPath);
+            if (!subValidation.IsValid)
+            {
+                errorCode = subValidation.ErrorCode;
+                errorMessage = subValidation.ErrorMessage;
+                return false;
+            }
+
+            normalizedSubPath = subValidation.NormalizedSubPath;
+            if (string.IsNullOrEmpty(normalizedSubPath))
+            {
+                return true;
+            }
+
+            string candidate = Path.GetFullPath(Path.Combine(root, normalizedSubPath.Replace('/', Path.DirectorySeparatorChar)));
+            if (!IsPathWithinDirectory(candidate, root))
+            {
+                errorCode = "PATH_TRAVERSAL";
+                errorMessage = "Caminho fora dos limites autorizados da raiz.";
+                return false;
+            }
+
+            if (!Directory.Exists(candidate))
+            {
+                errorCode = "DIRECTORY_NOT_FOUND";
+                errorMessage = "Subpasta de destino não encontrada.";
+                return false;
+            }
+
+            if (HasReparsePointInPath(root, candidate))
+            {
+                errorCode = "ACCESS_DENIED";
+                errorMessage = "Links simbólicos ou junctions não são permitidos.";
+                return false;
+            }
+
+            targetDirectory = candidate;
+            return true;
+        }
     }
 }

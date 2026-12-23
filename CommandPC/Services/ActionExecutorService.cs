@@ -15,6 +15,8 @@ namespace Command.Services
     /// </summary>
     public class ActionExecutorService
     {
+        public const int MaxCallDepth = 10;
+
         private readonly ILogger<ActionExecutorService> _logger;
         private readonly IReadOnlyList<IActionProvider> _providers;
         private readonly Dictionary<string, IActionProvider> _byType = new(StringComparer.OrdinalIgnoreCase);
@@ -48,8 +50,19 @@ namespace Command.Services
         }).ToList();
 
         /// <param name="buttonId">Botao que disparou a acao (nulo em /execute avulso).</param>
-        public async Task<ActionExecutionResult> ExecuteActionAsync(DeckAction action, string? buttonId = null, bool confirmed = false)
+        public Task<ActionExecutionResult> ExecuteActionAsync(DeckAction action, string? buttonId = null, bool confirmed = false) =>
+            ExecuteActionCoreAsync(action, buttonId, confirmed, depth: 0);
+
+        private async Task<ActionExecutionResult> ExecuteActionCoreAsync(DeckAction action, string? buttonId, bool confirmed, int depth)
         {
+            if (depth >= MaxCallDepth)
+            {
+                _logger.LogWarning("Max action call depth ({MaxDepth}) exceeded for {Type}", MaxCallDepth, action.Type);
+                return ActionExecutionResult.Fail(
+                    "MAX_CALL_DEPTH_EXCEEDED",
+                    L.T("Limite máximo de encadeamento de ações excedido."));
+            }
+
             if (string.Equals(action.Type, "none", StringComparison.OrdinalIgnoreCase))
                 return ActionExecutionResult.Ok();
 
@@ -70,7 +83,7 @@ namespace Command.Services
                 _logger.LogInformation("Executing action type: {Type}", action.Type);
                 context = new ActionContext(action, buttonId, async (next, id, continueOnError) =>
                 {
-                    var stepResult = await ExecuteActionAsync(next, id, confirmed);
+                    var stepResult = await ExecuteActionCoreAsync(next, id, confirmed, depth + 1);
                     if (!stepResult.Success && !continueOnError && chainedFailure == null)
                         chainedFailure = stepResult;
                     return stepResult;

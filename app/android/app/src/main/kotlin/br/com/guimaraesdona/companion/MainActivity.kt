@@ -53,6 +53,8 @@ class MainActivity : FlutterFragmentActivity() {
     private var hardwareVolumeChannel: MethodChannel? = null
     private var audioVolumeInterceptEnabled = false
     private var phoneCompanionPlugin: PhoneCompanionPlugin? = null
+    private var mediaSessionPlugin: CommandMediaSessionPlugin? = null
+    private var pcAudioPlayerPlugin: PcAudioPlayerPlugin? = null
     private var notificationMirrorChannel: MethodChannel? = null
     private var callAudioChannel: MethodChannel? = null
     private var pendingShortcutUri: String? = null
@@ -124,6 +126,10 @@ class MainActivity : FlutterFragmentActivity() {
         }
         phoneCompanionPlugin?.dispose()
         phoneCompanionPlugin = PhoneCompanionPlugin(this, flutterEngine.dartExecutor.binaryMessenger)
+        mediaSessionPlugin?.dispose()
+        mediaSessionPlugin = CommandMediaSessionPlugin(this, flutterEngine.dartExecutor.binaryMessenger)
+        pcAudioPlayerPlugin?.dispose()
+        pcAudioPlayerPlugin = PcAudioPlayerPlugin(flutterEngine.dartExecutor.binaryMessenger)
         notificationMirrorChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             NOTIFICATION_MIRROR_CHANNEL,
@@ -280,6 +286,20 @@ class MainActivity : FlutterFragmentActivity() {
                         NativeNotificationForwarder.clearTarget(appContext)
                         runOnUiThread { result.success(null) }
                     }
+                }
+                "dismissNotification" -> {
+                    val key = call.argument<String>("notificationKey").orEmpty()
+                    result.success(CommandNotificationListenerService.dismissFromPc(key))
+                }
+                "replyNotification" -> {
+                    val key = call.argument<String>("notificationKey").orEmpty()
+                    val replyText = call.argument<String>("replyText").orEmpty()
+                    result.success(CommandNotificationListenerService.replyFromPc(key, replyText))
+                }
+                "triggerNotificationAction" -> {
+                    val key = call.argument<String>("notificationKey").orEmpty()
+                    val actionIndex = call.argument<Int>("actionIndex") ?: -1
+                    result.success(CommandNotificationListenerService.triggerActionFromPc(key, actionIndex))
                 }
                 else -> result.notImplemented()
             }
@@ -528,6 +548,10 @@ class MainActivity : FlutterFragmentActivity() {
         CommandCallStateMonitor.unregister()
         phoneCompanionPlugin?.dispose()
         phoneCompanionPlugin = null
+        mediaSessionPlugin?.dispose()
+        mediaSessionPlugin = null
+        pcAudioPlayerPlugin?.dispose()
+        pcAudioPlayerPlugin = null
         channel?.setMethodCallHandler(null)
         shortcutChannel?.setMethodCallHandler(null)
         presenterChannel?.setMethodCallHandler(null)

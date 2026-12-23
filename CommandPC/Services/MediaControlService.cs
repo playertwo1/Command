@@ -331,6 +331,77 @@ namespace Command.Services
                     clamped = Math.Min(clamped, duration);
                 return _s.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(clamped).Ticks).AsTask();
             }
+
+            public double PositionSeconds
+            {
+                get
+                {
+                    try
+                    {
+                        var pos = _s.GetTimelineProperties().Position.TotalSeconds;
+                        return double.IsFinite(pos) && pos > 0 ? pos : 0.0;
+                    }
+                    catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+#pragma warning disable CA1031 // Timeline do SMTC indisponível devolve 0
+                    catch
+                    {
+                        return 0.0;
+                    }
+#pragma warning restore CA1031
+                }
+            }
+
+            public bool? IsShuffleActive
+            {
+                get
+                {
+                    try
+                    {
+                        return _s.GetPlaybackInfo().IsShuffleActive;
+                    }
+                    catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+#pragma warning disable CA1031 // PlaybackInfo indisponível devolve null
+                    catch
+                    {
+                        return null;
+                    }
+#pragma warning restore CA1031
+                }
+            }
+
+            public string? RepeatMode
+            {
+                get
+                {
+                    try
+                    {
+                        return _s.GetPlaybackInfo().AutoRepeatMode?.ToString();
+                    }
+                    catch (COMException ex) when (ex.HResult == RPC_E_WRONG_THREAD) { throw; }
+#pragma warning disable CA1031 // PlaybackInfo indisponível devolve null
+                    catch
+                    {
+                        return null;
+                    }
+#pragma warning restore CA1031
+                }
+            }
+
+            public Task<bool> SetShuffleAsync(bool enabled) =>
+                _s.TryChangeShuffleActiveAsync(enabled).AsTask();
+
+            public Task<bool> SetRepeatModeAsync(string mode)
+            {
+                var target = mode switch
+                {
+                    "None" => Windows.Media.MediaPlaybackAutoRepeatMode.None,
+                    "Track" => Windows.Media.MediaPlaybackAutoRepeatMode.Track,
+                    "List" => Windows.Media.MediaPlaybackAutoRepeatMode.List,
+                    _ => (Windows.Media.MediaPlaybackAutoRepeatMode?)null
+                };
+                if (!target.HasValue) return Task.FromResult(false);
+                return _s.TryChangeAutoRepeatModeAsync(target.Value).AsTask();
+            }
         }
 
         private const int RPC_E_WRONG_THREAD = unchecked((int)0x8001010E);
@@ -407,6 +478,10 @@ namespace Command.Services
                     CanGoNext = playbackInfo.Controls.IsNextEnabled,
                     CanGoPrevious = playbackInfo.Controls.IsPreviousEnabled,
                     CanSeek = playbackInfo.Controls.IsPlaybackPositionEnabled,
+                    CanShuffle = playbackInfo.Controls.IsShuffleEnabled,
+                    IsShuffleActive = playbackInfo.IsShuffleActive,
+                    CanRepeat = playbackInfo.Controls.IsRepeatEnabled,
+                    RepeatMode = playbackInfo.AutoRepeatMode?.ToString(),
                     Position = timelineProperties.Position.TotalSeconds,
                     Duration = timelineProperties.EndTime.TotalSeconds,
                     PositionUpdatedAtUtc = timelineProperties.LastUpdatedTime != default
@@ -510,6 +585,44 @@ namespace Command.Services
                 manager => MediaCommandRunner.SeekAsync(ResolveSession(manager, sessionId), positionSeconds, _logger),
                 new MediaCommandResult { Success = false, Error = MediaErrors.Unavailable },
                 nameof(SendSeekAsync),
+                Origin.Interactive);
+        }
+
+        /// <summary>Altera o estado de reprodução aleatória (shuffle) da sessão.</summary>
+        public Task<MediaCommandResult> SendShuffleAsync(string? sessionId, bool enabled) =>
+            RunAsync(
+                manager => MediaCommandRunner.SetShuffleAsync(ResolveSession(manager, sessionId), enabled, _logger),
+                new MediaCommandResult { Success = false, Error = MediaErrors.Unavailable },
+                nameof(SendShuffleAsync),
+                Origin.Interactive);
+
+        /// <summary>Altera o modo de repetição (None, List, Track) da sessão.</summary>
+        public Task<MediaCommandResult> SendRepeatModeAsync(string? sessionId, string? mode)
+        {
+            if (MediaCommandRunner.NormalizeRepeatMode(mode) == null)
+            {
+                return Task.FromResult(new MediaCommandResult { Success = false, Error = MediaErrors.InvalidRepeatMode });
+            }
+
+            return RunAsync(
+                manager => MediaCommandRunner.SetRepeatModeAsync(ResolveSession(manager, sessionId), mode, _logger),
+                new MediaCommandResult { Success = false, Error = MediaErrors.Unavailable },
+                nameof(SendRepeatModeAsync),
+                Origin.Interactive);
+        }
+
+        /// <summary>Avança ou retrocede relativamente em segundos na sessão.</summary>
+        public Task<MediaCommandResult> SendSkipRelativeAsync(string? sessionId, double deltaSeconds)
+        {
+            if (!double.IsFinite(deltaSeconds))
+            {
+                return Task.FromResult(new MediaCommandResult { Success = false, Error = MediaErrors.InvalidPosition });
+            }
+
+            return RunAsync(
+                manager => MediaCommandRunner.SkipRelativeAsync(ResolveSession(manager, sessionId), deltaSeconds, _logger),
+                new MediaCommandResult { Success = false, Error = MediaErrors.Unavailable },
+                nameof(SendSkipRelativeAsync),
                 Origin.Interactive);
         }
 
@@ -638,6 +751,12 @@ namespace Command.Services
         /// <summary>Posição aplicada em segundos após um comando de seek.</summary>
         public double? Position { get; set; }
 
+        /// <summary>Estado de shuffle aplicado.</summary>
+        public bool? Shuffle { get; set; }
+
+        /// <summary>Modo de repetição aplicado ("None", "List" ou "Track").</summary>
+        public string? RepeatMode { get; set; }
+
         /// <summary>Código de <see cref="MediaErrors"/> quando Success é false.</summary>
         public string? Error { get; set; }
 
@@ -657,6 +776,10 @@ namespace Command.Services
         public bool CanGoNext { get; set; }
         public bool CanGoPrevious { get; set; }
         public bool CanSeek { get; set; }
+        public bool CanShuffle { get; set; }
+        public bool? IsShuffleActive { get; set; }
+        public bool CanRepeat { get; set; }
+        public string? RepeatMode { get; set; }
         public double Position { get; set; }
         public double Duration { get; set; }
         public DateTime? PositionUpdatedAtUtc { get; set; }

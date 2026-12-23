@@ -34,6 +34,18 @@ class MediaSession {
   @JsonKey(name: 'canSeek')
   final bool canSeek;
 
+  @JsonKey(name: 'canShuffle')
+  final bool canShuffle;
+
+  @JsonKey(name: 'isShuffleActive')
+  final bool? isShuffleActive;
+
+  @JsonKey(name: 'canRepeat')
+  final bool canRepeat;
+
+  @JsonKey(name: 'repeatMode')
+  final String? repeatMode;
+
   @JsonKey(name: 'position')
   final double position;
 
@@ -64,6 +76,10 @@ class MediaSession {
     this.canGoNext = false,
     this.canGoPrevious = false,
     this.canSeek = false,
+    this.canShuffle = false,
+    this.isShuffleActive,
+    this.canRepeat = false,
+    this.repeatMode,
     this.position = 0.0,
     this.duration = 0.0,
     this.positionUpdatedAtUtc,
@@ -89,6 +105,10 @@ class MediaSession {
     bool? canGoNext,
     bool? canGoPrevious,
     bool? canSeek,
+    bool? canShuffle,
+    bool? isShuffleActive,
+    bool? canRepeat,
+    String? repeatMode,
     double? position,
     double? duration,
     DateTime? positionUpdatedAtUtc,
@@ -106,6 +126,10 @@ class MediaSession {
         canGoNext: canGoNext ?? this.canGoNext,
         canGoPrevious: canGoPrevious ?? this.canGoPrevious,
         canSeek: canSeek ?? this.canSeek,
+        canShuffle: canShuffle ?? this.canShuffle,
+        isShuffleActive: isShuffleActive ?? this.isShuffleActive,
+        canRepeat: canRepeat ?? this.canRepeat,
+        repeatMode: repeatMode ?? this.repeatMode,
         position: position ?? this.position,
         duration: duration ?? this.duration,
         positionUpdatedAtUtc: positionUpdatedAtUtc ?? this.positionUpdatedAtUtc,

@@ -271,6 +271,48 @@ namespace Command.Hubs
             return Task.CompletedTask;
         }
 
+        public Task<bool> HoldKey(string profileId, string buttonId)
+        {
+            var connectionId = Context?.ConnectionId;
+            if (string.IsNullOrWhiteSpace(connectionId)) return Task.FromResult(false);
+            if (_services.GetService(typeof(Services.StreamDeckConfigService)) is not Services.StreamDeckConfigService cfg ||
+                _services.GetService(typeof(Services.HeldKeyTracker)) is not Services.HeldKeyTracker tracker)
+            {
+                return Task.FromResult(false);
+            }
+
+            if (!cfg.TryGetButton(profileId, buttonId, out var button) || !button.HoldToPress)
+                return Task.FromResult(false);
+
+            var action = button.Action;
+            if (action == null || !string.Equals(action.Type, "hotkey", StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(false);
+
+            action.Parameters.TryGetValue("keys", out var keys);
+            if (string.IsNullOrWhiteSpace(keys)) return Task.FromResult(false);
+
+            try
+            {
+                var strokes = Lib.Input.KeySequence.Parse(keys);
+                if (strokes.Count == 0) return Task.FromResult(false);
+                return Task.FromResult(tracker.Hold(connectionId, $"{profileId}:{buttonId}", strokes[0], button.HoldRepeat));
+            }
+            catch (FormatException)
+            {
+                return Task.FromResult(false);
+            }
+        }
+
+        public Task<bool> ReleaseKey(string profileId, string buttonId)
+        {
+            var connectionId = Context?.ConnectionId;
+            if (string.IsNullOrWhiteSpace(connectionId)) return Task.FromResult(false);
+            if (_services.GetService(typeof(Services.HeldKeyTracker)) is not Services.HeldKeyTracker tracker)
+                return Task.FromResult(false);
+
+            return Task.FromResult(tracker.Release(connectionId, $"{profileId}:{buttonId}"));
+        }
+
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
             Interlocked.Decrement(ref _connectedCount);
@@ -278,6 +320,10 @@ namespace Command.Hubs
             {
                 _clipboardAutoSyncConnections.TryRemove(Context.ConnectionId, out _);
                 GetDeviceRegistry().UnregisterConnection(Context.ConnectionId);
+                if (_services.GetService(typeof(Services.HeldKeyTracker)) is Services.HeldKeyTracker tracker)
+                {
+                    tracker.ReleaseOwner(Context.ConnectionId);
+                }
             }
             await base.OnDisconnectedAsync(exception);
         }

@@ -68,6 +68,9 @@ class TransferUploadCoordinator {
     String? deviceId,
     String rootId = 'inbound',
     String? conflictPolicy,
+    String? subPath,
+    void Function(int sentBytes, int totalBytes)? onSendProgress,
+    CancelToken? cancelToken,
   }) async {
     final formData = FormData.fromMap({
       'file': MultipartFile.fromBytes(bytes, filename: fileName),
@@ -75,12 +78,15 @@ class TransferUploadCoordinator {
       if (conflictPolicy != null) 'conflictPolicy': conflictPolicy,
       if (expectedSha256 != null) 'expectedSha256': expectedSha256,
       if (requestId != null) 'requestId': requestId,
+      if (subPath != null && subPath.isNotEmpty) 'subPath': subPath,
     });
 
     final response = await _transport.dio.post(
       '/api/transfers/upload',
       data: formData,
       options: _transport.deviceOptions(deviceId),
+      onSendProgress: onSendProgress,
+      cancelToken: cancelToken,
     );
     final item = TransferItem.fromJson(response.data as Map<String, dynamic>);
     return UploadTransferResult(success: true, item: item);
@@ -92,6 +98,7 @@ class TransferUploadCoordinator {
     required String fileName,
     String? rootId,
     String? deviceId,
+    String? subPath,
   }) async {
     final response = await _transport.dio.get(
       '/api/transfers/upload/status',
@@ -99,6 +106,7 @@ class TransferUploadCoordinator {
         'uploadId': uploadId,
         'fileName': fileName,
         if (rootId != null) 'rootId': rootId,
+        if (subPath != null && subPath.isNotEmpty) 'subPath': subPath,
       },
       options: _transport.deviceOptions(deviceId),
     );
@@ -117,6 +125,9 @@ class TransferUploadCoordinator {
     String? rootId,
     String? requestId,
     String? deviceId,
+    String? subPath,
+    void Function(int sentBytes, int totalBytes)? onSendProgress,
+    CancelToken? cancelToken,
   }) async {
     final formData = FormData.fromMap({
       'uploadId': uploadId,
@@ -128,12 +139,15 @@ class TransferUploadCoordinator {
       if (rootId != null) 'rootId': rootId,
       if (expectedSha256 != null) 'expectedSha256': expectedSha256,
       if (requestId != null) 'requestId': requestId,
+      if (subPath != null && subPath.isNotEmpty) 'subPath': subPath,
     });
 
     final response = await _transport.dio.post(
       '/api/transfers/upload/chunk',
       data: formData,
       options: _transport.deviceOptions(deviceId),
+      onSendProgress: onSendProgress,
+      cancelToken: cancelToken,
     );
     return ChunkUploadResponse.fromJson(response.data as Map<String, dynamic>);
   }
@@ -152,6 +166,7 @@ class TransferUploadCoordinator {
     required CancelToken cancelToken,
     int confirmedOffset = 0,
     String? conflictPolicy,
+    String? subPath,
     void Function(int confirmed)? onProgress,
     void Function(UploadPhase phase)? onPhase,
   }) async {
@@ -168,6 +183,7 @@ class TransferUploadCoordinator {
           'lateDigest': true,
           'rootId': rootId,
           if (conflictPolicy != null) 'conflictPolicy': conflictPolicy,
+          if (subPath != null && subPath.isNotEmpty) 'subPath': subPath,
         },
         options: Options(headers: headers),
         cancelToken: cancelToken,
@@ -188,6 +204,7 @@ class TransferUploadCoordinator {
           cancelToken: cancelToken,
           confirmedOffset: confirmedOffset,
           conflictPolicy: conflictPolicy,
+          subPath: subPath,
           onProgress: onProgress,
           onPhase: onPhase,
         );
@@ -276,6 +293,7 @@ class TransferUploadCoordinator {
     required CancelToken cancelToken,
     int confirmedOffset = 0,
     String? conflictPolicy,
+    String? subPath,
     void Function(int confirmed)? onProgress,
     void Function(UploadPhase phase)? onPhase,
   }) async {
@@ -296,6 +314,7 @@ class TransferUploadCoordinator {
         'sha256': digest.toString(),
         'rootId': rootId,
         if (conflictPolicy != null) 'conflictPolicy': conflictPolicy,
+        if (subPath != null && subPath.isNotEmpty) 'subPath': subPath,
       },
       options: Options(headers: headers),
       cancelToken: cancelToken,
@@ -349,6 +368,8 @@ class TransferUploadCoordinator {
     String? rootId,
     String? requestId,
     String? deviceId,
+    String? subPath,
+    CancelToken? cancelToken,
   }) async {
     final actualUploadId =
         uploadId ?? 'upl_${DateTime.now().millisecondsSinceEpoch}_${bytes.length}';
@@ -362,6 +383,7 @@ class TransferUploadCoordinator {
         fileName: fileName,
         rootId: rootId,
         deviceId: deviceId,
+        subPath: subPath,
       );
       if (status.exists) {
         if (status.isComplete) {
@@ -387,6 +409,9 @@ class TransferUploadCoordinator {
     ChunkUploadResponse lastResponse = const ChunkUploadResponse(success: false);
 
     while (currentOffset < totalSize) {
+      if (cancelToken?.isCancelled ?? false) {
+        throw cancelToken!.cancelError!;
+      }
       final end = _blockEnd(currentOffset, totalSize, chunkSize);
       final isLast = end == totalSize;
       final chunkBytes = bytes.sublist(currentOffset, end);
@@ -402,6 +427,8 @@ class TransferUploadCoordinator {
         rootId: rootId,
         requestId: requestId,
         deviceId: deviceId,
+        subPath: subPath,
+        cancelToken: cancelToken,
       );
 
       if (!lastResponse.success) {

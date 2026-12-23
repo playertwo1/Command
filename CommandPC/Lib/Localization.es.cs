@@ -153,6 +153,16 @@ namespace Command.Lib
             ["Escolher pasta e adicionar…"] = "Elegir carpeta y agregar…",
             ["Nome (vazio = nome da pasta) e ícone:"] = "Nombre (vacío = nombre de la carpeta) e icono:",
             ["Pausar notificações do celular"] = "Pausar notificaciones del teléfono",
+            ["Responder"] = "Responder",
+            ["Responder…"] = "Responder…",
+            ["Pasta"] = "Carpeta",
+            ["Filme"] = "Película",
+            ["TV"] = "TV",
+            ["Música"] = "Música",
+            ["Imagem"] = "Imagen",
+            ["Documento"] = "Documento",
+            ["Remover a pasta de destino \"{name}\"?"] = "¿Eliminar la carpeta de destino \"{name}\"?",
+            ["cópia"] = "copia",
         };
     }
 }

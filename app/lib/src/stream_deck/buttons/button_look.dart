@@ -35,6 +35,8 @@ class ButtonLook {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final VoidCallback? onDoubleTap;
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
   final String? onLongPressHint;
   final String? onDoubleTapHint;
   final bool failed;
@@ -44,6 +46,8 @@ class ButtonLook {
     required this.onTap,
     required this.onLongPress,
     this.onDoubleTap,
+    this.onHoldStart,
+    this.onHoldEnd,
     this.onLongPressHint,
     this.onDoubleTapHint,
     this.failed = false,
@@ -131,6 +135,8 @@ class ButtonLook {
       onTap: onTap,
       onLongPress: onLongPress,
       onDoubleTap: onDoubleTap,
+      onHoldStart: onHoldStart,
+      onHoldEnd: onHoldEnd,
       onLongPressHint: onLongPressHint,
       onDoubleTapHint: onDoubleTapHint,
       radius: button.cornerRadius?.toDouble(),

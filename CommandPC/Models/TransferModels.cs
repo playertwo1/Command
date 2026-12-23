@@ -120,4 +120,19 @@ namespace Command.Models
         public string ErrorMessage { get; set; } = string.Empty;
         public SharePushPayloadDto? Payload { get; set; }
     }
+
+    public sealed record CreateDirectoryRequest(string? SubPath, string Name);
+
+    public sealed record RenameItemRequest(string RelativePath, string NewName);
+
+    public sealed record DeleteItemRequest(string RelativePath);
+
+    public sealed class FileManagementResult
+    {
+        public bool Success { get; set; }
+        public string ErrorCode { get; set; } = string.Empty;
+        public string ErrorMessage { get; set; } = string.Empty;
+        public DirectoryItemDto? Item { get; set; }
+        public string? DeletedPath { get; set; }
+    }
 }

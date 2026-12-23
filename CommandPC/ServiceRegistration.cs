@@ -20,6 +20,9 @@ namespace Command
             services.AddSingleton<IAppActivator, AppActivator>();
             services.AddSingleton<MediaControlService>();
             services.AddSingleton<StreamDeckConfigService>();
+            services.AddSingleton<ProfileShareService>();
+            services.AddHostedSingleton<HeldKeyTracker>();
+            services.AddSingleton<StepConditionEvaluator>();
             services.AddSingleton<ActionExecutorService>();
             services.AddSingleton<IHardwareSensorProvider, HardwareSensorProvider>();
             services.AddHostedSingleton<SystemMonitorService>();
@@ -37,6 +40,7 @@ namespace Command
             services.AddSingleton<IDesktopCaptureProvider, WindowsDesktopCaptureProvider>();
             services.AddSingleton<IScreenshotService, ScreenshotService>();
             services.AddSingleton<IScreenStreamService, ScreenStreamService>();
+            services.AddSingleton<IAudioStreamService, AudioStreamService>();
             services.AddSingleton<IDestinationFolderStore>(DestinationFolderStore.Shared);
             services.AddSingleton<ITransferService, TransferService>();
             services.AddSingleton<ISharePushService, SharePushService>();
@@ -69,7 +73,12 @@ namespace Command
             });
             services.AddSingleton<IClipboardService, WindowsClipboardService>();
             services.AddHostedService<ClipboardAutoSyncService>();
-            services.AddSingleton<INotificationMirrorService>(NotificationMirrorService.Shared);
+            services.AddSingleton<INotificationMirrorService>(sp =>
+            {
+                var mirror = NotificationMirrorService.Shared;
+                mirror.AttachHubContext(sp.GetRequiredService<IHubContext<DeckHub>>());
+                return mirror;
+            });
             services.AddSingleton<ICallAudioMediaAdapter, DefaultCallAudioMediaAdapter>();
             services.AddSingleton<ICallAudioOutputAdapter, DefaultCallAudioOutputAdapter>();
             services.AddSingleton<ICallAudioBroadcaster, SignalRCallAudioBroadcaster>();
@@ -110,6 +119,7 @@ namespace Command
             services.AddSingleton<IActionProvider, CatalogAppProvider>();
             services.AddSingleton<IActionProvider, WindowsProvider>();
             services.AddSingleton<IActionProvider, HttpProvider>();
+            services.AddSingleton<IActionProvider, ScriptProvider>();
             services.AddSingleton<IActionProvider, TimerProvider>();
             services.AddSingleton<IActionProvider, SteamProvider>();
             services.AddSingleton<IActionProvider, HomeAssistantProvider>();

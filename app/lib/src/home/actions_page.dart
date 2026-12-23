@@ -634,7 +634,7 @@ class _ActionsPageState extends State<ActionsPage>
 
   Future<void> _handleDownloadFile(TransferItem file) async {
     final result = await overviewController.downloadFile(file);
-    if (!mounted || result == null) return;
+    if (!mounted || result == null || result.cancelled) return;
     final colors = CommandColors.of(context);
     if (result.errorMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -896,6 +896,7 @@ class _ActionsPageState extends State<ActionsPage>
                   loading: overviewController.loadingTransfers,
                   error: overviewController.transferError,
                   pendingDownloads: overviewController.pendingDownloads,
+                  downloadProgress: overviewController.downloadProgress,
                   uploadingInbound: overviewController.uploadingInbound,
                   onOpenRemoteFileManager: () {
                     final pc = overviewController.currentPc;
@@ -920,6 +921,7 @@ class _ActionsPageState extends State<ActionsPage>
                   },
                   onRefresh: overviewController.fetchTransfers,
                   onDownloadFile: _handleDownloadFile,
+                  onCancelDownload: overviewController.cancelDownload,
                   onPickAndSendFile: _pickAndSendFile,
                 ),
                 const SizedBox(height: 12),

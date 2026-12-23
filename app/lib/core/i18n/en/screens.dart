@@ -1301,4 +1301,37 @@ const Map<String, String> enScreens = {
   'Acordar (WoL)': 'Wake (WoL)',
   'Acordando...': 'Waking...',
   'Configurar WoL': 'Configure WoL',
+
+  // Transfers & File Manager
+  'Pastas restritas: Pasta de saída (PC ➔ Celular) & Pasta de entrada (Celular ➔ PC)':
+      'Restricted folders: Outbound folder (PC ➔ Phone) & Inbound folder (Phone ➔ PC)',
+  'Disponíveis para Download (Pasta de saída)': 'Available for Download (Outbound folder)',
+  'Nenhum arquivo disponível na pasta de saída do PC.':
+      'No files available in the PC outbound folder.',
+  'Cancelar download': 'Cancel download',
+  'Não foi possível compartilhar o arquivo.': 'Could not share the file.',
+  '{count} arquivo(s) não puderam ser lidos.': '{count} file(s) could not be read.',
+  'Pasta "{name}" criada.': 'Folder "{name}" created.',
+  'Erro ao criar pasta: {error}': 'Error creating folder: {error}',
+  'Novo nome': 'New name',
+  'Renomeado para "{name}".': 'Renamed to "{name}".',
+  'Erro ao renomear: {error}': 'Error renaming: {error}',
+  'Mover para a Lixeira': 'Move to Recycle Bin',
+  'Mover "{name}" para a Lixeira do PC?': 'Move "{name}" to the PC Recycle Bin?',
+  '"{name}" movido para a Lixeira.': '"{name}" moved to the Recycle Bin.',
+  'Erro ao excluir: {error}': 'Error deleting: {error}',
+  'Mais ações': 'More actions',
+  'Enviando...': 'Uploading...',
+  'Enviando arquivos...': 'Uploading files...',
+
+  // Media & PC Audio Stream
+  'Silenciar áudio do PC': 'Mute PC audio',
+  'Ouvir áudio do PC': 'Listen to PC audio',
+  'Desativar aleatório': 'Disable shuffle',
+  'Ativar aleatório': 'Enable shuffle',
+  'Retroceder 10 segundos': 'Rewind 10 seconds',
+  'Avançar 10 segundos': 'Forward 10 seconds',
+  'Repetir lista': 'Repeat list',
+  'Repetir faixa': 'Repeat track',
+  'Repetição desativada': 'Repeat off',
 };

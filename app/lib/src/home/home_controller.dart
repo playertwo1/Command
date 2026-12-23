@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:command/src/home/media_command_error.dart';
+import 'package:command/src/services/android_media_session_bridge.dart';
 import 'package:command/src/services/mobile_notification_service.dart';
 import 'package:command/src/services/signalr_service.dart';
 
@@ -10,6 +11,7 @@ class HomeController {
   final CommandClient _client;
   final SignalRService _signalR;
   final MobileNotificationService _notifications;
+  final AndroidMediaSessionBridge _mediaSessionBridge;
 
   late final outputs = signal<List<MixerEntity>>([]);
   late final inputs = signal<List<MixerEntity>>([]);
@@ -39,10 +41,13 @@ class HomeController {
     CommandClient? client,
     SignalRService? signalR,
     MobileNotificationService? notificationService,
+    AndroidMediaSessionBridge? mediaSessionBridge,
   })  : _client = client ?? Injector.get<CommandClient>(),
         _signalR = signalR ?? Injector.get<SignalRService>(),
         _notifications =
-            notificationService ?? MobileNotificationService.instance {
+            notificationService ?? MobileNotificationService.instance,
+        _mediaSessionBridge =
+            mediaSessionBridge ?? AndroidMediaSessionBridge.instance {
     // Subscribe to SignalR volume updates and refresh when they arrive.
     // Guarda o dispose da assinatura pra cancelar no dispose() — senao o callback
     // continua vivo e dispara fetch num controller ja descartado (leak + erro).
@@ -67,6 +72,13 @@ class HomeController {
     });
 
     _notifications.onMediaAction = _handleMediaNotificationAction;
+    if (_mediaSessionBridge.isSupported) {
+      _mediaSessionBridge.ensureInitialized();
+      _mediaSessionBridge.onMediaCommand = _handleMediaNotificationAction;
+      _mediaSessionBridge.onMediaSeek = _handleMediaNotificationSeek;
+      _mediaSessionBridge.onRemoteVolumeSet = _handleRemoteVolumeSet;
+      _mediaSessionBridge.onRemoteVolumeStep = _handleRemoteVolumeStep;
+    }
 
     _signalR.listenState('ReceiveWindowsState');
     _windowsStateSubDispose = _signalR.actionStates.subscribe((states) {
@@ -491,8 +503,21 @@ class HomeController {
     if (_notifications.onMediaAction == _handleMediaNotificationAction) {
       _notifications.onMediaAction = null;
     }
+    if (_mediaSessionBridge.onMediaCommand == _handleMediaNotificationAction) {
+      _mediaSessionBridge.onMediaCommand = null;
+    }
+    if (_mediaSessionBridge.onMediaSeek == _handleMediaNotificationSeek) {
+      _mediaSessionBridge.onMediaSeek = null;
+    }
+    if (_mediaSessionBridge.onRemoteVolumeSet == _handleRemoteVolumeSet) {
+      _mediaSessionBridge.onRemoteVolumeSet = null;
+    }
+    if (_mediaSessionBridge.onRemoteVolumeStep == _handleRemoteVolumeStep) {
+      _mediaSessionBridge.onRemoteVolumeStep = null;
+    }
     _activeMediaNotificationSessionId = null;
     unawaited(_notifications.cancelMediaControlsNotification());
+    unawaited(_mediaSessionBridge.clearSession());
     _windowsStateSubDispose?.call();
     _windowsStateSubDispose = null;
     _callAudioSubDispose?.call();
@@ -510,12 +535,30 @@ class HomeController {
     return sessions.first;
   }
 
+  int _currentDefaultOutputVolume() {
+    final list = outputs.value;
+    if (list.isEmpty) return 50;
+    final preferredId = defaultOutputId.value;
+    if (preferredId != null && preferredId.isNotEmpty) {
+      for (final item in list) {
+        if (item.id == preferredId || item.device.id == preferredId) {
+          return item.volume.clamp(0, 100);
+        }
+      }
+    }
+    return list.first.volume.clamp(0, 100);
+  }
+
   void _syncMediaControlsNotification() {
     final connected = _signalR.connectionStatus.value == 'Connected';
     if (!connected) {
       if (_activeMediaNotificationSessionId != null) {
         _activeMediaNotificationSessionId = null;
-        unawaited(_notifications.cancelMediaControlsNotification());
+        if (_mediaSessionBridge.isSupported) {
+          unawaited(_mediaSessionBridge.clearSession());
+        } else {
+          unawaited(_notifications.cancelMediaControlsNotification());
+        }
       }
       return;
     }
@@ -524,12 +567,36 @@ class HomeController {
     if (active == null || active.id == null) {
       if (_activeMediaNotificationSessionId != null) {
         _activeMediaNotificationSessionId = null;
-        unawaited(_notifications.cancelMediaControlsNotification());
+        if (_mediaSessionBridge.isSupported) {
+          unawaited(_mediaSessionBridge.clearSession());
+        } else {
+          unawaited(_notifications.cancelMediaControlsNotification());
+        }
       }
       return;
     }
 
     _activeMediaNotificationSessionId = active.id;
+    if (_mediaSessionBridge.isSupported) {
+      unawaited(
+        _mediaSessionBridge.updateSession(
+          title: active.title ?? 'Mídia no PC',
+          artist: active.artist,
+          album: active.albumTitle,
+          thumbnailBase64: active.thumbnailBase64,
+          isPlaying: active.isPlaying,
+          positionMs: (active.position * 1000).round(),
+          durationMs: (active.duration * 1000).round(),
+          canGoPrevious: active.canGoPrevious,
+          canPlayPause: active.canPlayPause,
+          canGoNext: active.canGoNext,
+          canSeek: active.canSeek,
+          pcVolume: _currentDefaultOutputVolume(),
+        ),
+      );
+      return;
+    }
+
     unawaited(
       _notifications.showMediaControlsNotification(
         title: active.title ?? 'Mídia no PC',
@@ -547,6 +614,36 @@ class HomeController {
         _activeMediaNotificationSessionId ?? _pickActiveMediaSession()?.id;
     if (sessionId == null) return;
     unawaited(sendMediaCommand(sessionId, command));
+  }
+
+  void _handleMediaNotificationSeek(double positionSeconds) {
+    final sessionId =
+        _activeMediaNotificationSessionId ?? _pickActiveMediaSession()?.id;
+    if (sessionId == null) return;
+    unawaited(seekMediaSession(sessionId, positionSeconds));
+  }
+
+  void _handleRemoteVolumeSet(int volume) {
+    final list = outputs.value;
+    if (list.isEmpty) return;
+    final preferredId = defaultOutputId.value;
+    var target = list.first;
+    if (preferredId != null && preferredId.isNotEmpty) {
+      for (final item in list) {
+        if (item.id == preferredId || item.device.id == preferredId) {
+          target = item;
+          break;
+        }
+      }
+    }
+    final targetId = target.id ?? target.device.id;
+    if (targetId == null || targetId.isEmpty) return;
+    unawaited(setVolume(targetId, volume.clamp(0, 100)));
+  }
+
+  void _handleRemoteVolumeStep(int delta) {
+    if (delta == 0) return;
+    unawaited(stepDefaultOutputVolume(delta));
   }
 
   void toggleFullscreen() {
@@ -588,7 +685,14 @@ class HomeController {
 
     final playing = update['playing'];
     final position = update['position'];
-    if (playing is! bool && position is! num) return;
+    final shuffle = update['shuffle'];
+    final repeatMode = update['repeatMode'];
+    if (playing is! bool &&
+        position is! num &&
+        shuffle is! bool &&
+        repeatMode is! String) {
+      return;
+    }
 
     mediaSessions.value = {
       ...mediaSessions.value,
@@ -597,6 +701,8 @@ class HomeController {
             playing is bool ? (playing ? 'Playing' : 'Paused') : null,
         position: position is num ? position.toDouble() : null,
         positionUpdatedAtUtc: position is num ? DateTime.now().toUtc() : null,
+        isShuffleActive: shuffle is bool ? shuffle : null,
+        repeatMode: repeatMode is String ? repeatMode : null,
       ),
     };
   }
@@ -711,6 +817,98 @@ class HomeController {
     } catch (e) {
       debugPrint('DEBUG ERROR (send media command): $e');
       // A lista pode estar velha (sessão fechada, aba nova): recarrega.
+      unawaited(fetchMediaSessions());
+      return describeMediaCommandError(e);
+    }
+  }
+
+  Future<String?> setMediaShuffle(String sessionId, bool enabled) async {
+    final previous = mediaSessions.value[sessionId];
+    if (previous != null) {
+      mediaSessions.value = {
+        ...mediaSessions.value,
+        sessionId: previous.copyWith(isShuffleActive: enabled),
+      };
+    }
+    try {
+      final result = await _client.setMediaShuffle(sessionId, enabled);
+      final applied = result['sessionId'] as String? ?? sessionId;
+      final shuffle = result['shuffle'] is bool ? result['shuffle'] as bool : enabled;
+      final known = mediaSessions.value[applied];
+      if (known != null) {
+        mediaSessions.value = {
+          ...mediaSessions.value,
+          applied: known.copyWith(isShuffleActive: shuffle),
+        };
+      }
+      unawaited(fetchMediaSessions());
+      return null;
+    } catch (e) {
+      debugPrint('DEBUG ERROR (set media shuffle): $e');
+      if (previous != null && mediaSessions.value.containsKey(sessionId)) {
+        mediaSessions.value = {...mediaSessions.value, sessionId: previous};
+      }
+      unawaited(fetchMediaSessions());
+      return describeMediaCommandError(e);
+    }
+  }
+
+  Future<String?> setMediaRepeat(String sessionId, String mode) async {
+    final previous = mediaSessions.value[sessionId];
+    if (previous != null) {
+      mediaSessions.value = {
+        ...mediaSessions.value,
+        sessionId: previous.copyWith(repeatMode: mode),
+      };
+    }
+    try {
+      final result = await _client.setMediaRepeat(sessionId, mode);
+      final applied = result['sessionId'] as String? ?? sessionId;
+      final repeatMode = result['repeatMode']?.toString() ?? mode;
+      final known = mediaSessions.value[applied];
+      if (known != null) {
+        mediaSessions.value = {
+          ...mediaSessions.value,
+          applied: known.copyWith(repeatMode: repeatMode),
+        };
+      }
+      unawaited(fetchMediaSessions());
+      return null;
+    } catch (e) {
+      debugPrint('DEBUG ERROR (set media repeat): $e');
+      if (previous != null && mediaSessions.value.containsKey(sessionId)) {
+        mediaSessions.value = {...mediaSessions.value, sessionId: previous};
+      }
+      unawaited(fetchMediaSessions());
+      return describeMediaCommandError(e);
+    }
+  }
+
+  Future<String?> skipMediaSession(String sessionId, double deltaSeconds) async {
+    final previous = mediaSessions.value[sessionId];
+    try {
+      final result = await _client.skipMediaSession(sessionId, deltaSeconds);
+      final applied = result['sessionId'] as String? ?? sessionId;
+      final appliedPosition = result['position'] is num
+          ? (result['position'] as num).toDouble()
+          : null;
+      final known = mediaSessions.value[applied];
+      if (known != null && appliedPosition != null) {
+        mediaSessions.value = {
+          ...mediaSessions.value,
+          applied: known.copyWith(
+            position: appliedPosition,
+            positionUpdatedAtUtc: DateTime.now().toUtc(),
+          ),
+        };
+      }
+      unawaited(fetchMediaSessions());
+      return null;
+    } catch (e) {
+      debugPrint('DEBUG ERROR (skip media session): $e');
+      if (previous != null && mediaSessions.value.containsKey(sessionId)) {
+        mediaSessions.value = {...mediaSessions.value, sessionId: previous};
+      }
       unawaited(fetchMediaSessions());
       return describeMediaCommandError(e);
     }

@@ -10,12 +10,34 @@ import 'package:material_ui/material_ui.dart';
 /// Limite seguro de espera antes de cada passo (60 s), espelhando MultiProvider.MaxStepDelayMs.
 const int maxMultiStepDelayMs = 60000;
 
+class _StepConditionEntry {
+  String type;
+  String target;
+  String value;
+  bool negate;
+
+  _StepConditionEntry({
+    required this.type,
+    this.target = '',
+    this.value = '',
+    this.negate = false,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'type': type,
+        if (target.trim().isNotEmpty) 'target': target.trim(),
+        if (value.trim().isNotEmpty) 'value': value.trim(),
+        'negate': negate,
+      };
+}
+
 class _MultiStepEntry {
   final int id;
   String type;
   Map<String, String> parameters;
   int delayMs;
   bool continueOnError;
+  _StepConditionEntry? condition;
 
   _MultiStepEntry({
     required this.id,
@@ -23,6 +45,7 @@ class _MultiStepEntry {
     required this.parameters,
     this.delayMs = 0,
     this.continueOnError = false,
+    this.condition,
   });
 }
 
@@ -77,6 +100,19 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
         final delayMs =
             ((e['delayMs'] as num?)?.toInt() ?? 0).clamp(0, maxMultiStepDelayMs);
         final continueOnError = e['continueOnError'] == true;
+        final rawIf = e['if'];
+        _StepConditionEntry? condition;
+        if (rawIf is Map) {
+          final condType = (rawIf['type'] as String? ?? '').trim();
+          if (condType.isNotEmpty) {
+            condition = _StepConditionEntry(
+              type: condType,
+              target: (rawIf['target'] as String? ?? '').trim(),
+              value: (rawIf['value'] as String? ?? '').trim(),
+              negate: rawIf['negate'] == true,
+            );
+          }
+        }
         decoded.add(
           _MultiStepEntry(
             id: _seq++,
@@ -84,6 +120,7 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
             parameters: params,
             delayMs: delayMs,
             continueOnError: continueOnError,
+            condition: condition,
           ),
         );
       }
@@ -102,6 +139,8 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
         'parameters': Map<String, String>.from(s.parameters),
         'delayMs': s.delayMs.clamp(0, maxMultiStepDelayMs),
         'continueOnError': s.continueOnError,
+        if (s.condition != null && s.condition!.type.isNotEmpty)
+          'if': s.condition!.toJson(),
       });
     }
     return jsonEncode(out);
@@ -322,9 +361,115 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
               value: step.continueOnError,
               onChanged: (v) => _update(() => step.continueOnError = v),
             ),
+            const SizedBox(height: 4),
+            _buildConditionEditor(k, step),
           ],
         ),
       ),
+    );
+  }
+
+  static List<(String, String)> _conditionOptions() => [
+        ('', tr('Sempre executar')),
+        ('obs_streaming', tr('OBS está transmitindo')),
+        ('obs_recording', tr('OBS está gravando')),
+        ('obs_scene_is', tr('Cena do OBS é...')),
+        ('discord_muted', tr('Discord está mutado')),
+        ('discord_deafened', tr('Discord está ensurdecido')),
+        ('app_running', tr('App está em execução')),
+        ('foreground_app_is', tr('Janela em foco é...')),
+        ('media_playing', tr('Mídia está tocando')),
+        ('mic_muted', tr('Microfone está mutado')),
+        ('app_muted', tr('App está mutado')),
+      ];
+
+  static bool _needsTarget(String type) =>
+      type == 'app_running' ||
+      type == 'foreground_app_is' ||
+      type == 'app_muted';
+
+  static bool _needsValue(String type) => type == 'obs_scene_is';
+
+  Widget _buildConditionEditor(int k, _MultiStepEntry step) {
+    final options = _conditionOptions();
+    final currentType = step.condition?.type ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<String>(
+          key: ValueKey('multi_step_cond_type_$k'),
+          initialValue: options.any((c) => c.$1 == currentType)
+              ? currentType
+              : '',
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: tr('Condição (opcional)'),
+            isDense: true,
+            border: const OutlineInputBorder(),
+          ),
+          items: [
+            for (final (value, label) in options)
+              DropdownMenuItem(value: value, child: Text(label)),
+          ],
+          onChanged: (value) {
+            _update(() {
+              if (value == null || value.isEmpty) {
+                step.condition = null;
+              } else {
+                step.condition = _StepConditionEntry(
+                  type: value,
+                  target: step.condition?.target ?? '',
+                  value: step.condition?.value ?? '',
+                  negate: step.condition?.negate ?? false,
+                );
+              }
+            });
+          },
+        ),
+        if (step.condition != null) ...[
+          if (_needsTarget(step.condition!.type)) ...[
+            const SizedBox(height: 8),
+            TextFormField(
+              key: ValueKey('multi_step_cond_target_${k}_${step.condition!.type}'),
+              initialValue: step.condition!.target,
+              decoration: InputDecoration(
+                labelText: tr('Nome do processo'),
+                hintText: 'spotify.exe',
+                isDense: true,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (v) {
+                step.condition!.target = v;
+                _emit();
+              },
+            ),
+          ],
+          if (_needsValue(step.condition!.type)) ...[
+            const SizedBox(height: 8),
+            TextFormField(
+              key: ValueKey('multi_step_cond_value_${k}_${step.condition!.type}'),
+              initialValue: step.condition!.value,
+              decoration: InputDecoration(
+                labelText: tr('Nome da cena'),
+                isDense: true,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (v) {
+                step.condition!.value = v;
+                _emit();
+              },
+            ),
+          ],
+          SwitchListTile(
+            key: ValueKey('multi_step_cond_negate_$k'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(tr('Inverter condição (NÃO)')),
+            value: step.condition!.negate,
+            onChanged: (v) => _update(() => step.condition!.negate = v),
+          ),
+        ],
+      ],
     );
   }
 }

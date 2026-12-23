@@ -17,13 +17,16 @@ namespace Command.Controllers
     {
         private readonly IScreenStreamService _screenStreamService;
         private readonly IDesktopCaptureProvider? _captureProvider;
+        private readonly IAudioStreamService? _audioStreamService;
 
         public ScreenStreamController(
             IScreenStreamService screenStreamService,
-            IDesktopCaptureProvider? captureProvider = null)
+            IDesktopCaptureProvider? captureProvider = null,
+            IAudioStreamService? audioStreamService = null)
         {
             _screenStreamService = screenStreamService;
             _captureProvider = captureProvider;
+            _audioStreamService = audioStreamService;
         }
 
         /// <summary>
@@ -114,6 +117,44 @@ namespace Command.Controllers
             catch (ScreenStreamBusyException ex)
             {
                 return Conflict(new { code = "STREAM_BUSY", message = ex.Message });
+            }
+            catch (OperationCanceledException)
+            {
+                return new EmptyResult();
+            }
+        }
+
+        /// <summary>
+        /// Transmissão em tempo real do áudio do PC (WASAPI Loopback, 48 kHz 16-bit PCM estéreo,
+        /// chunks de 20 ms) via WebSocket autenticado, com limite de 1 cliente ativo por vez.
+        /// </summary>
+        [HttpGet("audio")]
+        public async Task<IActionResult> StreamAudio()
+        {
+            if (_audioStreamService == null)
+            {
+                return StatusCode(503, new { code = "AUDIO_STREAM_UNAVAILABLE", message = "Serviço de streaming de áudio indisponível." });
+            }
+
+            if (_audioStreamService.IsBusy)
+            {
+                return Conflict(new { code = "STREAM_BUSY", message = "Já existe um cliente recebendo o áudio do PC." });
+            }
+
+            if (!HttpContext.WebSockets.IsWebSocketRequest)
+            {
+                return BadRequest(new { code = "WEBSOCKET_REQUIRED", message = "Conexão WebSocket obrigatória para streaming de áudio." });
+            }
+
+            using var webSocket = await HttpContext.WebSockets.AcceptWebSocketAsync();
+            try
+            {
+                await _audioStreamService.StreamToWebSocketAsync(webSocket, HttpContext.RequestAborted);
+                return new EmptyResult();
+            }
+            catch (ScreenStreamBusyException)
+            {
+                return new EmptyResult();
             }
             catch (OperationCanceledException)
             {

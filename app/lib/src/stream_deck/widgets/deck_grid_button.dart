@@ -13,6 +13,8 @@ class DeckGridButton extends StatefulWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final VoidCallback? onDoubleTap;
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
   final String? onLongPressHint;
   final String? onDoubleTapHint;
   final bool failed;
@@ -23,6 +25,8 @@ class DeckGridButton extends StatefulWidget {
     required this.onTap,
     required this.onLongPress,
     this.onDoubleTap,
+    this.onHoldStart,
+    this.onHoldEnd,
     this.onLongPressHint,
     this.onDoubleTapHint,
     this.failed = false,
@@ -40,6 +44,8 @@ class _DeckGridButtonState extends State<DeckGridButton> {
         onTap: _handleTap,
         onLongPress: widget.onLongPress,
         onDoubleTap: widget.onDoubleTap,
+        onHoldStart: widget.onHoldStart,
+        onHoldEnd: widget.onHoldEnd,
         onLongPressHint: widget.onLongPressHint,
         onDoubleTapHint: widget.onDoubleTapHint,
         failed: widget.failed,

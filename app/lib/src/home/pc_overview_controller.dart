@@ -22,18 +22,37 @@ class ActivityEntry {
   final CommandJob job;
 }
 
+class DownloadProgressInfo {
+  const DownloadProgressInfo({
+    required this.receivedBytes,
+    required this.totalBytes,
+    this.bytesPerSecond,
+  });
+
+  final int receivedBytes;
+  final int totalBytes;
+  final double? bytesPerSecond;
+
+  double? get fraction =>
+      totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0.0, 1.0) : null;
+
+  int? get percent => fraction == null ? null : (fraction! * 100).round();
+}
+
 class DownloadFileResult {
   const DownloadFileResult({
     required this.fileName,
     required this.isValid,
     this.shaPrefix,
     this.errorMessage,
+    this.cancelled = false,
   });
 
   final String fileName;
   final bool isValid;
   final String? shaPrefix;
   final String? errorMessage;
+  final bool cancelled;
 }
 
 class ClearJobsResult {
@@ -71,6 +90,8 @@ class PcOverviewController extends ChangeNotifier {
   );
   final Map<String, CommandClient> _targetClients = {};
   final Set<String> _pendingDownloads = {};
+  final Map<String, DownloadProgressInfo> _downloadProgress = {};
+  final Map<String, CancelToken> _downloadCancelTokens = {};
   final Set<String> _provisioningWakeInfoPcIds = {};
 
   SavedPc? _currentPc;
@@ -144,6 +165,8 @@ class PcOverviewController extends ChangeNotifier {
   bool get loadingTransfers => _loadingTransfers;
   String? get transferError => _transferError;
   Set<String> get pendingDownloads => _pendingDownloads;
+  Map<String, DownloadProgressInfo> get downloadProgress =>
+      Map<String, DownloadProgressInfo>.unmodifiable(_downloadProgress);
   bool get uploadingInbound => _uploadingInbound;
 
   TopProcessesData? get topProcesses => _topProcesses;
@@ -742,17 +765,57 @@ class PcOverviewController extends ChangeNotifier {
     }
   }
 
+  void cancelDownload(String fileName) {
+    final token = _downloadCancelTokens[fileName];
+    if (token != null && !token.isCancelled) {
+      token.cancel('user_cancelled');
+    }
+  }
+
   Future<DownloadFileResult?> downloadFile(TransferItem file) async {
     final c = targetClient;
     if (c == null || _pendingDownloads.contains(file.fileName)) return null;
 
+    final cancelToken = CancelToken();
+    DateTime lastSampleAt = DateTime.now();
+    int lastSampleBytes = 0;
+    double? rollingBps;
+
     _pendingDownloads.add(file.fileName);
+    _downloadCancelTokens[file.fileName] = cancelToken;
+    _downloadProgress[file.fileName] = DownloadProgressInfo(
+      receivedBytes: 0,
+      totalBytes: file.sizeBytes,
+    );
     _notify();
 
     try {
       final downloadData = await c.downloadOutboundFile(
         file.fileName,
         deviceId: targetPc?.id,
+        cancelToken: cancelToken,
+        onReceiveProgress: (received, total) {
+          if (_disposed) return;
+          final now = DateTime.now();
+          final elapsedMs = now.difference(lastSampleAt).inMilliseconds;
+          if (elapsedMs >= 250) {
+            final delta = received - lastSampleBytes;
+            if (delta >= 0) {
+              final instant = delta * 1000.0 / elapsedMs;
+              rollingBps = rollingBps == null
+                  ? instant
+                  : (rollingBps! * 0.6 + instant * 0.4);
+            }
+            lastSampleAt = now;
+            lastSampleBytes = received;
+          }
+          _downloadProgress[file.fileName] = DownloadProgressInfo(
+            receivedBytes: received,
+            totalBytes: total > 0 ? total : file.sizeBytes,
+            bytesPerSecond: rollingBps,
+          );
+          _notify();
+        },
       );
 
       final calculatedHash = sha256.convert(downloadData.bytes).toString();
@@ -768,6 +831,19 @@ class PcOverviewController extends ChangeNotifier {
         isValid: isValid,
         shaPrefix: calculatedHash.substring(0, 8),
       );
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel || cancelToken.isCancelled) {
+        return DownloadFileResult(
+          fileName: file.fileName,
+          isValid: false,
+          cancelled: true,
+        );
+      }
+      return DownloadFileResult(
+        fileName: file.fileName,
+        isValid: false,
+        errorMessage: friendlyPcError(e),
+      );
     } catch (e) {
       return DownloadFileResult(
         fileName: file.fileName,
@@ -775,6 +851,8 @@ class PcOverviewController extends ChangeNotifier {
         errorMessage: friendlyPcError(e),
       );
     } finally {
+      _downloadCancelTokens.remove(file.fileName);
+      _downloadProgress.remove(file.fileName);
       if (!_disposed) {
         _pendingDownloads.remove(file.fileName);
         _notify();
@@ -907,6 +985,11 @@ class PcOverviewController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    for (final token in _downloadCancelTokens.values) {
+      if (!token.isCancelled) token.cancel('disposed');
+    }
+    _downloadCancelTokens.clear();
+    _downloadProgress.clear();
     streamController.dispose();
     super.dispose();
   }

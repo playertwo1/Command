@@ -15,6 +15,8 @@ class DynamicDeckButton extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final VoidCallback? onDoubleTap;
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
   final String? onLongPressHint;
   final String? onDoubleTapHint;
   final bool failed;
@@ -25,6 +27,8 @@ class DynamicDeckButton extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     this.onDoubleTap,
+    this.onHoldStart,
+    this.onHoldEnd,
     this.onLongPressHint,
     this.onDoubleTapHint,
     this.failed = false,
@@ -42,6 +46,8 @@ class DynamicDeckButton extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         onDoubleTap: onDoubleTap,
+        onHoldStart: onHoldStart,
+        onHoldEnd: onHoldEnd,
         onLongPressHint: onLongPressHint,
         onDoubleTapHint: onDoubleTapHint,
         failed: failed,

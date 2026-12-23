@@ -656,6 +656,16 @@ class _StreamDeckPageState extends State<StreamDeckPage> {
       failedButtonId: failedButtonId,
       onButtonPress: (button, {gesture = 'tap'}) =>
           _handlePress(button, profiles, gesture: gesture),
+      onButtonHoldStart: (button) {
+        if (!controller.offline.value) {
+          unawaited(controller.holdKey(button));
+        }
+      },
+      onButtonHoldEnd: (button) {
+        if (!controller.offline.value) {
+          unawaited(controller.releaseKey(button));
+        }
+      },
       onShowButtonMenu: (button, {gridRows, gridColumns}) => _showButtonMenu(
         button,
         profiles: profiles,

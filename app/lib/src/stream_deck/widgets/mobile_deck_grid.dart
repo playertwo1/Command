@@ -12,6 +12,8 @@ class MobileDeckGrid extends StatelessWidget {
   final bool savingDrag;
   final String? failedButtonId;
   final void Function(DeckButton button, {String gesture}) onButtonPress;
+  final void Function(DeckButton button)? onButtonHoldStart;
+  final void Function(DeckButton button)? onButtonHoldEnd;
   final void Function(DeckButton button, {int? gridRows, int? gridColumns})
       onShowButtonMenu;
   final void Function(DeckButton button, {int? gridRows, int? gridColumns})
@@ -33,6 +35,8 @@ class MobileDeckGrid extends StatelessWidget {
     required this.savingDrag,
     required this.failedButtonId,
     required this.onButtonPress,
+    this.onButtonHoldStart,
+    this.onButtonHoldEnd,
     required this.onShowButtonMenu,
     required this.onEditButton,
     required this.onMoveDraggedButton,
@@ -74,12 +78,21 @@ class MobileDeckGrid extends StatelessWidget {
     final hasLongPress = existing.longPressAction != null;
     final hasDoubleTap = existing.doubleTapAction != null;
     final isVolumeSlider = existing.dynamicType == 'mixer_slider';
+    final isHoldToPress = !editMode &&
+        existing.holdToPress &&
+        existing.action?.type == 'hotkey';
     final failed = failedButtonId == existing.id;
     // Só botões com toque duplo registram onDoubleTap (preserva os ~300 ms
     // de latência do gesto simples nos demais botões).
     return DynamicDeckButton(
       button: existing,
       failed: failed,
+      onHoldStart: isHoldToPress && onButtonHoldStart != null
+          ? () => onButtonHoldStart!(existing)
+          : null,
+      onHoldEnd: isHoldToPress && onButtonHoldEnd != null
+          ? () => onButtonHoldEnd!(existing)
+          : null,
       onTap: editMode
           ? () => onShowButtonMenu(
                 existing,

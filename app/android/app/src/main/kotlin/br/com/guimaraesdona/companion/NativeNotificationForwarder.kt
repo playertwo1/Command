@@ -21,6 +21,9 @@ data class RawMirroredNotification(
     val text: String,
     val postTimeMs: Long,
     val ownPackageName: String = NotificationMirrorPayloadSanitizer.COMMAND_PACKAGE_NAME,
+    val actions: List<MirroredActionPayload> = emptyList(),
+    val canReply: Boolean = false,
+    val replyPlaceholder: String? = null,
 )
 
 /**
@@ -41,6 +44,7 @@ class NotificationForwarderWorker(
         const val MAX_PENDING_NOTIFICATIONS = 5
         const val MAX_NOTIFICATION_AGE_MS = NotificationMirrorPayloadSanitizer.MAX_NOTIFICATION_AGE_MS
         const val MIRROR_ENDPOINT_PATH = "/api/v1/notifications/mirror"
+        const val DISMISS_ENDPOINT_PATH = "/api/v1/notifications/dismiss"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 
@@ -84,6 +88,18 @@ class NotificationForwarderWorker(
             }
         }
         return true
+    }
+
+    fun enqueueDismiss(notificationKey: String) {
+        val cleanKey = notificationKey.trim()
+        if (cleanKey.isEmpty()) return
+        try {
+            executor.execute {
+                sendDismiss(cleanKey)
+            }
+        } catch (_: Exception) {
+            // Executor already shut down
+        }
     }
 
     /**
@@ -172,7 +188,7 @@ class NotificationForwarderWorker(
 
     private fun processSingle(notification: RawMirroredNotification) {
         val now = clockMs()
-        val prepared = NotificationMirrorPayloadSanitizer.prepare(
+        val basePrepared = NotificationMirrorPayloadSanitizer.prepare(
             notificationKey = notification.notificationKey,
             packageName = notification.packageName,
             appLabel = notification.appLabel,
@@ -182,6 +198,34 @@ class NotificationForwarderWorker(
             nowMs = now,
             ownPackageName = notification.ownPackageName,
         ) ?: return
+
+        val safeActions = notification.actions.take(3).map { act ->
+            MirroredActionPayload(
+                index = act.index,
+                title = NotificationMirrorPayloadSanitizer.truncate(
+                    NotificationMirrorPayloadSanitizer.sanitizeNotificationText(act.title.trim()),
+                    40,
+                ),
+                hasRemoteInput = act.hasRemoteInput,
+                replyPlaceholder = act.replyPlaceholder?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    NotificationMirrorPayloadSanitizer.truncate(
+                        NotificationMirrorPayloadSanitizer.sanitizeNotificationText(it),
+                        NotificationMirrorPayloadSanitizer.MAX_APP_LABEL_LENGTH,
+                    )
+                },
+            )
+        }
+        val safePlaceholder = notification.replyPlaceholder?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            NotificationMirrorPayloadSanitizer.truncate(
+                NotificationMirrorPayloadSanitizer.sanitizeNotificationText(it),
+                NotificationMirrorPayloadSanitizer.MAX_APP_LABEL_LENGTH,
+            )
+        }
+        val prepared = basePrepared.copy(
+            actions = safeActions,
+            canReply = notification.canReply || safeActions.any { it.hasRemoteInput },
+            replyPlaceholder = safePlaceholder,
+        )
 
         val (target, client) = getOrCreateTargetAndClient() ?: return
         val baseUrl = target.normalizedBaseUrl
@@ -213,6 +257,39 @@ class NotificationForwarderWorker(
             }
         } catch (_: Exception) {
             // PC offline, inacessível ou pin inválido: descarta silenciosamente sem enfileirar.
+        }
+    }
+
+    private fun sendDismiss(notificationKey: String) {
+        val (target, client) = getOrCreateTargetAndClient() ?: return
+        val baseUrl = target.normalizedBaseUrl
+        if (baseUrl.isEmpty()) return
+
+        val requestBuilder = Request.Builder()
+            .url(baseUrl + DISMISS_ENDPOINT_PATH)
+            .header("Accept-Language", target.normalizedAcceptLanguage)
+            .post(PreparedMirrorPayload.dismissJson(notificationKey).toRequestBody(JSON_MEDIA_TYPE))
+
+        if (target.hasPinnedControl) {
+            requestBuilder.header("Authorization", "Bearer ${target.normalizedCredential}")
+        } else {
+            val apiKey = target.normalizedApiKey
+            if (apiKey != null) {
+                requestBuilder.header("X-API-KEY", apiKey)
+            }
+        }
+
+        try {
+            client.newCall(requestBuilder.build()).execute().use { response ->
+                response.body?.byteStream()?.use { stream ->
+                    val buffer = ByteArray(512)
+                    while (stream.read(buffer) != -1) {
+                        // discard
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Best-effort dismiss sync.
         }
     }
 
@@ -278,6 +355,13 @@ object NativeNotificationForwarder {
         notification: RawMirroredNotification,
     ): Boolean {
         return getOrCreateWorker(context).enqueue(notification)
+    }
+
+    fun forwardDismiss(
+        context: Context,
+        notificationKey: String,
+    ) {
+        getOrCreateWorker(context).enqueueDismiss(notificationKey)
     }
 
     fun updateTarget(context: Context, target: MirrorTargetConfig) {

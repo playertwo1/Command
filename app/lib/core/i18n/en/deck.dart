@@ -387,4 +387,47 @@ const Map<String, String> enDeck = {
       'Deck button not found. Refresh the Deck to sync.',
   'Confirmar botão do Deck': 'Confirm Deck button',
   'Executar "{label}" no PC agora?': 'Run "{label}" on your PC now?',
+
+  // Profile duplicate, share & import
+  'Opções do perfil': 'Profile options',
+  'Perfil duplicado.': 'Profile duplicated.',
+  'Não foi possível duplicar o perfil.': 'Could not duplicate the profile.',
+  'Duplicar perfil': 'Duplicate profile',
+  'Compartilhar perfil': 'Share profile',
+  'Perfil importado.': 'Profile imported.',
+  'Importar por código': 'Import by code',
+  'Importar perfil por código': 'Import profile by code',
+  'Não foi possível gerar o código de compartilhamento.':
+      'Could not generate the share code.',
+  'Código copiado para a área de transferência.': 'Code copied to clipboard.',
+  'QR code do perfil': 'Profile QR code',
+  'Segredos e credenciais foram removidos automaticamente.':
+      'Secrets and credentials were automatically stripped.',
+  'Copiar código': 'Copy code',
+  'Código de compartilhamento inválido.': 'Invalid share code.',
+  'Não foi possível importar o perfil.': 'Could not import the profile.',
+  'Código de compartilhamento': 'Share code',
+  '{buttons} botão(ões) · {rows}×{cols}': '{buttons} button(s) · {rows}×{cols}',
+  'Este perfil contém ações privilegiadas que exigem aprovação no PC.':
+      'This profile contains privileged actions that require PC approval.',
+  'Pré-visualizar': 'Preview',
+
+  // Hold-to-press & multi-action conditions
+  'Manter pressionado enquanto segura': 'Hold key while pressed',
+  'Ideal para push-to-talk e jogos': 'Ideal for push-to-talk and games',
+  'Repetir tecla enquanto segura': 'Repeat key while held',
+  'Sempre executar': 'Always run',
+  'OBS está transmitindo': 'OBS is streaming',
+  'OBS está gravando': 'OBS is recording',
+  'Cena do OBS é...': 'OBS scene is...',
+  'Discord está mutado': 'Discord is muted',
+  'Discord está ensurdecido': 'Discord is deafened',
+  'App está em execução': 'App is running',
+  'Janela em foco é...': 'Foreground window is...',
+  'Mídia está tocando': 'Media is playing',
+  'Microfone está mutado': 'Microphone is muted',
+  'App está mutado': 'App is muted',
+  'Condição (opcional)': 'Condition (optional)',
+  'Nome da cena': 'Scene name',
+  'Inverter condição (NÃO)': 'Negate condition (NOT)',
 };

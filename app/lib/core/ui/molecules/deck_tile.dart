@@ -26,6 +26,8 @@ class DeckTile extends StatefulWidget {
     this.onTap,
     this.onLongPress,
     this.onDoubleTap,
+    this.onHoldStart,
+    this.onHoldEnd,
     this.radius,
     this.borderWidth,
     this.borderColor,
@@ -51,6 +53,8 @@ class DeckTile extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final VoidCallback? onDoubleTap;
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
 
   /// Nulo usa o canto do tema. 0 é quadrado.
   final double? radius;
@@ -85,6 +89,7 @@ class DeckTile extends StatefulWidget {
 
 class _DeckTileState extends State<DeckTile> {
   bool _pressed = false;
+  bool _holding = false;
   ScrollPosition? _scrollPosition;
 
   @override
@@ -104,8 +109,13 @@ class _DeckTileState extends State<DeckTile> {
     if (widget.onTap == null &&
         widget.onLongPress == null &&
         widget.onDoubleTap == null &&
+        widget.onHoldStart == null &&
         _pressed) {
       _pressed = false;
+    }
+    if (widget.onHoldStart == null && _holding) {
+      _holding = false;
+      oldWidget.onHoldEnd?.call();
     }
     if (!oldWidget.failed && widget.failed) {
       _announceFailure();
@@ -134,14 +144,25 @@ class _DeckTileState extends State<DeckTile> {
 
   @override
   void dispose() {
+    if (_holding) {
+      _holding = false;
+      widget.onHoldEnd?.call();
+    }
     _scrollPosition?.isScrollingNotifier.removeListener(_onScrollChanged);
     super.dispose();
   }
 
   void _onScrollChanged() {
-    if ((_scrollPosition?.isScrollingNotifier.value ?? false) && _pressed) {
+    if ((_scrollPosition?.isScrollingNotifier.value ?? false) && (_pressed || _holding)) {
+      _endHoldIfNeeded();
       setState(() => _pressed = false);
     }
+  }
+
+  void _endHoldIfNeeded() {
+    if (!_holding) return;
+    _holding = false;
+    widget.onHoldEnd?.call();
   }
 
   void _setPressed(bool value) {
@@ -151,8 +172,24 @@ class _DeckTileState extends State<DeckTile> {
 
   void _handleTapDown(TapDownDetails _) {
     // Vibra ao encostar, não ao soltar: é o que dá a sensação de botão físico.
-    if (widget.onTap != null) playButtonHaptic(widget.haptic);
+    if (widget.onTap != null || widget.onHoldStart != null) {
+      playButtonHaptic(widget.haptic);
+    }
     _setPressed(true);
+    if (widget.onHoldStart != null && !_holding) {
+      _holding = true;
+      widget.onHoldStart?.call();
+    }
+  }
+
+  void _handleTapUp(TapUpDetails _) {
+    _endHoldIfNeeded();
+    _setPressed(false);
+  }
+
+  void _handleTapCancel() {
+    _endHoldIfNeeded();
+    _setPressed(false);
   }
 
   void _handleLongPress() {
@@ -307,7 +344,8 @@ class _DeckTileState extends State<DeckTile> {
 
     if (widget.onTap == null &&
         widget.onLongPress == null &&
-        widget.onDoubleTap == null) {
+        widget.onDoubleTap == null &&
+        widget.onHoldStart == null) {
       return animatedTile;
     }
     final focusRadius = BorderRadius.circular(
@@ -321,11 +359,13 @@ class _DeckTileState extends State<DeckTile> {
         : widget.semanticLabel;
     return AccessibleSurface(
       onTapDown: _handleTapDown,
-      onTapUp: (_) => _setPressed(false),
-      onTapCancel: () => _setPressed(false),
-      onTap: widget.onTap,
-      onLongPress: widget.onLongPress == null ? null : _handleLongPress,
-      onDoubleTap: widget.onDoubleTap,
+      onTapUp: _handleTapUp,
+      onTapCancel: _handleTapCancel,
+      onTap: widget.onHoldStart != null ? null : widget.onTap,
+      onLongPress: widget.onHoldStart != null || widget.onLongPress == null
+          ? null
+          : _handleLongPress,
+      onDoubleTap: widget.onHoldStart != null ? null : widget.onDoubleTap,
       toggled: widget.active,
       semanticLabel: effectiveSemanticLabel,
       onLongPressHint: widget.onLongPress != null

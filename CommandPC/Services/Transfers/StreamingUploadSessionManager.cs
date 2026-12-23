@@ -414,7 +414,8 @@ internal sealed class StreamingUploadSessionManager
 
             var authorizedRoot = _resolveUploadRoot(session.Metadata.RootId);
             if (authorizedRoot == null || !IsSafeRoot(authorizedRoot) ||
-                !string.Equals(Path.GetFullPath(authorizedRoot), session.Root, StringComparison.OrdinalIgnoreCase))
+                !TransferPathPolicy.TryResolveSubDirectory(authorizedRoot, session.Metadata.SubPath, out var expectedTargetDir, out _, out _, out _) ||
+                !string.Equals(Path.GetFullPath(expectedTargetDir), session.Root, StringComparison.OrdinalIgnoreCase))
                 return Failure("DESTINATION_EXPIRED", "O destino deixou de estar autorizado.");
 
             if (session.Offset != session.Metadata.TotalSize)
@@ -486,11 +487,19 @@ internal sealed class StreamingUploadSessionManager
 
                 var validation = TransferPathPolicy.ValidateFileName(metadata.FileName);
                 if (!validation.IsValid) return Failure(validation.ErrorCode, validation.ErrorMessage);
+                string? normalizedSubPath = null;
+                if (!string.IsNullOrWhiteSpace(metadata.SubPath))
+                {
+                    var subCheck = TransferPathPolicy.ValidateSubPath(metadata.SubPath);
+                    if (!subCheck.IsValid) return Failure(subCheck.ErrorCode, subCheck.ErrorMessage);
+                    normalizedSubPath = string.IsNullOrEmpty(subCheck.NormalizedSubPath) ? null : subCheck.NormalizedSubPath;
+                }
                 metadata = metadata with
                 {
                     FileName = validation.CleanFileName,
                     Sha256 = metadata.LateDigest ? "" : metadata.Sha256!.ToLowerInvariant(),
                     ConfirmedOffset = 0,
+                    SubPath = normalizedSubPath,
                 };
                 if (session != null && session.Metadata != metadata)
                     return Failure("SOURCE_CHANGED", "O arquivo ou destino mudou. Inicie uma nova sessão.");
@@ -500,7 +509,15 @@ internal sealed class StreamingUploadSessionManager
                     var resolved = _resolveUploadRoot(metadata.RootId);
                     if (resolved == null || !IsSafeRoot(resolved))
                         return Failure("DESTINATION_EXPIRED", "O destino deixou de estar autorizado.");
-                    var root = Path.GetFullPath(resolved);
+                    if (!TransferPathPolicy.TryResolveSubDirectory(
+                            resolved,
+                            metadata.SubPath,
+                            out var targetDir,
+                            out _,
+                            out var subErrCode,
+                            out var subErrMsg))
+                        return Failure(subErrCode, subErrMsg);
+                    var root = Path.GetFullPath(targetDir);
                     var target = Path.Combine(root, metadata.FileName);
                     if (File.Exists(target) && !TransferPathPolicy.IsConflictPolicy(metadata.ConflictPolicy))
                         return Failure("FILE_ALREADY_EXISTS", "Já existe um arquivo com esse nome no destino.");
@@ -534,7 +551,8 @@ internal sealed class StreamingUploadSessionManager
             if (session == null) return Failure("SESSION_EXPIRED", "Sessão inexistente ou expirada.");
             var authorizedRoot = _resolveUploadRoot(session.Metadata.RootId);
             if (authorizedRoot == null || !IsSafeRoot(authorizedRoot) ||
-                !string.Equals(Path.GetFullPath(authorizedRoot), session.Root, StringComparison.OrdinalIgnoreCase))
+                !TransferPathPolicy.TryResolveSubDirectory(authorizedRoot, session.Metadata.SubPath, out var expectedTargetDir, out _, out _, out _) ||
+                !string.Equals(Path.GetFullPath(expectedTargetDir), session.Root, StringComparison.OrdinalIgnoreCase))
                 return Failure("DESTINATION_EXPIRED", "O destino deixou de estar autorizado.");
 
             if (body == null || session.PublishedName != null) return Confirmed(id, session);

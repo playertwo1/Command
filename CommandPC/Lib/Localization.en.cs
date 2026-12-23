@@ -510,6 +510,18 @@ namespace Command.Lib
 
             // ---- Espelhamento de notificações ----
             ["Pausar notificações do celular"] = "Pause phone notifications",
+            ["Responder"] = "Reply",
+            ["Responder…"] = "Reply…",
+
+            // ---- Pastas de destino & Perfis ----
+            ["Pasta"] = "Folder",
+            ["Filme"] = "Movie",
+            ["TV"] = "TV",
+            ["Música"] = "Music",
+            ["Imagem"] = "Image",
+            ["Documento"] = "Document",
+            ["Remover a pasta de destino \"{name}\"?"] = "Remove destination folder \"{name}\"?",
+            ["cópia"] = "copy",
         };
     }
 }

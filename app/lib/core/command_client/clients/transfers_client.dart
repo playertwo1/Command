@@ -47,6 +47,8 @@ class TransfersClient {
     String? deviceId,
     int? offset,
     int? length,
+    void Function(int receivedBytes, int totalBytes)? onReceiveProgress,
+    CancelToken? cancelToken,
   }) async {
     final encodedRoot = Uri.encodeComponent(rootId);
     final response = await _transport.dio.get<List<int>>(
@@ -65,6 +67,8 @@ class TransfersClient {
                 'bytes=$offset-${length != null ? (offset + length - 1) : ""}',
         },
       ),
+      onReceiveProgress: onReceiveProgress,
+      cancelToken: cancelToken,
     );
     final sha256 = response.headers.value('X-Checksum-Sha256') ?? '';
     final name = relativePath.split('/').last;
@@ -81,6 +85,8 @@ class TransfersClient {
     String? deviceId,
     int? offset,
     int? length,
+    void Function(int receivedBytes, int totalBytes)? onReceiveProgress,
+    CancelToken? cancelToken,
   }) async {
     final response = await _transport.dio.get<List<int>>(
       '/api/transfers/outbound/$fileName',
@@ -97,12 +103,70 @@ class TransfersClient {
                 'bytes=$offset-${length != null ? (offset + length - 1) : ""}',
         },
       ),
+      onReceiveProgress: onReceiveProgress,
+      cancelToken: cancelToken,
     );
     final sha256 = response.headers.value('X-Checksum-Sha256') ?? '';
     return FileDownloadData(
       fileName: fileName,
       bytes: Uint8List.fromList(response.data!),
       checksumSha256: sha256,
+    );
+  }
+
+  /// Cria uma nova pasta em uma raiz gravável ('inbound' ou pasta de destino).
+  Future<DirectoryBrowseItem> createDirectory(
+    String rootId, {
+    String? subPath,
+    required String name,
+    String? deviceId,
+  }) async {
+    final encodedRoot = Uri.encodeComponent(rootId);
+    final response = await _transport.dio.post(
+      '/api/transfers/$encodedRoot/mkdir',
+      data: {
+        if (subPath != null && subPath.isNotEmpty) 'subPath': subPath,
+        'name': name,
+      },
+      options: _transport.deviceOptions(deviceId),
+    );
+    return DirectoryBrowseItem.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  /// Renomeia um arquivo ou pasta em uma raiz gravável.
+  Future<DirectoryBrowseItem> renameItem(
+    String rootId, {
+    required String relativePath,
+    required String newName,
+    String? deviceId,
+  }) async {
+    final encodedRoot = Uri.encodeComponent(rootId);
+    final response = await _transport.dio.post(
+      '/api/transfers/$encodedRoot/rename',
+      data: {
+        'relativePath': relativePath,
+        'newName': newName,
+      },
+      options: _transport.deviceOptions(deviceId),
+    );
+    return DirectoryBrowseItem.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  /// Move um arquivo ou pasta de uma raiz gravável para a Lixeira do Windows.
+  Future<void> deleteItem(
+    String rootId, {
+    required String relativePath,
+    String? deviceId,
+  }) async {
+    final encodedRoot = Uri.encodeComponent(rootId);
+    await _transport.dio.post(
+      '/api/transfers/$encodedRoot/delete',
+      data: {'relativePath': relativePath},
+      options: _transport.deviceOptions(deviceId),
     );
   }
 
@@ -171,6 +235,9 @@ class TransfersClient {
     String? deviceId,
     String rootId = 'inbound',
     String? conflictPolicy,
+    String? subPath,
+    void Function(int sentBytes, int totalBytes)? onSendProgress,
+    CancelToken? cancelToken,
   }) =>
       uploads.uploadInboundFile(
         fileName: fileName,
@@ -180,6 +247,9 @@ class TransfersClient {
         deviceId: deviceId,
         rootId: rootId,
         conflictPolicy: conflictPolicy,
+        subPath: subPath,
+        onSendProgress: onSendProgress,
+        cancelToken: cancelToken,
       );
 
   Future<ResumableUploadStatus> getResumableUploadStatus({
@@ -187,12 +257,14 @@ class TransfersClient {
     required String fileName,
     String? rootId,
     String? deviceId,
+    String? subPath,
   }) =>
       uploads.getResumableUploadStatus(
         uploadId: uploadId,
         fileName: fileName,
         rootId: rootId,
         deviceId: deviceId,
+        subPath: subPath,
       );
 
   Future<ChunkUploadResponse> uploadChunk({
@@ -206,6 +278,9 @@ class TransfersClient {
     String? rootId,
     String? requestId,
     String? deviceId,
+    String? subPath,
+    void Function(int sentBytes, int totalBytes)? onSendProgress,
+    CancelToken? cancelToken,
   }) =>
       uploads.uploadChunk(
         uploadId: uploadId,
@@ -218,6 +293,9 @@ class TransfersClient {
         rootId: rootId,
         requestId: requestId,
         deviceId: deviceId,
+        subPath: subPath,
+        onSendProgress: onSendProgress,
+        cancelToken: cancelToken,
       );
 
   Future<ChunkUploadResponse> uploadStream({
@@ -230,6 +308,7 @@ class TransfersClient {
     required CancelToken cancelToken,
     int confirmedOffset = 0,
     String? conflictPolicy,
+    String? subPath,
     void Function(int confirmed)? onProgress,
     void Function(UploadPhase phase)? onPhase,
   }) =>
@@ -243,6 +322,7 @@ class TransfersClient {
         cancelToken: cancelToken,
         confirmedOffset: confirmedOffset,
         conflictPolicy: conflictPolicy,
+        subPath: subPath,
         onProgress: onProgress,
         onPhase: onPhase,
       );
@@ -260,6 +340,8 @@ class TransfersClient {
     String? rootId,
     String? requestId,
     String? deviceId,
+    String? subPath,
+    CancelToken? cancelToken,
   }) =>
       uploads.uploadFileResumable(
         fileName: fileName,
@@ -271,5 +353,7 @@ class TransfersClient {
         rootId: rootId,
         requestId: requestId,
         deviceId: deviceId,
+        subPath: subPath,
+        cancelToken: cancelToken,
       );
 }
