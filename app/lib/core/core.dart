@@ -45,10 +45,12 @@ export 'ui/molecules/fullscreen_toggle_fab.dart';
 export 'ui/molecules/section_state_view.dart';
 export 'ui/molecules/status_banner.dart';
 export 'ui/molecules/blocking_progress_dialog.dart';
+export 'ui/molecules/display_selector_menu.dart';
 
 
 export 'theme/color_contrast.dart';
 export 'theme/command_colors.dart';
+export 'theme/command_theme.dart';
 export 'theme/deck_theme.dart';
 export 'theme/status_theme.dart';
 export 'theme/app_theme.dart';

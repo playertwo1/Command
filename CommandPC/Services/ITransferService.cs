@@ -56,5 +56,19 @@ namespace Command.Services
             CancellationToken cancellationToken = default);
 
         DirectoryBrowseResult BrowseDirectory(string rootId, string? subPath, string requestingDeviceId);
+
+        Task<PushTokenRegistrationResult> RegisterPushedFileAsync(
+            string localFilePath,
+            CancellationToken cancellationToken = default);
+
+        Task<PushTokenRegistrationResult> RegisterPushedFileFromRootAsync(
+            string rootId,
+            string relativePath,
+            CancellationToken cancellationToken = default);
+
+        Task<FileDownloadResult> ConsumePushedFileAsync(
+            string token,
+            string requestingDeviceId,
+            CancellationToken cancellationToken = default);
     }
 }

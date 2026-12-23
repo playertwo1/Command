@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -13,6 +14,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late MockCommandClient mockClient;
+
+  setUpAll(() {
+    registerFallbackValue(Uint8List(0));
+  });
 
   setUp(() {
     mockClient = MockCommandClient();
@@ -142,5 +147,255 @@ void main() {
     expect(find.text('manual.pdf baixado com sucesso!'), findsOneWidget);
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
     expect(find.byIcon(Icons.share_outlined), findsOneWidget);
+  });
+
+  testWidgets('Lists registered destinations, switches root, and downloads to storage', (tester) async {
+    const destId = 'dest-desktop-1';
+    final fileBytes = Uint8List.fromList(utf8.encode('pdf content from desktop'));
+    final expectedSha = sha256.convert(fileBytes).toString();
+    String? savedName;
+    Uint8List? savedBytes;
+
+    when(() => mockClient.listDestinations()).thenAnswer(
+      (_) async => const [
+        DestinationFolder(id: destId, name: 'Desktop', icon: 'doc'),
+      ],
+    );
+
+    when(() => mockClient.browseDirectory('outbound', subPath: null, deviceId: any(named: 'deviceId')))
+        .thenAnswer((_) async => DirectoryBrowseResult(
+              rootId: 'outbound',
+              currentPath: '',
+              items: testItemsRoot,
+            ));
+
+    when(() => mockClient.browseDirectory(destId, subPath: null, deviceId: any(named: 'deviceId')))
+        .thenAnswer((_) async => DirectoryBrowseResult(
+              rootId: destId,
+              currentPath: '',
+              items: [
+                DirectoryBrowseItem(
+                  name: 'Relatório (1).pdf',
+                  relativePath: 'Relatório (1).pdf',
+                  sizeBytes: fileBytes.length,
+                  modifiedAtUtc: DateTime.utc(2026, 10, 17, 16, 0),
+                  extension: '.pdf',
+                  isDirectory: false,
+                ),
+              ],
+            ));
+
+    when(() => mockClient.downloadNestedFile(
+          'Relatório (1).pdf',
+          rootId: destId,
+          deviceId: any(named: 'deviceId'),
+        )).thenAnswer((_) async => FileDownloadData(
+          fileName: 'Relatório (1).pdf',
+          bytes: fileBytes,
+          checksumSha256: expectedSha,
+        ));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RemoteFileManagerPage(
+          client: mockClient,
+          saveFile: (name, bytes) async {
+            savedName = name;
+            savedBytes = bytes;
+            return '/tmp/saved/$name';
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Upload button must be hidden on outbound
+    expect(find.byIcon(Icons.upload_file_outlined), findsNothing);
+
+    // Open root switcher and choose Desktop
+    await tester.tap(find.byIcon(Icons.folder_shared_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Desktop'), findsOneWidget);
+
+    await tester.tap(find.text('Desktop'));
+    await tester.pumpAndSettle();
+
+    // Friendly root label and upload button appear on configured destination
+    expect(find.text('Desktop'), findsAtLeast(1));
+    expect(find.byIcon(Icons.upload_file_outlined), findsOneWidget);
+    expect(find.text('Relatório (1).pdf'), findsOneWidget);
+
+    // Download button is visible and downloads from destId
+    await tester.tap(find.byIcon(Icons.download_outlined));
+    await tester.pumpAndSettle();
+
+    expect(savedName, 'Relatório (1).pdf');
+    expect(savedBytes, fileBytes);
+    expect(find.text('Relatório (1).pdf baixado com sucesso!'), findsOneWidget);
+    expect(find.byIcon(Icons.share_outlined), findsOneWidget);
+    verify(() => mockClient.downloadNestedFile(
+          'Relatório (1).pdf',
+          rootId: destId,
+          deviceId: any(named: 'deviceId'),
+        )).called(1);
+  });
+
+  testWidgets('Uploads selected file into active destination root and refreshes listing', (tester) async {
+    const destId = 'dest-downloads-1';
+    final uploadBytes = Uint8List.fromList(utf8.encode('photo bytes'));
+    final uploadSha = sha256.convert(uploadBytes).toString();
+    var browseCount = 0;
+
+    when(() => mockClient.listDestinations()).thenAnswer(
+      (_) async => const [
+        DestinationFolder(id: destId, name: 'Downloads', icon: 'folder'),
+      ],
+    );
+
+    when(() => mockClient.browseDirectory(destId, subPath: null, deviceId: any(named: 'deviceId')))
+        .thenAnswer((_) async {
+      browseCount++;
+      return DirectoryBrowseResult(
+        rootId: destId,
+        currentPath: '',
+        items: browseCount == 1
+            ? const []
+            : [
+                DirectoryBrowseItem(
+                  name: 'foto (1).jpg',
+                  relativePath: 'foto (1).jpg',
+                  sizeBytes: uploadBytes.length,
+                  modifiedAtUtc: DateTime.utc(2026, 10, 17, 17, 0),
+                  extension: '.jpg',
+                  isDirectory: false,
+                ),
+              ],
+      );
+    });
+
+    when(() => mockClient.uploadInboundFile(
+          fileName: 'foto (1).jpg',
+          bytes: any(named: 'bytes'),
+          expectedSha256: uploadSha,
+          rootId: destId,
+          deviceId: any(named: 'deviceId'),
+        )).thenAnswer((_) async => UploadTransferResult(
+          success: true,
+          item: TransferItem(
+            name: 'foto (1).jpg',
+            sizeBytes: uploadBytes.length,
+            sha256: uploadSha,
+            modifiedAtUtc: DateTime.utc(2026, 10, 17, 17, 0),
+          ),
+        ));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RemoteFileManagerPage(
+          client: mockClient,
+          initialRootId: destId,
+          pickFiles: () async => [
+            PlatformFile(
+              name: 'foto (1).jpg',
+              size: uploadBytes.length,
+              bytes: uploadBytes,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Esta pasta está vazia'), findsOneWidget);
+    expect(find.byIcon(Icons.upload_file_outlined), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.upload_file_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('foto (1).jpg enviado com sucesso!'), findsOneWidget);
+    expect(find.text('foto (1).jpg'), findsOneWidget);
+    expect(browseCount, 2);
+  });
+
+  testWidgets('Renders 5+ nested folders at 320x640 and 1.5x text scale with zero overflow', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final folders = [
+      'projetos-2026',
+      'documentacao-tecnica',
+      'arquivos-muito-longos-de-producao',
+      'relatorios-mensais',
+      'versao-final-aprovada',
+      'anexos-complementares',
+    ];
+
+    when(() => mockClient.browseDirectory('outbound', subPath: null, deviceId: any(named: 'deviceId')))
+        .thenAnswer((_) async => DirectoryBrowseResult(
+              rootId: 'outbound',
+              currentPath: '',
+              items: [
+                DirectoryBrowseItem(
+                  name: folders[0],
+                  relativePath: folders[0],
+                  sizeBytes: 0,
+                  modifiedAtUtc: DateTime.utc(2026, 10, 17, 12, 0),
+                  extension: '',
+                  isDirectory: true,
+                ),
+              ],
+            ));
+
+    for (int i = 0; i < folders.length; i++) {
+      final path = folders.take(i + 1).join('/');
+      final nextItems = i + 1 < folders.length
+          ? [
+              DirectoryBrowseItem(
+                name: folders[i + 1],
+                relativePath: folders.take(i + 2).join('/'),
+                sizeBytes: 0,
+                modifiedAtUtc: DateTime.utc(2026, 10, 17, 12, 0),
+                extension: '',
+                isDirectory: true,
+              ),
+            ]
+          : <DirectoryBrowseItem>[];
+      when(() => mockClient.browseDirectory('outbound', subPath: path, deviceId: any(named: 'deviceId')))
+          .thenAnswer((_) async => DirectoryBrowseResult(
+                rootId: 'outbound',
+                currentPath: path,
+                items: nextItems,
+              ));
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.5),
+          ),
+          child: child!,
+        ),
+        home: RemoteFileManagerPage(
+          client: mockClient,
+          targetPcName: 'Meu Computador Principal de Trabalho',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final folder in folders) {
+      await tester.tap(find.text(folder).last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    expect(find.byType(Wrap), findsOneWidget);
+    expect(find.text(folders.last), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

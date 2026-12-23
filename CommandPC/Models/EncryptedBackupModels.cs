@@ -36,6 +36,8 @@ namespace Command.Models
         int PrivilegedCount = 0,
         int SafeButtonCount = 0,
         List<string>? PrivilegedButtons = null,
-        List<SkippedImportItem>? SkippedActions = null
+        List<SkippedImportItem>? SkippedActions = null,
+        string? SafetySnapshotId = null,
+        bool RolledBack = false
     );
 }

@@ -136,6 +136,7 @@ namespace Command.Tests
             const int iterations = 60;
             double totalMs = 0;
             long totalBytes = 0;
+            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
             var totalSw = Stopwatch.StartNew();
 
             for (int i = 0; i < iterations; i++)
@@ -149,6 +150,7 @@ namespace Command.Tests
             }
 
             totalSw.Stop();
+            long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
             process.Refresh();
             int threadsAfter = process.Threads.Count;
             int threadDelta = threadsAfter - threadsBefore;
@@ -158,11 +160,13 @@ namespace Command.Tests
 
             double avgMs = totalMs / iterations;
             double avgKb = (double)totalBytes / iterations / 1024.0;
+            double avgAllocatedBytes = (double)(allocatedAfter - allocatedBefore) / iterations;
             double theoreticalFps = 1000.0 / avgMs;
 
             _output.WriteLine($"[SPIKE ASYNC] --- RESULTADOS ({iterations} FRAMES 720p) ---");
             _output.WriteLine($"[SPIKE ASYNC] Tempo medio por frame: {avgMs:F2} ms (total {totalSw.Elapsed.TotalMilliseconds:F1} ms)");
             _output.WriteLine($"[SPIKE ASYNC] Tamanho medio JPEG: {avgKb:F1} KB");
+            _output.WriteLine($"[SPIKE ASYNC] Alocacao gerenciada media por frame (thread chamadora): {avgAllocatedBytes:F1} bytes");
             _output.WriteLine($"[SPIKE ASYNC] FPS teorico sustentavel: {theoreticalFps:F1} FPS");
             _output.WriteLine($"[SPIKE ASYNC] OS Threads antes: {threadsBefore}, depois: {threadsAfter}, delta: {threadDelta}");
         }

@@ -27,20 +27,55 @@ namespace Command.Lib
         public static PairingSessionData BuildControlSession(ControlPairingTicketStore? ticketStore = null)
         {
             var ip = NetworkInfo.GetLanIp();
+            var tailscaleIp = NetworkInfo.GetTailscaleIp();
             var issued = (ticketStore ?? ControlPairingTicketStore.Shared).IssueSession();
-            var pin = BridgeCertificateProvider.GetSha256Pin();
-            var uri = BuildControlUri(ip, issued.Ticket, pin, Port, ControlPort);
+            var certPin = BridgeCertificateProvider.GetSha256Pin();
+            var uri = BuildControlUri(ip, issued.Ticket, certPin, Port, ControlPort, tailscaleIp);
             return new PairingSessionData(
                 issued.SessionId,
                 uri,
                 issued.ExpiresAtUtc,
                 ip,
                 Port,
-                ControlPort);
+                ControlPort,
+                tailscaleIp,
+                issued.Pin,
+                FormatShortCertificateCode(certPin));
         }
 
-        internal static string BuildControlUri(string ip, string ticket, string pin, int httpPort = Port, int controlPort = ControlPort) =>
-            $"command://control-pair?ip={Uri.EscapeDataString(ip)}&httpPort={httpPort}&port={controlPort}&ticket={Uri.EscapeDataString(ticket)}&pin={Uri.EscapeDataString(pin)}";
+        /// <summary>Formata o PIN de 6 dígitos em dois blocos legíveis (ex.: "123 456").</summary>
+        public static string FormatPin(string? pin)
+        {
+            var normalized = ControlPairingTicketStore.NormalizePin(pin);
+            if (normalized is null) return string.Empty;
+            return $"{normalized[..3]} {normalized[3..]}";
+        }
+
+        /// <summary>Prefixo curto do SHA-256 do certificado TLS para conferência visual (ex.: "A1B2-C3D4").</summary>
+        public static string FormatShortCertificateCode(string? sha256Pin)
+        {
+            if (string.IsNullOrWhiteSpace(sha256Pin)) return string.Empty;
+            var cleaned = sha256Pin.Trim().ToUpperInvariant();
+            if (cleaned.Length < 8) return cleaned;
+            return $"{cleaned[..4]}-{cleaned[4..8]}";
+        }
+
+        internal static string BuildControlUri(
+            string ip,
+            string ticket,
+            string pin,
+            int httpPort = Port,
+            int controlPort = ControlPort,
+            string? tailscaleIp = null)
+        {
+            var baseUri =
+                $"command://control-pair?ip={Uri.EscapeDataString(ip)}&httpPort={httpPort}&port={controlPort}&ticket={Uri.EscapeDataString(ticket)}&pin={Uri.EscapeDataString(pin)}";
+            if (!string.IsNullOrWhiteSpace(tailscaleIp))
+            {
+                return $"{baseUri}&tsIp={Uri.EscapeDataString(tailscaleIp.Trim())}";
+            }
+            return baseUri;
+        }
 
         public static byte[] BuildQrPng(string uri, int pixelsPerModule = 10)
         {
@@ -56,5 +91,8 @@ namespace Command.Lib
         DateTimeOffset ExpiresAtUtc,
         string LanIp,
         int HttpPort,
-        int HttpsPort);
+        int HttpsPort,
+        string? TailscaleIp = null,
+        string Pin = "",
+        string CertificateCheckCode = "");
 }

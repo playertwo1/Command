@@ -32,9 +32,11 @@ class CommandClient {
   late final PowerClient power = PowerClient(transport);
   late final SecurityUpdatesClient security = SecurityUpdatesClient(transport);
   late final RemoteInputClient remoteInput = RemoteInputClient(transport);
+  late final ClipboardClient clipboard = ClipboardClient(transport);
   late final PairingClient pairing = PairingClient(transport);
   late final StreamClient stream = StreamClient(transport);
   late final NotificationsClient notifications = NotificationsClient(transport);
+  late final CallAudioClient callAudio = CallAudioClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
       : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -80,17 +82,20 @@ class CommandClient {
   Future<bool?> getMuteState(String process) => mixer.getMuteState(process);
 
   // ---- Integrations (Discord, OBS, Tuya) ----
-  Future<Map<String, dynamic>?> getDiscordState() async => (await integrations.getDiscordState())?.toJson();
+  Future<Map<String, dynamic>?> getDiscordState({bool throwOnError = false}) async =>
+      (await integrations.getDiscordState(throwOnError: throwOnError))?.toJson();
   Future<List<Map<String, String>>> getDiscordGuilds() async => (await integrations.getDiscordGuilds()).map((e) => e.toStringMap()).toList();
   Future<List<Map<String, String>>> getDiscordChannels(String guildId) async => (await integrations.getDiscordChannels(guildId)).map((e) => e.toStringMap()).toList();
   Future<void> setDiscordConfig(String clientId, String clientSecret) => integrations.setDiscordConfig(clientId, clientSecret);
   Future<Map<String, dynamic>> connectDiscord() async => (await integrations.connectDiscord()).toJson();
   Future<List<Map<String, String>>> getDiscordSoundboardSounds() async => (await integrations.getDiscordSoundboardSounds()).map((e) => e.toStringMap()).toList();
   Future<void> playDiscordSoundboard(String soundId, String? guildId) => integrations.playDiscordSoundboard(soundId, guildId);
-  Future<Map<String, dynamic>?> getObsState() async => (await integrations.getObsState())?.toJson();
+  Future<Map<String, dynamic>?> getObsState({bool throwOnError = false}) async =>
+      (await integrations.getObsState(throwOnError: throwOnError))?.toJson();
   Future<void> setObsConfig(String host, int port, String? password) => integrations.setObsConfig(host, port, password);
   Future<Map<String, dynamic>> connectObs() async => (await integrations.connectObs()).toJson();
-  Future<Map<String, dynamic>?> getTuyaState() async => (await integrations.getTuyaState())?.toJson();
+  Future<Map<String, dynamic>?> getTuyaState({bool throwOnError = false}) async =>
+      (await integrations.getTuyaState(throwOnError: throwOnError))?.toJson();
   Future<Map<String, dynamic>> startTuyaPairing(String userCode) async => (await integrations.startTuyaPairing(userCode)).toJson();
   Future<bool> pollTuyaPairing() => integrations.pollTuyaPairing();
   Future<Map<String, dynamic>> refreshTuyaDevices() async => (await integrations.refreshTuyaDevices()).toJson();
@@ -116,6 +121,8 @@ class CommandClient {
   Future<void> pressButton(String profileId, String buttonId, {String gesture = 'tap', bool confirmed = false}) =>
       streamDeck.pressButton(profileId, buttonId, gesture: gesture, confirmed: confirmed);
   Future<List<int>> exportBackup() => streamDeck.exportBackup();
+  Future<BackupRestorePreviewModel> previewBackupImport(List<int> bytes) =>
+      streamDeck.previewBackupImport(bytes);
   Future<BackupImportResult> importBackupDetailed(List<int> bytes, {bool stripPrivileged = false}) =>
       streamDeck.importBackupDetailed(bytes, stripPrivileged: stripPrivileged);
   Future<int> importBackup(List<int> bytes) => streamDeck.importBackup(bytes);
@@ -130,7 +137,7 @@ class CommandClient {
   @Deprecated('Use typed domain client methods instead.')
   Future<dynamic> deleteJson(String path) => transport.deleteJson(path);
   Future<void> executeAction(DeckAction action) => streamDeck.executeAction(action);
-  Future<Map<String, int>?> getLayout() => streamDeck.getLayout();
+  Future<Map<String, int>> getLayout() => streamDeck.getLayout();
   Future<void> saveLayout(int rows, int columns) => streamDeck.saveLayout(rows, columns);
 
   // ---- Soundboard ----
@@ -138,8 +145,10 @@ class CommandClient {
   Future<List<SoundResult>> getTrendingSounds() => soundboard.getTrendingSounds();
   Future<void> playSound(String id, String url, String title) => soundboard.playSound(id, url, title);
   Future<void> stopSounds() => soundboard.stopSounds();
-  Future<List<Map<String, String>>> getSoundDevices() async => (await soundboard.getSoundDevices()).map((e) => e.toStringMap()).toList();
-  Future<Map<String, dynamic>?> getSoundboardConfig() async => (await soundboard.getSoundboardConfig())?.toJson();
+  Future<List<Map<String, String>>> getSoundDevices({bool throwOnError = false}) async =>
+      (await soundboard.getSoundDevices(throwOnError: throwOnError)).map((e) => e.toStringMap()).toList();
+  Future<Map<String, dynamic>?> getSoundboardConfig({bool throwOnError = false}) async =>
+      (await soundboard.getSoundboardConfig(throwOnError: throwOnError))?.toJson();
   Future<void> saveSoundboardConfig({String? cableDeviceId, String? monitorDeviceId, bool? monitorEnabled, int? volume}) =>
       soundboard.saveSoundboardConfig(cableDeviceId: cableDeviceId, monitorDeviceId: monitorDeviceId, monitorEnabled: monitorEnabled, volume: volume);
 
@@ -166,10 +175,28 @@ class CommandClient {
   Future<List<TransferItem>> listOutboundTransfers({String? deviceId}) => transfers.listOutboundTransfers(deviceId: deviceId);
   Future<DirectoryBrowseResult> browseDirectory(String rootId, {String? subPath, String? deviceId}) =>
       transfers.browseDirectory(rootId, subPath: subPath, deviceId: deviceId);
-  Future<FileDownloadData> downloadNestedFile(String relativePath, {String? deviceId, int? offset, int? length}) =>
-      transfers.downloadNestedFile(relativePath, deviceId: deviceId, offset: offset, length: length);
+  Future<FileDownloadData> downloadNestedFile(String relativePath, {String rootId = 'outbound', String? deviceId, int? offset, int? length}) =>
+      transfers.downloadNestedFile(relativePath, rootId: rootId, deviceId: deviceId, offset: offset, length: length);
   Future<FileDownloadData> downloadOutboundFile(String fileName, {String? deviceId, int? offset, int? length}) =>
       transfers.downloadOutboundFile(fileName, deviceId: deviceId, offset: offset, length: length);
+  Future<SharePushPayload> pushShareToPhone({
+    required String kind,
+    String? filePath,
+    String? rootId,
+    String? relativePath,
+    String? url,
+    String? deviceId,
+  }) =>
+      transfers.pushShareToPhone(
+        kind: kind,
+        filePath: filePath,
+        rootId: rootId,
+        relativePath: relativePath,
+        url: url,
+        deviceId: deviceId,
+      );
+  Future<FileDownloadData> downloadPushedFile(String token, {String? fileName, String? deviceId}) =>
+      transfers.downloadPushedFile(token, fileName: fileName, deviceId: deviceId);
   Future<List<DestinationFolder>> listDestinations() => transfers.listDestinations();
   Future<UploadTransferResult> uploadInboundFile({required String fileName, required Uint8List bytes, String? expectedSha256, String? requestId, String? deviceId, String rootId = 'inbound', String? conflictPolicy}) =>
       transfers.uploadInboundFile(fileName: fileName, bytes: bytes, expectedSha256: expectedSha256, requestId: requestId, deviceId: deviceId, rootId: rootId, conflictPolicy: conflictPolicy);
@@ -187,6 +214,20 @@ class CommandClient {
   Future<List<WindowsServiceItem>> getServices({List<String>? names}) => diagnostics.getServices(names: names);
   Future<TopProcessesData> getTopProcesses({int count = 5}) => diagnostics.getTopProcesses(count: count);
   Future<PingResult> ping() => diagnostics.ping();
+  Future<PcNetworkDiagnosticsReport?> getNetworkDiagnostics({Duration? timeout}) =>
+      diagnostics.getNetworkDiagnostics(timeout: timeout);
+  Future<PcServerLogsResponse?> getServerLogs({
+    int limit = 200,
+    String? minLevel,
+    bool sanitize = true,
+    Duration? timeout,
+  }) =>
+      diagnostics.getServerLogs(
+        limit: limit,
+        minLevel: minLevel,
+        sanitize: sanitize,
+        timeout: timeout,
+      );
 
   // ---- Routines ----
   Future<List<RoutineDefinitionData>> getRoutines() => routinesClient.getRoutines();
@@ -220,6 +261,46 @@ class CommandClient {
         passphrase,
         stripPrivileged: stripPrivileged,
       );
+  Future<BackupRestorePreviewModel> previewEncryptedBackupRestore(
+    EncryptedBackupEnvelopeModel envelope,
+    String passphrase,
+  ) =>
+      security.previewEncryptedBackupRestore(envelope, passphrase);
+  Future<LocalBackupCatalogModel> getLocalBackupCatalog() =>
+      security.getLocalBackupCatalog();
+  Future<LocalBackupScheduleSettingsModel> updateLocalBackupSettings(
+    LocalBackupScheduleSettingsModel settings,
+  ) =>
+      security.updateLocalBackupSettings(settings);
+  Future<LocalBackupSnapshotModel> triggerLocalBackup({String? note}) =>
+      security.triggerLocalBackup(note: note);
+  Future<LocalBackupSnapshotModel> setLocalBackupPinned(
+    String snapshotId,
+    bool isPinned,
+  ) =>
+      security.setLocalBackupPinned(snapshotId, isPinned);
+  Future<void> deleteLocalBackup(String snapshotId) =>
+      security.deleteLocalBackup(snapshotId);
+  Future<BackupRestorePreviewModel> previewLocalBackupRestore(
+    String snapshotId,
+  ) =>
+      security.previewLocalBackupRestore(snapshotId);
+  Future<EncryptedBackupRestoreResultModel> restoreLocalBackup(
+    String snapshotId, {
+    bool stripPrivileged = false,
+  }) =>
+      security.restoreLocalBackup(
+        snapshotId,
+        stripPrivileged: stripPrivileged,
+      );
+  Future<EncryptedBackupRestoreResultModel> rollbackLocalBackup({
+    String? snapshotId,
+    bool stripPrivileged = false,
+  }) =>
+      security.rollbackLocalBackup(
+        snapshotId: snapshotId,
+        stripPrivileged: stripPrivileged,
+      );
   Future<UpdateStatusModel> getUpdateStatus() => security.getUpdateStatus();
   Future<SystemStabilityModel> getSystemStability() => security.getSystemStability();
 
@@ -234,6 +315,11 @@ class CommandClient {
   Future<void> sendKeyInput(String key, {String? deviceId}) => remoteInput.sendKeyInput(key, deviceId: deviceId);
   Future<void> sendTextInput(String text, {String? deviceId}) => remoteInput.sendTextInput(text, deviceId: deviceId);
 
+  // ---- Clipboard ----
+  Future<ClipboardPayload> getClipboardText() => clipboard.getClipboardText();
+  Future<ClipboardWriteResult> setClipboardText(String text, {bool openUrl = false}) =>
+      clipboard.setClipboardText(text, openUrl: openUrl);
+
   // ---- Pairing ----
   Future<PairingSession> createPairingSession() => pairing.createPairingSession();
   Future<PairingSessionStatus> getPairingSessionStatus(String sessionId) =>
@@ -244,4 +330,16 @@ class CommandClient {
     MirroredNotificationPayload payload,
   ) =>
       notifications.mirrorNotification(payload);
+  Future<NotificationMirrorStatus> getMirrorStatus() =>
+      notifications.getMirrorStatus();
+
+  // ---- Call Audio Policy ----
+  Future<CallStateEventResult> sendCallState(CallStateEventPayload payload) =>
+      callAudio.sendCallState(payload);
+  Future<CallAudioPolicyState> getCallAudioState() =>
+      callAudio.getCallAudioState();
+  Future<CallStateEventResult> resumeCallAudio() =>
+      callAudio.resumeCallAudio();
+  Future<CallStateEventResult> dismissCallAudio() =>
+      callAudio.dismissCallAudio();
 }

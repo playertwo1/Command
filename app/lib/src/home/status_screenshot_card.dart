@@ -32,19 +32,6 @@ class StatusScreenshotCard extends StatelessWidget {
     this.onSelectDisplay,
   });
 
-  DisplayInfo? get _activeDisplay {
-    if (displays.isEmpty) return null;
-    if (selectedDisplayId != null && selectedDisplayId!.isNotEmpty) {
-      for (final d in displays) {
-        if (d.id == selectedDisplayId) return d;
-      }
-    }
-    for (final d in displays) {
-      if (d.isPrimary) return d;
-    }
-    return displays.first;
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -93,66 +80,12 @@ class StatusScreenshotCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (displays.length > 1 && onSelectDisplay != null)
-                      PopupMenuButton<DisplayInfo>(
+                      DisplaySelectorMenu(
                         key: const Key('screenshot-display-selector'),
-                        tooltip: tr('Selecionar monitor'),
-                        onSelected: onSelectDisplay,
-                        itemBuilder: (context) => [
-                          for (final display in displays)
-                            PopupMenuItem<DisplayInfo>(
-                              value: display,
-                              child: Row(
-                                children: [
-                                  if (display.id == _activeDisplay?.id)
-                                    Icon(
-                                      Icons.check,
-                                      size: 16,
-                                      color: theme.colorScheme.primary,
-                                    )
-                                  else
-                                    const SizedBox(width: 16),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Text(
-                                      display.isPrimary
-                                          ? '${display.name} (${tr("Principal")}) · ${display.resolutionLabel}'
-                                          : '${display.name} · ${display.resolutionLabel}',
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.monitor,
-                                size: 14,
-                                color: theme.colorScheme.primary,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                _activeDisplay?.name ?? 'Monitor 1',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const Icon(Icons.arrow_drop_down, size: 14),
-                            ],
-                          ),
-                        ),
+                        displays: displays,
+                        selectedDisplayId: selectedDisplayId,
+                        onSelectDisplay: onSelectDisplay!,
+                        variant: DisplaySelectorVariant.labeledPill,
                       ),
                     if (lastScreenshot != null && !capturing)
                       IconButton(

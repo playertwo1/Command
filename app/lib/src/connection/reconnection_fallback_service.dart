@@ -35,7 +35,18 @@ class ReconnectionFallbackService {
     if (parts.length != 4) return false;
     final first = int.tryParse(parts[0]);
     final second = int.tryParse(parts[1]);
-    if (first == 100 && second != null && second >= 64 && second <= 127) {
+    final third = int.tryParse(parts[2]);
+    final fourth = int.tryParse(parts[3]);
+    if (first == 100 &&
+        second != null &&
+        second >= 64 &&
+        second <= 127 &&
+        third != null &&
+        third >= 0 &&
+        third <= 255 &&
+        fourth != null &&
+        fourth >= 0 &&
+        fourth <= 255) {
       return true;
     }
     return false;
@@ -70,13 +81,17 @@ class ReconnectionFallbackService {
       }
     }
 
-    // 2. LAN IP atual do perfil (se não for Tailscale)
-    if (!isTailscaleIp(pc.ip)) {
+    // 2. LAN IP configurado no perfil (ou pc.ip se não for Tailscale)
+    if (pc.lanIp != null && !isTailscaleIp(pc.lanIp!)) {
+      addCandidate(pc.lanIp);
+    } else if (!isTailscaleIp(pc.ip)) {
       addCandidate(pc.ip);
     }
 
-    // 3. Tailscale (se o IP atual for Tailscale ou se houver rota configurada)
-    if (isTailscaleIp(pc.ip)) {
+    // 3. Tailscale IP configurado no perfil (ou pc.ip se for Tailscale)
+    if (pc.tailscaleIp != null && isTailscaleIp(pc.tailscaleIp!)) {
+      addCandidate(pc.tailscaleIp);
+    } else if (isTailscaleIp(pc.ip)) {
       addCandidate(pc.ip);
     }
 

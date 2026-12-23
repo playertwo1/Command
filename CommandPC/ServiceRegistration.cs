@@ -1,7 +1,9 @@
 using Command.Actions;
 using Command.Actions.Providers;
+using Command.Hubs;
 using Command.Integrations;
 using Command.Services;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Command
@@ -37,6 +39,7 @@ namespace Command
             services.AddSingleton<IScreenStreamService, ScreenStreamService>();
             services.AddSingleton<IDestinationFolderStore>(DestinationFolderStore.Shared);
             services.AddSingleton<ITransferService, TransferService>();
+            services.AddSingleton<ISharePushService, SharePushService>();
             services.AddSingleton<IWindowsServiceMonitor, WindowsServiceMonitor>();
             services.AddSingleton<ITopProcessesService, TopProcessesService>();
             services.AddSingleton<IWebhookNotificationService, WebhookNotificationService>();
@@ -50,12 +53,28 @@ namespace Command
                 return power;
             });
             services.AddSingleton<ISecurityPolicyService, SecurityPolicyService>();
+            services.AddSingleton<LocalBackupCatalogService>();
+            services.AddSingleton<StagedRestoreCoordinator>();
+            services.AddHostedSingleton<BackupScheduleBackgroundService>();
             services.AddSingleton<IEncryptedBackupService, EncryptedBackupService>();
             services.AddSingleton<IUpdateVerificationService, UpdateVerificationService>();
             services.AddSingleton<ISystemStabilityMonitor, SystemStabilityMonitor>();
             services.AddSingleton<Lib.Input.IRemoteInputInjector, Lib.Input.WindowsRemoteInputInjector>();
             services.AddSingleton<IRemoteControlSessionService, RemoteControlSessionService>();
+            services.AddSingleton<ConnectedDeviceRegistry>(sp =>
+            {
+                var registry = ConnectedDeviceRegistry.Shared;
+                registry.AttachHubContext(sp.GetRequiredService<IHubContext<DeckHub>>());
+                return registry;
+            });
+            services.AddSingleton<IClipboardService, WindowsClipboardService>();
+            services.AddHostedService<ClipboardAutoSyncService>();
             services.AddSingleton<INotificationMirrorService>(NotificationMirrorService.Shared);
+            services.AddSingleton<ICallAudioMediaAdapter, DefaultCallAudioMediaAdapter>();
+            services.AddSingleton<ICallAudioOutputAdapter, DefaultCallAudioOutputAdapter>();
+            services.AddSingleton<ICallAudioBroadcaster, SignalRCallAudioBroadcaster>();
+            services.AddHostedSingleton<CallAudioPolicyService>();
+            services.AddSingleton<ICallAudioPolicyService>(sp => sp.GetRequiredService<CallAudioPolicyService>());
             services.AddSingleton<OperationIdempotencyStore>();
             services.AddSingleton<IsolatedCollectorRunner>();
             services.AddSingleton<NotebookTelemetryService>();
@@ -78,6 +97,7 @@ namespace Command
         public static IServiceCollection AddActionProviders(this IServiceCollection services)
         {
             services.AddSingleton<IActionProvider, HotkeyProvider>();
+            services.AddSingleton<IActionProvider, TypeTextProvider>();
             services.AddSingleton<IActionProvider, LaunchAppProvider>();
             services.AddSingleton<IActionProvider, ActivateWindowProvider>();
             services.AddSingleton<IActionProvider, MediaProvider>();

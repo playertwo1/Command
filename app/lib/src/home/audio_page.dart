@@ -40,102 +40,149 @@ class AudioPage extends StatelessWidget {
       body: Watch((context) {
         final outputs = controller.outputs.value;
         final inputs = controller.inputs.value;
+        final commandErr = controller.commandError.value;
         final mediaSessions = controller.mediaSessions.value;
         final activeSession = controller.selectedMediaSession;
+        final callAudioState = controller.callAudioState.value;
+        final isUpdatingCallAudio = controller.isUpdatingCallAudio.value;
 
-        return LayoutBuilder(
-          builder: (context, c) {
-            final wide = c.maxWidth > 600; // deitado/tablet
-            final nowPlaying = activeSession != null
-                ? _nowPlayingSection(
-                    context,
-                    mediaSessions.values.toList(),
-                    activeSession,
-                  )
-                : null;
+        return Column(
+          children: [
+            if (commandErr != null && commandErr.isNotEmpty)
+              StatusBanner(
+                key: const Key('audio_command_error_banner'),
+                tone: StatusBannerTone.error,
+                icon: Icons.error_outline,
+                iconSize: 18,
+                margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                borderRadius: 12,
+                liveRegion: true,
+                announcement: commandErr,
+                trailing: AccessibleIconButton(
+                  key: const Key('btn_dismiss_audio_command_error'),
+                  tooltip: tr('Fechar'),
+                  icon: const Icon(Icons.close, size: 18),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  onPressed: controller.clearCommandError,
+                ),
+                child: Text(
+                  commandErr,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final wide = c.maxWidth > 600; // deitado/tablet
+                  final callBanner =
+                      (callAudioState != null && callAudioState.active)
+                          ? _activeCallBanner(
+                              context,
+                              callAudioState,
+                              isUpdatingCallAudio,
+                            )
+                          : null;
+                  final nowPlaying = activeSession != null
+                      ? _nowPlayingSection(
+                          context,
+                          mediaSessions.values.toList(),
+                          activeSession,
+                        )
+                      : null;
 
-            if (wide) {
-              // Lado a lado, cada coluna com seu próprio scroll/refresh.
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (nowPlaying != null) nowPlaying,
-                  Expanded(
-                    child: Row(
+                  if (wide) {
+                    // Lado a lado, cada coluna com seu próprio scroll/refresh.
+                    return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (callBanner != null) callBanner,
+                        if (nowPlaying != null) nowPlaying,
                         Expanded(
-                          child: _labeled(
-                            'Saídas',
-                            Icons.volume_up,
-                            MixerList(
-                              devices: outputs,
-                              controller: controller,
-                              isInput: false,
-                              onRefresh: () async {
-                                await controller.fetchOutputs();
-                                await controller.fetchMediaSessions();
-                              },
-                            ),
-                          ),
-                        ),
-                        const VerticalDivider(width: 1),
-                        Expanded(
-                          child: _labeled(
-                            'Entradas',
-                            Icons.mic,
-                            MixerList(
-                              devices: inputs,
-                              controller: controller,
-                              isInput: true,
-                              onRefresh: () async {
-                                await controller.fetchInputs();
-                                await controller.fetchMediaSessions();
-                              },
-                            ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _labeled(
+                                  'Saídas',
+                                  Icons.volume_up,
+                                  MixerList(
+                                    devices: outputs,
+                                    controller: controller,
+                                    isInput: false,
+                                    onRefresh: () async {
+                                      await controller.fetchOutputs();
+                                      await controller.fetchMediaSessions();
+                                    },
+                                  ),
+                                ),
+                              ),
+                              const VerticalDivider(width: 1),
+                              Expanded(
+                                child: _labeled(
+                                  'Entradas',
+                                  Icons.mic,
+                                  MixerList(
+                                    devices: inputs,
+                                    controller: controller,
+                                    isInput: true,
+                                    onRefresh: () async {
+                                      await controller.fetchInputs();
+                                      await controller.fetchMediaSessions();
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                ],
-              );
-            }
+                    );
+                  }
 
-            // Em pé: scroll contínuo (Tocando agora, Saídas, depois Entradas).
-            return RefreshIndicator(
-              onRefresh: () async {
-                await controller.fetchMediaSessions();
-                await controller.fetchOutputs();
-                await controller.fetchInputs();
-              },
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 80),
-                children: [
-                  if (nowPlaying != null) nowPlaying,
-                  _header('Saídas', Icons.volume_up),
-                  if (outputs.isEmpty)
-                    _empty('Nenhuma saída encontrada.')
-                  else
-                    ...outputs.map((e) => MixerDeviceCard(
-                          item: e,
-                          controller: controller,
-                          isInput: false,
-                        )),
-                  const SizedBox(height: 8),
-                  _header('Entradas', Icons.mic),
-                  if (inputs.isEmpty)
-                    _empty('Nenhuma entrada encontrada.')
-                  else
-                    ...inputs.map((e) => MixerDeviceCard(
-                          item: e,
-                          controller: controller,
-                          isInput: true,
-                        )),
-                ],
+                  // Em pé: scroll contínuo (Tocando agora, Saídas, depois Entradas).
+                  return RefreshIndicator(
+                    onRefresh: () async {
+                      await controller.fetchMediaSessions();
+                      await controller.fetchOutputs();
+                      await controller.fetchInputs();
+                    },
+                    child: ListView(
+                      padding: const EdgeInsets.only(bottom: 80),
+                      children: [
+                        if (callBanner != null) callBanner,
+                        if (nowPlaying != null) nowPlaying,
+                        _header('Saídas', Icons.volume_up),
+                        if (outputs.isEmpty)
+                          _empty('Nenhuma saída encontrada.')
+                        else
+                          ...outputs.map((e) => MixerDeviceCard(
+                                item: e,
+                                controller: controller,
+                                isInput: false,
+                              )),
+                        const SizedBox(height: 8),
+                        _header('Entradas', Icons.mic),
+                        if (inputs.isEmpty)
+                          _empty('Nenhuma entrada encontrada.')
+                        else
+                          ...inputs.map((e) => MixerDeviceCard(
+                                item: e,
+                                controller: controller,
+                                isInput: true,
+                              )),
+                      ],
+                    ),
+                  );
+                },
               ),
-            );
-          },
+            ),
+          ],
         );
       }),
     );
@@ -247,6 +294,161 @@ class AudioPage extends StatelessWidget {
   }
 
   // Coluna com cabeçalho + lista que preenche (modo deitado).
+  Widget _activeCallBanner(
+    BuildContext context,
+    CallAudioPolicyState state,
+    bool isUpdating,
+  ) {
+    final theme = Theme.of(context);
+    final statusTheme = StatusTheme.of(context);
+
+    final title = tr('Áudio do PC pausado pela ligação');
+    final subtitle = _describeCallAudioSummary(state);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
+    final leadingIcon = Icon(
+      Icons.phone_in_talk_outlined,
+      color: statusTheme.warning,
+    );
+
+    final textColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: theme.colorScheme.onSecondaryContainer,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSecondaryContainer,
+          ),
+        ),
+      ],
+    );
+
+    final resumeButton = FilledButton.tonal(
+      key: const Key('btn_call_audio_resume_now'),
+      style: FilledButton.styleFrom(
+        backgroundColor: theme.colorScheme.primaryContainer,
+        foregroundColor: theme.colorScheme.onPrimaryContainer,
+      ),
+      onPressed: isUpdating ? null : controller.resumeCallAudio,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isUpdating) ...[
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                key: Key('call_audio_banner_loading'),
+                strokeWidth: 2,
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Flexible(child: Text(tr('Retomar agora'))),
+        ],
+      ),
+    );
+
+    final dismissButton = IconButton(
+      key: const Key('btn_call_audio_dismiss'),
+      icon: const Icon(Icons.close, size: 20),
+      color: theme.colorScheme.onSecondaryContainer,
+      tooltip: tr('Dispensar aviso'),
+      onPressed: isUpdating ? null : controller.dismissCallAudio,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackActions = constraints.maxWidth < 480 || textScale > 1.15;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: AccessibleStatusRegion(
+            key: const Key('active_call_audio_banner'),
+            announcement: '$title. $subtitle',
+            child: Card(
+              color: theme.colorScheme.secondaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+                child: stackActions
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: leadingIcon,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(child: textColumn),
+                              dismissButton,
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: resumeButton,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          leadingIcon,
+                          const SizedBox(width: 12),
+                          Expanded(child: textColumn),
+                          const SizedBox(width: 8),
+                          resumeButton,
+                          dismissButton,
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _describeCallAudioSummary(CallAudioPolicyState state) {
+    if (state.pausedMediaCount > 0 && state.mutedOutputCount > 0) {
+      return tr(
+        '{media} mídia(s) pausada(s) e {outputs} saída(s) mutada(s).',
+        {
+          'media': state.pausedMediaCount.toString(),
+          'outputs': state.mutedOutputCount.toString(),
+        },
+      );
+    }
+    if (state.pausedMediaCount > 0) {
+      return tr(
+        '{media} mídia(s) pausada(s) durante a ligação.',
+        {'media': state.pausedMediaCount.toString()},
+      );
+    }
+    if (state.mutedOutputCount > 0) {
+      return tr(
+        '{outputs} saída(s) de áudio mutada(s) durante a ligação.',
+        {'outputs': state.mutedOutputCount.toString()},
+      );
+    }
+    return tr('O áudio será restaurado automaticamente ao encerrar a ligação.');
+  }
+
   Widget _labeled(String title, IconData icon, Widget list) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -260,22 +462,18 @@ class AudioPage extends StatelessWidget {
   Widget _header(String title, IconData icon) {
     return Builder(builder: (context) {
       final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-      return Padding(
+      return AccessibleSectionHeader.section(
+        title: tr(title),
+        headingLevel: 2,
+        uppercase: true,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: muted),
-            const SizedBox(width: 8),
-            Text(
-              tr(title).toUpperCase(),
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: muted,
-                fontSize: 12,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ],
+        leading: Icon(icon, size: 18, color: muted),
+        leadingSpacing: 8,
+        titleStyle: TextStyle(
+          fontWeight: FontWeight.bold,
+          color: muted,
+          fontSize: 12,
+          letterSpacing: 0.5,
         ),
       );
     });

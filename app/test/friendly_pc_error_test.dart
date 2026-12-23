@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:command/src/home/friendly_pc_error.dart';
 import 'package:dio/dio.dart';
-import 'package:command/src/home/status_page.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 
 void main() {
   final req = RequestOptions(path: '/api/v1/services');
@@ -14,6 +18,52 @@ void main() {
         DioException(requestOptions: req, type: DioExceptionType.connectionError));
     expect(msg, contains('O PC não respondeu'));
     expect(msg, isNot(contains('DioException')));
+  });
+
+  test('SocketException, TimeoutException e http.ClientException viram orientação de rede', () {
+    for (final error in [
+      const SocketException('Connection refused'),
+      TimeoutException('Request timed out'),
+      http.ClientException('Connection closed before full header was received'),
+    ]) {
+      final msg = friendlyPcError(error);
+      expect(msg, contains('O PC não respondeu'));
+      expect(msg, isNot(contains('SocketException')));
+      expect(msg, isNot(contains('TimeoutException')));
+      expect(msg, isNot(contains('ClientException')));
+      expect(isTlsCertificateMismatchError(error), isFalse);
+    }
+  });
+
+  test('TlsException e HandshakeException orientam re-pareamento via QR', () {
+    for (final error in [
+      const TlsException('CERTIFICATE_VERIFY_FAILED'),
+      const HandshakeException('Handshake error in client'),
+      DioException(
+        requestOptions: req,
+        type: DioExceptionType.badCertificate,
+      ),
+      DioException(
+        requestOptions: req,
+        type: DioExceptionType.connectionError,
+        error: const HandshakeException('CERTIFICATE_VERIFY_FAILED'),
+      ),
+      DioException(
+        requestOptions: req,
+        type: DioExceptionType.unknown,
+        error: const TlsException('Pin mismatch'),
+      ),
+      http.ClientException(
+        'HandshakeException: Handshake error in client (CERTIFICATE_VERIFY_FAILED)',
+      ),
+    ]) {
+      expect(isTlsCertificateMismatchError(error), isTrue);
+      final msg = friendlyPcError(error);
+      expect(msg, contains('certificado TLS'));
+      expect(msg, contains('QR'));
+      expect(msg, isNot(contains('O PC não respondeu')));
+      expect(msg, isNot(contains('Algo deu errado')));
+    }
   });
 
   test('401 pede novo pareamento', () {

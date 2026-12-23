@@ -58,7 +58,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   late final KeyboardInputQueue _keyboardQueue;
   bool _switchingPc = false;
   Future<void>? _sessionStart;
-  bool _streamEnabled = true;
+  bool _streamEnabled;
   String? _heldMouseButton;
   Timer? _rateLimitSnackBarTimer;
   bool _disposed = false;
@@ -76,6 +76,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     VoidCallback? onInputBlocked,
     Future<List<SavedPc>> Function()? loadPcs,
     Future<SavedPc?> Function()? loadCurrentPc,
+    bool initialStreamEnabled = true,
     this.rateLimitFeedbackCooldown = defaultRateLimitFeedbackCooldown,
     Duration pointerQueueMinDispatchInterval = PointerInputQueue.defaultMinDispatchInterval,
     Duration keyboardQueueMinDispatchInterval = KeyboardInputQueue.defaultMinDispatchInterval,
@@ -87,7 +88,8 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
         _onFeedback = onFeedback,
         _onInputBlocked = onInputBlocked,
         _loadPcs = loadPcs ?? PcStore.load,
-        _loadCurrentPc = loadCurrentPc ?? PcStore.current {
+        _loadCurrentPc = loadCurrentPc ?? PcStore.current,
+        _streamEnabled = initialStreamEnabled {
     _pointerQueue = PointerInputQueue(
       onSendMove: _dispatchMouseMove,
       onSendScroll: _dispatchMouseScroll,
@@ -107,18 +109,8 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   List<SavedPc> get availablePcs => List<SavedPc>.unmodifiable(_availablePcs);
   List<DisplayInfo> get displays => List<DisplayInfo>.unmodifiable(_displays);
   String? get selectedDisplayId => _selectedDisplayId;
-  DisplayInfo? get activeDisplay {
-    if (_displays.isEmpty) return null;
-    if (_selectedDisplayId != null) {
-      for (final d in _displays) {
-        if (d.id == _selectedDisplayId) return d;
-      }
-    }
-    for (final d in _displays) {
-      if (d.isPrimary) return d;
-    }
-    return _displays.first;
-  }
+  DisplayInfo? get activeDisplay =>
+      DisplayInfo.resolveActive(_displays, _selectedDisplayId);
   RemoteInputStatus get status => _status;
   String? get statusMessage => _statusMessage;
   bool get streamEnabled => _streamEnabled;
@@ -179,11 +171,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
         _selectedDisplayId = null;
       }
       if (_selectedDisplayId == null && _displays.isNotEmpty) {
-        final primary = _displays.firstWhere(
-          (d) => d.isPrimary,
-          orElse: () => _displays.first,
-        );
-        _selectedDisplayId = primary.id;
+        _selectedDisplayId = DisplayInfo.resolveActive(_displays, null)?.id;
       }
       _streamController.setDisplays(_displays);
       _streamController.setDisplayId(_selectedDisplayId);

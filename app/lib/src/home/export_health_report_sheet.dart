@@ -1,6 +1,8 @@
+import 'dart:async';
+
 import 'package:command/core/core.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../connection/connection_event_log.dart';
@@ -19,6 +21,10 @@ Future<void> showExportHealthReportSheet({
   required int? jitterMs,
   List<ConnectionCheckResult>? connectionChecks,
   List<ConnectionEventEntry>? connectionEvents,
+  CommandClient? client,
+  PcNetworkDiagnosticsReport? initialPcNetworkDiagnostics,
+  PcServerLogsResponse? initialPcServerLogs,
+  Duration fetchTimeout = const Duration(seconds: 3),
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -32,6 +38,10 @@ Future<void> showExportHealthReportSheet({
       jitterMs: jitterMs,
       connectionChecks: connectionChecks,
       connectionEvents: connectionEvents,
+      client: client,
+      initialPcNetworkDiagnostics: initialPcNetworkDiagnostics,
+      initialPcServerLogs: initialPcServerLogs,
+      fetchTimeout: fetchTimeout,
     ),
   );
 }
@@ -45,6 +55,10 @@ class ExportHealthReportSheet extends StatefulWidget {
   final int? jitterMs;
   final List<ConnectionCheckResult>? connectionChecks;
   final List<ConnectionEventEntry>? connectionEvents;
+  final CommandClient? client;
+  final PcNetworkDiagnosticsReport? initialPcNetworkDiagnostics;
+  final PcServerLogsResponse? initialPcServerLogs;
+  final Duration fetchTimeout;
 
   const ExportHealthReportSheet({
     super.key,
@@ -55,6 +69,10 @@ class ExportHealthReportSheet extends StatefulWidget {
     required this.jitterMs,
     this.connectionChecks,
     this.connectionEvents,
+    this.client,
+    this.initialPcNetworkDiagnostics,
+    this.initialPcServerLogs,
+    this.fetchTimeout = const Duration(seconds: 3),
   });
 
   @override
@@ -65,6 +83,96 @@ class ExportHealthReportSheet extends StatefulWidget {
 class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
   bool _isMarkdown = true;
   bool _sanitize = true;
+  bool _includePcServerLogs = true;
+  bool _loadingPcDiagnostics = false;
+  PcNetworkDiagnosticsReport? _pcNetworkDiagnostics;
+  bool _pcNetworkFromCache = false;
+  PcServerLogsResponse? _pcServerLogs;
+  String? _pcDiagnosticsUnavailableReason;
+
+  @override
+  void initState() {
+    super.initState();
+    final cachedNetwork = ConnectionEventLog.instance.lastPcNetworkDiagnostics;
+    if (widget.initialPcNetworkDiagnostics != null) {
+      _pcNetworkDiagnostics = widget.initialPcNetworkDiagnostics;
+      _pcNetworkFromCache = false;
+    } else if (cachedNetwork != null) {
+      _pcNetworkDiagnostics = cachedNetwork;
+      _pcNetworkFromCache = true;
+    }
+    _pcServerLogs = widget.initialPcServerLogs;
+
+    final resolvedClient = _resolveClient();
+    if (resolvedClient != null &&
+        (widget.initialPcNetworkDiagnostics == null ||
+            widget.initialPcServerLogs == null)) {
+      _loadPcDiagnostics(resolvedClient);
+    }
+  }
+
+  CommandClient? _resolveClient() {
+    if (widget.client != null) return widget.client;
+    try {
+      return Injector.get<CommandClient>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadPcDiagnostics(CommandClient client) async {
+    setState(() => _loadingPcDiagnostics = true);
+
+    PcNetworkDiagnosticsReport? fetchedNetwork;
+    PcServerLogsResponse? fetchedLogs;
+    var networkFailed = false;
+    var logsFailed = false;
+
+    final timeout = widget.fetchTimeout;
+
+    await Future.wait([
+      if (widget.initialPcNetworkDiagnostics == null)
+        client
+            .getNetworkDiagnostics(timeout: timeout)
+            .timeout(timeout)
+            .then((value) {
+          fetchedNetwork = value;
+        }).catchError((Object _) {
+          networkFailed = true;
+        }),
+      if (widget.initialPcServerLogs == null)
+        client
+            .getServerLogs(limit: 200, sanitize: true, timeout: timeout)
+            .timeout(timeout)
+            .then((value) {
+          fetchedLogs = value;
+        }).catchError((Object _) {
+          logsFailed = true;
+        }),
+    ]);
+
+    if (!mounted) return;
+
+    setState(() {
+      _loadingPcDiagnostics = false;
+      if (fetchedNetwork != null) {
+        _pcNetworkDiagnostics = fetchedNetwork;
+        _pcNetworkFromCache = false;
+        ConnectionEventLog.instance.recordPcNetworkDiagnostics(fetchedNetwork);
+      }
+      if (fetchedLogs != null) {
+        _pcServerLogs = fetchedLogs;
+      }
+      if ((networkFailed || logsFailed) &&
+          fetchedNetwork == null &&
+          fetchedLogs == null) {
+        _pcDiagnosticsUnavailableReason =
+            tr('Bridge inacessível ou tempo esgotado');
+      } else {
+        _pcDiagnosticsUnavailableReason = null;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +189,11 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
           widget.connectionChecks ?? ConnectionEventLog.instance.lastChecks,
       connectionEvents:
           widget.connectionEvents ?? ConnectionEventLog.instance.entries,
+      pcNetworkDiagnostics: _pcNetworkDiagnostics,
+      pcNetworkDiagnosticsFromCache: _pcNetworkFromCache,
+      pcServerLogs: _pcServerLogs,
+      includePcServerLogs: _includePcServerLogs,
+      pcDiagnosticsUnavailableReason: _pcDiagnosticsUnavailableReason,
     );
     final reportText = _isMarkdown
         ? HealthReportGenerator.generateMarkdown(input)
@@ -174,7 +287,58 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                 setState(() => _sanitize = val);
               },
             ),
-            const SizedBox(height: 8),
+            SwitchListTile(
+              key: const ValueKey('include_pc_server_logs_switch'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                tr('Incluir logs do servidor (PC)'),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                tr('Anexa o tail sanitizado de Command.log ao relatório'),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              value: _includePcServerLogs,
+              activeThumbColor: theme.colorScheme.primary,
+              onChanged: (val) {
+                setState(() => _includePcServerLogs = val);
+              },
+            ),
+            if (_loadingPcDiagnostics)
+              Padding(
+                key: const ValueKey('pc_diagnostics_loading_indicator'),
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tr('Coletando diagnóstico e logs do PC…'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 4),
             Expanded(
               child: Container(
                 padding: const EdgeInsets.all(12),

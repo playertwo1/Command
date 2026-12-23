@@ -16,6 +16,7 @@ const Map<String, String> enScreens = {
   'Zoom/Navegação ativo': 'Zoom/Pan on',
   'Qualidade': 'Quality',
   'Toque: Clique esquerdo | Toque longo: Direito': 'Tap: Left click | Long press: Right click',
+  'Redefinir zoom para 100%': 'Reset zoom to 100%',
   'Nunca nesta sessão': 'Never this session',
   'Visto': 'Seen',
   'Online': 'Online',
@@ -127,6 +128,9 @@ const Map<String, String> enScreens = {
   'Por Memória (RAM)': 'By Memory (RAM)',
   'Por CPU': 'By CPU',
   'Erro ao carregar processos:': 'Failed to load processes:',
+  'Encontrando este dispositivo': 'Finding this device',
+  'O PC acionou o alarme deste celular.': 'Your PC is ringing this phone.',
+  'Parar alarme': 'Stop alarm',
   'Nenhum processo retornado pelo PC.': 'The PC returned no processes.',
   'Alternado com sucesso para "{name}".': 'Switched to "{name}".',
   'Computadores Pareados': 'Paired Computers',
@@ -245,6 +249,8 @@ const Map<String, String> enScreens = {
   'Perfil de destino': 'Target profile',
   'Nenhuma posição disponível neste perfil.': 'No free position in this profile.',
   'Posição de destino': 'Target position',
+  'Carregando grade do PC…': 'Loading PC grid…',
+  'Não foi possível carregar a grade do PC.': 'Could not load the PC grid.',
   'Ocultar rótulo': 'Hide label',
   'automático': 'automatic',
   'Tamanho automático': 'Automatic size',
@@ -279,10 +285,13 @@ const Map<String, String> enScreens = {
   'Teclas F1-F12': 'F1-F12 Keys',
   'Clique Esquerdo': 'Left Click',
   'Arrastando': 'Dragging',
+  'Travar arraste': 'Lock drag',
+  'Soltar arraste': 'Release drag lock',
   'Arraste travado': 'Drag locked',
   'Arraste travado. Toque para soltar o botão esquerdo': 'Drag locked. Tap to release left mouse button',
   'Clique do Meio': 'Middle Click',
   'Alternar Teclado': 'Toggle Keyboard',
+  'Falha ao enviar entrada de teclado': 'Failed to send keyboard input',
   'Clique Direito': 'Right Click',
   'Digite o texto para enviar ao PC...': 'Type text to send to the PC...',
   'Digite aqui — enviado em tempo real ao PC...': 'Type here — sent live to the PC...',
@@ -304,6 +313,11 @@ const Map<String, String> enScreens = {
   'Padrão': 'Default',
   'Cancelar envio': 'Cancel upload',
   '{name} baixado com sucesso!': '{name} downloaded!',
+  'Salvar arquivo': 'Save file',
+  'Enviar arquivos': 'Upload files',
+  '{name} enviado com sucesso!': '{name} uploaded!',
+  '{count} arquivos enviados com sucesso!': '{count} files uploaded!',
+  'Erro no envio: {error}': 'Upload error: {error}',
   'Gerenciador de Arquivos': 'File Manager',
   'Alterar Raiz': 'Change Root',
   'Pastas de Saída (outbound)': 'Outbound Folders',
@@ -437,8 +451,11 @@ const Map<String, String> enScreens = {
   'Bridge não configurada.': 'Bridge is not configured.',
   'Falha ao iniciar sessão de controle remoto.': 'Could not start the remote control session.',
   'Erro': 'Error',
+  'Bloqueado': 'Locked',
+  'Em uso': 'In use',
+  'Mais opções': 'More options',
   'Sessão do Windows bloqueada ou sem display ativo. Desbloqueie o PC localmente para habilitar o controle.': 'Windows session is locked or has no active display. Unlock the PC locally to enable control.',
-  'Dispositivo com permissão somente leitura (ViewerOnly). Controle remoto não permitido.': 'This device is read-only (ViewerOnly). Remote control is not allowed.',
+  'Dispositivo com permissão somente leitura. Controle remoto não permitido.': 'This device is read-only. Remote control is not allowed.',
   'Outro dispositivo já está controlando esta sessão.': 'Another device is already controlling this session.',
   'Ocorreu um erro na sessão remota.': 'An error occurred in the remote session.',
   'Pausar vídeo': 'Pause video',
@@ -532,6 +549,33 @@ const Map<String, String> enScreens = {
   'Gerar Envelope Criptografado': 'Generate Encrypted Envelope',
   'Progresso confirmado pelo Windows': 'Progress confirmed by Windows',
   'Envio cancelado.': 'Upload cancelled.',
+  'O texto excede o limite de 64 KiB.': 'Text exceeds the 64 KiB limit.',
+  'Apenas links http e https podem ser abertos no PC.': 'Only http and https links can be opened on the PC.',
+  'Permissão expirada. Confira o pareamento com o PC.': 'Permission expired. Check your PC pairing.',
+  'Não foi possível enviar o texto para o PC. Confira a conexão.': 'Could not send text to the PC. Check your connection.',
+  'Compartilhar Link com o PC': 'Share Link with PC',
+  'Compartilhar Texto com o PC': 'Share Text with PC',
+  'Destino: {pc}': 'Target: {pc}',
+  '{chars} caracteres': '{chars} characters',
+  'Link aberto no navegador do PC e copiado para a área de transferência!': 'Link opened in the PC browser and copied to the clipboard!',
+  'Texto copiado para a área de transferência do PC!': 'Text copied to the PC clipboard!',
+  'Abrir no PC': 'Open on PC',
+  'Copiar para a área de transferência do PC': 'Copy to PC clipboard',
+  'Pareie um PC e compartilhe o texto novamente.': 'Pair a PC and share the text again.',
+  'Área de Transferência': 'Clipboard',
+  'Sincronização automática do PC': 'Automatic PC clipboard sync',
+  'Copia textos do PC automaticamente (senhas e textos > 64 KiB são ignorados)':
+      'Automatically copies PC text to this phone (passwords and text > 64 KiB are skipped)',
+  'Envie ou traga texto sob demanda (até 64 KiB)': 'Send or pull text on demand (up to 64 KiB)',
+  'Enviar área de transferência': 'Send clipboard',
+  'Trazer do PC': 'Pull PC clipboard',
+  'Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.': 'No PC paired. Pair a PC to sync the clipboard.',
+  'A área de transferência deste dispositivo está vazia.': 'This device clipboard is empty.',
+  'Área de transferência enviada para o PC ({chars} caracteres).': 'Clipboard sent to PC ({chars} characters).',
+  'A área de transferência do PC não contém texto.': 'The PC clipboard has no text.',
+  'Texto do PC copiado: "{preview}"': 'Copied from PC: "{preview}"',
+  'A área de transferência do PC excede o limite de 64 KiB.': 'The PC clipboard exceeds the 64 KiB limit.',
+  'Não foi possível ler a área de transferência do PC. Confira a conexão.': 'Could not read the PC clipboard. Check your connection.',
   'Transferência concluída': 'Transfer completed',
   '"{fileName}" enviado para {pcName} ({destination}).': '"{fileName}" sent to {pcName} ({destination}).',
   'Nenhum PC pareado para executar a rotina.': 'No paired PC to run the routine.',
@@ -687,6 +731,8 @@ const Map<String, String> enScreens = {
       'No saved or discovered PC IP to test /api/ping.',
   'Pareie o PC pelo QR Code na bandeja do Windows ou informe o IP manualmente em Configurações.':
       'Pair the PC using the QR Code in the Windows tray or enter the IP manually in Settings.',
+  'Abra Configurações e pareie o PC pelo QR Code exibido na bandeja do Windows.':
+      'Open Settings and pair the PC using the QR Code shown in the Windows tray.',
   'Verificando porta HTTPS {port}…': 'Checking HTTPS port {port}…',
   'Sem endereço do PC para verificar a porta HTTPS 4788.':
       'No PC address available to check HTTPS port 4788.',
@@ -705,6 +751,8 @@ const Map<String, String> enScreens = {
       'No saved PC IP to compare subnets.',
   'Escaneie o QR Code na bandeja do Windows ou digite o IP do PC em Configurações.':
       'Scan the QR Code in the Windows tray or enter the PC IP in Settings.',
+  'Abra Configurações e escaneie o QR Code exibido na bandeja do Windows para parear o PC.':
+      'Open Settings and scan the QR Code shown in the Windows tray to pair the PC.',
   'O IP salvo pertence à rede Tailscale (CGNAT 100.64.x.x); comparação de sub-rede LAN não se aplica.':
       'The saved IP belongs to the Tailscale network (CGNAT 100.64.x.x); LAN subnet comparison does not apply.',
   'Não foi possível comparar a sub-rede sem o IP Wi-Fi local.':
@@ -739,6 +787,8 @@ const Map<String, String> enScreens = {
       'Could not connect to the /api/ping endpoint.',
   'Confirme o IP do PC em Configurações e verifique se o Command Bridge está aberto.':
       'Confirm the PC IP in Settings and verify that Command Bridge is running.',
+  'Verifique se o Command Bridge está aberto no PC e refaça o pareamento pelo QR Code em Configurações.':
+      'Check that Command Bridge is open on the PC and pair again using the QR Code in Settings.',
   'Porta HTTPS {port} acessível ({ms} ms).':
       'HTTPS port {port} reachable ({ms} ms).',
   'Conexão recusada na porta HTTPS {port}.':
@@ -955,6 +1005,38 @@ const Map<String, String> enScreens = {
   'Por Processador (CPU)': 'By Processor (CPU)',
   'Relatório gerado pelo Command Mobile v0.2.0 · 100% IA-Independente':
       'Report generated by Command Mobile v0.2.0 · 100% AI-Independent',
+  'Diagnóstico de Rede do PC (Bridge)': 'PC Network Diagnostics (Bridge)',
+  'em cache da última verificação': 'cached from last check',
+  'Status geral:': 'Overall status:',
+  'Firewall do Windows:': 'Windows Firewall:',
+  'Todas as regras presentes': 'All rules present',
+  'Regras ausentes': 'Missing rules',
+  'Listeners da Bridge': 'Bridge Listeners',
+  'Protocolo': 'Protocol',
+  'Detalhes': 'Details',
+  'Regras do Firewall do Windows': 'Windows Firewall Rules',
+  'Regra': 'Rule',
+  'Verificações da Bridge': 'Bridge Checks',
+  'Diagnóstico de rede do PC indisponível ({reason}).':
+      'PC network diagnostics unavailable ({reason}).',
+  'Diagnóstico de rede do PC indisponível (Bridge offline ou versão anterior).':
+      'PC network diagnostics unavailable (Bridge offline or older version).',
+  'Logs Recentes do Servidor (PC)': 'Recent Server Logs (PC)',
+  'Logs do servidor omitidos pelo usuário.':
+      'Server logs omitted by user.',
+  'Origem:': 'Source:',
+  'truncado': 'truncated',
+  'Nenhuma entrada de log registrada.': 'No log entries recorded.',
+  'Logs do servidor indisponíveis ({reason}).':
+      'Server logs unavailable ({reason}).',
+  'Logs do servidor indisponíveis (Bridge offline ou versão anterior).':
+      'Server logs unavailable (Bridge offline or older version).',
+  'Incluir logs do servidor (PC)': 'Include PC server logs',
+  'Anexa o tail sanitizado de Command.log ao relatório':
+      'Appends the sanitized Command.log tail to the report',
+  'Coletando diagnóstico e logs do PC…':
+      'Fetching PC diagnostics and logs…',
+  'Bridge inacessível ou tempo esgotado': 'Bridge unreachable or timed out',
 
   // Wake-on-LAN: diagnósticos, validação e verificação
   'Endereço MAC inválido (deve conter 6 octetos hexadecimais): "{mac}"':
@@ -1019,6 +1101,105 @@ const Map<String, String> enScreens = {
       '{targetName} is responding again on the paired connection.',
   'Pedido enviado para {targetName}, mas sem confirmação após {maxAttempts} verificações. Enviar o pacote não garante que o PC acordou.':
       'Request sent to {targetName}, with no confirmation after {maxAttempts} checks. Sending the packet does not guarantee the PC woke up.',
+  'Controles rápidos': 'Quick controls',
+  'Tela e arquivos': 'Screen and files',
+  'Automação': 'Automation',
+
+  // Modo Apresentador
+  'Apresentador': 'Presenter',
+  'Modo Apresentador': 'Presenter Mode',
+  'Abrir Modo Apresentador': 'Open Presenter Mode',
+  'Cronômetro da apresentação': 'Presentation timer',
+  'Iniciar cronômetro': 'Start timer',
+  'Pausar cronômetro': 'Pause timer',
+  'Zerar cronômetro': 'Reset timer',
+  'Iniciar do início': 'Start from beginning',
+  'Slide atual': 'Current slide',
+  'Tela preta': 'Blank screen',
+  'Encerrar': 'End slideshow',
+  'Segure para apontar': 'Hold to point',
+  'Segure para apontar ou ative para alternar': 'Hold to point or activate to toggle',
+  'Ative novamente para parar de apontar': 'Activate again to stop pointing',
+  'Segure ou toque para apontar': 'Hold or tap to point',
+  'Pronto': 'Ready',
+  'Apontando…': 'Pointing…',
+  'Ponteiro': 'Pointer',
+  'Slide anterior': 'Previous slide',
+  'Próximo slide': 'Next slide',
+  'Próximo': 'Next',
+  'Botões de volume navegam os slides': 'Volume keys navigate slides',
+  'Opções do apresentador': 'Presenter options',
+  'Fechar opções do apresentador': 'Close presenter options',
+  'Ponteiro por movimento (giroscópio)': 'Motion pointer (gyroscope)',
+  'Permite apontar movendo o celular. Desative para usar apenas os botões direcionais.':
+      'Lets you point by moving your phone. Turn off to use directional buttons only.',
+  'Desative para usar as teclas de volume no volume do sistema e do TalkBack.':
+      'Turn off to use hardware volume keys for system and TalkBack volume.',
+  'Mostrar controle direcional do ponteiro': 'Show directional pointer pad',
+  'Ocultar controle direcional do ponteiro': 'Hide directional pointer pad',
+  'Mover ponteiro': 'Move pointer',
+  'Mover ponteiro para cima': 'Move pointer up',
+  'Mover ponteiro para baixo': 'Move pointer down',
+  'Mover ponteiro para a esquerda': 'Move pointer left',
+  'Mover ponteiro para a direita': 'Move pointer right',
+
+  // Card de Entrada Remota (Trackpad & Teclado Remoto)
+  'Trackpad & Teclado Remoto': 'Trackpad & Remote Keyboard',
+  'Alvo: {pc}': 'Target: {pc}',
+  'Controle o cursor do mouse, cliques esquerdo/direito, atalhos do teclado e envio de texto sem fios com proteção contra bloqueio.':
+      'Control the mouse cursor, left/right clicks, keyboard shortcuts, and wireless text input with lock protection.',
+  'Abrir Trackpad': 'Open Trackpad',
+
+  // Share Push (PC -> Celular)
+  'Arquivo recebido de {host}': 'File received from {host}',
+  'Link recebido de {host}': 'Link received from {host}',
+  'Abrir': 'Open',
+  'Copiar': 'Copy',
+  'Notificação de compartilhamento inválida.': 'Invalid share notification.',
+  'Este envio expirou ou não está mais disponível.': 'This share expired or is no longer available.',
+  'Tipo de compartilhamento não suportado.': 'Unsupported share type.',
+  'Link bloqueado: apenas URLs http e https são permitidas.': 'Link blocked: only http and https URLs are allowed.',
+  'Link copiado para a área de transferência.': 'Link copied to clipboard.',
+  'Não foi possível abrir o link no navegador.': 'Could not open the link in the browser.',
+  'Link aberto no navegador.': 'Link opened in browser.',
+  'Dados do arquivo recebido estão incompletos.': 'Received file payload is incomplete.',
+  'Falha na verificação SHA-256 do arquivo baixado.': 'SHA-256 verification failed for the downloaded file.',
+  'Arquivo recebido do PC: {name}': 'File received from PC: {name}',
+  '{name} baixado e verificado com sucesso.': '{name} downloaded and verified successfully.',
+  'Não foi possível baixar o arquivo do PC. O link pode ter expirado.': 'Could not download the file from the PC. The link may have expired.',
+  'Enviar para o celular': 'Send to phone',
+  'Link': 'Link',
+  'Link (URL)': 'Link (URL)',
+  'Arquivo local': 'Local file',
+  'Endereço (http ou https)': 'Address (http or https)',
+  'Caminho local do arquivo no PC': 'Local file path on PC',
+  'Para arquivos fora das pastas compartilhadas.': 'For files outside shared folders.',
+  'Informar caminho manualmente': 'Enter a file path manually',
+  'Pasta de saída': 'Shared Outbound',
+  'Pasta de entrada': 'Shared Inbound',
+  'Esta pasta está vazia.': 'This folder is empty.',
+  'Não foi possível listar esta pasta.': 'Could not load this folder.',
+  'Tentar novamente': 'Try again',
+  'Remover arquivo selecionado': 'Remove selected file',
+  'Todos os celulares conectados': 'All connected phones',
+  'Conectado': 'Connected',
+  'Nenhum celular pareado ainda. Pareie um celular pelo QR code para enviar links e arquivos.':
+      'No phones paired yet. Pair a phone via QR code to send links and files.',
+  'Disponível quando aberto localmente neste PC. Arquivos ficam disponíveis por 10 minutos.':
+      'Available when opened locally on this PC. Files stay available for 10 minutes.',
+  'Enviar agora': 'Send now',
+  'Informe uma URL válida iniciada com http:// ou https://.': 'Enter a valid URL starting with http:// or https://.',
+  'Selecione um arquivo ou informe o caminho completo no PC.': 'Select a file or enter its full path on this PC.',
+  'Informe o caminho completo de um arquivo neste PC.': 'Enter the full path of a file on this PC.',
+  'Arquivo "{name}" enviado para o celular (disponível por 10 min).': 'File "{name}" sent to phone (available for 10 min).',
+  'Arquivo "{name}" enviado para o celular (válido por 10 min).': 'File "{name}" sent to phone (valid for 10 min).',
+  'Link enviado para o celular.': 'Link sent to phone.',
+  'Não foi possível enviar para o celular.': 'Could not send to phone.',
+  'O envio para o celular só pode ser iniciado localmente neste PC.': 'Send to phone can only be started locally on this PC.',
+  'Abrir links recebidos automaticamente': 'Auto-open received links',
+  'Abre no navegador do celular assim que um link for enviado pelo PC':
+      'Opens in your phone browser as soon as a link is sent from the PC',
+
 
   // Multi-monitor display switcher
   'Selecionar monitor': 'Select display',
@@ -1050,4 +1231,74 @@ const Map<String, String> enScreens = {
   'Somente leitura': 'Viewer only',
   'Revogar um dispositivo invalida sua credencial e encerra sua sessão ativa sem desconectar outros aparelhos pareados.':
       'Revoking a device invalidates its credential and ends its active session without disconnecting other paired devices.',
+
+  // Backups locais, prévia de restauração e reversão
+  'Locais': 'Local',
+  'Confirmar restauração?': 'Confirm restore?',
+  'Um ponto de segurança automático será salvo no PC antes de aplicar estas alterações.':
+      'An automatic safety snapshot will be saved on the PC before applying these changes.',
+  'Perfis: {added} novo(s), {replaced} substituído(s)':
+      'Profiles: {added} new, {replaced} replaced',
+  'Rotinas: {added} nova(s), {replaced} substituída(s)':
+      'Routines: {added} new, {replaced} replaced',
+  'Permissões: {added} nova(s), {replaced} atualizada(s)':
+      'Permissions: {added} new, {replaced} updated',
+  'Perfis que serão substituídos:': 'Profiles to be replaced:',
+  '{n} botão(ões) privilegiado(s) exigirão confirmação segura ou uso no PC.':
+      '{n} privileged button(s) will require safe confirmation or PC usage.',
+  'Prévia: {added} perfil(is) novo(s), {replaced} substituído(s).':
+      'Preview: {added} new profile(s), {replaced} replaced.',
+  'Reverter': 'Rollback',
+  'Reverter restauração': 'Rollback restore',
+  'Configuração revertida para o ponto de segurança.':
+      'Configuration rolled back to the safety snapshot.',
+  'Falha ao reverter para o ponto de segurança.':
+      'Failed to roll back to the safety snapshot.',
+  'Configurações de backup local salvas.':
+      'Local backup settings saved.',
+  'Backup local criado com sucesso.': 'Local backup created successfully.',
+  'Não foi possível pré-visualizar o snapshot.':
+      'Could not preview the snapshot.',
+  'Restaurar backup local?': 'Restore local backup?',
+  'Snapshot restaurado com sucesso.': 'Snapshot restored successfully.',
+  'Falha ao restaurar snapshot.': 'Failed to restore snapshot.',
+  'Agendado': 'Scheduled',
+  'Inicialização': 'Startup',
+  'Segurança': 'Safety',
+  'Manual': 'Manual',
+  'Agende backups automáticos no PC, controle quantos snapshots manter e reverta restaurações com segurança.':
+      'Schedule automatic backups on the PC, control how many snapshots to keep, and safely roll back restores.',
+  'Agendamento e retenção': 'Schedule and retention',
+  'Desativado': 'Disabled',
+  'Diário': 'Daily',
+  'Semanal': 'Weekly',
+  'Manter últimos snapshots: {n}': 'Keep latest snapshots: {n}',
+  'Diminuir retenção': 'Decrease retention',
+  'Aumentar retenção': 'Increase retention',
+  'Backup ao iniciar o PC': 'Backup on PC startup',
+  'Salvar agenda': 'Save schedule',
+  'Backup agora': 'Backup now',
+  'Último ponto de segurança disponível': 'Latest safety snapshot available',
+  'Histórico de snapshots ({n})': 'Snapshot history ({n})',
+  'Nenhum backup local salvo ainda.': 'No local backups saved yet.',
+  '{p} perfis · {r} rotinas · {d} permissões':
+      '{p} profiles · {r} routines · {d} permissions',
+  'Desafixar snapshot': 'Unpin snapshot',
+  'Fixar snapshot': 'Pin snapshot',
+  'Excluir snapshot': 'Delete snapshot',
+
+  // Configurações do trackpad
+  'Configurações do trackpad': 'Trackpad settings',
+  'Sensibilidade do cursor': 'Pointer sensitivity',
+  'Velocidade da rolagem': 'Scroll speed',
+  'Inverter direção da rolagem': 'Invert scroll direction',
+  'Inverte o sentido da rolagem com dois dedos (rolagem natural)':
+      'Reverses two-finger scroll direction (natural scrolling)',
+
+  // Reachability & inline Wake-on-LAN
+  'Verificando': 'Checking',
+  'Acordar': 'Wake',
+  'Acordar (WoL)': 'Wake (WoL)',
+  'Acordando...': 'Waking...',
+  'Configurar WoL': 'Configure WoL',
 };

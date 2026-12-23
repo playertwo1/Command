@@ -1,5 +1,9 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:command/core/core.dart';
@@ -10,6 +14,8 @@ class RemoteFileManagerPage extends StatefulWidget {
   final String initialRootId;
   final String? deviceId;
   final String? targetPcName;
+  final Future<String?> Function(String fileName, Uint8List bytes)? saveFile;
+  final Future<List<PlatformFile>> Function()? pickFiles;
 
   const RemoteFileManagerPage({
     super.key,
@@ -17,6 +23,8 @@ class RemoteFileManagerPage extends StatefulWidget {
     this.initialRootId = 'outbound',
     this.deviceId,
     this.targetPcName,
+    this.saveFile,
+    this.pickFiles,
   });
 
   @override
@@ -24,19 +32,56 @@ class RemoteFileManagerPage extends StatefulWidget {
 }
 
 class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
+  static const int _resumableThresholdBytes = 4 * 1024 * 1024;
+
   late String _rootId;
   String _currentPath = '';
   List<DirectoryBrowseItem> _items = [];
+  List<DestinationFolder> _destinations = [];
   bool _isLoading = false;
+  bool _isUploading = false;
   String? _errorMessage;
   final Set<String> _downloadingPaths = {};
-  final Map<String, Uint8List> _downloadedFiles = {};
+  final Map<String, String> _savedFilePaths = {};
 
   @override
   void initState() {
     super.initState();
     _rootId = widget.initialRootId;
+    _loadDestinations();
     _fetchDirectory();
+  }
+
+  bool get _canUpload => _rootId.toLowerCase() != 'outbound';
+
+  String get _rootLabel {
+    for (final d in _destinations) {
+      if (d.id == _rootId) return d.name;
+    }
+    return _rootId;
+  }
+
+  String _fileKey(DirectoryBrowseItem item) => '$_rootId::${item.relativePath}';
+
+  static IconData _destinationIconFor(String icon) => switch (icon) {
+        'tv' => Icons.tv,
+        'movie' => Icons.movie,
+        'doc' => Icons.description,
+        'music' => Icons.music_note,
+        'image' => Icons.image,
+        _ => Icons.folder_outlined,
+      };
+
+  Future<void> _loadDestinations() async {
+    try {
+      final list = await widget.client.listDestinations();
+      if (!mounted) return;
+      setState(() {
+        _destinations = list;
+      });
+    } catch (_) {
+      // PCs antigos sem /api/transfers/destinations mantêm apenas outbound/inbound.
+    }
   }
 
   Future<void> _fetchDirectory() async {
@@ -97,16 +142,68 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     _fetchDirectory();
   }
 
+  String _writeLocalTempFile(String fileName, Uint8List bytes) {
+    final safeName = fileName.replaceAll(RegExp(r'[/\\:*?"<>|]'), '_');
+    final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}command_downloads');
+    if (!dir.existsSync()) {
+      dir.createSync(recursive: true);
+    }
+    final target = File('${dir.path}${Platform.pathSeparator}$safeName');
+    target.writeAsBytesSync(bytes, flush: true);
+    return target.path;
+  }
+
+  Future<String?> _defaultSaveFile(String fileName, Uint8List bytes) async {
+    if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) {
+      return _writeLocalTempFile(fileName, bytes);
+    }
+    try {
+      final savedPath = await FilePicker.saveFile(
+        dialogTitle: tr('Salvar arquivo'),
+        fileName: fileName,
+        bytes: bytes,
+      );
+      if (savedPath == null) return null;
+
+      if (!kIsWeb && !savedPath.startsWith('content://')) {
+        final file = File(savedPath);
+        if (!await file.exists() || await file.length() == 0) {
+          await file.writeAsBytes(bytes, flush: true);
+        }
+        return savedPath;
+      }
+
+      if (!kIsWeb) {
+        return _writeLocalTempFile(fileName, bytes);
+      }
+      return savedPath;
+    } on MissingPluginException {
+      return _writeLocalTempFile(fileName, bytes);
+    } on UnimplementedError {
+      return _writeLocalTempFile(fileName, bytes);
+    }
+  }
+
+  Future<List<PlatformFile>> _defaultPickFiles() async {
+    final result = await FilePicker.pickFiles(
+      allowMultiple: true,
+      withData: true,
+    );
+    return result?.files ?? const [];
+  }
+
   Future<void> _downloadFile(DirectoryBrowseItem item) async {
-    if (_downloadingPaths.contains(item.relativePath)) return;
+    final key = _fileKey(item);
+    if (_downloadingPaths.contains(key)) return;
 
     setState(() {
-      _downloadingPaths.add(item.relativePath);
+      _downloadingPaths.add(key);
     });
 
     try {
       final downloadData = await widget.client.downloadNestedFile(
         item.relativePath,
+        rootId: _rootId,
         deviceId: widget.deviceId,
       );
 
@@ -117,10 +214,21 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         throw Exception(tr('Inconsistência de integridade SHA-256 no arquivo baixado.'));
       }
 
+      final saveFn = widget.saveFile ?? _defaultSaveFile;
+      final savedPath = await saveFn(item.name, downloadData.bytes);
+      if (savedPath == null) {
+        if (mounted) {
+          setState(() {
+            _downloadingPaths.remove(key);
+          });
+        }
+        return;
+      }
+
       if (mounted) {
         setState(() {
-          _downloadedFiles[item.relativePath] = downloadData.bytes;
-          _downloadingPaths.remove(item.relativePath);
+          _savedFilePaths[key] = savedPath;
+          _downloadingPaths.remove(key);
         });
 
         final colors = CommandColors.of(context);
@@ -137,7 +245,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _downloadingPaths.remove(item.relativePath);
+          _downloadingPaths.remove(key);
         });
         final colors = CommandColors.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -154,19 +262,101 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   }
 
   Future<void> _shareFile(DirectoryBrowseItem item) async {
-    final bytes = _downloadedFiles[item.relativePath];
-    if (bytes == null) return;
+    final savedPath = _savedFilePaths[_fileKey(item)];
+    if (savedPath == null) return;
 
     await SharePlus.instance.share(ShareParams(
       files: [
-        XFile.fromData(
-          bytes,
+        XFile(
+          savedPath,
           name: item.name,
         ),
       ],
       fileNameOverrides: [item.name],
       subject: tr('Arquivo baixado do PC: {name}', {'name': item.name}),
     ));
+  }
+
+  Future<void> _uploadFiles() async {
+    if (!_canUpload || _isUploading) return;
+
+    setState(() {
+      _isUploading = true;
+    });
+
+    try {
+      final pickFn = widget.pickFiles ?? _defaultPickFiles;
+      final pickedFiles = await pickFn();
+      if (pickedFiles.isEmpty) {
+        if (mounted) setState(() => _isUploading = false);
+        return;
+      }
+
+      int uploadedCount = 0;
+      String? lastUploadedName;
+      for (final picked in pickedFiles) {
+        Uint8List? bytes = picked.bytes;
+        if (bytes == null && picked.path != null) {
+          bytes = await File(picked.path!).readAsBytes();
+        }
+        if (bytes == null) continue;
+
+        final expectedSha = sha256.convert(bytes).toString().toLowerCase();
+        if (bytes.length > _resumableThresholdBytes) {
+          await widget.client.uploadFileResumable(
+            fileName: picked.name,
+            bytes: bytes,
+            expectedSha256: expectedSha,
+            rootId: _rootId,
+            deviceId: widget.deviceId,
+          );
+        } else {
+          await widget.client.uploadInboundFile(
+            fileName: picked.name,
+            bytes: bytes,
+            expectedSha256: expectedSha,
+            rootId: _rootId,
+            deviceId: widget.deviceId,
+          );
+        }
+        uploadedCount++;
+        lastUploadedName = picked.name;
+      }
+
+      if (mounted) {
+        setState(() => _isUploading = false);
+        if (uploadedCount > 0) {
+          final colors = CommandColors.of(context);
+          final message = uploadedCount == 1
+              ? tr('{name} enviado com sucesso!', {'name': lastUploadedName ?? ''})
+              : tr('{count} arquivos enviados com sucesso!', {'count': '$uploadedCount'});
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                message,
+                style: TextStyle(color: colors.onSuccess),
+              ),
+              backgroundColor: colors.success,
+            ),
+          );
+          await _fetchDirectory();
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isUploading = false);
+        final colors = CommandColors.of(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('Erro no envio: {error}', {'error': friendlyPcError(e)}),
+              style: TextStyle(color: colors.onDanger),
+            ),
+            backgroundColor: colors.danger,
+          ),
+        );
+      }
+    }
   }
 
   IconData _getFileIcon(String ext) {
@@ -199,7 +389,8 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     final scheme = theme.colorScheme;
     final colors = CommandColors.of(context);
     final crumbs = _currentPath.isEmpty ? <String>[] : _currentPath.split('/');
-    final location = '$_rootId${_currentPath.isNotEmpty ? '/$_currentPath' : ''}';
+    final rootLabel = _rootLabel;
+    final location = '$rootLabel${_currentPath.isNotEmpty ? '/$_currentPath' : ''}';
 
     return Scaffold(
       appBar: AppBar(
@@ -208,17 +399,41 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           children: [
             Text(
               tr('Gerenciador de Arquivos'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             Text(
               widget.targetPcName == null
                   ? location
                   : '${widget.targetPcName} · $location',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12, color: colors.muted),
             ),
           ],
         ),
         actions: [
+          if (_canUpload)
+            _isUploading
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Center(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ),
+                  )
+                : IconButton(
+                    icon: const Icon(Icons.upload_file_outlined),
+                    tooltip: tr('Enviar arquivos'),
+                    onPressed: _uploadFiles,
+                  ),
           PopupMenuButton<String>(
             tooltip: tr('Alterar Raiz'),
             icon: const Icon(Icons.folder_shared_outlined),
@@ -231,14 +446,31 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
               _fetchDirectory();
             },
             itemBuilder: (_) => [
-              PopupMenuItem(
+              PopupMenuItem<String>(
                 value: 'outbound',
                 child: Text(tr('Pastas de Saída (outbound)')),
               ),
-              PopupMenuItem(
+              PopupMenuItem<String>(
                 value: 'inbound',
                 child: Text(tr('Pastas de Entrada (inbound)')),
               ),
+              if (_destinations.isNotEmpty) const PopupMenuDivider(),
+              for (final destination in _destinations)
+                PopupMenuItem<String>(
+                  value: destination.id,
+                  child: Row(
+                    children: [
+                      Icon(_destinationIconFor(destination.icon), size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          destination.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
           IconButton(
@@ -256,71 +488,84 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
             alignment: Alignment.centerLeft,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.2),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_currentPath.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.arrow_upward, size: 20),
-                      tooltip: tr('Subir Nível'),
-                      onPressed: _navigateUp,
-                    ),
-                  AccessibleSurface(
-                    key: const ValueKey('breadcrumb_root'),
-                    minWidth: 24,
-                    minHeight: 32,
-                    borderRadius: BorderRadius.circular(6),
-                    semanticLabel: '${tr('Pasta')}: $_rootId',
-                    excludeSemantics: true,
-                    onTap: () => _navigateToCrumbIndex(-1),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 4,
-                      ),
-                      child: Text(
-                        _rootId,
-                        style: TextStyle(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (_currentPath.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.arrow_upward, size: 20),
+                    tooltip: tr('Subir Nível'),
+                    onPressed: _navigateUp,
                   ),
-                  for (int i = 0; i < crumbs.length; i++) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Text('/', style: TextStyle(color: colors.muted)),
-                    ),
-                    AccessibleSurface(
-                      key: ValueKey('breadcrumb_crumb_$i'),
-                      minWidth: 24,
-                      minHeight: 32,
-                      borderRadius: BorderRadius.circular(6),
-                      semanticLabel: '${tr('Pasta')}: ${crumbs[i]}',
-                      excludeSemantics: true,
-                      onTap: () => _navigateToCrumbIndex(i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          crumbs[i],
-                          style: TextStyle(
-                            color: i == crumbs.length - 1 ? colors.foreground : scheme.primary,
-                            fontWeight: i == crumbs.length - 1 ? FontWeight.bold : FontWeight.normal,
-                            fontSize: 13,
+                Expanded(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    runSpacing: 4,
+                    children: [
+                      AccessibleSurface(
+                        key: const ValueKey('breadcrumb_root'),
+                        minWidth: 24,
+                        minHeight: 32,
+                        borderRadius: BorderRadius.circular(6),
+                        semanticLabel: '${tr('Pasta')}: $rootLabel',
+                        excludeSemantics: true,
+                        onTap: () => _navigateToCrumbIndex(-1),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            rootLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ],
-              ),
+                      for (int i = 0; i < crumbs.length; i++) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Text('/', style: TextStyle(color: colors.muted)),
+                        ),
+                        AccessibleSurface(
+                          key: ValueKey('breadcrumb_crumb_$i'),
+                          minWidth: 24,
+                          minHeight: 32,
+                          borderRadius: BorderRadius.circular(6),
+                          semanticLabel: '${tr('Pasta')}: ${crumbs[i]}',
+                          excludeSemantics: true,
+                          onTap: () => _navigateToCrumbIndex(i),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              crumbs[i],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: i == crumbs.length - 1
+                                    ? colors.foreground
+                                    : scheme.primary,
+                                fontWeight: i == crumbs.length - 1
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
 
@@ -370,8 +615,9 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                             separatorBuilder: (_, __) => const Divider(height: 1, indent: 64),
                             itemBuilder: (context, index) {
                               final item = _items[index];
-                              final isDownloaded = _downloadedFiles.containsKey(item.relativePath);
-                              final isDownloading = _downloadingPaths.contains(item.relativePath);
+                              final fileKey = _fileKey(item);
+                              final isDownloaded = _savedFilePaths.containsKey(fileKey);
+                              final isDownloading = _downloadingPaths.contains(fileKey);
 
                               if (item.isDirectory) {
                                 return ListTile(
@@ -408,35 +654,33 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                                   '${item.formattedSize} · ${item.modifiedAtUtc.toLocal().toString().substring(0, 16)}',
                                   style: TextStyle(fontSize: 12, color: colors.muted),
                                 ),
-                                trailing: _rootId == 'outbound'
-                                    ? Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (isDownloading)
-                                            SizedBox(
-                                              width: 24,
-                                              height: 24,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: scheme.primary,
-                                              ),
-                                            )
-                                          else if (isDownloaded) ...[
-                                            IconButton(
-                                              icon: Icon(Icons.share_outlined, color: scheme.primary),
-                                              tooltip: tr('Compartilhar'),
-                                              onPressed: () => _shareFile(item),
-                                            ),
-                                            Icon(Icons.check_circle, color: colors.success, size: 20),
-                                          ] else
-                                            IconButton(
-                                              icon: const Icon(Icons.download_outlined),
-                                              tooltip: tr('Baixar'),
-                                              onPressed: () => _downloadFile(item),
-                                            ),
-                                        ],
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (isDownloading)
+                                      SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: scheme.primary,
+                                        ),
                                       )
-                                    : null,
+                                    else if (isDownloaded) ...[
+                                      IconButton(
+                                        icon: Icon(Icons.share_outlined, color: scheme.primary),
+                                        tooltip: tr('Compartilhar'),
+                                        onPressed: () => _shareFile(item),
+                                      ),
+                                      Icon(Icons.check_circle, color: colors.success, size: 20),
+                                    ] else
+                                      IconButton(
+                                        icon: const Icon(Icons.download_outlined),
+                                        tooltip: tr('Baixar'),
+                                        onPressed: () => _downloadFile(item),
+                                      ),
+                                  ],
+                                ),
                               );
                             },
                           ),

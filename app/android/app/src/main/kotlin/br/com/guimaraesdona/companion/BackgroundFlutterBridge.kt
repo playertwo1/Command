@@ -21,6 +21,7 @@ object BackgroundFlutterBridge {
     private const val ENTRYPOINT_FUNCTION = "commandBackgroundEntryPoint"
     private const val TIMEOUT_MS = 20_000L
     private const val NOTIFICATION_TIMEOUT_MS = 6_000L
+    private const val CALL_STATE_TIMEOUT_MS = 6_000L
     private const val MAX_NOTIFICATION_AGE_MS = 30_000L
     private const val MAX_PENDING_NOTIFICATIONS = 5
 
@@ -53,6 +54,8 @@ object BackgroundFlutterBridge {
         context: Context,
         action: String,
         routineId: String? = null,
+        profileId: String? = null,
+        buttonId: String? = null,
         showToast: Boolean = false,
         suppressForegroundNotification: Boolean = false,
         onComplete: (ActionResult) -> Unit = {},
@@ -64,6 +67,12 @@ object BackgroundFlutterBridge {
         )
         if (!routineId.isNullOrBlank()) {
             args["routineId"] = routineId
+        }
+        if (!profileId.isNullOrBlank()) {
+            args["profileId"] = profileId
+        }
+        if (!buttonId.isNullOrBlank()) {
+            args["buttonId"] = buttonId
         }
         mainHandler.post {
             queue.addLast(
@@ -109,6 +118,34 @@ object BackgroundFlutterBridge {
                     args = payload,
                     timeoutMs = NOTIFICATION_TIMEOUT_MS,
                     postTimeMs = postTimeMs,
+                ) { _ -> },
+            )
+            ensureEngine(appContext)
+            if (dartReady && !running) {
+                drainNext(appContext)
+            }
+        }
+    }
+
+    /**
+     * Encaminha uma transição de estado de ligação (`ringing`, `offhook`, `idle`) para o PC
+     * em segundo plano via motor headless Flutter. Substitui eventos pendentes antigos para
+     * garantir que o estado mais recente (como `idle`) nunca fique preso atrás de um antigo.
+     */
+    fun forwardCallState(
+        context: Context,
+        payload: Map<String, Any>,
+    ) {
+        val appContext = context.applicationContext
+        val eventTimeMs = (payload["eventTimeMs"] as? Number)?.toLong() ?: System.currentTimeMillis()
+        mainHandler.post {
+            queue.removeAll { it.method == "callStateChanged" }
+            queue.addLast(
+                QueuedAction(
+                    method = "callStateChanged",
+                    args = payload,
+                    timeoutMs = CALL_STATE_TIMEOUT_MS,
+                    postTimeMs = eventTimeMs,
                 ) { _ -> },
             )
             ensureEngine(appContext)

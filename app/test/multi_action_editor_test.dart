@@ -5,6 +5,7 @@ import 'package:command/src/services/signalr_service.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
+import 'package:command/src/stream_deck/actions/action_type_picker_dialog.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
 import 'package:command/src/stream_deck/actions/editors/multi_action_editor.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -170,12 +171,17 @@ void main() {
         ));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+        await tester.tap(find.byKey(ActionPicker.typePickerKey).first);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(ActionTypePickerDialog.searchFieldKey),
+          'Multi',
+        );
         await tester.pumpAndSettle();
         expect(find.text('Multi-ação'), findsWidgets);
 
-        // Close dropdown
-        await tester.tap(find.text('Nenhuma').last);
+        // Close picker
+        await tester.tap(find.text(tr('Fechar')));
         await tester.pumpAndSettle();
       }
 
@@ -192,7 +198,12 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+      await tester.tap(find.byKey(ActionPicker.typePickerKey).first);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(ActionTypePickerDialog.searchFieldKey),
+        'Multi',
+      );
       await tester.pumpAndSettle();
       expect(find.text('Multi-ação'), findsNothing);
     });

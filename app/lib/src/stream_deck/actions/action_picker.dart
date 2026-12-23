@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:command/core/core.dart';
 import 'package:command/src/stream_deck/actions/action_catalog.dart';
 import 'package:command/src/stream_deck/actions/action_schema.dart';
+import 'package:command/src/stream_deck/actions/action_type_picker_dialog.dart';
 import 'package:command/src/stream_deck/actions/editors/action_editor.dart';
 import 'package:command/src/stream_deck/actions/editors/hotkey_action_editor.dart';
 import 'package:command/src/stream_deck/actions/schema_action_form.dart';
@@ -32,6 +33,9 @@ class ActionPicker extends StatefulWidget {
   /// Tipos ocultos do seletor (ex.: `{'multi'}` dentro do editor de passos).
   final Set<String> excludeTypes;
 
+  /// Chave estável do campo que abre o seletor pesquisável de ação.
+  static const typePickerKey = Key('action_type_picker_trigger');
+
   const ActionPicker({
     super.key,
     required this.initial,
@@ -51,6 +55,7 @@ class ActionPicker extends StatefulWidget {
   /// ação dos botões que já os têm — o botão continua funcionando.
   static const privilegedTypes = {
     'hotkey',
+    'type_text',
     'launch_app',
     'launchapp',
     'activatewindow',
@@ -172,59 +177,74 @@ class _ActionPickerState extends State<ActionPicker> {
     });
   }
 
-  /// Seletor de tipo agrupado por categoria.
+  Future<void> _openTypePicker(BuildContext context) async {
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (_) => ActionTypePickerDialog(
+        schemas: _available,
+        currentType: _type,
+        title: widget.label ?? tr('Escolher ação'),
+      ),
+    );
+    if (!mounted || picked == null) return;
+    _selectType(picked);
+  }
+
+  /// Seletor de tipo que abre o diálogo pesquisável agrupado por categoria.
   Widget _typePicker(BuildContext context) {
     final schemas = _available;
-    final categories = <String, List<ActionSchema>>{};
+    ActionSchema? currentSchema;
     for (final s in schemas) {
-      categories.putIfAbsent(s.category, () => []).add(s);
+      if (s.type == _type) {
+        currentSchema = s;
+        break;
+      }
     }
-    final known = schemas.any((s) => s.type == _type);
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
 
-    final items = <DropdownMenuItem<String>>[
-      DropdownMenuItem(value: 'none', child: Text(tr('Nenhuma'))),
-      for (final entry in categories.entries) ...[
-        DropdownMenuItem<String>(
-          enabled: false,
-          value: '__${entry.key}',
-          child: Text(entry.key.toUpperCase(),
-              style: TextStyle(
-                  fontSize: 12,
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w600,
-                  color: muted)),
-        ),
-        for (final s in entry.value)
-          DropdownMenuItem(
-            value: s.type,
-            child: Row(
-              children: [
-                Icon(s.iconData, size: 18),
-                const SizedBox(width: 10),
-                Expanded(child: Text(s.title, overflow: TextOverflow.ellipsis)),
-              ],
-            ),
+    final Widget valueChild;
+    final String valueLabel;
+    if (_type == 'none') {
+      valueLabel = tr('Nenhuma');
+      valueChild = Text(valueLabel, overflow: TextOverflow.ellipsis);
+    } else if (currentSchema != null) {
+      valueLabel = currentSchema.title;
+      valueChild = Row(
+        children: [
+          Icon(currentSchema.iconData, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(currentSchema.title, overflow: TextOverflow.ellipsis),
           ),
-      ],
+        ],
+      );
+    } else {
       // Tipo que este PC não anuncia (botão de uma versão mais nova/antiga).
-      if (!known && _type != 'none')
-        DropdownMenuItem(value: _type, child: Text(tr('{type} (desconhecido)', {'type': _type}))),
-    ];
+      valueLabel = tr('{type} (desconhecido)', {'type': _type});
+      valueChild = Text(
+        valueLabel,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
 
-    return DropdownButtonFormField<String>(
-      initialValue: _type,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: widget.label ?? tr('Ação'),
-        border: const OutlineInputBorder(),
+    final fieldLabel = widget.label ?? tr('Ação');
+
+    return AccessibleSurface(
+      key: ActionPicker.typePickerKey,
+      enableInkSplash: true,
+      excludeSemantics: true,
+      minHeight: 48,
+      borderRadius: BorderRadius.circular(4),
+      semanticLabel: '$fieldLabel: $valueLabel',
+      onTap: _locked ? null : () => _openTypePicker(context),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: fieldLabel,
+          border: const OutlineInputBorder(),
+          enabled: !_locked,
+          suffixIcon: const Icon(Icons.arrow_drop_down),
+        ),
+        child: valueChild,
       ),
-      items: items,
-      onChanged: _locked
-          ? null
-          : (val) {
-              if (val != null && !val.startsWith('__')) _selectType(val);
-            },
     );
   }
 
@@ -272,6 +292,10 @@ class _ActionPickerState extends State<ActionPicker> {
     switch (a.type) {
       case 'hotkey':
         summary = tr('Atalho: {keys}', {'keys': a.parameters['keys'] ?? ''});
+      case 'type_text':
+        final raw = (a.parameters['text'] ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+        final preview = raw.length > 40 ? '${raw.substring(0, 40)}…' : raw;
+        summary = tr('Digitar texto: {text}', {'text': preview});
       case 'launch_app':
       case 'launchApp':
         summary = tr('Abre: {path}', {'path': a.parameters['path'] ?? ''});

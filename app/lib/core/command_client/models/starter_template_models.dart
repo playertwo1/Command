@@ -118,6 +118,7 @@ class BackupImportResult {
   final int convertedButtons;
   final int strippedPrivileged;
   final List<SkippedImportItem> skippedActions;
+  final String? safetySnapshotId;
 
   const BackupImportResult({
     required this.imported,
@@ -125,10 +126,12 @@ class BackupImportResult {
     this.convertedButtons = 0,
     this.strippedPrivileged = 0,
     this.skippedActions = const [],
+    this.safetySnapshotId,
   });
 
   factory BackupImportResult.fromJson(Map<String, dynamic> json) {
     final rawSkipped = json['skippedActions'] as List? ?? const [];
+    final rawSafetyId = json['safetySnapshotId'] ?? json['SafetySnapshotId'];
     return BackupImportResult(
       imported: (json['imported'] as num?)?.toInt() ?? 0,
       format: json['format'] as String? ?? 'command',
@@ -138,6 +141,10 @@ class BackupImportResult {
           .whereType<Map>()
           .map((m) => SkippedImportItem.fromJson(Map<String, dynamic>.from(m)))
           .toList(),
+      safetySnapshotId:
+          rawSafetyId != null && rawSafetyId.toString().trim().isNotEmpty
+              ? rawSafetyId.toString().trim()
+              : null,
     );
   }
 }

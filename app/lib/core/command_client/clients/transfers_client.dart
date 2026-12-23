@@ -40,15 +40,17 @@ class TransfersClient {
     return DirectoryBrowseResult.fromJson(response.data as Map<String, dynamic>);
   }
 
-  /// Baixa um arquivo localizado em subpastas de 'outbound'.
+  /// Baixa um arquivo localizado em subpastas de uma raiz autorizada ('outbound', 'inbound' ou pasta de destino).
   Future<FileDownloadData> downloadNestedFile(
     String relativePath, {
+    String rootId = 'outbound',
     String? deviceId,
     int? offset,
     int? length,
   }) async {
+    final encodedRoot = Uri.encodeComponent(rootId);
     final response = await _transport.dio.get<List<int>>(
-      '/api/transfers/outbound/download',
+      '/api/transfers/$encodedRoot/download',
       queryParameters: {
         'path': relativePath,
         if (offset != null) 'offset': offset,
@@ -99,6 +101,55 @@ class TransfersClient {
     final sha256 = response.headers.value('X-Checksum-Sha256') ?? '';
     return FileDownloadData(
       fileName: fileName,
+      bytes: Uint8List.fromList(response.data!),
+      checksumSha256: sha256,
+    );
+  }
+
+  /// Envia um arquivo local do PC ou uma URL http/https para o celular via SignalR (somente loopback).
+  Future<SharePushPayload> pushShareToPhone({
+    required String kind,
+    String? filePath,
+    String? rootId,
+    String? relativePath,
+    String? url,
+    String? deviceId,
+  }) async {
+    final response = await _transport.dio.post(
+      '/api/transfers/push',
+      data: {
+        'kind': kind,
+        if (filePath != null && filePath.trim().isNotEmpty) 'filePath': filePath.trim(),
+        if (rootId != null && rootId.trim().isNotEmpty) 'rootId': rootId.trim(),
+        if (relativePath != null && relativePath.trim().isNotEmpty) 'relativePath': relativePath.trim(),
+        if (url != null && url.trim().isNotEmpty) 'url': url.trim(),
+        if (deviceId != null && deviceId.trim().isNotEmpty) 'deviceId': deviceId.trim(),
+      },
+    );
+    return SharePushPayload.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  /// Baixa um arquivo enviado via PC-to-phone share push usando token assinado de uso único.
+  Future<FileDownloadData> downloadPushedFile(
+    String token, {
+    String? fileName,
+    String? deviceId,
+  }) async {
+    final encodedToken = Uri.encodeComponent(token);
+    final response = await _transport.dio.get<List<int>>(
+      '/api/transfers/push/$encodedToken',
+      options: _transport.deviceOptions(
+        deviceId,
+        responseType: ResponseType.bytes,
+      ),
+    );
+    final sha256 = response.headers.value('X-Checksum-Sha256') ?? '';
+    final resolvedName =
+        (fileName != null && fileName.trim().isNotEmpty) ? fileName.trim() : 'file';
+    return FileDownloadData(
+      fileName: resolvedName,
       bytes: Uint8List.fromList(response.data!),
       checksumSha256: sha256,
     );

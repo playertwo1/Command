@@ -222,3 +222,79 @@ class ResumableUploadStatus {
   }
 }
 
+class SharePushPayload {
+  final String pushId;
+  final String kind;
+  final String? fileName;
+  final int? sizeBytes;
+  final String? sha256;
+  final String? token;
+  final String? url;
+  final String senderHost;
+  final DateTime? expiresAtUtc;
+
+  const SharePushPayload({
+    required this.pushId,
+    required this.kind,
+    this.fileName,
+    this.sizeBytes,
+    this.sha256,
+    this.token,
+    this.url,
+    this.senderHost = '',
+    this.expiresAtUtc,
+  });
+
+  bool get isFile => kind == 'file';
+  bool get isUrl => kind == 'url';
+
+  bool get hasValidHttpUrl {
+    final raw = url?.trim();
+    if (raw == null || raw.isEmpty) return false;
+    final uri = Uri.tryParse(raw);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return false;
+    final scheme = uri.scheme.toLowerCase();
+    return scheme == 'http' || scheme == 'https';
+  }
+
+  String get formattedSize {
+    final bytes = sizeBytes ?? 0;
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  factory SharePushPayload.fromJson(Map<String, dynamic> json) {
+    final rawKind = (json['kind'] ?? json['Kind'] ?? '').toString().trim().toLowerCase();
+    final rawExpires = json['expiresAtUtc'] ?? json['ExpiresAtUtc'];
+    return SharePushPayload(
+      pushId: (json['pushId'] ?? json['PushId'] ?? '').toString().trim(),
+      kind: rawKind,
+      fileName: (json['fileName'] ?? json['FileName'])?.toString(),
+      sizeBytes: (json['sizeBytes'] ?? json['SizeBytes']) is num
+          ? ((json['sizeBytes'] ?? json['SizeBytes']) as num).toInt()
+          : null,
+      sha256: (json['sha256'] ?? json['Sha256'])?.toString(),
+      token: (json['token'] ?? json['Token'])?.toString(),
+      url: (json['url'] ?? json['Url'])?.toString(),
+      senderHost: (json['senderHost'] ?? json['SenderHost'] ?? '').toString().trim(),
+      expiresAtUtc: rawExpires != null
+          ? DateTime.tryParse(rawExpires.toString())?.toUtc()
+          : null,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'pushId': pushId,
+        'kind': kind,
+        if (fileName != null) 'fileName': fileName,
+        if (sizeBytes != null) 'sizeBytes': sizeBytes,
+        if (sha256 != null) 'sha256': sha256,
+        if (token != null) 'token': token,
+        if (url != null) 'url': url,
+        'senderHost': senderHost,
+        if (expiresAtUtc != null) 'expiresAtUtc': expiresAtUtc!.toIso8601String(),
+      };
+}
+
+

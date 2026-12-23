@@ -6,6 +6,7 @@ import '../command_http_transport.dart';
 import '../models/action_schema_models.dart';
 import '../models/deck_action.dart';
 import '../models/deck_profile.dart';
+import '../models/security_update_models.dart';
 import '../models/starter_template_models.dart';
 
 class StreamDeckClient {
@@ -107,6 +108,18 @@ class StreamDeckClient {
     return response.data ?? const [];
   }
 
+  /// Pré-visualiza as alterações de um arquivo .command, .droiddeck ou .streamDeckProfile sem mutar perfis.
+  Future<BackupRestorePreviewModel> previewBackupImport(List<int> bytes) async {
+    final response = await _transport.dio.post(
+      '/api/backup/preview',
+      data: Uint8List.fromList(bytes),
+      options: Options(contentType: 'application/octet-stream'),
+    );
+    return BackupRestorePreviewModel.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
   /// Restaura backup .command, .droiddeck legado ou perfil Elgato .streamDeckProfile.
   /// Devolve o relatório completo da importação; lança [PrivilegedImportBlockedException]
   /// quando o servidor remoto bloqueia ações privilegiadas e oferece importação segura.
@@ -194,7 +207,7 @@ class StreamDeckClient {
   }
 
   /// Grade física do deck persistida no PC ({rows, columns}).
-  Future<Map<String, int>?> getLayout() async {
+  Future<Map<String, int>> getLayout() async {
     try {
       final r = await _transport.dio.get('/api/StreamDeck/layout');
       final m = (r.data as Map);
@@ -204,7 +217,7 @@ class StreamDeckClient {
       };
     } catch (e) {
       _transport.logWarning('getLayout', e);
-      return null;
+      rethrow;
     }
   }
 

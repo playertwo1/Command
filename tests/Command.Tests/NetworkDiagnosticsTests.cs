@@ -74,6 +74,55 @@ namespace Command.Tests
             Assert.Equal("N/A", NetworkInfo.MaskIp(null));
         }
 
+        [Theory]
+        [InlineData("100.64.0.1", true)]
+        [InlineData("100.100.25.10", true)]
+        [InlineData("100.127.255.254", true)]
+        [InlineData("100.63.255.255", false)]
+        [InlineData("100.128.0.1", false)]
+        [InlineData("192.168.1.42", false)]
+        [InlineData("10.0.0.5", false)]
+        [InlineData("not-an-ip", false)]
+        [InlineData(null, false)]
+        public void NetworkInfo_IsTailscaleIp_ChecksCgnatRange(string? ip, bool expected)
+        {
+            Assert.Equal(expected, NetworkInfo.IsTailscaleIp(ip));
+        }
+
+        [Fact]
+        public void NetworkInfo_FindTailscaleIp_DetectsActiveVpnAdapterInCgnatRange()
+        {
+            var interfaces = new[]
+            {
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "Ethernet", "Realtek PCIe GbE", NetworkInterfaceType.Ethernet, OperationalStatus.Up, "192.168.1.42"),
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "WireGuard", "WireGuard Tunnel", NetworkInterfaceType.Tunnel, OperationalStatus.Up, "100.64.0.5"),
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "Tailscale", "Tailscale Tunnel", NetworkInterfaceType.Tunnel, OperationalStatus.Up, "100.90.12.34"),
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "Tailscale-Down", "Tailscale Tunnel", NetworkInterfaceType.Tunnel, OperationalStatus.Down, "100.100.1.1"),
+            };
+
+            Assert.Equal("100.90.12.34", NetworkInfo.FindTailscaleIp(interfaces));
+        }
+
+        [Fact]
+        public void NetworkInfo_FindTailscaleIp_ReturnsNullWhenNoActiveVpnCgnatAdapterExists()
+        {
+            var interfaces = new[]
+            {
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "Wi-Fi", "Intel Wi-Fi 6", NetworkInterfaceType.Wireless80211, OperationalStatus.Up, "100.64.10.20"),
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "Tailscale", "Tailscale Tunnel", NetworkInterfaceType.Tunnel, OperationalStatus.Down, "100.90.12.34"),
+                new NetworkInfo.NetworkInterfaceAddressSnapshot(
+                    "OpenVPN", "TAP-Windows Adapter V9", NetworkInterfaceType.Tunnel, OperationalStatus.Up, "10.8.0.2"),
+            };
+
+            Assert.Null(NetworkInfo.FindTailscaleIp(interfaces));
+        }
+
         [Fact]
         public async Task NetworkDiagnosticsService_AllHealthy_ReportsPassAndSanitizedSummary()
         {
@@ -128,6 +177,48 @@ namespace Command.Tests
 
             var adapterCheck = report.Checks.Single(c => c.Id == "adapters");
             Assert.Equal("warning", adapterCheck.Status);
+        }
+
+        [Fact]
+        public async Task NetworkDiagnosticsService_FormatSanitizedSupportSummary_IncludesRedactedServerLogTail()
+        {
+            var tempLog = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"command-support-summary-{System.Guid.NewGuid():N}.log");
+            try
+            {
+                System.IO.File.WriteAllLines(tempLog, new[]
+                {
+                    "2026-12-22 10:00:01.0000|INFO|Startup|Bridge started|",
+                    "2026-12-22 10:00:02.0000|WARN|Hub|Slow ping from 192.168.1.55 Bearer secret-token-abc X-API-KEY: raw-key-123|",
+                    "2026-12-22 10:00:03.0000|ERROR|Audio|Failed to open endpoint /api?access_token=top-secret-999|System.Exception: Device lost",
+                });
+
+                var logService = new ServerLogDiagnosticsService(() => tempLog);
+                var service = new NetworkDiagnosticsService(
+                    tcpListenerCheck: (_, _) => Task.FromResult(true),
+                    mdnsStatusProvider: () => (true, null),
+                    adaptersProvider: () => new[]
+                    {
+                        new NetworkAdapterInfo("Wi-Fi", "Intel Wi-Fi 6", NetworkAdapterCategory.PhysicalLan, true, "192.168.*.***", true),
+                    },
+                    firewallRulesProvider: () => FirewallSetup.GetRuleStatuses(_ => true),
+                    serverLogDiagnostics: logService);
+
+                var report = await service.RunAsync();
+                var summary = service.FormatSanitizedSupportSummary(report);
+
+                Assert.Contains("Recent Server Logs (Sanitized):", summary);
+                Assert.Contains("[WARN]", summary);
+                Assert.Contains("[ERROR]", summary);
+                Assert.Contains("Failed to open endpoint", summary);
+                Assert.DoesNotContain("192.168.1.55", summary);
+                Assert.DoesNotContain("secret-token-abc", summary);
+                Assert.DoesNotContain("raw-key-123", summary);
+                Assert.DoesNotContain("top-secret-999", summary);
+            }
+            finally
+            {
+                if (System.IO.File.Exists(tempLog)) System.IO.File.Delete(tempLog);
+            }
         }
     }
 }

@@ -22,6 +22,8 @@ namespace Command
         private ToolStripMenuItem _firewallItem = null!;
         private ToolStripMenuItem _updateItem = null!;
         private ToolStripMenuItem _endRemoteControlItem = null!;
+        private ToolStripMenuItem _phoneBatteryItem = null!;
+        private ToolStripMenuItem _ringPhoneItem = null!;
         private ToolStripMenuItem _pauseNotificationsItem = null!;
 
         public frmPrincipal()
@@ -87,6 +89,130 @@ namespace Command
                 }
 #pragma warning restore CA1031
             };
+
+            Services.ConnectedDeviceRegistry.Shared.StateChanged += OnConnectedDevicesChanged;
+            UpdatePhoneStatusUi();
+        }
+
+        private void OnConnectedDevicesChanged()
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try
+            {
+                BeginInvoke(UpdatePhoneStatusUi);
+            }
+#pragma warning disable CA1031 // Best-effort WinForms tray marshal; form may be disposing
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Tray: falha ao atualizar status do celular conectado na UI");
+            }
+#pragma warning restore CA1031
+        }
+
+        private void UpdatePhoneStatusUi()
+        {
+            if (IsDisposed || _phoneBatteryItem == null || _ringPhoneItem == null) return;
+
+            var connected = Services.ConnectedDeviceRegistry.Shared.GetConnectedDevices();
+            if (connected.Count == 0)
+            {
+                _phoneBatteryItem.Visible = false;
+                _ringPhoneItem.Text = L.Ui("Tocar celular");
+                ntiTray.Text = FormatTrayTooltip(deviceName: null, battery: null);
+                return;
+            }
+
+            var primary = connected[0];
+            var deviceName = ResolvePairedDeviceName(primary.DeviceId);
+            if (primary.Battery is { } battery)
+            {
+                _phoneBatteryItem.Text = battery.IsCharging
+                    ? L.Ui("Celular ({name}): {percent}% (carregando)", ("name", deviceName), ("percent", battery.Percent))
+                    : L.Ui("Celular ({name}): {percent}%", ("name", deviceName), ("percent", battery.Percent));
+            }
+            else
+            {
+                _phoneBatteryItem.Text = L.Ui("Celular conectado: {name}", ("name", deviceName));
+            }
+
+            _phoneBatteryItem.Visible = true;
+            _ringPhoneItem.Text = L.Ui("Tocar celular ({name})", ("name", deviceName));
+            ntiTray.Text = FormatTrayTooltip(deviceName, primary.Battery);
+        }
+
+        private static string ResolvePairedDeviceName(string deviceId)
+        {
+            if (Auth.PairedDeviceCredentialStore.Shared.TryGetById(deviceId, out var record) && record is not null)
+            {
+                return Auth.PairedDeviceCredentialStore.FormatDisplayName(record);
+            }
+
+            return deviceId;
+        }
+
+        internal static string FormatTrayTooltip(string? deviceName, Services.PhoneBatterySnapshot? battery)
+        {
+            const int MaxNotifyIconTextLength = 63;
+            string tooltip;
+            if (string.IsNullOrWhiteSpace(deviceName))
+            {
+                tooltip = "Command";
+            }
+            else if (battery is not null)
+            {
+                var chargingSuffix = battery.IsCharging ? $" ({L.Ui("carregando")})" : string.Empty;
+                tooltip = $"Command — {deviceName.Trim()}: {battery.Percent}%{chargingSuffix}";
+            }
+            else
+            {
+                tooltip = $"Command — {deviceName.Trim()}";
+            }
+
+            return tooltip.Length <= MaxNotifyIconTextLength
+                ? tooltip
+                : string.Concat(tooltip.AsSpan(0, MaxNotifyIconTextLength - 1), "…");
+        }
+
+        private async void OnRingPhoneClick()
+        {
+            var connected = Services.ConnectedDeviceRegistry.Shared.GetConnectedDevices();
+            if (connected.Count == 0)
+            {
+                ntiTray.ShowBalloonTip(3000, "Command",
+                    L.Ui("Nenhum celular conectado no momento."), ToolTipIcon.Warning);
+                return;
+            }
+
+            var target = connected[0];
+            var deviceName = ResolvePairedDeviceName(target.DeviceId);
+            try
+            {
+                var sent = await Services.ConnectedDeviceRegistry.Shared.RingDeviceAsync(target.DeviceId);
+                if (IsDisposed) return;
+
+                if (sent)
+                {
+                    ntiTray.ShowBalloonTip(3000, "Command",
+                        L.Ui("Alarme enviado para \"{name}\".", ("name", deviceName)), ToolTipIcon.Info);
+                }
+                else
+                {
+                    ntiTray.ShowBalloonTip(3000, "Command",
+                        L.Ui("\"{name}\" está offline no momento.", ("name", deviceName)), ToolTipIcon.Warning);
+                }
+            }
+#pragma warning disable CA1031 // Best-effort tray click boundary for async ring dispatch
+            catch (Exception ex)
+            {
+                Lib.Log.Warning(ex, "Tray: falha ao tocar celular conectado");
+                if (!IsDisposed)
+                {
+                    ntiTray.ShowBalloonTip(4000, "Command",
+                        L.Ui("Não foi possível tocar \"{name}\": {error}", ("name", deviceName), ("error", ex.Message)),
+                        ToolTipIcon.Warning);
+                }
+            }
+#pragma warning restore CA1031
         }
 
         private readonly System.Threading.CancellationTokenSource _updateCts = new();
@@ -239,9 +365,19 @@ namespace Command
             {
                 using var f = new frmPairedDevices(
                     Auth.PairedDeviceCredentialStore.Shared,
-                    Services.RemoteControlSessionService.Shared);
+                    Services.RemoteControlSessionService.Shared,
+                    Services.ConnectedDeviceRegistry.Shared);
                 f.ShowDialog();
             };
+
+            _phoneBatteryItem = new ToolStripMenuItem(L.Ui("Celular conectado"))
+            {
+                Enabled = false,
+                Visible = false,
+            };
+
+            _ringPhoneItem = new ToolStripMenuItem(L.Ui("Tocar celular"));
+            _ringPhoneItem.Click += (_, _) => OnRingPhoneClick();
 
             var foldersItem = new ToolStripMenuItem(L.Ui("Pastas de destino…"));
             foldersItem.Click += (_, _) =>
@@ -249,6 +385,12 @@ namespace Command
                 using var f = new frmDestinations(Services.DestinationFolderStore.Shared);
                 f.ShowDialog();
             };
+
+            var sendFileItem = new ToolStripMenuItem(L.Ui("Enviar arquivo para o celular…"));
+            sendFileItem.Click += (_, _) => _ = SendFileToPhoneAsync();
+
+            var sendUrlItem = new ToolStripMenuItem(L.Ui("Enviar URL da área de transferência"));
+            sendUrlItem.Click += (_, _) => _ = SendClipboardUrlToPhoneAsync();
 
             _endRemoteControlItem = new ToolStripMenuItem(L.Ui("Encerrar controle remoto"))
             {
@@ -316,7 +458,13 @@ namespace Command
             menu.Items.Add(openItem);
             menu.Items.Add(pairItem);
             menu.Items.Add(pairedDevicesItem);
+            menu.Items.Add(_phoneBatteryItem);
+            menu.Items.Add(_ringPhoneItem);
             menu.Items.Add(foldersItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(sendFileItem);
+            menu.Items.Add(sendUrlItem);
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(_endRemoteControlItem);
             menu.Items.Add(_pauseNotificationsItem);
             menu.Items.Add(_autoStartItem);
@@ -332,6 +480,105 @@ namespace Command
 
             ntiTray.ContextMenuStrip = menu;
             ntiTray.DoubleClick += (_, _) => OpenWebUi();
+        }
+
+        private async System.Threading.Tasks.Task SendFileToPhoneAsync()
+        {
+            using var dialog = new OpenFileDialog
+            {
+                Title = L.Ui("Enviar arquivo para o celular"),
+                CheckFileExists = true,
+                Multiselect = false,
+            };
+
+            if (dialog.ShowDialog() != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+                return;
+
+            var sharePush = Program.HostServices?.GetService(typeof(Services.ISharePushService)) as Services.ISharePushService;
+            if (sharePush is null)
+            {
+                ntiTray.ShowBalloonTip(4000, "Command",
+                    L.Ui("Serviço de envio para o celular ainda não está pronto."), ToolTipIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                var result = await sharePush.PushFileAsync(dialog.FileName);
+                if (result.Success && result.Payload is not null)
+                {
+                    ntiTray.ShowBalloonTip(4000, "Command",
+                        L.Ui("Arquivo \"{file}\" enviado para o celular.", ("file", result.Payload.FileName)),
+                        ToolTipIcon.Info);
+                }
+                else
+                {
+                    ntiTray.ShowBalloonTip(5000, "Command",
+                        result.ErrorMessage, ToolTipIcon.Warning);
+                }
+            }
+#pragma warning disable CA1031 // WinForms tray UI boundary
+            catch (Exception ex)
+            {
+                Lib.Log.Warning($"Falha ao enviar arquivo para o celular: {ex.Message}");
+                ntiTray.ShowBalloonTip(5000, "Command",
+                    L.Ui("Não foi possível enviar o arquivo para o celular."), ToolTipIcon.Error);
+            }
+#pragma warning restore CA1031
+        }
+
+        private async System.Threading.Tasks.Task SendClipboardUrlToPhoneAsync()
+        {
+            string? rawText = null;
+            try
+            {
+                if (Clipboard.ContainsText())
+                    rawText = Clipboard.GetText()?.Trim();
+            }
+#pragma warning disable CA1031 // Clipboard access may fail if locked by another process
+            catch (Exception ex)
+            {
+                Lib.Log.Warning($"Falha ao ler área de transferência: {ex.Message}");
+            }
+#pragma warning restore CA1031
+
+            if (string.IsNullOrWhiteSpace(rawText))
+            {
+                ntiTray.ShowBalloonTip(4000, "Command",
+                    L.Ui("A área de transferência não contém um link http/https."), ToolTipIcon.Warning);
+                return;
+            }
+
+            var sharePush = Program.HostServices?.GetService(typeof(Services.ISharePushService)) as Services.ISharePushService;
+            if (sharePush is null)
+            {
+                ntiTray.ShowBalloonTip(4000, "Command",
+                    L.Ui("Serviço de envio para o celular ainda não está pronto."), ToolTipIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                var result = await sharePush.PushUrlAsync(rawText);
+                if (result.Success && result.Payload is not null)
+                {
+                    ntiTray.ShowBalloonTip(4000, "Command",
+                        L.Ui("Link enviado para o celular."), ToolTipIcon.Info);
+                }
+                else
+                {
+                    ntiTray.ShowBalloonTip(5000, "Command",
+                        result.ErrorMessage, ToolTipIcon.Warning);
+                }
+            }
+#pragma warning disable CA1031 // WinForms tray UI boundary
+            catch (Exception ex)
+            {
+                Lib.Log.Warning($"Falha ao enviar URL para o celular: {ex.Message}");
+                ntiTray.ShowBalloonTip(5000, "Command",
+                    L.Ui("Não foi possível enviar o link para o celular."), ToolTipIcon.Error);
+            }
+#pragma warning restore CA1031
         }
 
         private void ShowNetworkDiagnosticsDialog()
@@ -450,6 +697,7 @@ namespace Command
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            Services.ConnectedDeviceRegistry.Shared.StateChanged -= OnConnectedDevicesChanged;
             Services.NotificationMirrorService.Shared.PauseChanged -= OnNotificationMirrorPauseChanged;
             // Remove o ícone para não deixar "fantasma" na bandeja.
             ntiTray.Visible = false;

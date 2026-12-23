@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using Command.Models;
 using Command.Services;
@@ -16,11 +17,186 @@ namespace Command.Controllers
     {
         private readonly ITransferService _transferService;
         private readonly IDestinationFolderStore _destinations;
+        private readonly ISharePushService? _sharePushService;
 
-        public TransfersController(ITransferService transferService, IDestinationFolderStore destinations)
+        public TransfersController(
+            ITransferService transferService,
+            IDestinationFolderStore destinations,
+            ISharePushService? sharePushService = null)
         {
             _transferService = transferService;
             _destinations = destinations;
+            _sharePushService = sharePushService;
+        }
+
+        /// <summary>
+        /// Envia um arquivo local do PC ou uma URL http/https para o celular pareado via SignalR.
+        /// Restrito exclusivamente a chamadores autenticados via loopback (próprio PC).
+        /// </summary>
+        [HttpPost("push")]
+        public async Task<IActionResult> CreateSharePush([FromBody] SharePushRequest? request)
+        {
+            if (!IsLoopbackCaller())
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    code = "LOOPBACK_REQUIRED",
+                    message = "O envio PC-para-celular só pode ser iniciado localmente neste PC."
+                });
+            }
+
+            if (_sharePushService is null)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+                {
+                    code = "SHARE_PUSH_UNAVAILABLE",
+                    message = "Serviço de envio para o celular indisponível."
+                });
+            }
+
+            if (request is null)
+            {
+                return BadRequest(new { code = "INVALID_REQUEST", message = "Corpo da requisição ausente." });
+            }
+
+            string kind = (request.Kind ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(kind))
+            {
+                if (!string.IsNullOrWhiteSpace(request.FilePath) ||
+                    !string.IsNullOrWhiteSpace(request.RootId) ||
+                    !string.IsNullOrWhiteSpace(request.RelativePath))
+                {
+                    kind = "file";
+                }
+                else if (!string.IsNullOrWhiteSpace(request.Url))
+                {
+                    kind = "url";
+                }
+            }
+
+            SharePushCreateResult result = kind switch
+            {
+                "file" => await _sharePushService.PushFileAsync(
+                    request.FilePath,
+                    request.DeviceId,
+                    HttpContext.RequestAborted,
+                    request.RootId,
+                    request.RelativePath),
+                "url" => await _sharePushService.PushUrlAsync(
+                    request.Url ?? string.Empty,
+                    request.DeviceId,
+                    HttpContext.RequestAborted),
+                _ => new SharePushCreateResult
+                {
+                    Success = false,
+                    ErrorCode = "INVALID_KIND",
+                    ErrorMessage = "Informe kind 'file' (com filePath ou rootId/relativePath) ou 'url' (com url)."
+                }
+            };
+
+            if (!result.Success)
+            {
+                return result.ErrorCode switch
+                {
+                    "FILE_NOT_FOUND" => NotFound(new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    "ACCESS_DENIED" => StatusCode(StatusCodes.Status403Forbidden, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    "FILE_TOO_LARGE" => StatusCode(StatusCodes.Status413PayloadTooLarge, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    _ => BadRequest(new { code = result.ErrorCode, message = result.ErrorMessage })
+                };
+            }
+
+            return Ok(result.Payload);
+        }
+
+        /// <summary>
+        /// Baixa um arquivo enviado via share push usando token assinado de uso único e curta duração.
+        /// </summary>
+        [HttpGet("push/{token}")]
+        public async Task<IActionResult> DownloadPushedFile([FromRoute] string token)
+        {
+            var result = await _transferService.ConsumePushedFileAsync(
+                token,
+                GetRequestingDeviceId(),
+                HttpContext.RequestAborted);
+
+            if (!result.Success)
+            {
+                return result.ErrorCode switch
+                {
+                    "TOKEN_NOT_FOUND" or "FILE_NOT_FOUND" => NotFound(new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    "TOKEN_EXPIRED" => StatusCode(StatusCodes.Status410Gone, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    "ACCESS_DENIED" => StatusCode(StatusCodes.Status403Forbidden, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    "FILE_TOO_LARGE" => StatusCode(StatusCodes.Status413PayloadTooLarge, new { code = result.ErrorCode, message = result.ErrorMessage }),
+                    _ => BadRequest(new { code = result.ErrorCode, message = result.ErrorMessage })
+                };
+            }
+
+            _sharePushService?.MarkTokenConsumed(token);
+
+            Response.Headers.Append("X-File-Size", result.SizeBytes.ToString());
+            if (!string.IsNullOrEmpty(result.Sha256))
+            {
+                Response.Headers.Append("X-Checksum-Sha256", result.Sha256);
+            }
+
+            return File(result.Stream!, result.ContentType, result.FileName);
+        }
+
+        /// <summary>
+        /// Confirma recebimento de um push para evitar replay duplicado em reconexões.
+        /// </summary>
+        [HttpPost("push/{pushId}/ack")]
+        public IActionResult AcknowledgeSharePush([FromRoute] string pushId)
+        {
+            if (_sharePushService is null)
+            {
+                return NotFound();
+            }
+
+            var deviceId = User?.FindFirst("device_id")?.Value ?? GetRequestingDeviceId();
+            bool acked = _sharePushService.AcknowledgePush(pushId, deviceId);
+            return acked ? NoContent() : NotFound();
+        }
+
+        private bool IsLoopbackCaller()
+        {
+            var ip = HttpContext?.Connection?.RemoteIpAddress;
+            if (ip is null)
+            {
+                // In-memory TestServer has no TCP socket; allow only explicit localhost host.
+                if (HttpContext?.Connection?.LocalIpAddress is not null) return false;
+                var host = Request?.Host.Host;
+                if (!string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(host, "127.0.0.1", StringComparison.Ordinal) &&
+                    !string.Equals(host, "::1", StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                var normalizedIp = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
+                if (!IPAddress.IsLoopback(normalizedIp)) return false;
+            }
+
+            var secFetchSite = Request?.Headers["Sec-Fetch-Site"].ToString();
+            if (!string.IsNullOrEmpty(secFetchSite) &&
+                !string.Equals(secFetchSite, "same-origin", StringComparison.Ordinal) &&
+                !string.Equals(secFetchSite, "none", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var origin = Request?.Headers["Origin"].ToString();
+            if (!string.IsNullOrEmpty(origin))
+            {
+                if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri) || !originUri.IsLoopback)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         [HttpPost("upload/session")]
@@ -114,7 +290,7 @@ namespace Command.Controllers
         }
 
         /// <summary>
-        /// Navega pelos subdiretórios e arquivos dentro das pastas autorizadas ('outbound' ou 'inbound').
+        /// Navega pelos subdiretórios e arquivos dentro das pastas autorizadas ('outbound', 'inbound' ou pastas de destino cadastradas).
         /// Protegido rigorosamente contra path traversal e symlinks.
         /// </summary>
         [HttpGet("{rootId}/browse")]
@@ -142,7 +318,7 @@ namespace Command.Controllers
         }
 
         /// <summary>
-        /// Baixa um arquivo localizado em qualquer subpasta autorizada de 'outbound'.
+        /// Baixa um arquivo localizado em qualquer subpasta autorizada ('outbound', 'inbound' ou pastas de destino cadastradas).
         /// </summary>
         [HttpGet("{rootId}/download")]
         public Task<IActionResult> DownloadFileByPath(
@@ -161,7 +337,7 @@ namespace Command.Controllers
         }
 
         /// <summary>
-        /// Baixa um arquivo da raiz de saída com validação de caminho e hash SHA-256 no cabeçalho.
+        /// Baixa um arquivo de uma raiz autorizada com validação de caminho e hash SHA-256 no cabeçalho.
         /// Suporta fatiamento por bloco com offset e length.
         /// </summary>
         [HttpGet("{rootId}/{fileName}")]
@@ -184,7 +360,7 @@ namespace Command.Controllers
                 {
                     "FILE_NOT_FOUND" => NotFound(new { code = result.ErrorCode, message = result.ErrorMessage }),
                     "INVALID_RANGE" => StatusCode(416, new { code = result.ErrorCode, message = result.ErrorMessage }),
-                    "PATH_TRAVERSAL" or "INVALID_FILENAME" or "INVALID_FILENAME_PATTERN" or "BLOCKED_EXTENSION"
+                    "PATH_TRAVERSAL" or "INVALID_FILENAME" or "INVALID_FILENAME_PATTERN" or "INVALID_PATH_PATTERN" or "RESERVED_FILENAME" or "BLOCKED_EXTENSION" or "INVALID_ROOT"
                         => BadRequest(new { code = result.ErrorCode, message = result.ErrorMessage }),
                     "ACCESS_DENIED" => StatusCode(403, new { code = result.ErrorCode, message = result.ErrorMessage }),
                     _ => BadRequest(new { code = result.ErrorCode, message = result.ErrorMessage })

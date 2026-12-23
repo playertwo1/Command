@@ -44,6 +44,23 @@ namespace Command.Controllers
             }
         }
 
+        [HttpPost("preview")]
+        [RequestSizeLimit(BackupService.MaxSize)]
+        public ActionResult<BackupRestorePreviewDto> Preview([FromBody] EncryptedBackupRestoreRequest request)
+        {
+            if (request == null || request.Envelope == null)
+            {
+                return BadRequest("Payload and Envelope are required.");
+            }
+
+            var isLocal = ActionPolicy.IsLocal(HttpContext?.Connection?.RemoteIpAddress);
+            var preview = _backupService.PreviewRestoreEncrypted(
+                request.Envelope,
+                request.Passphrase,
+                isLocalRequest: isLocal);
+            return Ok(preview);
+        }
+
         [HttpPost("restore")]
         [RequestSizeLimit(BackupService.MaxSize)]
         public async Task<ActionResult<EncryptedBackupRestoreResponse>> Restore([FromBody] EncryptedBackupRestoreRequest request)

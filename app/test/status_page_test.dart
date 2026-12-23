@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:command/core/core.dart';
+import 'package:command/src/config/config_page.dart';
 import 'package:command/src/connection/pc_store.dart';
 import 'package:command/src/connection/reconnection_fallback_service.dart';
 import 'package:command/src/home/actions_page.dart';
@@ -135,6 +136,111 @@ void main() {
     expect(find.text('Detalhes do PC'), findsOneWidget);
   });
 
+  testWidgets(
+      'StatusPage renderiza nomes longos, discos e 4 métricas em 320x640 com fonte 1.5x sem overflow',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await PcStore.upsert(
+      name: 'Notebook Secundário',
+      ip: '192.168.100.246',
+      port: '4787',
+    );
+    await PcStore.upsert(
+      name: 'Workstation Principal de Edição de Vídeo Ultra Longa',
+      ip: '192.168.100.245',
+      port: '4787',
+    );
+
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final signalR = SignalRService();
+    signalR.connectionStatus.value = 'Connected';
+    signalR.systemStats.value = SystemStats(
+      cpuUsage: 78.4,
+      ramUsage: 82.6,
+      ramTotal: 32768,
+      ramAvailable: 5701.6,
+      diskUsage: 68.5,
+      diskTotalGb: 2000.0,
+      diskAvailableGb: 630.0,
+      netDown: 12450.5,
+      netUp: 3210.0,
+      gpuUsage: 64.2,
+      cpuTempC: 71.0,
+      gpuTempC: 78.5,
+      hasBattery: true,
+      batteryPercent: 84,
+      isCharging: true,
+      uptimeSeconds: 18540,
+      disks: [
+        DiskVolume(
+          name: 'C:',
+          label: 'Sistema Operacional Windows Principal NVMe',
+          totalGb: 1000.0,
+          availableGb: 250.0,
+          usagePercent: 75.0,
+        ),
+        DiskVolume(
+          name: 'D:',
+          label: 'Projetos Audiovisuais e Backups Criptografados',
+          totalGb: 4000.0,
+          availableGb: 1200.0,
+          usagePercent: 70.0,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.5),
+          ),
+          child: child!,
+        ),
+        home: StatusPage(
+          isFullscreen: false,
+          onToggleFullscreen: () {},
+          signalRService: signalR,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+
+    final listFinder = find.byType(Scrollable).first;
+    for (final label in ['CPU', 'RAM', 'Disco', 'GPU', 'Detalhes do PC']) {
+      await tester.scrollUntilVisible(
+        find.text(label),
+        200,
+        scrollable: listFinder,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    await tester.tap(find.byKey(const ValueKey('pc_details_entry_card')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final detailListFinder = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(
+      find.text('Volumes de Disco'),
+      200,
+      scrollable: detailListFinder,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Volumes de Disco'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('SignalRService fallback retry resolution', () {
     test(
       'resolves new working IP during retry and syncs CommandClient',
@@ -215,6 +321,22 @@ void main() {
 
         expect(resolverCalls, equals(0));
         expect(signalR.lastBaseUrl, equals('http://192.168.1.20:4787'));
+      },
+    );
+
+    test(
+      'dispose during in-flight init negotiation completes without deadlocking',
+      () async {
+        final signalR = SignalRService(retryDelaysMs: const [20]);
+        final initFuture = signalR.init(
+          'http://192.168.1.20:4787',
+          apiKey: 'secret-key',
+        );
+
+        await signalR.dispose().timeout(const Duration(seconds: 2));
+        await initFuture.timeout(const Duration(seconds: 2));
+
+        expect(signalR.connectionStatus.value, equals('Suspended'));
       },
     );
   });
@@ -376,7 +498,7 @@ void main() {
   );
 
   testWidgets(
-    'SecurityCenterCard alinha horizontalmente a 16dp das bordas na aba Ações',
+    'SecurityCenterCard alinha horizontalmente a 16dp das bordas em ConfigPage e não aparece na aba Ações',
     (tester) async {
       tester.view.physicalSize = const Size(824, 1830); // 412 x 915 lógico
       tester.view.devicePixelRatio = 2.0;
@@ -395,6 +517,16 @@ void main() {
             onToggleFullscreen: () {},
             signalRService: signalR,
           ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SecurityCenterCard), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+          home: const ConfigPage(),
         ),
       );
       await tester.pumpAndSettle();

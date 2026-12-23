@@ -77,6 +77,12 @@ namespace Command.Services
             return entry;
         }
 
+        public bool RemoveDeviceRole(string deviceId)
+        {
+            if (string.IsNullOrWhiteSpace(deviceId)) return false;
+            return _deviceRoles.TryRemove(deviceId, out _);
+        }
+
         public bool CanExecuteMutation(string? deviceId, string actionType, out string? denialReason)
         {
             bool allowed = true;

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Concurrent;
 using System.Threading;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using System.Threading.Tasks;
@@ -8,6 +10,10 @@ namespace Command.Hubs
 {
     public class DeckHub : Hub
     {
+        public const string ClipboardUpdateEvent = "ReceiveClipboardUpdate";
+        public const string MobileClientsGroupName = "clients:mobile";
+        public const string ClipboardAutoSyncGroupName = "clipboard:auto-sync";
+
         private readonly IServiceProvider _services;
         private readonly ILogger<DeckHub> _logger;
 
@@ -16,10 +22,88 @@ namespace Command.Hubs
         private static int _connectedCount = 0;
         public static int ConnectedCount => Volatile.Read(ref _connectedCount);
 
+        private static readonly ConcurrentDictionary<string, byte> _clipboardAutoSyncConnections =
+            new(StringComparer.Ordinal);
+        public static int ClipboardAutoSyncSubscriberCount => _clipboardAutoSyncConnections.Count;
+
         public DeckHub(IServiceProvider services, ILogger<DeckHub> logger)
         {
             _services = services;
             _logger = logger;
+        }
+
+        public static string DeviceGroupName(string deviceId) => $"device:{deviceId.Trim()}";
+
+        private HttpContext? TryGetHttpContext() =>
+            Context?.Features is null ? null : Context.GetHttpContext();
+
+        private string? ResolveDeviceId()
+        {
+            var claim = Context?.User?.FindFirst("device_id")?.Value;
+            if (!string.IsNullOrWhiteSpace(claim)) return claim.Trim();
+
+            var http = TryGetHttpContext();
+            if (http is null) return null;
+
+            if (http.Request.Headers.TryGetValue("X-Device-Id", out var header) &&
+                !string.IsNullOrWhiteSpace(header))
+            {
+                return header.ToString().Trim();
+            }
+
+            if (http.Request.Query.TryGetValue("deviceId", out var query) &&
+                !string.IsNullOrWhiteSpace(query))
+            {
+                return query.ToString().Trim();
+            }
+
+            return null;
+        }
+
+        private bool IsWebConfiguratorClient()
+        {
+            var http = TryGetHttpContext();
+            return http is not null &&
+                   string.Equals(http.Request.Query["client"].ToString(), "web", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public async Task<bool> SetClipboardAutoSync(bool enabled)
+        {
+            var connectionId = Context?.ConnectionId;
+            if (string.IsNullOrWhiteSpace(connectionId) || IsWebConfiguratorClient())
+            {
+                return false;
+            }
+
+            if (enabled)
+            {
+                _clipboardAutoSyncConnections[connectionId] = 0;
+                if (Groups is not null)
+                {
+                    await Groups.AddToGroupAsync(connectionId, ClipboardAutoSyncGroupName);
+                }
+            }
+            else
+            {
+                _clipboardAutoSyncConnections.TryRemove(connectionId, out _);
+                if (Groups is not null)
+                {
+                    await Groups.RemoveFromGroupAsync(connectionId, ClipboardAutoSyncGroupName);
+                }
+            }
+
+            return true;
+        }
+
+        public Task<bool> AcknowledgeSharePush(string pushId)
+        {
+            if (_services.GetService(typeof(Services.ISharePushService)) is not Services.ISharePushService sharePush)
+            {
+                return Task.FromResult(false);
+            }
+
+            var deviceId = ResolveDeviceId();
+            return Task.FromResult(sharePush.AcknowledgePush(pushId, deviceId));
         }
 
         // Ao conectar (ou reconectar), envia o estado atual de cada integração só para este
@@ -28,6 +112,37 @@ namespace Command.Hubs
         {
             Interlocked.Increment(ref _connectedCount);
             var connectionId = Context?.ConnectionId ?? "(desconhecido)";
+            var deviceId = ResolveDeviceId();
+            if (!string.IsNullOrWhiteSpace(Context?.ConnectionId) && !string.IsNullOrWhiteSpace(deviceId))
+            {
+                GetDeviceRegistry().RegisterConnection(Context.ConnectionId, deviceId);
+            }
+            if (!IsWebConfiguratorClient() && Context?.ConnectionId is not null && Groups is not null)
+            {
+                try
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, MobileClientsGroupName);
+                }
+#pragma warning disable CA1031 // Best-effort group registration on connect
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao registrar cliente {ConnectionId} no grupo de clientes móveis", connectionId);
+                }
+#pragma warning restore CA1031
+            }
+            if (!string.IsNullOrWhiteSpace(deviceId) && Context?.ConnectionId is not null && Groups is not null)
+            {
+                try
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, DeviceGroupName(deviceId));
+                }
+#pragma warning disable CA1031 // Best-effort group registration on connect
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao registrar cliente {ConnectionId} no grupo do dispositivo {DeviceId}", connectionId, deviceId);
+                }
+#pragma warning restore CA1031
+            }
             // Manda a grade física atual (o configurador web a usa no lugar de um seletor manual).
             if (_services.GetService(typeof(Services.StreamDeckConfigService)) is Services.StreamDeckConfigService cfg)
             {
@@ -109,13 +224,66 @@ namespace Command.Hubs
                 }
 #pragma warning restore CA1031
             }
+            // Estado de política de áudio durante ligação ativa, para exibir o banner na reconexão.
+            if (_services.GetService(typeof(Services.ICallAudioPolicyService)) is Services.ICallAudioPolicyService callAudio)
+            {
+                try
+                {
+                    await Clients.Caller.SendAsync(Services.CallAudioPolicyService.StateEvent, callAudio.GetState());
+                }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por bloco para nao abortar OnConnectedAsync
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Falha ao enviar estado inicial de call-audio ({Event}) para cliente {ConnectionId}", Services.CallAudioPolicyService.StateEvent, connectionId);
+                }
+#pragma warning restore CA1031
+            }
+            // Replay de envios PC-para-celular ainda nao expirados e nao confirmados por este dispositivo.
+            if (!IsWebConfiguratorClient() &&
+                _services.GetService(typeof(Services.ISharePushService)) is Services.ISharePushService sharePush)
+            {
+                foreach (var pending in sharePush.GetPendingPushesForDevice(deviceId))
+                {
+                    try
+                    {
+                        await Clients.Caller.SendAsync(Services.SharePushService.EventName, pending);
+                    }
+#pragma warning disable CA1031 // Envio inicial SignalR e best-effort por item
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Falha ao reenviar share push pendente {PushId} para cliente {ConnectionId}", pending.PushId, connectionId);
+                    }
+#pragma warning restore CA1031
+                }
+            }
             await base.OnConnectedAsync();
+        }
+
+        public Task ReportPhoneBattery(int percent, bool isCharging)
+        {
+            var connectionId = Context?.ConnectionId;
+            if (string.IsNullOrWhiteSpace(connectionId))
+            {
+                return Task.CompletedTask;
+            }
+
+            GetDeviceRegistry().UpdateBattery(connectionId, percent, isCharging);
+            return Task.CompletedTask;
         }
 
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
             Interlocked.Decrement(ref _connectedCount);
+            if (!string.IsNullOrWhiteSpace(Context?.ConnectionId))
+            {
+                _clipboardAutoSyncConnections.TryRemove(Context.ConnectionId, out _);
+                GetDeviceRegistry().UnregisterConnection(Context.ConnectionId);
+            }
             await base.OnDisconnectedAsync(exception);
         }
+
+        private Services.ConnectedDeviceRegistry GetDeviceRegistry() =>
+            _services.GetService(typeof(Services.ConnectedDeviceRegistry)) as Services.ConnectedDeviceRegistry
+            ?? Services.ConnectedDeviceRegistry.Shared;
     }
 }

@@ -1,6 +1,8 @@
 import 'package:command/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../connection/pc_reachability_controller.dart';
+import '../connection/pc_reachability_widgets.dart';
 import '../connection/pc_store.dart';
 import '../services/signalr_service.dart';
 import 'status_latency_badge.dart';
@@ -24,6 +26,9 @@ class PcDashboardCard extends StatelessWidget {
     this.showInlineTelemetry = true,
     this.totalSavedPcs = 0,
     this.onOpenAllPcs,
+    this.reachabilityController,
+    this.onWakePc,
+    this.onConfigureWol,
   });
 
   final SavedPc? primaryPc;
@@ -38,6 +43,9 @@ class PcDashboardCard extends StatelessWidget {
   final bool showInlineTelemetry;
   final int totalSavedPcs;
   final VoidCallback? onOpenAllPcs;
+  final PcReachabilityController? reachabilityController;
+  final Future<void> Function(SavedPc pc)? onWakePc;
+  final Future<void> Function(SavedPc pc)? onConfigureWol;
 
   @override
   Widget build(BuildContext context) {
@@ -120,29 +128,44 @@ class PcDashboardCard extends StatelessWidget {
                 isPrimarySlot: true,
               )
             else
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _pcCard(
-                        context,
-                        primaryPc,
-                        primaryConnection,
-                        isPrimarySlot: true,
-                      ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                  final stackVertically =
+                      constraints.maxWidth < 300 || textScale >= 1.3;
+                  final firstCard = _pcCard(
+                    context,
+                    primaryPc,
+                    primaryConnection,
+                    isPrimarySlot: true,
+                  );
+                  final secondCard = _pcCard(
+                    context,
+                    secondaryPc,
+                    secondaryConnection,
+                    isPrimarySlot: false,
+                  );
+                  if (stackVertically) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        firstCard,
+                        const SizedBox(height: 8),
+                        secondCard,
+                      ],
+                    );
+                  }
+                  return IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: firstCard),
+                        const SizedBox(width: 8),
+                        Expanded(child: secondCard),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _pcCard(
-                        context,
-                        secondaryPc,
-                        secondaryConnection,
-                        isPrimarySlot: false,
-                      ),
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
             if (!showInlineTelemetry &&
                 totalSavedPcs > 2 &&
@@ -182,17 +205,54 @@ class PcDashboardCard extends StatelessWidget {
   }
 
   Widget _buildStatusPill({
-    required bool online,
-    required bool revoked,
+    required PcReachabilityStatus status,
     required CommandColors colors,
-    bool showWolHint = false,
+    required ColorScheme scheme,
   }) {
-    final color = online ? colors.success : colors.danger;
-    final label = online
-        ? tr('Online')
-        : revoked
-        ? tr('Revogado')
-        : tr('Offline');
+    final (Color color, Widget indicator) = switch (status) {
+      PcReachabilityStatus.online => (
+        colors.success,
+        Icon(Icons.check_circle, size: 13, color: colors.success),
+      ),
+      PcReachabilityStatus.revoked => (
+        colors.danger,
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(color: colors.danger, shape: BoxShape.circle),
+        ),
+      ),
+      PcReachabilityStatus.offline => (
+        colors.danger,
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(color: colors.danger, shape: BoxShape.circle),
+        ),
+      ),
+      PcReachabilityStatus.checking => (
+        scheme.onSurfaceVariant,
+        SizedBox(
+          width: 11,
+          height: 11,
+          child: CircularProgressIndicator(
+            strokeWidth: 1.8,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+      PcReachabilityStatus.waking => (
+        scheme.primary,
+        SizedBox(
+          width: 11,
+          height: 11,
+          child: CircularProgressIndicator(
+            strokeWidth: 1.8,
+            color: scheme.primary,
+          ),
+        ),
+      ),
+    };
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -203,33 +263,20 @@ class PcDashboardCard extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (online)
-            Icon(Icons.check_circle, size: 13, color: color)
-          else
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
+          indicator,
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (!online && !revoked && showWolHint) ...[
-            Text(
-              ' · WoL',
+          Flexible(
+            child: Text(
+              pcReachabilityLabel(status),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: color,
                 fontSize: 12,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
               ),
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -306,30 +353,32 @@ class PcDashboardCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    tr('PC Conectado'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                Text(
+                  tr('PC Conectado'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(width: 8),
                 _buildStatusPill(
-                  online: online,
-                  revoked: revoked,
+                  status: online
+                      ? PcReachabilityStatus.online
+                      : revoked
+                      ? PcReachabilityStatus.revoked
+                      : PcReachabilityStatus.offline,
                   colors: colors,
+                  scheme: theme.colorScheme,
                 ),
                 if (stats != null &&
                     stats.hasBattery &&
-                    stats.batteryPercent != null) ...[
-                  const SizedBox(width: 6),
+                    stats.batteryPercent != null)
                   _buildBatteryPill(stats, colors, theme.colorScheme),
-                ],
               ],
             ),
             const SizedBox(height: 10),
@@ -405,11 +454,33 @@ class PcDashboardCard extends StatelessWidget {
         ),
       );
     }
+    final reachability =
+        reachabilityController ?? tryResolvePcReachabilityController();
+
     return Watch((context) {
-      final status = connection?.connectionStatus.value;
-      final revoked = connection?.isRevoked.value == true;
+      final connStatus = connection?.connectionStatus.value;
+      final connRevoked = connection?.isRevoked.value == true;
       final stats = connection?.systemStats.value;
-      final online = status == 'Connected';
+      final reachabilityStatus = reachability?.statusFor(pc);
+
+      final PcReachabilityStatus effectiveStatus;
+      if (reachabilityStatus == PcReachabilityStatus.waking) {
+        effectiveStatus = PcReachabilityStatus.waking;
+      } else if (connection != null) {
+        effectiveStatus = connRevoked
+            ? PcReachabilityStatus.revoked
+            : connStatus == 'Connected'
+            ? PcReachabilityStatus.online
+            : PcReachabilityStatus.offline;
+      } else if (reachabilityStatus != null) {
+        effectiveStatus = reachabilityStatus;
+      } else {
+        effectiveStatus = PcReachabilityStatus.offline;
+      }
+
+      final online = effectiveStatus == PcReachabilityStatus.online;
+      final revoked = effectiveStatus == PcReachabilityStatus.revoked;
+      final waking = effectiveStatus == PcReachabilityStatus.waking;
       final theme = Theme.of(context);
       final colors = CommandColors.of(context);
       final selected = pc.id == targetPcId;
@@ -460,10 +531,9 @@ class PcDashboardCard extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         _buildStatusPill(
-                          online: online,
-                          revoked: revoked,
+                          status: effectiveStatus,
                           colors: colors,
-                          showWolHint: !showInlineTelemetry && pc.hasWakeOnLan,
+                          scheme: theme.colorScheme,
                         ),
                         if (online &&
                             stats != null &&
@@ -537,18 +607,99 @@ class PcDashboardCard extends StatelessWidget {
                           ],
                         ],
                       )
-                    else
+                    else if (revoked)
                       Text(
-                        pc.hasWakeOnLan
-                            ? tr('WoL configurado')
-                            : tr('WoL não configurado'),
-                        key: ValueKey('pc-wol-status-${pc.id}'),
+                        tr('Requer re-pareamento (QR)'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: pc.hasWakeOnLan
-                              ? colors.success
-                              : theme.colorScheme.onSurfaceVariant,
+                          color: colors.danger,
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
+                        ),
+                      )
+                    else if (waking)
+                      Row(
+                        key: ValueKey('pc-wol-action-${pc.id}'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              tr('Acordando...'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: theme.colorScheme.primary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      TextButton.icon(
+                        key: ValueKey('pc-wol-action-${pc.id}'),
+                        onPressed: () {
+                          if (pc.hasWakeOnLan) {
+                            if (onWakePc != null) {
+                              onWakePc!(pc);
+                            } else {
+                              wakePcWithFeedback(
+                                context: context,
+                                pc: pc,
+                                reachabilityController: reachability,
+                              );
+                            }
+                          } else {
+                            if (onConfigureWol != null) {
+                              onConfigureWol!(pc);
+                            } else {
+                              configureAndOptionallyWakePc(
+                                context: context,
+                                pc: pc,
+                                reachabilityController: reachability,
+                              );
+                            }
+                          }
+                        },
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: pc.hasWakeOnLan
+                              ? colors.success
+                              : theme.colorScheme.primary,
+                        ),
+                        icon: Icon(
+                          pc.hasWakeOnLan
+                              ? Icons.power_settings_new
+                              : Icons.settings_power,
+                          size: 15,
+                        ),
+                        label: Text(
+                          pc.hasWakeOnLan
+                              ? tr('Acordar')
+                              : tr('Configurar WoL'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     if (showInlineTelemetry && online) ...[

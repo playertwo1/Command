@@ -352,7 +352,6 @@ void main() {
         (tester) async {
           final theme = buildAppTheme(const ThemeSettings(), brightness);
           final colors = theme.extension<CommandColors>()!;
-
           await tester.pumpWidget(
             MaterialApp(
               theme: theme,
@@ -393,7 +392,7 @@ void main() {
           final helperColor = helperText.style?.color;
           expect(helperColor, isNotNull);
           expect(
-            contrastRatio(helperColor!, colors.shell),
+            contrastRatio(helperColor!, colors.surface),
             greaterThanOrEqualTo(kWcagMinNormalTextContrast),
           );
 
@@ -417,7 +416,7 @@ void main() {
                 expect(
                   contrastRatio(
                     hint,
-                    tf.decoration?.fillColor ?? colors.surface,
+                    tf.decoration?.fillColor ?? colors.elevated,
                   ),
                   greaterThanOrEqualTo(kWcagMinNormalTextContrast),
                 );
@@ -516,6 +515,163 @@ void main() {
         greaterThanOrEqualTo(kWcagMinNonTextContrast),
       );
     });
+  });
+
+  group('WCAG 2.2 — CommandColors across all 6 presets (light & dark)', () {
+    for (final preset in kThemePresets) {
+      for (final brightness in [Brightness.dark, Brightness.light]) {
+        test(
+          '${preset.id} (${brightness.name}) CommandColors border, muted, and status tokens meet WCAG AA',
+          () {
+            final theme = buildAppTheme(
+              ThemeSettings(presetId: preset.id),
+              brightness,
+            );
+            final colors = theme.extension<CommandColors>();
+            expect(colors, isNotNull);
+
+            final scheme = theme.colorScheme;
+            final cardShape = theme.cardTheme.shape! as RoundedRectangleBorder;
+            final cardBorder = cardShape.side.color;
+
+            // Keep outlineVariant, cardBorderColor, and CommandColors.border aligned and opaque.
+            expect(colors!.border.a, closeTo(1.0, 0.001));
+            expect(colors.border, scheme.outlineVariant);
+            expect(colors.border, cardBorder);
+
+            final allSurfaces = <String, Color>{
+              'canvas': colors.canvas,
+              'shell': colors.shell,
+              'surface': colors.surface,
+              'elevated': colors.elevated,
+            };
+
+            for (final surfaceEntry in allSurfaces.entries) {
+              final borderRatio = contrastRatio(
+                colors.border,
+                surfaceEntry.value,
+              );
+              expect(
+                borderRatio,
+                greaterThanOrEqualTo(kWcagMinNonTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} CommandColors.border '
+                    '(${colors.border}) vs ${surfaceEntry.key} '
+                    '(${surfaceEntry.value}) had ratio '
+                    '${borderRatio.toStringAsFixed(2)}',
+              );
+
+              final mutedRatio = contrastRatio(
+                colors.muted,
+                surfaceEntry.value,
+              );
+              expect(
+                mutedRatio,
+                greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                reason:
+                    '${preset.id} ${brightness.name} CommandColors.muted '
+                    '(${colors.muted}) vs ${surfaceEntry.key} '
+                    '(${surfaceEntry.value}) had ratio '
+                    '${mutedRatio.toStringAsFixed(2)}',
+              );
+            }
+
+            final statusTokens = <String, Color>{
+              'success': colors.success,
+              'warning': colors.warning,
+              'danger': colors.danger,
+              'info': colors.info,
+              'neutral': colors.neutral,
+            };
+
+            for (final entry in statusTokens.entries) {
+              final token = entry.value;
+              for (final surfaceEntry in <String, Color>{
+                'surface': colors.surface,
+                'elevated': colors.elevated,
+                'tintedElevated(0.15)': Color.alphaBlend(
+                  token.withValues(alpha: 0.15),
+                  colors.elevated,
+                ),
+              }.entries) {
+                final ratio = contrastRatio(token, surfaceEntry.value);
+                expect(
+                  ratio,
+                  greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+                  reason:
+                      '${preset.id} ${brightness.name} CommandColors.${entry.key} '
+                      '($token) vs ${surfaceEntry.key} (${surfaceEntry.value}) '
+                      'had ratio ${ratio.toStringAsFixed(2)}',
+                );
+              }
+            }
+          },
+        );
+      }
+    }
+
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      testWidgets(
+        'CommandColors.of(context) fallback on bare MaterialApp meets WCAG AA (${brightness.name})',
+        (tester) async {
+          late CommandColors resolved;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: brightness == Brightness.dark
+                  ? ThemeData.dark()
+                  : ThemeData.light(),
+              home: Builder(
+                builder: (context) {
+                  resolved = CommandColors.of(context);
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          );
+
+          for (final surface in [
+            resolved.canvas,
+            resolved.shell,
+            resolved.surface,
+            resolved.elevated,
+          ]) {
+            expect(
+              contrastRatio(resolved.border, surface),
+              greaterThanOrEqualTo(kWcagMinNonTextContrast),
+            );
+            expect(
+              contrastRatio(resolved.muted, surface),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            );
+          }
+
+          for (final token in [
+            resolved.success,
+            resolved.warning,
+            resolved.danger,
+            resolved.info,
+            resolved.neutral,
+          ]) {
+            expect(
+              contrastRatio(token, resolved.surface),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            );
+            expect(
+              contrastRatio(token, resolved.elevated),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            );
+            final tintedElevated = Color.alphaBlend(
+              token.withValues(alpha: 0.15),
+              resolved.elevated,
+            );
+            expect(
+              contrastRatio(token, tintedElevated),
+              greaterThanOrEqualTo(kWcagMinNormalTextContrast),
+            );
+          }
+        },
+      );
+    }
   });
 
   group('WCAG 2.2 — thermalColor & StatusLatencyBadge across all 6 presets', () {
@@ -766,7 +922,7 @@ void main() {
           final textColor = metadataText.style?.color;
           expect(textColor, isNotNull);
 
-          final expectedBg = theme.extension<CommandColors>()!.shell;
+          final expectedBg = theme.extension<CommandTheme>()!.elevated;
           final ratio = contrastRatio(textColor!, expectedBg);
           expect(
             ratio,
