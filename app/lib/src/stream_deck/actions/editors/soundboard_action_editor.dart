@@ -149,8 +149,9 @@ class _SoundboardActionEditorState extends State<SoundboardActionEditor> {
                 _dcSoundId = null;
                 _dcGuildId = null;
               });
-              if (_source == 'discord' && _dcSounds.isEmpty)
+              if (_source == 'discord' && _dcSounds.isEmpty) {
                 _loadDiscordSounds();
+              }
             },
           ),
         )

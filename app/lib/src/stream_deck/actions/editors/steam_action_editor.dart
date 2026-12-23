@@ -48,8 +48,9 @@ class _SteamActionEditorState extends State<SteamActionEditor> {
         });
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = tr('Não foi possível listar os jogos.'));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

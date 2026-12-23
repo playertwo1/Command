@@ -124,8 +124,9 @@ class _SchemaActionFormState extends State<SchemaActionForm> {
         if (e.response == null) return tr('Não foi possível conectar ao PC.');
       }
       final data = e.response?.data;
-      if (data is Map && data['error'] is String)
+      if (data is Map && data['error'] is String) {
         return data['error'] as String;
+      }
     }
     return tr('Não foi possível carregar a lista.');
   }

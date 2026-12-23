@@ -196,12 +196,12 @@ namespace Command
                     device.AudioEndpointVolume.Mute = mute;
                 else
                     if (volume > 0)
-                    {
-                        device.AudioEndpointVolume.MasterVolumeLevelScalar = volume;
-                        device.AudioEndpointVolume.Mute = false;
-                    }
-                    else
-                        device.AudioEndpointVolume.Mute = mute;
+                {
+                    device.AudioEndpointVolume.MasterVolumeLevelScalar = volume;
+                    device.AudioEndpointVolume.Mute = false;
+                }
+                else
+                    device.AudioEndpointVolume.Mute = mute;
 
                 return new MixerMaster(device);
             }

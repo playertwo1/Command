@@ -88,8 +88,9 @@ class _ProfileSettingsDialogState extends State<ProfileSettingsDialog> {
 
   void _add(String raw) {
     var app = raw.trim();
-    if (app.toLowerCase().endsWith('.exe'))
+    if (app.toLowerCase().endsWith('.exe')) {
       app = app.substring(0, app.length - 4);
+    }
     if (app.isEmpty || _apps.any((a) => a.toLowerCase() == app.toLowerCase())) {
       return;
     }

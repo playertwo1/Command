@@ -65,8 +65,9 @@ class MediaButtonRenderer extends ButtonRenderer {
 
   @override
   void optimisticTap(ButtonLook look, SignalRService signalR) {
-    if (_isPlayPause(_command(look)))
+    if (_isPlayPause(_command(look))) {
       signalR.mediaPlaying.value = !signalR.mediaPlaying.value;
+    }
   }
 }
 

@@ -433,8 +433,9 @@ class DesktopStreamController extends ChangeNotifier {
       _latestFrame = frameBytes;
       if (!decodePreview) {
         final dims = ScreenCoordinateMapper.extractJpegDimensions(frameBytes);
-        if (dims != null && dims.aspectRatio > 0)
+        if (dims != null && dims.aspectRatio > 0) {
           _aspectRatio = dims.aspectRatio;
+        }
       }
       _fps = _recordWindowSample(_receivedTimesMs);
       changed = true;

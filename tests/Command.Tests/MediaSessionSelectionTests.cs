@@ -63,7 +63,7 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Duas_abas_com_uma_tocando_vao_para_a_que_toca()
+        public async Task Duas_abas_com_uma_tocando_vao_para_a_que_toca()
         {
             var tocando = new FakeSession("chrome.exe", playing: true);
             var parada = new FakeSession("chrome.exe", playing: false);
@@ -73,14 +73,14 @@ namespace Command.Tests
                 Assert.Equal(MediaSelectionStatus.Selected, sel.Status);
                 Assert.Same(tocando, sel.Session);
             }
-            var r = Run(Select("chrome.exe", null, parada, tocando), "pause").Result;
+            var r = await Run(Select("chrome.exe", null, parada, tocando), "pause");
             Assert.True(r.Success);
             Assert.Equal(new[] { "pause" }, tocando.Received);
             Assert.Empty(parada.Received);
         }
 
         [Fact]
-        public void Duas_abas_tocando_sao_ambiguas_e_nada_e_enviado()
+        public async Task Duas_abas_tocando_sao_ambiguas_e_nada_e_enviado()
         {
             var a = new FakeSession("chrome.exe", playing: true);
             var b = new FakeSession("chrome.exe", playing: true);
@@ -88,7 +88,7 @@ namespace Command.Tests
             Assert.Equal(MediaSelectionStatus.Ambiguous, sel.Status);
             Assert.Equal(2, sel.Candidates);
 
-            var r = Run(sel).Result;
+            var r = await Run(sel);
             Assert.False(r.Success);
             Assert.Equal(MediaErrors.Ambiguous, r.Error);
             Assert.Empty(a.Received);
@@ -96,21 +96,21 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Duas_abas_nenhuma_tocando_sao_ambiguas_e_nada_e_enviado()
+        public async Task Duas_abas_nenhuma_tocando_sao_ambiguas_e_nada_e_enviado()
         {
             var a = new FakeSession("chrome.exe", playing: false);
             var b = new FakeSession("chrome.exe", playing: false);
             var sel = Select("chrome.exe", a, a, b);
             Assert.Equal(MediaSelectionStatus.Ambiguous, sel.Status);
 
-            var r = Run(sel).Result;
+            var r = await Run(sel);
             Assert.Equal(MediaErrors.Ambiguous, r.Error);
             Assert.Empty(a.Received);
             Assert.Empty(b.Received);
         }
 
         [Fact]
-        public void Aba_que_tocava_parou_entre_listar_e_comandar_nao_manda_para_a_outra()
+        public async Task Aba_que_tocava_parou_entre_listar_e_comandar_nao_manda_para_a_outra()
         {
             var tocando = new FakeSession("chrome.exe", playing: true);
             var parada = new FakeSession("chrome.exe", playing: false);
@@ -118,7 +118,7 @@ namespace Command.Tests
             Assert.Same(tocando, sel.Session);
 
             tocando.Gone = true;   // fechou depois da escolha, antes do envio
-            var r = Run(sel).Result;
+            var r = await Run(sel);
             Assert.False(r.Success);
             Assert.Equal(MediaErrors.SessionGone, r.Error);
             Assert.Empty(parada.Received);
@@ -131,13 +131,13 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Id_que_sumiu_nao_cai_na_sessao_ativa()
+        public async Task Id_que_sumiu_nao_cai_na_sessao_ativa()
         {
             var chrome = new FakeSession("chrome.exe", playing: true);
             var sel = Select("AppleMusic", chrome, chrome);
             Assert.Equal(MediaSelectionStatus.NotFound, sel.Status);
 
-            var r = Run(sel, "next").Result;
+            var r = await Run(sel, "next");
             Assert.Equal(MediaErrors.NotFound, r.Error);
             Assert.Empty(chrome.Received);
         }
@@ -163,19 +163,19 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Player_fechado_nao_tem_sessao()
+        public async Task Player_fechado_nao_tem_sessao()
         {
             var sel = Select(null, null);
             Assert.Equal(MediaSelectionStatus.NoSessions, sel.Status);
-            Assert.Equal(MediaErrors.NoSession, Run(sel).Result.Error);
+            Assert.Equal(MediaErrors.NoSession, (await Run(sel)).Error);
             Assert.Equal(MediaSelectionStatus.NotFound, Select("chrome.exe", null).Status);
         }
 
         [Fact]
-        public void Comando_aceito_devolve_a_sessao_que_recebeu_e_o_estado()
+        public async Task Comando_aceito_devolve_a_sessao_que_recebeu_e_o_estado()
         {
             var s = new FakeSession("chrome.exe", playing: true);
-            var r = Run(Select("chrome.exe", null, s), "pause").Result;
+            var r = await Run(Select("chrome.exe", null, s), "pause");
             Assert.True(r.Success);
             Assert.Equal("chrome.exe", r.SessionId);
             Assert.Equal(true, r.Playing);
@@ -183,30 +183,30 @@ namespace Command.Tests
         }
 
         [Fact]
-        public void Comando_recusado_pela_fonte_nao_e_sucesso()
+        public async Task Comando_recusado_pela_fonte_nao_e_sucesso()
         {
             var s = new FakeSession("youtube-music") { Accepts = false };
-            var r = Run(Select("youtube-music", null, s), "next").Result;
+            var r = await Run(Select("youtube-music", null, s), "next");
             Assert.False(r.Success);
             Assert.Equal(MediaErrors.Rejected, r.Error);
             Assert.Equal("youtube-music", r.SessionId);
         }
 
         [Fact]
-        public void Sessao_que_some_no_meio_do_comando_vira_erro_e_nao_excecao()
+        public async Task Sessao_que_some_no_meio_do_comando_vira_erro_e_nao_excecao()
         {
             var s = new FakeSession("chrome.exe", playing: true) { Gone = true };
-            var r = Run(Select("chrome.exe", null, s)).Result;
+            var r = await Run(Select("chrome.exe", null, s));
             Assert.False(r.Success);
             Assert.Equal(MediaErrors.SessionGone, r.Error);
         }
 
         [Fact]
-        public void Wrong_thread_sobe_para_o_servico_recriar_o_manager()
+        public async Task Wrong_thread_sobe_para_o_servico_recriar_o_manager()
         {
             var s = new WrongThreadSession();
-            Assert.ThrowsAsync<System.Runtime.InteropServices.COMException>(
-                () => Run(Select("x", null, s))).Wait();
+            await Assert.ThrowsAsync<System.Runtime.InteropServices.COMException>(
+                () => Run(Select("x", null, s)));
         }
 
         private sealed class WrongThreadSession : IMediaSession

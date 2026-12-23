@@ -372,8 +372,10 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                                           .currentProfile
                                           .value;
                                       final selectedId = _selectedButton?.id;
-                                      if (source == null || selectedId == null)
+                                      if (source == null ||
+                                          selectedId == null) {
                                         return;
+                                      }
                                       final matches = source.buttons.where(
                                         (b) => b.id == selectedId,
                                       );
@@ -386,8 +388,9 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                                         duplicate: duplicate,
                                       );
                                       if (!mounted ||
-                                          _selectedButton?.id != selectedId)
+                                          _selectedButton?.id != selectedId) {
                                         return;
+                                      }
                                       final updated = widget
                                           .controller
                                           .currentProfile
@@ -414,8 +417,9 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                               gridColumns: gridCols,
                               onMove: (newRow, newCol) async {
                                 final selected = _selectedButton;
-                                if (selected == null || selected.id.isEmpty)
+                                if (selected == null || selected.id.isEmpty) {
                                   return;
+                                }
                                 await widget.controller.moveButton(
                                   selected,
                                   newRow,

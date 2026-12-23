@@ -76,8 +76,9 @@ class _FakePc {
     }
     expect(r.method, 'PUT');
     final offset = int.parse(r.uri.queryParameters['offset']!);
-    if (offset != confirmed)
+    if (offset != confirmed) {
       return _reply(r, 409, {'code': 'INVALID_CHUNK_OFFSET'});
+    }
     events.add('block@$offset');
     await for (final bytes in r) {
       received.add(bytes);

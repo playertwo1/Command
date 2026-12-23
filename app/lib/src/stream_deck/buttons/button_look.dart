@@ -86,15 +86,17 @@ class ButtonLook {
 
   /// O ícone escolhido pelo usuário; sem ele, [fallback] ou o ícone do tipo de ação.
   Widget icon({IconData? fallback, double size = 32}) {
-    if (button.iconBase64?.isNotEmpty ?? false)
+    if (button.iconBase64?.isNotEmpty ?? false) {
       return base64Icon(button.iconBase64!);
+    }
     if (button.iconName?.isNotEmpty ?? false) {
       return Icon(buttonIconData(button.iconName!), size: size);
     }
     if (fallback != null) return Icon(fallback, size: size);
     final schema = ActionCatalog.instance.find(type);
-    if (schema != null && type != 'hotkey')
+    if (schema != null && type != 'hotkey') {
       return Icon(schema.iconData, size: size);
+    }
     return Builder(
       builder: (context) => Icon(
         Icons.touch_app,

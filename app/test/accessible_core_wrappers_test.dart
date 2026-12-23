@@ -746,8 +746,9 @@ void main() {
 
         bool isDurationFocused() {
           final primaryFocus = FocusManager.instance.primaryFocus;
-          if (primaryFocus == null || primaryFocus.context == null)
+          if (primaryFocus == null || primaryFocus.context == null) {
             return false;
+          }
           return find
               .descendant(
                 of: durationSurface,

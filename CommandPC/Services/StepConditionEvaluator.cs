@@ -75,34 +75,34 @@ namespace Command.Services
                     return _discord is { IsConnected: true } ? _discord.SelfDeaf : null;
 
                 case "toggle_on":
-                {
-                    if (_toggles == null) return null;
-                    var targetId = !string.IsNullOrWhiteSpace(condition.Target) ? condition.Target.Trim() : buttonId;
-                    if (string.IsNullOrWhiteSpace(targetId)) return null;
-                    return _toggles.IsOn(targetId);
-                }
+                    {
+                        if (_toggles == null) return null;
+                        var targetId = !string.IsNullOrWhiteSpace(condition.Target) ? condition.Target.Trim() : buttonId;
+                        if (string.IsNullOrWhiteSpace(targetId)) return null;
+                        return _toggles.IsOn(targetId);
+                    }
 
                 case "app_focused":
-                {
-                    var target = NormalizeProcessName(condition.Target ?? condition.Value);
-                    if (string.IsNullOrEmpty(target) || _foreground == null) return null;
-                    var current = NormalizeProcessName(_foreground.CurrentProcess);
-                    return string.Equals(current, target, StringComparison.OrdinalIgnoreCase);
-                }
+                    {
+                        var target = NormalizeProcessName(condition.Target ?? condition.Value);
+                        if (string.IsNullOrEmpty(target) || _foreground == null) return null;
+                        var current = NormalizeProcessName(_foreground.CurrentProcess);
+                        return string.Equals(current, target, StringComparison.OrdinalIgnoreCase);
+                    }
 
                 case "app_running":
-                {
-                    var target = NormalizeProcessName(condition.Target ?? condition.Value);
-                    if (string.IsNullOrEmpty(target)) return null;
-                    return _isProcessRunning(target);
-                }
+                    {
+                        var target = NormalizeProcessName(condition.Target ?? condition.Value);
+                        if (string.IsNullOrEmpty(target)) return null;
+                        return _isProcessRunning(target);
+                    }
 
                 case "app_muted":
-                {
-                    var target = NormalizeProcessName(condition.Target ?? condition.Value);
-                    if (string.IsNullOrEmpty(target) || _audio == null) return null;
-                    return _audio.GetMuteStateByProcessName(target) ?? false;
-                }
+                    {
+                        var target = NormalizeProcessName(condition.Target ?? condition.Value);
+                        if (string.IsNullOrEmpty(target) || _audio == null) return null;
+                        return _audio.GetMuteStateByProcessName(target) ?? false;
+                    }
 
                 case "time_between":
                     return TryEvaluateTimeBetween(condition.Value ?? condition.Target, _localNow().TimeOfDay);
@@ -165,19 +165,50 @@ namespace Command.Services
         {
             switch (token.Trim().ToLowerInvariant())
             {
-                case "0": case "sun": case "sunday": case "dom": case "domingo":
+                case "0":
+                case "sun":
+                case "sunday":
+                case "dom":
+                case "domingo":
                     day = DayOfWeek.Sunday; return true;
-                case "1": case "mon": case "monday": case "seg": case "segunda":
+                case "1":
+                case "mon":
+                case "monday":
+                case "seg":
+                case "segunda":
                     day = DayOfWeek.Monday; return true;
-                case "2": case "tue": case "tuesday": case "ter": case "terca": case "terça":
+                case "2":
+                case "tue":
+                case "tuesday":
+                case "ter":
+                case "terca":
+                case "terça":
                     day = DayOfWeek.Tuesday; return true;
-                case "3": case "wed": case "wednesday": case "qua": case "quarta":
+                case "3":
+                case "wed":
+                case "wednesday":
+                case "qua":
+                case "quarta":
                     day = DayOfWeek.Wednesday; return true;
-                case "4": case "thu": case "thursday": case "qui": case "quinta":
+                case "4":
+                case "thu":
+                case "thursday":
+                case "qui":
+                case "quinta":
                     day = DayOfWeek.Thursday; return true;
-                case "5": case "fri": case "friday": case "sex": case "sexta":
+                case "5":
+                case "fri":
+                case "friday":
+                case "sex":
+                case "sexta":
                     day = DayOfWeek.Friday; return true;
-                case "6": case "sat": case "saturday": case "sab": case "sáb": case "sabado": case "sábado":
+                case "6":
+                case "sat":
+                case "saturday":
+                case "sab":
+                case "sáb":
+                case "sabado":
+                case "sábado":
                     day = DayOfWeek.Saturday; return true;
                 default:
                     day = default; return false;

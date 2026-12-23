@@ -141,8 +141,9 @@ TuyaPhase tuyaPhase({
 }) {
   if (device == null) return TuyaPhase.failed;
   if (device['online'] == false) return TuyaPhase.offline;
-  if (state['connected'] != true || state['push'] != true)
+  if (state['connected'] != true || state['push'] != true) {
     return TuyaPhase.stale;
+  }
 
   // O PC (TuyaService) é a fonte da verdade quando já publicou a fase do botão: ele é
   // quem vê o push confirmar. Sem isso (PC antigo, nada tocado ainda) vale o fallback local.
@@ -155,8 +156,9 @@ TuyaPhase tuyaPhase({
   if (pending != null) {
     final current = (device['status'] as Map? ?? const {})[code];
     if (current is bool && current != pending.from) return TuyaPhase.confirmed;
-    if (now.difference(pending.at) >= tuyaConfirmTimeout)
+    if (now.difference(pending.at) >= tuyaConfirmTimeout) {
       return TuyaPhase.failed;
+    }
     return TuyaPhase.sending;
   }
   return TuyaPhase.available;
@@ -208,8 +210,9 @@ bool tuyaIsAllowedDevice(Map device) {
 bool tuyaIsAllowedFunction(String code, Map fn, {String? category}) {
   final type = ('${fn['type'] ?? ''}').trim().toLowerCase();
   if (type == 'boolean') return _isTuyaSwitchCode(code);
-  if (!tuyaIsLightCategory(category ?? fn['category']?.toString()))
+  if (!tuyaIsLightCategory(category ?? fn['category']?.toString())) {
     return false;
+  }
   if (type == 'integer') {
     return code.startsWith('bright') || code.startsWith('temp_value');
   }
