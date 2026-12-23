@@ -143,7 +143,7 @@ class _FakeCommandClient extends CommandClient {
   bool shouldThrowScreenshotLocked = false;
 
   @override
-  Future<List<MediaSession>> getMediaSessions() async => const [];
+  Future<List<MediaSession>> getMediaSessions({bool includeThumbnails = true}) async => const [];
 
   @override
   Future<List<AllowedApp>> getApps() async => const [];

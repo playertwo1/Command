@@ -29,18 +29,18 @@ namespace Command.Controllers
         }
 
         [HttpGet("sessions")]
-        public async Task<IActionResult> GetAllSessions()
+        public async Task<IActionResult> GetAllSessions([FromQuery] bool includeThumbnails = true)
         {
-            _logger.LogDebug("GetAllSessions called");
-            var sessions = await _mediaService.GetAllSessionsAsync();
+            _logger.LogDebug("GetAllSessions called (includeThumbnails={IncludeThumbnails})", includeThumbnails);
+            var sessions = await _mediaService.GetAllSessionsAsync(includeThumbnails);
             return Ok(sessions);
         }
 
         [HttpGet("sessions/{id}")]
-        public async Task<IActionResult> GetSession(string id)
+        public async Task<IActionResult> GetSession(string id, [FromQuery] bool includeThumbnails = true)
         {
-            _logger.LogDebug("GetSession called for {id}", id);
-            var session = await _mediaService.GetSessionByIdAsync(id);
+            _logger.LogDebug("GetSession called for {id} (includeThumbnails={IncludeThumbnails})", id, includeThumbnails);
+            var session = await _mediaService.GetSessionByIdAsync(id, includeThumbnails);
             if (session != null)
                 return Ok(session);
             return NotFound();

@@ -7,15 +7,30 @@ class MediaClient {
 
   MediaClient(this._transport);
 
-  Future<List<MediaSession>> getMediaSessions() async {
-    final response = await _transport.dio.get('/api/v1/Media/sessions');
+  Future<List<MediaSession>> getMediaSessions({
+    bool includeThumbnails = true,
+  }) async {
+    final response = await _transport.dio.get(
+      '/api/v1/Media/sessions',
+      queryParameters: includeThumbnails
+          ? null
+          : const {'includeThumbnails': false},
+    );
     return (response.data as List)
         .map((e) => MediaSession.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
-  Future<MediaSession> getMediaSession(String id) async {
-    final response = await _transport.dio.get('/api/v1/Media/sessions/$id');
+  Future<MediaSession> getMediaSession(
+    String id, {
+    bool includeThumbnails = true,
+  }) async {
+    final response = await _transport.dio.get(
+      '/api/v1/Media/sessions/$id',
+      queryParameters: includeThumbnails
+          ? null
+          : const {'includeThumbnails': false},
+    );
     return MediaSession.fromJson(response.data as Map<String, dynamic>);
   }
 

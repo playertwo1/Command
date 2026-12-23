@@ -49,6 +49,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
   final Duration rateLimitFeedbackCooldown;
 
   CommandClient? _client;
+  bool _ownsClient = false;
   SavedPc? _activePc;
   List<SavedPc> _availablePcs;
   List<DisplayInfo> _displays = const [];
@@ -154,6 +155,7 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       } else {
         _client = createCommandClientForPc(_activePc!);
       }
+      _ownsClient = true;
     }
 
     await startSession();
@@ -347,7 +349,9 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
       _selectedDisplayId = null;
       _streamController.setDisplays(const []);
       _streamController.setDisplayId(null);
+      _closeOwnedClient();
       _client = _clientForPc?.call(pc) ?? createCommandClientForPc(pc);
+      _ownsClient = true;
       _notify();
     } finally {
       _switchingPc = false;
@@ -524,6 +528,16 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     }
   }
 
+  void _closeOwnedClient() {
+    final existing = _client;
+    final owns = _ownsClient;
+    _client = null;
+    _ownsClient = false;
+    if (owns && existing != null) {
+      existing.close();
+    }
+  }
+
   @override
   void dispose() {
     if (_disposed) return;
@@ -533,7 +547,13 @@ class TrackpadSessionCoordinator extends ChangeNotifier {
     _rateLimitSnackBarTimer?.cancel();
     _rateLimitSnackBarTimer = null;
     _streamController.stop();
-    unawaited(endSession());
+    final clientToClose = _ownsClient ? _client : null;
+    _ownsClient = false;
+    unawaited(
+      endSession().whenComplete(() {
+        clientToClose?.close();
+      }),
+    );
     super.dispose();
   }
 }

@@ -681,7 +681,7 @@ class _FakeMixerClient extends CommandClient {
   }
 
   @override
-  Future<List<MediaSession>> getMediaSessions() async => const [];
+  Future<List<MediaSession>> getMediaSessions({bool includeThumbnails = true}) async => const [];
 
   @override
   Future<MixerMaster> setOutput(String id, MixerData data) async {

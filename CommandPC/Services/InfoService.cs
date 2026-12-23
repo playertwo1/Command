@@ -41,6 +41,8 @@ namespace Command.Services
         private readonly StreamDeckConfigService _config;
         private readonly MediaControlService _media;
         private readonly IHttpClientFactory _http;
+        private readonly Func<int> _connectedCountProvider;
+        private readonly Func<DeckButton, Task> _refreshDispatcher;
 
         private readonly ConcurrentDictionary<string, InfoValue> _values = new();
         private readonly ConcurrentDictionary<string, DateTime> _nextRun = new();
@@ -52,13 +54,26 @@ namespace Command.Services
 
         public InfoService(ILogger<InfoService> logger, IHubContext<DeckHub> hub, StreamDeckConfigService config,
             MediaControlService media, IHttpClientFactory http)
+            : this(logger, hub, config, media, http, null, null)
+        {
+        }
+
+        internal InfoService(ILogger<InfoService> logger, IHubContext<DeckHub> hub, StreamDeckConfigService config,
+            MediaControlService media, IHttpClientFactory http,
+            Func<int>? connectedCountProvider,
+            Func<DeckButton, Task>? refreshDispatcher = null)
         {
             _logger = logger;
             _hub = hub;
             _config = config;
             _media = media;
             _http = http;
+            _connectedCountProvider = connectedCountProvider ?? (() => DeckHub.ConnectedCount);
+            _refreshDispatcher = refreshDispatcher ?? RefreshAsync;
         }
+
+        internal int ScheduledKeyCount => _nextRun.Count;
+        internal IReadOnlyCollection<string> ScheduledKeys => _nextRun.Keys.ToList();
 
         public class InfoValue
         {
@@ -92,34 +107,16 @@ namespace Command.Services
             var tick = 0;
             while (!stoppingToken.IsCancellationRequested)
             {
+                if (_connectedCountProvider() <= 0)
+                {
+                    try { await Task.Delay(1000, stoppingToken); }
+                    catch (TaskCanceledException) { }
+                    continue;
+                }
+
                 try
                 {
-                    var buttons = _config.GetProfilesSnapshot()
-                        .SelectMany(p => p.Buttons ?? new List<DeckButton>())
-                        .Where(b => !string.IsNullOrEmpty(b.DynamicType))
-                        .ToList();
-
-                    // Botoes apagados ou que mudaram de tipo saem do estado.
-                    var ids = buttons.Where(b => b.DynamicType is TypeWeather or TypeCommand or TypeUrl)
-                        .Select(b => b.Id).ToHashSet();
-                    var removed = false;
-                    foreach (var id in _values.Keys.Where(k => !ids.Contains(k)).ToList())
-                        removed |= _values.TryRemove(id, out _);
-                    if (removed) await BroadcastAsync();
-
-                    var now = DateTime.UtcNow;
-                    foreach (var b in buttons)
-                    {
-                        if (b.DynamicType is not (TypeWeather or TypeCommand or TypeUrl)) continue;
-                        var key = b.Id + "|" + Signature(b);
-                        if (_nextRun.TryGetValue(key, out var next) && next > now) continue;
-                        if (!_running.TryAdd(b.Id, true)) continue;
-                        _nextRun[key] = now + Interval(b);
-                        _ = RefreshAsync(b);
-                    }
-
-                    if (tick % 3 == 0 && DeckHub.ConnectedCount > 0 && buttons.Any(b => b.DynamicType == TypeNowPlaying))
-                        await RefreshNowPlayingAsync();
+                    await RunTickAsync(tick);
                 }
 #pragma warning disable CA1031 // Background polling loop must stay alive on transient errors
                 catch (Exception ex)
@@ -131,6 +128,59 @@ namespace Command.Services
                 tick++;
                 try { await Task.Delay(1000, stoppingToken); }
                 catch (TaskCanceledException) { }
+            }
+        }
+
+        internal async Task RunTickAsync(int tick)
+        {
+            if (_connectedCountProvider() <= 0)
+            {
+                return;
+            }
+
+            var buttons = _config.GetProfilesSnapshot()
+                .SelectMany(p => p.Buttons ?? new List<DeckButton>())
+                .Where(b => !string.IsNullOrEmpty(b.DynamicType))
+                .ToList();
+
+            // Botoes apagados ou que mudaram de tipo saem do estado.
+            var infoButtons = buttons
+                .Where(b => b.DynamicType is TypeWeather or TypeCommand or TypeUrl)
+                .ToList();
+            var ids = infoButtons.Select(b => b.Id).ToHashSet();
+            var removed = false;
+            foreach (var id in _values.Keys.Where(k => !ids.Contains(k)).ToList())
+                removed |= _values.TryRemove(id, out _);
+            if (removed) await BroadcastAsync();
+
+            var now = DateTime.UtcNow;
+            var activeKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var b in infoButtons)
+            {
+                var key = b.Id + "|" + Signature(b);
+                activeKeys.Add(key);
+                if (_nextRun.TryGetValue(key, out var next) && next > now) continue;
+                if (!_running.TryAdd(b.Id, true)) continue;
+                _nextRun[key] = now + Interval(b);
+                _ = DispatchRefreshAsync(b);
+            }
+
+            foreach (var staleKey in _nextRun.Keys.Where(k => !activeKeys.Contains(k)).ToList())
+                _nextRun.TryRemove(staleKey, out _);
+
+            if (tick % 3 == 0 && buttons.Any(b => b.DynamicType == TypeNowPlaying))
+                await RefreshNowPlayingAsync();
+        }
+
+        private async Task DispatchRefreshAsync(DeckButton b)
+        {
+            try
+            {
+                await _refreshDispatcher(b);
+            }
+            finally
+            {
+                _running.TryRemove(b.Id, out _);
             }
         }
 

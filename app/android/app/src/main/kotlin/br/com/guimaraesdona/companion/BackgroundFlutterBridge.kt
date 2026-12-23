@@ -56,6 +56,7 @@ object BackgroundFlutterBridge {
         routineId: String? = null,
         profileId: String? = null,
         buttonId: String? = null,
+        clipboardText: String? = null,
         showToast: Boolean = false,
         suppressForegroundNotification: Boolean = false,
         onComplete: (ActionResult) -> Unit = {},
@@ -73,6 +74,9 @@ object BackgroundFlutterBridge {
         }
         if (!buttonId.isNullOrBlank()) {
             args["buttonId"] = buttonId
+        }
+        if (clipboardText != null) {
+            args["clipboardText"] = clipboardText
         }
         mainHandler.post {
             queue.addLast(

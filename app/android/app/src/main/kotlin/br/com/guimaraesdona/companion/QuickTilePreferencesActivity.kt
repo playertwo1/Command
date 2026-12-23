@@ -3,6 +3,7 @@ package br.com.guimaraesdona.companion
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.service.quicksettings.TileService
@@ -25,6 +26,17 @@ class QuickTilePreferencesActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val tileComponent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent?.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent?.getParcelableExtra<ComponentName>(Intent.EXTRA_COMPONENT_NAME)
+        }
+        if (tileComponent?.className == SendClipboardTileService::class.java.name) {
+            finish()
+            return
+        }
+
         val options = mutableListOf<TileOption>(
             TileOption.Preset(
                 CommandQuickTileService.ACTION_WAKE_ON_LAN,
@@ -37,6 +49,10 @@ class QuickTilePreferencesActivity : Activity() {
             TileOption.Preset(
                 CommandQuickTileService.ACTION_WORK_MODE,
                 getString(R.string.qs_tile_action_work_mode),
+            ),
+            TileOption.Preset(
+                CommandQuickTileService.ACTION_SEND_CLIPBOARD,
+                getString(R.string.qs_tile_action_send_clipboard),
             ),
         )
 

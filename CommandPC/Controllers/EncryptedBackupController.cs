@@ -1,14 +1,17 @@
 using System;
 using System.Threading.Tasks;
+using Command.Auth;
 using Command.Hubs;
 using Command.Models;
 using Command.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Command.Controllers
 {
+    [Authorize(Policy = AuthPolicies.FullControl)]
     [ApiController]
     [Route("api/backup/encrypted")]
     [Route("api/v1/backup/encrypted")]
