@@ -191,11 +191,9 @@ namespace Command
                         break;
                     }
                 }
-                else
-                    if (mute && masterVolume >= volume)
+                else if (mute && masterVolume >= volume)
                     device.AudioEndpointVolume.Mute = mute;
-                else
-                    if (volume > 0)
+                else if (volume > 0)
                 {
                     device.AudioEndpointVolume.MasterVolumeLevelScalar = volume;
                     device.AudioEndpointVolume.Mute = false;

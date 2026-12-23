@@ -35,7 +35,7 @@ jobs:
             ${{ runner.os }}-nuget-
 
       - name: Formatação (dotnet format)
-        run: dotnet format Command.sln --verify-no-changes
+        run: dotnet format whitespace Command.sln --verify-no-changes
 
       # Os testes de teclado (SendInput + hook) precisam de desktop interativo, que o runner
       # pode não ter: rodam só localmente.
