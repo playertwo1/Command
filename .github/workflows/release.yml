@@ -7,9 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  issues: write
-  pull-requests: write
+  contents: read
 
 jobs:
   # O instalador (Velopack) precisa saber a versao ANTES de empacotar, mas quem decide a
@@ -94,6 +92,61 @@ jobs:
           Move-Item velopack/CommandPC-win-Setup.exe velopack/Command-Setup.exe
           Remove-Item velopack/CommandPC-win-Portable.zip
 
+      - name: Checksum e manifesto do instalador
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $packageId = 'CommandPC'
+          $velopackDir = (Resolve-Path -LiteralPath 'velopack').Path
+          $setupPath = Join-Path $velopackDir 'Command-Setup.exe'
+
+          $sha256 = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "$setupPath.sha256" -Value "$sha256  Command-Setup.exe" -Encoding Ascii
+
+          $feedFiles = @(Get-ChildItem -LiteralPath $velopackDir -File | Where-Object {
+            $_.Name -in @('releases.win.json', 'assets.win.json', 'RELEASES') -or $_.Name -like "$packageId-*-full.nupkg"
+          } | Sort-Object Name)
+          foreach ($required in @('releases.win.json', 'RELEASES')) {
+            if (-not ($feedFiles | Where-Object Name -eq $required)) {
+              throw "Feed Velopack incompleto: falta $required"
+            }
+          }
+          if (-not ($feedFiles | Where-Object Name -like '*-full.nupkg')) {
+            throw 'Feed Velopack incompleto: falta o pacote -full.nupkg'
+          }
+
+          $feedHashes = [ordered]@{}
+          foreach ($file in $feedFiles) {
+            $feedHashes[$file.Name] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+
+          $commit = (& git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel identificar o commit de origem.' }
+          $dirtyEntries = @(& git status --porcelain --untracked-files=no)
+          if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel verificar se a arvore de origem esta limpa.' }
+          $signatureStatus = (Get-AuthenticodeSignature -LiteralPath $setupPath).Status.ToString()
+
+          $manifest = [ordered]@{
+            product = 'Command'
+            packageId = $packageId
+            version = $env:VERSION
+            architecture = 'win-x64'
+            sourceCommit = $commit
+            sourceWorkingTreeDirty = ($dirtyEntries.Count -gt 0)
+            createdAtUtc = [DateTime]::UtcNow.ToString('o')
+            dataRoots = @('%LocalAppData%\Command', '%AppData%\Command')
+            updateFeed = 'https://github.com/playertwo1/Command/releases (stable channel)'
+            authenticodeStatus = $signatureStatus
+            installerSha256 = $sha256
+            updateFeedFiles = $feedHashes
+          }
+          $manifestJson = $manifest | ConvertTo-Json -Depth 4
+          [System.IO.File]::WriteAllText(
+            (Join-Path $velopackDir 'Command-Setup.manifest.json'),
+            $manifestJson,
+            ([System.Text.UTF8Encoding]::new($false))
+          )
+
       - uses: actions/upload-artifact@v7
         with:
           name: backend
@@ -167,8 +220,14 @@ jobs:
 
   release:
     name: semantic-release
-    needs: [backend, app]
+    needs: [version, backend, app]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -191,7 +250,49 @@ jobs:
           name: app
           path: dist
 
+      - name: Gera SHA256SUMS.txt dos artefatos da release
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          nupkgs=(dist/velopack/*.nupkg)
+          if [ "${#nupkgs[@]}" -eq 0 ]; then
+            echo "::error::Nenhum pacote .nupkg encontrado em dist/velopack/"
+            exit 1
+          fi
+
+          files=(
+            dist/velopack/Command-Setup.exe
+            dist/Command-win-x64.zip
+            dist/Command.apk
+            "${nupkgs[@]}"
+            dist/velopack/releases.win.json
+            dist/velopack/assets.win.json
+            dist/velopack/RELEASES
+          )
+
+          : > dist/SHA256SUMS.txt
+          for f in "${files[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::Arquivo esperado ausente para SHA256SUMS.txt: $f"
+              exit 1
+            fi
+            hash=$(sha256sum "$f" | awk '{print tolower($1)}')
+            printf '%s  %s\n' "$hash" "$(basename "$f")" >> dist/SHA256SUMS.txt
+          done
+          cat dist/SHA256SUMS.txt
+
       - name: semantic-release (decide versão, cria tag/release, anexa binários)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx semantic-release
+
+      - name: Gera atestações de proveniência (build provenance)
+        if: ${{ success() && needs.version.outputs.version != '' }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/velopack/Command-Setup.exe
+            dist/Command-win-x64.zip
+            dist/Command.apk
+            dist/velopack/*.nupkg

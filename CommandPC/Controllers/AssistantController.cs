@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
+using Command.Auth;
 using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -60,12 +61,21 @@ namespace Command.Controllers
         [HttpPost("plan")]
         public ActionResult<AssistantPlanResult> Plan([FromBody] AssistantPlanRequest request)
         {
+            if (!DeviceAuthorizationGuard.HasFullControl(User))
+            {
+                return StatusCode(403, new { error = CommandErrorCodes.PermissionDenied });
+            }
+
             if (request is null || string.IsNullOrWhiteSpace(request.RequestId) || string.IsNullOrWhiteSpace(request.PcId))
             {
                 return BadRequest(new { error = "INVALID_REQUEST" });
             }
 
-            var deviceId = User.FindFirst("device_id")?.Value ?? "api_key";
+            var deviceId = DeviceAuthorizationGuard.ResolveDeviceId(User);
+            if (string.IsNullOrWhiteSpace(deviceId))
+            {
+                return StatusCode(403, new { error = CommandErrorCodes.PermissionDenied });
+            }
             var now = DateTimeOffset.UtcNow;
             var payloadHash = Convert.ToHexString(SHA256.HashData(
                 Encoding.UTF8.GetBytes($"{request.PcId}|{request.Mode}|{request.Text}")));

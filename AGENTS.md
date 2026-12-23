@@ -16,7 +16,11 @@ Contrato curto para Codex, Claude, Gemini e outros agentes. Comece por `STATE.md
 ## Comandos e Ferramentas Locais
 - **.NET 8 SDK:** `c:\Users\notefael\projetos\Command\research\upstream\.tools\dotnet-8.0.426\dotnet.exe`
 - **Flutter SDK:** `c:\Users\notefael\projetos\Command\research\upstream\.tools\flutter\bin\flutter.bat`
-- **Checar Governança (Ideias Standard):** `python scripts/check.py . --strict`
+- **Backend (testes CI):** `dotnet test Command.sln -c Release -warnaserror:IDE0051,IDE0052,CA1031 --filter "Category!=RequiresDesktop"`
+- **App Flutter (CI):** em `app/`, rodar `flutter pub get`, `flutter analyze`, `flutter test`, `flutter build web --release` e `flutter build apk --release`
+- **Scripts (versionCode Android):** `python3 scripts/test_android_version_code.py -v`
+- **Checar Governança (Ideias Standard):** `python3 scripts/check.py . --strict`
+- **Docs (MkDocs estrito):** em `website/`, rodar `mkdocs build --strict` (após `pip install -r website/requirements.txt`)
 
 ## Regras do projeto
 1. Execute apenas a fase ativa de `ROADMAP_UNIFICADO.md`. Não implemente componentes fora do escopo aprovado.
