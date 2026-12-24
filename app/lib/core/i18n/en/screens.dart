@@ -1353,8 +1353,12 @@ const Map<String, String> enScreens = {
   '"{name}" movido para a Lixeira.': '"{name}" moved to the Recycle Bin.',
   'Erro ao excluir: {error}': 'Error deleting: {error}',
   'Mais ações': 'More actions',
+  'Enviando': 'Sending',
   'Enviando...': 'Uploading...',
   'Enviando arquivos...': 'Uploading files...',
+  'Preparando a retomada…': 'Preparing to resume…',
+  'Preparando arquivo (PC legado)…': 'Preparing file (legacy PC)…',
+  '{transferred} de {total}': '{transferred} of {total}',
 
   // Media & PC Audio Stream
   'Silenciar áudio do PC': 'Mute PC audio',

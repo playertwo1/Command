@@ -7,8 +7,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:uuid/uuid.dart';
 import 'package:command/core/core.dart';
 import '../home/friendly_pc_error.dart';
+import 'transfer_device_id.dart';
 
 class _TransferProgressState {
   int transferredBytes;
@@ -55,6 +57,15 @@ class _TransferProgressState {
     }
     return '${bps.round()} B/s';
   }
+
+  static String formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
 }
 
 class RemoteFileManagerPage extends StatefulWidget {
@@ -90,8 +101,10 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   bool _isUploading = false;
   String? _uploadingFileName;
   _TransferProgressState? _uploadProgress;
+  UploadPhase? _uploadPhase;
   CancelToken? _uploadCancelToken;
   String? _activeStreamSessionId;
+  String? _activeStreamDeviceId;
   bool _uploadCancelled = false;
   String? _errorMessage;
   final Set<String> _downloadingPaths = {};
@@ -117,10 +130,11 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       _uploadCancelToken!.cancel('disposed');
     }
     final sessionId = _activeStreamSessionId;
-    if (sessionId != null) {
+    final streamDeviceId = _activeStreamDeviceId;
+    if (sessionId != null && streamDeviceId != null) {
       unawaited(
         widget.client
-            .cancelStreamUpload(sessionId, widget.deviceId ?? 'mobile')
+            .cancelStreamUpload(sessionId, streamDeviceId)
             .catchError((_) {}),
       );
     }
@@ -269,7 +283,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
   Future<List<PlatformFile>> _defaultPickFiles() async {
     final result = await FilePicker.pickFiles(
       allowMultiple: true,
-      withData: true,
+      withData: kIsWeb,
     );
     return result?.files ?? const [];
   }
@@ -288,10 +302,12 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       token.cancel('user_cancelled');
     }
     final sessionId = _activeStreamSessionId;
-    if (sessionId != null) {
+    final streamDeviceId = _activeStreamDeviceId;
+    _activeStreamSessionId = null;
+    if (sessionId != null && streamDeviceId != null) {
       unawaited(
         widget.client
-            .cancelStreamUpload(sessionId, widget.deviceId ?? 'mobile')
+            .cancelStreamUpload(sessionId, streamDeviceId)
             .catchError((_) {}),
       );
     }
@@ -432,13 +448,16 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
       _uploadCancelToken = cancelToken;
       _uploadingFileName = null;
       _uploadProgress = null;
+      _uploadPhase = null;
       _activeStreamSessionId = null;
+      _activeStreamDeviceId = null;
     });
 
     final subPath = _currentPath.isEmpty ? null : _currentPath;
     int uploadedCount = 0;
     int unreadableCount = 0;
     String? lastUploadedName;
+    String? streamDeviceId;
 
     try {
       final pickFn = widget.pickFiles ?? _defaultPickFiles;
@@ -453,39 +472,49 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         Uint8List? bytes = picked.bytes;
         final filePath = picked.path;
         final canStreamFromDisk = !kIsWeb &&
-            bytes == null &&
             filePath != null &&
+            filePath.isNotEmpty &&
             await File(filePath).exists();
 
         if (canStreamFromDisk) {
           final file = File(filePath);
           final stat = await file.stat();
+          streamDeviceId ??= await getOrCreateTransferDeviceId();
+          if (_uploadCancelled || cancelToken.isCancelled) break;
           final progress = _TransferProgressState(totalBytes: stat.size);
-          final sessionId =
-              'rfm_${DateTime.now().microsecondsSinceEpoch}_${picked.name.hashCode}';
+          final sessionId = const Uuid().v4();
           if (mounted) {
             setState(() {
               _uploadingFileName = picked.name;
               _uploadProgress = progress;
+              _uploadPhase = UploadPhase.connecting;
               _activeStreamSessionId = sessionId;
+              _activeStreamDeviceId = streamDeviceId;
             });
           }
           await widget.client.uploadStream(
             sessionId: sessionId,
-            deviceId: widget.deviceId ?? 'mobile',
+            deviceId: streamDeviceId,
             fileName: picked.name,
             length: stat.size,
             openRead: (start, end) => file.openRead(start, end),
             rootId: _rootId,
             subPath: subPath,
             cancelToken: cancelToken,
+            onPhase: (phase) {
+              if (!mounted || cancelToken.isCancelled) return;
+              setState(() {
+                _uploadPhase = phase;
+              });
+            },
             onProgress: (confirmed) {
-              if (!mounted) return;
+              if (!mounted || cancelToken.isCancelled) return;
               progress.update(confirmed, stat.size);
               setState(() {});
             },
           );
           _activeStreamSessionId = null;
+          _uploadPhase = null;
           uploadedCount++;
           lastUploadedName = picked.name;
           continue;
@@ -508,6 +537,7 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           setState(() {
             _uploadingFileName = picked.name;
             _uploadProgress = progress;
+            _uploadPhase = null;
           });
         }
 
@@ -619,8 +649,10 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
           _isUploading = false;
           _uploadingFileName = null;
           _uploadProgress = null;
+          _uploadPhase = null;
           _uploadCancelToken = null;
           _activeStreamSessionId = null;
+          _activeStreamDeviceId = null;
         });
       }
     }
@@ -848,27 +880,65 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
     );
   }
 
+  String _buildUploadStatusText(_TransferProgressState? progress) {
+    final speed = _TransferProgressState.formatSpeed(progress?.bytesPerSecond);
+    final bytesRange = progress != null && progress.totalBytes > 0
+        ? tr('{transferred} de {total}', {
+            'transferred': _TransferProgressState.formatBytes(
+              progress.transferredBytes,
+            ),
+            'total': _TransferProgressState.formatBytes(progress.totalBytes),
+          })
+        : null;
+
+    return switch (_uploadPhase) {
+      UploadPhase.connecting => tr('Conectando ao PC…'),
+      UploadPhase.resuming => tr('Preparando a retomada…'),
+      UploadPhase.legacyPreparing => tr('Preparando arquivo (PC legado)…'),
+      UploadPhase.validating => tr('Validando no PC…'),
+      UploadPhase.done => tr('Concluído'),
+      UploadPhase.sending => [
+          tr('Enviando'),
+          if (bytesRange != null) bytesRange,
+          if (speed.isNotEmpty) speed,
+        ].join(' · '),
+      null => progress != null && progress.totalBytes > 0
+          ? [
+              tr('Enviando'),
+              if (bytesRange != null) bytesRange,
+              if (speed.isNotEmpty) speed,
+            ].join(' · ')
+          : tr('Enviando...'),
+    };
+  }
+
   Widget _buildUploadBanner(ThemeData theme, CommandColors colors) {
     final progress = _uploadProgress;
-    final pct = progress?.percent;
-    final speed = _TransferProgressState.formatSpeed(progress?.bytesPerSecond);
-    final statusParts = <String>[
-      if (pct != null) '$pct%',
-      if (speed.isNotEmpty) speed,
-    ];
-    final statusText = statusParts.isEmpty
-        ? tr('Enviando...')
-        : statusParts.join(' · ');
+    final phase = _uploadPhase;
+    final isIndeterminate = phase == UploadPhase.connecting ||
+        phase == UploadPhase.resuming ||
+        phase == UploadPhase.legacyPreparing;
+    final indicatorValue = isIndeterminate
+        ? null
+        : (phase == UploadPhase.validating || phase == UploadPhase.done)
+            ? 1.0
+            : progress?.fraction;
+    final pct = isIndeterminate
+        ? null
+        : (phase == UploadPhase.validating || phase == UploadPhase.done)
+            ? 100
+            : progress?.percent;
+    final statusText = _buildUploadStatusText(progress);
 
     return Container(
       key: const ValueKey('active_upload_banner'),
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        color: theme.colorScheme.surfaceContainerHigh,
         border: Border(
           bottom: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
           ),
         ),
       ),
@@ -877,8 +947,20 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
         children: [
           Row(
             children: [
-              Icon(Icons.upload_file_outlined, size: 18, color: theme.colorScheme.primary),
-              const SizedBox(width: 8),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.upload_file_outlined,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -887,28 +969,56 @@ class _RemoteFileManagerPageState extends State<RemoteFileManagerPage> {
                       _uploadingFileName ?? tr('Enviando arquivos...'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       statusText,
-                      style: TextStyle(fontSize: 12, color: colors.muted),
+                      key: const ValueKey('upload_banner_status'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.muted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ],
                 ),
               ),
+              if (pct != null) ...[
+                const SizedBox(width: 8),
+                Text(
+                  '$pct%',
+                  key: const ValueKey('upload_banner_percent'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.primary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+              const SizedBox(width: 2),
               IconButton(
                 key: const ValueKey('cancel_upload_button'),
-                icon: const Icon(Icons.close, size: 20),
+                icon: const Icon(Icons.close, size: 18),
                 tooltip: tr('Cancelar envio'),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 onPressed: _cancelUpload,
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           LinearProgressIndicator(
-            value: progress?.fraction,
+            value: indicatorValue,
             minHeight: 4,
             borderRadius: BorderRadius.circular(4),
+            backgroundColor: theme.colorScheme.surfaceContainerLowest,
           ),
         ],
       ),

@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:crypto/crypto.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:command/core/core.dart';
 import 'package:command/src/transfers/remote_file_manager_page.dart';
+import 'package:command/src/transfers/transfer_device_id.dart';
 
 class MockCommandClient extends Mock implements CommandClient {}
 
@@ -17,9 +21,12 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(Uint8List(0));
+    registerFallbackValue(CancelToken());
+    registerFallbackValue((int _, int __) => const Stream<List<int>>.empty());
   });
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     mockClient = MockCommandClient();
   });
 
@@ -410,4 +417,254 @@ void main() {
     expect(find.text(folders.last), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  final uuidV4Pattern = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+  );
+
+  test('getOrCreateTransferDeviceId persists, reuses, and repairs invalid values', () async {
+    SharedPreferences.setMockInitialValues({});
+    final first = await getOrCreateTransferDeviceId();
+    expect(first, matches(uuidV4Pattern));
+
+    final second = await getOrCreateTransferDeviceId();
+    expect(second, equals(first));
+
+    SharedPreferences.setMockInitialValues({
+      transferDeviceIdPrefsKey: 'invalid-base36-id',
+    });
+    final repaired = await getOrCreateTransferDeviceId();
+    expect(repaired, matches(uuidV4Pattern));
+    expect(repaired, isNot('invalid-base36-id'));
+  });
+
+  testWidgets(
+    'Streams disk-backed PlatformFile with UUID v4 session and persisted device headers even when bytes are present',
+    (tester) async {
+      const destId = 'dest-videos-1';
+      final tempDir = Directory.systemTemp.createTempSync('rfm-stream-test-');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      final payload = Uint8List.fromList(utf8.encode('streamed video bytes from disk'));
+      final diskFile = File('${tempDir.path}/viagem-4k.mp4');
+      diskFile.writeAsBytesSync(payload, flush: true);
+
+      final uploadCompleted = Completer<void>();
+      String? capturedSessionId;
+      String? capturedDeviceId;
+      Uint8List? streamedBytes;
+
+      when(() => mockClient.listDestinations()).thenAnswer(
+        (_) async => const [
+          DestinationFolder(id: destId, name: 'Vídeos', icon: 'movie'),
+        ],
+      );
+      when(() => mockClient.browseDirectory(destId, subPath: null, deviceId: 'pc123base36'))
+          .thenAnswer((_) async => const DirectoryBrowseResult(
+                rootId: destId,
+                currentPath: '',
+                items: [],
+              ));
+      when(() => mockClient.uploadStream(
+            sessionId: any(named: 'sessionId'),
+            deviceId: any(named: 'deviceId'),
+            fileName: 'viagem-4k.mp4',
+            length: payload.length,
+            openRead: any(named: 'openRead'),
+            rootId: destId,
+            subPath: null,
+            cancelToken: any(named: 'cancelToken'),
+            onProgress: any(named: 'onProgress'),
+            onPhase: any(named: 'onPhase'),
+          )).thenAnswer((invocation) async {
+        capturedSessionId = invocation.namedArguments[#sessionId] as String;
+        capturedDeviceId = invocation.namedArguments[#deviceId] as String;
+        final openRead = invocation.namedArguments[#openRead]
+            as Stream<List<int>> Function(int, int);
+        final chunks = await openRead(0, payload.length).toList();
+        streamedBytes = Uint8List.fromList(chunks.expand((c) => c).toList());
+        if (!uploadCompleted.isCompleted) uploadCompleted.complete();
+        return ChunkUploadResponse(
+          success: true,
+          isComplete: true,
+          bytesReceived: payload.length,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RemoteFileManagerPage(
+            client: mockClient,
+            initialRootId: destId,
+            deviceId: 'pc123base36',
+            pickFiles: () async => [
+              PlatformFile(
+                name: 'viagem-4k.mp4',
+                path: diskFile.path,
+                size: payload.length,
+                bytes: payload,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.upload_file_outlined));
+      await tester.pump();
+      for (var i = 0; i < 30 && !uploadCompleted.isCompleted; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(uploadCompleted.isCompleted, isTrue);
+      await tester.pumpAndSettle();
+
+      expect(capturedSessionId, isNotNull);
+      expect(capturedSessionId, matches(uuidV4Pattern));
+      expect(capturedDeviceId, isNotNull);
+      expect(capturedDeviceId, matches(uuidV4Pattern));
+      expect(capturedDeviceId, isNot('pc123base36'));
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(transferDeviceIdPrefsKey), capturedDeviceId);
+      expect(streamedBytes, equals(payload));
+
+      verifyNever(() => mockClient.uploadInboundFile(
+            fileName: any(named: 'fileName'),
+            bytes: any(named: 'bytes'),
+            expectedSha256: any(named: 'expectedSha256'),
+            rootId: any(named: 'rootId'),
+            deviceId: any(named: 'deviceId'),
+            subPath: any(named: 'subPath'),
+            onSendProgress: any(named: 'onSendProgress'),
+            cancelToken: any(named: 'cancelToken'),
+          ));
+      expect(find.text('viagem-4k.mp4 enviado com sucesso!'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Shows UploadPhase updates in banner without overflow and cancels with matching UUID v4 headers',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const destId = 'inbound';
+      final tempDir = Directory.systemTemp.createTempSync('rfm-cancel-test-');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      final payload = Uint8List(1024 * 1024);
+      final diskFile = File('${tempDir.path}/viagem-4k.mp4');
+      diskFile.writeAsBytesSync(payload, flush: true);
+
+      final uploadStarted = Completer<void>();
+      final uploadCompleter = Completer<ChunkUploadResponse>();
+      String? capturedSessionId;
+      String? capturedDeviceId;
+      CancelToken? capturedCancelToken;
+      void Function(UploadPhase)? capturedOnPhase;
+      void Function(int)? capturedOnProgress;
+
+      when(() => mockClient.listDestinations()).thenAnswer((_) async => const []);
+      when(() => mockClient.browseDirectory(destId, subPath: null, deviceId: 'pc123base36'))
+          .thenAnswer((_) async => const DirectoryBrowseResult(
+                rootId: destId,
+                currentPath: '',
+                items: [],
+              ));
+      when(() => mockClient.cancelStreamUpload(any(), any()))
+          .thenAnswer((_) async {});
+      when(() => mockClient.uploadStream(
+            sessionId: any(named: 'sessionId'),
+            deviceId: any(named: 'deviceId'),
+            fileName: 'viagem-4k.mp4',
+            length: payload.length,
+            openRead: any(named: 'openRead'),
+            rootId: destId,
+            subPath: null,
+            cancelToken: any(named: 'cancelToken'),
+            onProgress: any(named: 'onProgress'),
+            onPhase: any(named: 'onPhase'),
+          )).thenAnswer((invocation) {
+        capturedSessionId = invocation.namedArguments[#sessionId] as String;
+        capturedDeviceId = invocation.namedArguments[#deviceId] as String;
+        capturedCancelToken = invocation.namedArguments[#cancelToken] as CancelToken;
+        capturedOnPhase = invocation.namedArguments[#onPhase] as void Function(UploadPhase)?;
+        capturedOnProgress = invocation.namedArguments[#onProgress] as void Function(int)?;
+        if (!uploadStarted.isCompleted) uploadStarted.complete();
+        return uploadCompleter.future;
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RemoteFileManagerPage(
+            client: mockClient,
+            initialRootId: destId,
+            deviceId: 'pc123base36',
+            pickFiles: () async => [
+              PlatformFile(
+                name: 'viagem-4k.mp4',
+                path: diskFile.path,
+                size: payload.length,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.upload_file_outlined));
+      await tester.pump();
+      for (var i = 0; i < 30 && !uploadStarted.isCompleted; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(uploadStarted.isCompleted, isTrue);
+      await tester.pump();
+
+      expect(find.byKey(const ValueKey('active_upload_banner')), findsOneWidget);
+      expect(find.text('viagem-4k.mp4'), findsOneWidget);
+      expect(find.text('Conectando ao PC…'), findsOneWidget);
+
+      capturedOnPhase?.call(UploadPhase.legacyPreparing);
+      await tester.pump();
+      expect(find.text('Preparando arquivo (PC legado)…'), findsOneWidget);
+
+      capturedOnPhase?.call(UploadPhase.sending);
+      capturedOnProgress?.call(payload.length ~/ 2);
+      await tester.pump();
+      expect(find.textContaining('Enviando'), findsOneWidget);
+      expect(find.textContaining('512.0 KB de 1.0 MB'), findsOneWidget);
+      expect(find.text('50%'), findsOneWidget);
+
+      capturedOnPhase?.call(UploadPhase.validating);
+      await tester.pump();
+      expect(find.text('Validando no PC…'), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const ValueKey('cancel_upload_button')));
+      uploadCompleter.completeError(
+        DioException(
+          requestOptions: RequestOptions(path: '/api/transfers/upload/session'),
+          type: DioExceptionType.cancel,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(capturedCancelToken?.isCancelled, isTrue);
+      expect(capturedSessionId, matches(uuidV4Pattern));
+      expect(capturedDeviceId, matches(uuidV4Pattern));
+      verify(() => mockClient.cancelStreamUpload(capturedSessionId!, capturedDeviceId!))
+          .called(1);
+      expect(find.byKey(const ValueKey('active_upload_banner')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
