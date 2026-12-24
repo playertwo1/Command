@@ -38,9 +38,9 @@ class KeyboardInputQueue {
     required Future<void> Function(String key) onSendKey,
     void Function(Object error)? onError,
     this.minDispatchInterval = defaultMinDispatchInterval,
-  })  : _onSendText = onSendText,
-        _onSendKey = onSendKey,
-        _onError = onError;
+  }) : _onSendText = onSendText,
+       _onSendKey = onSendKey,
+       _onError = onError;
 
   bool get hasPending => _pending.isNotEmpty;
   bool get isDraining => _draining;

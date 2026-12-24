@@ -13,11 +13,7 @@ class MixerData {
   @JsonKey(name: 'mute')
   final bool? mute;
 
-  MixerData({
-    this.session = -1,
-    this.volume,
-    this.mute,
-  });
+  MixerData({this.session = -1, this.volume, this.mute});
 
   factory MixerData.fromJson(Map<String, dynamic> json) =>
       _$MixerDataFromJson(json);

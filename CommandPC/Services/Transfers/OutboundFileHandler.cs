@@ -43,7 +43,7 @@ namespace Command.Services.Transfers
                 return Enumerable.Empty<TransferItemDto>();
             }
 
-            var items = new List<TransferItemDto>();
+            var eligibleFiles = new List<FileInfo>();
             var seenPaths = new HashSet<string>(TransferPathPolicy.PathComparer);
             foreach (var fi in dir.EnumerateFiles())
             {
@@ -52,15 +52,31 @@ namespace Command.Services.Transfers
                 if (fi.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
 
                 seenPaths.Add(Path.GetFullPath(fi.FullName));
-                string sha = await _hashCache.GetOrComputeAsync(fi, cancellationToken).ConfigureAwait(false);
-                items.Add(new TransferItemDto
-                {
-                    Name = fi.Name,
-                    SizeBytes = fi.Length,
-                    Sha256 = sha,
-                    ModifiedAtUtc = fi.LastWriteTimeUtc
-                });
+                eligibleFiles.Add(fi);
             }
+
+            var items = new TransferItemDto[eligibleFiles.Count];
+            var parallelOptions = new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 4),
+                CancellationToken = cancellationToken
+            };
+
+            await Parallel.ForEachAsync(
+                Enumerable.Range(0, eligibleFiles.Count),
+                parallelOptions,
+                async (index, ct) =>
+                {
+                    var fi = eligibleFiles[index];
+                    string sha = await _hashCache.GetOrComputeAsync(fi, ct).ConfigureAwait(false);
+                    items[index] = new TransferItemDto
+                    {
+                        Name = fi.Name,
+                        SizeBytes = fi.Length,
+                        Sha256 = sha,
+                        ModifiedAtUtc = fi.LastWriteTimeUtc
+                    };
+                }).ConfigureAwait(false);
 
             _hashCache.PruneDeletedTopLevelEntries(_outboundRoot, seenPaths);
             return items.OrderBy(i => i.Name);

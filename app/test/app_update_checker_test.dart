@@ -2,21 +2,25 @@ import 'package:command/src/config/app_update_checker.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> release(String tag, List<String> assetNames) => {
-      'tag_name': tag,
-      'assets': [
-        for (final name in assetNames)
-          {
-            'name': name,
-            'browser_download_url':
-                'https://github.com/playertwo1/Command/releases/download/$tag/$name',
-          },
-      ],
-    };
+  'tag_name': tag,
+  'assets': [
+    for (final name in assetNames)
+      {
+        'name': name,
+        'browser_download_url':
+            'https://github.com/playertwo1/Command/releases/download/$tag/$name',
+      },
+  ],
+};
 
 void main() {
   test('acha o APK com a versão no nome (releases publicadas localmente)', () {
     final update = parseAppUpdate(
-      release('command-v1.15.0', ['Command-Setup.exe', 'Command-v1.15.0.apk', 'SHA256SUMS-v1.15.0.txt']),
+      release('command-v1.15.0', [
+        'Command-Setup.exe',
+        'Command-v1.15.0.apk',
+        'SHA256SUMS-v1.15.0.txt',
+      ]),
       '1.14.0',
     );
     expect(update.latestVersion, '1.15.0');
@@ -25,12 +29,18 @@ void main() {
   });
 
   test('aceita o nome Command.apk do workflow de release', () {
-    final update = parseAppUpdate(release('command-v1.16.0', ['Command.apk']), '1.15.0');
+    final update = parseAppUpdate(
+      release('command-v1.16.0', ['Command.apk']),
+      '1.15.0',
+    );
     expect(update.apkUrl.pathSegments.last, 'Command.apk');
   });
 
   test('mesma versão instalada não oferece atualização', () {
-    final update = parseAppUpdate(release('command-v1.15.0', ['Command-v1.15.0.apk']), '1.15.0');
+    final update = parseAppUpdate(
+      release('command-v1.15.0', ['Command-v1.15.0.apk']),
+      '1.15.0',
+    );
     expect(update.isAvailable, isFalse);
   });
 
@@ -57,11 +67,17 @@ void main() {
 
   test('recusa APK de outra versão ou sem APK', () {
     expect(
-      () => parseAppUpdate(release('command-v1.15.0', ['Command-v1.14.0.apk']), '1.14.0'),
+      () => parseAppUpdate(
+        release('command-v1.15.0', ['Command-v1.14.0.apk']),
+        '1.14.0',
+      ),
       throwsFormatException,
     );
     expect(
-      () => parseAppUpdate(release('command-v1.15.0', ['Command-Setup.exe']), '1.14.0'),
+      () => parseAppUpdate(
+        release('command-v1.15.0', ['Command-Setup.exe']),
+        '1.14.0',
+      ),
       throwsFormatException,
     );
   });

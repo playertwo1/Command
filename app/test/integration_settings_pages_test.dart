@@ -38,9 +38,9 @@ class _FakeAdapter implements HttpClientAdapter {
 }
 
 DioException _offlineError([String path = '/api/test']) => DioException(
-      requestOptions: RequestOptions(path: path),
-      type: DioExceptionType.connectionError,
-    );
+  requestOptions: RequestOptions(path: path),
+  type: DioExceptionType.connectionError,
+);
 
 DioException _httpError(
   int statusCode, {
@@ -51,11 +51,7 @@ DioException _httpError(
   return DioException(
     requestOptions: req,
     type: DioExceptionType.badResponse,
-    response: Response(
-      requestOptions: req,
-      statusCode: statusCode,
-      data: data,
-    ),
+    response: Response(requestOptions: req, statusCode: statusCode, data: data),
   );
 }
 
@@ -270,15 +266,17 @@ void main() {
         };
         await tester.pumpAndSettle();
 
-        when(() => client.refreshTuyaDevices())
-            .thenThrow(_offlineError('/api/tuya/devices/refresh'));
+        when(
+          () => client.refreshTuyaDevices(),
+        ).thenThrow(_offlineError('/api/tuya/devices/refresh'));
         await tester.tap(find.byIcon(Icons.refresh));
         await tester.pumpAndSettle();
         expect(find.textContaining('O PC não respondeu'), findsOneWidget);
         await _clearSnackBars(tester);
 
-        when(() => client.revokeTuyaAccount())
-            .thenThrow(StateError('Falha ao desvincular conta'));
+        when(
+          () => client.revokeTuyaAccount(),
+        ).thenThrow(StateError('Falha ao desvincular conta'));
         await tester.scrollUntilVisible(
           find.text('Desvincular conta'),
           200,
@@ -342,8 +340,9 @@ void main() {
 
         // Fill secret and trigger save failure.
         await tester.enterText(find.byType(TextField).last, 'my-secret');
-        when(() => client.setDiscordConfig('123456', 'my-secret'))
-            .thenThrow(_offlineError('/api/discord/config'));
+        when(
+          () => client.setDiscordConfig('123456', 'my-secret'),
+        ).thenThrow(_offlineError('/api/discord/config'));
 
         await tester.scrollUntilVisible(
           find.text('Salvar credenciais'),
@@ -409,8 +408,9 @@ void main() {
         expect(find.byType(LabeledTextField), findsNWidgets(3));
         expect(find.byType(IntegrationSecretField), findsOneWidget);
 
-        when(() => client.setObsConfig('localhost', 4455, null))
-            .thenThrow(_offlineError('/api/obs/config'));
+        when(
+          () => client.setObsConfig('localhost', 4455, null),
+        ).thenThrow(_offlineError('/api/obs/config'));
         await tester.scrollUntilVisible(
           find.text('Salvar'),
           200,
@@ -542,8 +542,9 @@ void main() {
       'handles offline initial load with retry, uses LabeledTextField + IntegrationSecretField, and shows friendlyPcError on connect and logout failures',
       (tester) async {
         var calls = 0;
-        when(() => integrations.getAccountIntegration('homeassistant'))
-            .thenAnswer((_) {
+        when(
+          () => integrations.getAccountIntegration('homeassistant'),
+        ).thenAnswer((_) {
           calls++;
           if (calls == 1) {
             return Future.error(
@@ -579,7 +580,8 @@ void main() {
         expect(find.byType(AccessibleIconButton), findsOneWidget);
 
         when(
-          () => integrations.configureAccountIntegration('homeassistant', any()),
+          () =>
+              integrations.configureAccountIntegration('homeassistant', any()),
         ).thenThrow(
           _httpError(
             400,
@@ -598,8 +600,9 @@ void main() {
         expect(find.text('Token inválido no Home Assistant'), findsOneWidget);
         await _clearSnackBars(tester);
 
-        when(() => integrations.logoutAccountIntegration('homeassistant'))
-            .thenThrow(_offlineError('/api/integrations/homeassistant'));
+        when(
+          () => integrations.logoutAccountIntegration('homeassistant'),
+        ).thenThrow(_offlineError('/api/integrations/homeassistant'));
         await tester.tap(find.text('Desconectar'));
         await tester.pumpAndSettle();
         expect(find.textContaining('O PC não respondeu'), findsOneWidget);

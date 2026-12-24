@@ -20,15 +20,18 @@ class TwoStateValue {
   });
 
   factory TwoStateValue.of(DeckButton b) => TwoStateValue(
-        toggle: b.toggle,
-        activeAction: b.activeAction,
-        activeLabel: b.activeLabel ?? '',
-        activeIcon: b.activeIconName,
-        activeIconBase64: b.activeIconBase64,
-      );
+    toggle: b.toggle,
+    activeAction: b.activeAction,
+    activeLabel: b.activeLabel ?? '',
+    activeIcon: b.activeIconName,
+    activeIconBase64: b.activeIconBase64,
+  );
 
   bool get used =>
-      toggle || activeLabel.isNotEmpty || activeIcon != null || activeIconBase64 != null;
+      toggle ||
+      activeLabel.isNotEmpty ||
+      activeIcon != null ||
+      activeIconBase64 != null;
 
   TwoStateValue copyWith({
     bool? toggle,
@@ -36,14 +39,15 @@ class TwoStateValue {
     String? activeLabel,
     String? Function()? activeIcon,
     String? Function()? activeIconBase64,
-  }) =>
-      TwoStateValue(
-        toggle: toggle ?? this.toggle,
-        activeAction: activeAction != null ? activeAction() : this.activeAction,
-        activeLabel: activeLabel ?? this.activeLabel,
-        activeIcon: activeIcon != null ? activeIcon() : this.activeIcon,
-        activeIconBase64: activeIconBase64 != null ? activeIconBase64() : this.activeIconBase64,
-      );
+  }) => TwoStateValue(
+    toggle: toggle ?? this.toggle,
+    activeAction: activeAction != null ? activeAction() : this.activeAction,
+    activeLabel: activeLabel ?? this.activeLabel,
+    activeIcon: activeIcon != null ? activeIcon() : this.activeIcon,
+    activeIconBase64: activeIconBase64 != null
+        ? activeIconBase64()
+        : this.activeIconBase64,
+  );
 }
 
 /// "Dois estados": liga/desliga a cada toque, ação do estado ligado e o visual quando ativo.
@@ -55,8 +59,12 @@ class TwoStateSection extends StatefulWidget {
   final bool statefulAction;
 
   /// Monta o seletor de ação (o mesmo dos gestos).
-  final Widget Function(String label, DeckAction? initial, ValueChanged<DeckAction?> onChanged)
-      actionPicker;
+  final Widget Function(
+    String label,
+    DeckAction? initial,
+    ValueChanged<DeckAction?> onChanged,
+  )
+  actionPicker;
 
   const TwoStateSection({
     super.key,
@@ -84,13 +92,18 @@ class _TwoStateSectionState extends State<TwoStateSection> {
   Future<void> _pickImage() async {
     final image = await pickButtonImage();
     if (image != null) {
-      widget.onChanged(v.copyWith(activeIconBase64: () => image, activeIcon: () => null));
+      widget.onChanged(
+        v.copyWith(activeIconBase64: () => image, activeIcon: () => null),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final hint = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final hint = TextStyle(
+      fontSize: 12,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
     final stateful = widget.statefulAction;
     return Card(
       margin: EdgeInsets.zero,
@@ -112,10 +125,14 @@ class _TwoStateSectionState extends State<TwoStateSection> {
             title: Text(tr('Alternar a cada toque')),
             subtitle: Text(
               stateful
-                  ? tr('Esta ação já mostra o próprio estado; ligue só se quiser um '
-                      'liga/desliga separado, guardado no PC.')
-                  : tr('O botão fica ligado num toque e desligado no seguinte. O estado '
-                      'fica no PC e aparece igual em todos os celulares.'),
+                  ? tr(
+                      'Esta ação já mostra o próprio estado; ligue só se quiser um '
+                      'liga/desliga separado, guardado no PC.',
+                    )
+                  : tr(
+                      'O botão fica ligado num toque e desligado no seguinte. O estado '
+                      'fica no PC e aparece igual em todos os celulares.',
+                    ),
               style: hint,
             ),
             value: v.toggle,
@@ -123,12 +140,17 @@ class _TwoStateSectionState extends State<TwoStateSection> {
           ),
           if (v.toggle) ...[
             const SizedBox(height: 8),
-            widget.actionPicker(tr('Ação quando ligado'), v.activeAction,
-                (a) => widget.onChanged(v.copyWith(activeAction: () => a))),
+            widget.actionPicker(
+              tr('Ação quando ligado'),
+              v.activeAction,
+              (a) => widget.onChanged(v.copyWith(activeAction: () => a)),
+            ),
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                tr('Roda no toque que desliga o botão. Sem ela, o mesmo toque roda sempre.'),
+                tr(
+                  'Roda no toque que desliga o botão. Sem ela, o mesmo toque roda sempre.',
+                ),
                 style: hint,
               ),
             ),
@@ -148,7 +170,10 @@ class _TwoStateSectionState extends State<TwoStateSection> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(tr('Ícone quando ativo'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text(
+                  tr('Ícone quando ativo'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
                 TextButton.icon(
                   onPressed: _pickImage,
                   icon: const Icon(Icons.upload_file),
@@ -160,16 +185,22 @@ class _TwoStateSectionState extends State<TwoStateSection> {
               ImagePreview(
                 base64: v.activeIconBase64!,
                 size: 48,
-                onRemove: () => widget.onChanged(v.copyWith(activeIconBase64: () => null)),
+                onRemove: () =>
+                    widget.onChanged(v.copyWith(activeIconBase64: () => null)),
               ),
             const SizedBox(height: 8),
             IconGrid(
               selected: v.activeIcon,
               spacing: 8,
-              onSelect: (name) => widget.onChanged(v.copyWith(
-                activeIcon: () => name,
-                activeIconBase64: name != null ? () => null : null,
-              )),
+              onSelect: (name) => widget.onChanged(
+                v.copyWith(
+                  activeIcon: () => name,
+                  activeIconBase64: name != null ? () => null : null,
+                ),
+              ),
+              onSelectBase64: (b64) => widget.onChanged(
+                v.copyWith(activeIcon: () => null, activeIconBase64: () => b64),
+              ),
             ),
           ],
         ],

@@ -77,9 +77,7 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
       }
       return;
     }
-    messenger.showSnackBar(
-      SnackBar(content: Text(tr('Perfil duplicado.'))),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(tr('Perfil duplicado.'))));
   }
 
   Future<void> _importShared() async {
@@ -89,9 +87,7 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
       controller: widget.controller,
     );
     if (!mounted || imported == null) return;
-    messenger.showSnackBar(
-      SnackBar(content: Text(tr('Perfil importado.'))),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(tr('Perfil importado.'))));
   }
 
   Future<void> _confirmDelete(DeckProfile profile) async {
@@ -168,6 +164,7 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
     final topLevel = profiles.where((p) => !p.isFolder).toList();
     final folders = profiles.where((p) => p.isFolder).toList();
     final scheme = Theme.of(context).colorScheme;
+    final canReorder = !offline && topLevel.length > 1;
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -176,20 +173,16 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
+          AccessibleSectionHeader.sheet(
+            title: tr('Perfis e pastas'),
+            titleStyle: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
-            child: Row(
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: AccessibleSectionHeader.sheet(
-                    title: tr('Perfis e pastas'),
-                    headingLevel: 2,
-                    titleStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ),
-                IconButton(
+                AccessibleIconButton(
                   icon: const Icon(Icons.qr_code_scanner),
                   tooltip: tr('Importar perfil por código'),
                   onPressed: offline ? null : _importShared,
@@ -210,29 +203,22 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: Row(
-                      children: [
-                        AccessibleSectionHeader.section(
-                          title: tr('Perfis principais'),
-                          headingLevel: 3,
-                          titleStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
-                              ),
+                  AccessibleSectionHeader.section(
+                    title: tr('Perfis principais'),
+                    headingLevel: 3,
+                    titleStyle: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
                         ),
-                        if (topLevel.length > 1 && !offline) ...[
-                          const Spacer(),
-                          Text(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    trailing: canReorder
+                        ? Text(
                             tr('Arraste para reordenar'),
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                          ),
-                        ],
-                      ],
-                    ),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          )
+                        : null,
                   ),
                   ReorderableListView.builder(
                     shrinkWrap: true,
@@ -245,34 +231,35 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                       final profile = topLevel[index];
                       final isSelected = profile.id == current?.id;
                       final canDelete = !offline && topLevel.length > 1;
-                      final showReorderControls = !offline && topLevel.length > 1;
-                      final canDrag = showReorderControls && !isLoading;
-                      final canMoveUp = showReorderControls && !isLoading && index > 0;
-                      final canMoveDown = showReorderControls &&
+                      final canDrag = canReorder && !isLoading;
+                      final canMoveUp = canReorder && !isLoading && index > 0;
+                      final canMoveDown =
+                          canReorder &&
                           !isLoading &&
                           index < topLevel.length - 1;
-                      final dragTooltip = tr(
-                        'Arrastar para reordenar perfil {name}',
-                        {'name': profile.name},
-                      );
+                      final dragLabel = tr('Arrastar {name} para reordenar', {
+                        'name': profile.name,
+                      });
                       return ListTile(
                         key: ValueKey('top_${profile.id}'),
                         selected: isSelected,
-                        leading: showReorderControls
-                            ? ReorderableDragStartListener(
-                                index: index,
-                                enabled: canDrag,
+                        leading: canReorder
+                            ? Semantics(
+                                label: dragLabel,
                                 child: Tooltip(
-                                  message: dragTooltip,
-                                  child: Semantics(
-                                    label: dragTooltip,
+                                  message: dragLabel,
+                                  child: ReorderableDragStartListener(
+                                    index: index,
+                                    enabled: canDrag,
                                     child: Padding(
                                       padding: const EdgeInsets.all(4),
                                       child: Icon(
                                         Icons.drag_handle,
                                         color: canDrag
                                             ? null
-                                            : scheme.onSurface.withValues(alpha: 0.38),
+                                            : scheme.onSurface.withValues(
+                                                alpha: 0.38,
+                                              ),
                                       ),
                                     ),
                                   ),
@@ -287,37 +274,40 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (showReorderControls) ...[
+                            if (canReorder) ...[
                               AccessibleIconButton(
-                                icon: const Icon(Icons.arrow_upward, size: 20),
-                                tooltip: tr(
-                                  'Mover perfil {name} para cima',
-                                  {'name': profile.name},
-                                ),
+                                key: ValueKey('move_up_${profile.id}'),
+                                icon: const Icon(Icons.arrow_upward, size: 18),
+                                tooltip: tr('Mover {name} para cima', {
+                                  'name': profile.name,
+                                }),
                                 visualDensity: VisualDensity.compact,
                                 onPressed: canMoveUp
                                     ? () => _reorderTopLevel(
-                                          topLevel,
-                                          folders,
-                                          index,
-                                          index - 1,
-                                        )
+                                        topLevel,
+                                        folders,
+                                        index,
+                                        index - 1,
+                                      )
                                     : null,
                               ),
                               AccessibleIconButton(
-                                icon: const Icon(Icons.arrow_downward, size: 20),
-                                tooltip: tr(
-                                  'Mover perfil {name} para baixo',
-                                  {'name': profile.name},
+                                key: ValueKey('move_down_${profile.id}'),
+                                icon: const Icon(
+                                  Icons.arrow_downward,
+                                  size: 18,
                                 ),
+                                tooltip: tr('Mover {name} para baixo', {
+                                  'name': profile.name,
+                                }),
                                 visualDensity: VisualDensity.compact,
                                 onPressed: canMoveDown
                                     ? () => _reorderTopLevel(
-                                          topLevel,
-                                          folders,
-                                          index,
-                                          index + 1,
-                                        )
+                                        topLevel,
+                                        folders,
+                                        index,
+                                        index + 1,
+                                      )
                                     : null,
                               ),
                             ],
@@ -350,7 +340,10 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                                   value: 'share',
                                   child: Row(
                                     children: [
-                                      const Icon(Icons.share_outlined, size: 18),
+                                      const Icon(
+                                        Icons.share_outlined,
+                                        size: 18,
+                                      ),
                                       const SizedBox(width: 8),
                                       Text(tr('Compartilhar perfil')),
                                     ],
@@ -366,9 +359,12 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                               icon: const Icon(Icons.delete_outline),
                               tooltip: canDelete
                                   ? tr('Excluir perfil')
-                                  : tr('Mantenha pelo menos um perfil principal.'),
-                              onPressed:
-                                  canDelete ? () => _confirmDelete(profile) : null,
+                                  : tr(
+                                      'Mantenha pelo menos um perfil principal.',
+                                    ),
+                              onPressed: canDelete
+                                  ? () => _confirmDelete(profile)
+                                  : null,
                             ),
                           ],
                         ),
@@ -379,16 +375,15 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                       );
                     },
                   ),
-                  Padding(
+                  AccessibleSectionHeader.section(
+                    title: tr('Pastas'),
+                    headingLevel: 3,
+                    titleStyle: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: AccessibleSectionHeader.section(
-                      title: tr('Pastas'),
-                      headingLevel: 3,
-                      titleStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
                   ),
                   if (folders.isEmpty)
                     Padding(
@@ -396,8 +391,8 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                       child: Text(
                         tr('Nenhuma pasta criada.'),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     )
                   else
@@ -410,8 +405,9 @@ class _ProfileManagerSheetState extends State<ProfileManagerSheet> {
                         trailing: IconButton(
                           icon: const Icon(Icons.delete_outline),
                           tooltip: tr('Excluir pasta'),
-                          onPressed:
-                              offline ? null : () => _confirmDelete(folder),
+                          onPressed: offline
+                              ? null
+                              : () => _confirmDelete(folder),
                         ),
                         onTap: () {
                           Navigator.pop(context);

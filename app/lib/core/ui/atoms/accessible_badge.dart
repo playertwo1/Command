@@ -202,15 +202,12 @@ class AccessibleBadge extends StatelessWidget {
       indicator = null;
     }
 
-    final baseStyle = textStyle ??
-        const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        );
+    final baseStyle =
+        textStyle ?? const TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
     final effectiveFontSize =
         (baseStyle.fontSize != null && baseStyle.fontSize! < 12)
-            ? 12.0
-            : (baseStyle.fontSize ?? 12.0);
+        ? 12.0
+        : (baseStyle.fontSize ?? 12.0);
     final resolvedStyle = baseStyle.copyWith(
       fontSize: effectiveFontSize,
       color: colors.foreground,

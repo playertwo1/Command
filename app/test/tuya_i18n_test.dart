@@ -27,7 +27,11 @@ void main() {
   test('textos novos da Tuya têm tradução em inglês', () {
     AppLanguage.choice.value = 'en';
     for (final key in keys) {
-      expect(enStrings.containsKey(key), isTrue, reason: 'sem tradução: "$key"');
+      expect(
+        enStrings.containsKey(key),
+        isTrue,
+        reason: 'sem tradução: "$key"',
+      );
       expect(tr(key), isNot(key), reason: 'inglês igual ao português: "$key"');
     }
   });

@@ -18,15 +18,18 @@ namespace Command.Controllers
         private readonly IScreenStreamService _screenStreamService;
         private readonly IDesktopCaptureProvider? _captureProvider;
         private readonly IAudioStreamService? _audioStreamService;
+        private readonly IH264StreamService? _h264StreamService;
 
         public ScreenStreamController(
             IScreenStreamService screenStreamService,
             IDesktopCaptureProvider? captureProvider = null,
-            IAudioStreamService? audioStreamService = null)
+            IAudioStreamService? audioStreamService = null,
+            IH264StreamService? h264StreamService = null)
         {
             _screenStreamService = screenStreamService;
             _captureProvider = captureProvider;
             _audioStreamService = audioStreamService;
+            _h264StreamService = h264StreamService;
         }
 
         /// <summary>
@@ -150,6 +153,73 @@ namespace Command.Controllers
             try
             {
                 await _audioStreamService.StreamToWebSocketAsync(webSocket, HttpContext.RequestAborted);
+                return new EmptyResult();
+            }
+            catch (ScreenStreamBusyException)
+            {
+                return new EmptyResult();
+            }
+            catch (OperationCanceledException)
+            {
+                return new EmptyResult();
+            }
+        }
+
+        /// <summary>
+        /// Informa se o host possui encoder H.264 disponível para streaming de baixa latência.
+        /// </summary>
+        [HttpGet("h264/capabilities")]
+        public ActionResult<H264Capabilities> GetH264Capabilities()
+        {
+            var caps = _h264StreamService?.GetCapabilities()
+                ?? new H264Capabilities(false, "none", 0, 1000, 12000);
+            return Ok(caps);
+        }
+
+        /// <summary>
+        /// Transmissão em tempo real da tela do PC em H.264 sobre WebSocket autenticado
+        /// (até 60 FPS com encoder por hardware). Retorna 503 H264_UNAVAILABLE quando
+        /// o host não dispõe de encoder para permitir fallback automático para MJPEG.
+        /// </summary>
+        [HttpGet("h264")]
+        public async Task<IActionResult> StreamH264(
+            [FromQuery] int fps = 30,
+            [FromQuery] int bitrateKbps = 4000,
+            [FromQuery] int maxShortSide = 720,
+            [FromQuery] string? displayId = null)
+        {
+            if (_h264StreamService == null || !_h264StreamService.GetCapabilities().Supported)
+            {
+                return StatusCode(503, new
+                {
+                    code = "H264_UNAVAILABLE",
+                    message = "Encoder H.264 indisponível neste PC; utilize MJPEG."
+                });
+            }
+
+            if (_h264StreamService.IsBusy)
+            {
+                return Conflict(new
+                {
+                    code = "STREAM_BUSY",
+                    message = "Já existe um cliente conectado ao streaming H.264."
+                });
+            }
+
+            if (!HttpContext.WebSockets.IsWebSocketRequest)
+            {
+                return BadRequest(new
+                {
+                    code = "WEBSOCKET_REQUIRED",
+                    message = "Conexão WebSocket obrigatória para streaming H.264."
+                });
+            }
+
+            using var webSocket = await HttpContext.WebSockets.AcceptWebSocketAsync();
+            try
+            {
+                await _h264StreamService.StreamToWebSocketAsync(
+                    webSocket, fps, bitrateKbps, maxShortSide, displayId, HttpContext.RequestAborted);
                 return new EmptyResult();
             }
             catch (ScreenStreamBusyException)
