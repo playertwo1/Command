@@ -20,6 +20,7 @@ namespace Command
             services.AddSingleton<IAppActivator, AppActivator>();
             services.AddSingleton<MediaControlService>();
             services.AddSingleton<StreamDeckConfigService>();
+            services.AddSingleton<IconPackService>();
             services.AddSingleton<ProfileShareService>();
             services.AddHostedSingleton<HeldKeyTracker>();
             services.AddSingleton<StepConditionEvaluator>();

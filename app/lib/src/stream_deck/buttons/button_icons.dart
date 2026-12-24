@@ -1,3 +1,4 @@
+import 'package:command/core/i18n/en/en.dart';
 import 'package:command/core/i18n/i18n.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -79,10 +80,88 @@ const Map<String, IconData> buttonIcons = {
 };
 
 const iconCategories = <String, List<String>>{
-  'Mídia': ['play', 'pause', 'music_note', 'headphones', 'speaker', 'volume_up', 'volume_off', 'mic', 'mic_off', 'movie', 'graphic_eq', 'smart_display'],
-  'Sistema': ['power', 'power_off', 'lock', 'lock_open', 'restart', 'bedtime', 'computer', 'settings', 'screenshot', 'timer', 'schedule'],
-  'Trabalho': ['code', 'keyboard', 'folder', 'save', 'launch', 'mail', 'calculate', 'menu_book', 'coffee', 'link'],
-  'Status': ['wifi', 'wifi_off', 'notifications', 'notifications_off', 'thermostat', 'memory', 'sensors', 'cloud', 'download', 'bolt'],
+  'Mídia': [
+    'play',
+    'pause',
+    'playlist_play',
+    'music_note',
+    'headphones',
+    'headset_mic',
+    'speaker',
+    'volume_up',
+    'volume_off',
+    'mic',
+    'mic_off',
+    'movie',
+    'graphic_eq',
+    'smart_display',
+  ],
+  'Câmera e Chamadas': [
+    'videocam',
+    'videocam_off',
+    'call_end',
+    'camera',
+    'chat',
+    'campaign',
+    'mail',
+  ],
+  'Sistema': [
+    'power',
+    'power_off',
+    'lock',
+    'lock_open',
+    'restart',
+    'bedtime',
+    'computer',
+    'settings',
+    'screenshot',
+    'mouse',
+    'timer',
+    'schedule',
+    'brightness',
+  ],
+  'Trabalho': [
+    'code',
+    'keyboard',
+    'folder',
+    'save',
+    'delete',
+    'launch',
+    'calculate',
+    'menu_book',
+    'coffee',
+    'link',
+    'public',
+    'web_asset',
+    'http',
+    'extension',
+  ],
+  'Status': [
+    'wifi',
+    'wifi_off',
+    'notifications',
+    'notifications_off',
+    'lightbulb',
+    'lightbulb_outline',
+    'thermostat',
+    'memory',
+    'sensors',
+    'cloud',
+    'download',
+    'bolt',
+  ],
+  'Geral': [
+    'home',
+    'arrow_back',
+    'visibility',
+    'visibility_off',
+    'favorite',
+    'favorite_border',
+    'star',
+    'flag',
+    'gamepad',
+    'sports_esports',
+  ],
 };
 
 IconData buttonIconData(String name) =>
@@ -167,4 +246,75 @@ String buttonIconLabel(String name) {
   final pt = _buttonIconNamesPt[key];
   if (pt != null) return tr(pt);
   return name.replaceAll('_', ' ');
+}
+
+const Map<String, List<String>> _buttonIconKeywords = {
+  'videocam': ['video', 'webcam', 'camera', 'cam'],
+  'videocam_off': ['video', 'webcam', 'camera', 'cam', 'off'],
+  'call_end': ['call', 'hangup', 'phone', 'chamada', 'telefone', 'desligar'],
+  'lightbulb': ['light', 'lamp', 'luz', 'lampada', 'tuya', 'smart'],
+  'lightbulb_outline': ['light', 'lamp', 'luz', 'lampada', 'off'],
+  'camera': ['photo', 'foto', 'snapshot', 'picture'],
+  'gamepad': ['game', 'gaming', 'controller', 'jogo', 'controle'],
+  'sports_esports': ['game', 'gaming', 'esports', 'controller', 'jogo'],
+  'mic': ['microphone', 'audio', 'voice', 'voz'],
+  'mic_off': ['mute', 'microphone', 'silenciar', 'mudo'],
+  'volume_off': ['mute', 'silent', 'mudo', 'silenciar'],
+  'bedtime': ['sleep', 'dormir', 'suspender'],
+  'launch': ['rocket', 'open', 'app', 'abrir'],
+};
+
+/// Normaliza texto para busca bilíngue sem diferenciar acentos ou maiúsculas.
+String normalizeIconSearchText(String input) {
+  final lower = input.trim().toLowerCase();
+  if (lower.isEmpty) return '';
+  const from = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
+  const to = 'aaaaaeeeeiiiiooooouuuucn';
+  final buf = StringBuffer();
+  for (var i = 0; i < lower.length; i++) {
+    final ch = lower[i];
+    final idx = from.indexOf(ch);
+    buf.write(idx >= 0 ? to[idx] : ch);
+  }
+  return buf.toString();
+}
+
+String? _categoryOfBuiltInIcon(String iconKey) {
+  for (final entry in iconCategories.entries) {
+    if (entry.value.contains(iconKey)) return entry.key;
+  }
+  return null;
+}
+
+/// Verifica se um ícone embutido corresponde a uma consulta em português ou inglês.
+bool builtInIconMatchesQuery(String iconKey, String query) {
+  final normalized = normalizeIconSearchText(query);
+  if (normalized.isEmpty) return true;
+  final tokens = normalized.split(RegExp(r'\s+')).where((t) => t.isNotEmpty);
+
+  final key = iconKey.toLowerCase();
+  final pt = _buttonIconNamesPt[key] ?? '';
+  final en = pt.isNotEmpty ? (enStrings[pt] ?? '') : '';
+  final catPt = _categoryOfBuiltInIcon(key) ?? '';
+  final catEn = catPt.isNotEmpty ? (enStrings[catPt] ?? '') : '';
+  final keywords = _buttonIconKeywords[key]?.join(' ') ?? '';
+
+  final haystack = normalizeIconSearchText(
+    '$key ${key.replaceAll('_', ' ')} $pt $en $catPt $catEn $keywords',
+  );
+
+  for (final token in tokens) {
+    if (!haystack.contains(token)) return false;
+  }
+  return true;
+}
+
+/// Retorna todas as chaves de ícones embutidos que combinam com [query], preservando
+/// a ordem das categorias (e sem duplicatas).
+List<String> searchBuiltInIcons(String query, {String? category}) {
+  final keys = category != null
+      ? (iconCategories[category] ?? const <String>[])
+      : [for (final list in iconCategories.values) ...list];
+  if (query.trim().isEmpty) return List<String>.from(keys);
+  return keys.where((k) => builtInIconMatchesQuery(k, query)).toList();
 }

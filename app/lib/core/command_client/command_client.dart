@@ -23,6 +23,7 @@ class CommandClient {
   late final MediaClient media = MediaClient(transport);
   late final IntegrationsClient integrations = IntegrationsClient(transport);
   late final StreamDeckClient streamDeck = StreamDeckClient(transport);
+  late final IconPacksClient iconPacks = IconPacksClient(transport);
   late final SoundboardClient soundboard = SoundboardClient(transport);
   late final AppsJobsClient appsJobs = AppsJobsClient(transport);
   late final ScreenshotsClient screenshots = ScreenshotsClient(transport);

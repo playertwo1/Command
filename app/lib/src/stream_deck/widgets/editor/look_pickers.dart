@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../buttons/button_icons.dart';
@@ -121,14 +122,21 @@ class ImagePreview extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               child: bytes == null
                   ? Icon(Icons.error, color: StatusTheme.of(context).error)
-                  : AccessibleImage.memory(
-                      bytes,
-                      decorative: true,
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                      errorBuilder: (ctx, __, ___) =>
-                          Icon(Icons.error, color: StatusTheme.of(ctx).error),
-                    ),
+                  : buttonImageKind(bytes) == ButtonImageKind.svg
+                      ? SvgPicture.memory(
+                          bytes,
+                          width: size,
+                          height: size,
+                          fit: BoxFit.contain,
+                        )
+                      : AccessibleImage.memory(
+                          bytes,
+                          decorative: true,
+                          fit: BoxFit.contain,
+                          gaplessPlayback: true,
+                          errorBuilder: (ctx, __, ___) =>
+                              Icon(Icons.error, color: StatusTheme.of(ctx).error),
+                        ),
             ),
           ),
           TextButton(

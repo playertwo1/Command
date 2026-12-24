@@ -60,6 +60,7 @@ class SignalRService {
   final volumeUpdates = signal<Map<String, dynamic>>({});
   final mediaStateUpdates = signal<Map<String, dynamic>?>(null);
   final deckUpdated = signal<int>(0);
+  final iconPacksUpdated = signal<int>(0);
   final muteStates = signal<Map<String, bool>>({});
   final discordState = signal<Map<String, dynamic>>({'connected': false, 'mute': false, 'deaf': false});
   final deckLayout = signal<Map<String, int>>({'rows': 3, 'columns': 5});
@@ -129,6 +130,7 @@ class SignalRService {
     mediaStateUpdates: mediaStateUpdates,
     callAudioState: callAudioState,
     deckUpdated: deckUpdated,
+    iconPacksUpdated: iconPacksUpdated,
     muteStates: muteStates,
     discordState: discordState,
     deckLayout: deckLayout,

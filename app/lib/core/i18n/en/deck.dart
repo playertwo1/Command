@@ -430,4 +430,38 @@ const Map<String, String> enDeck = {
   'Condição (opcional)': 'Condition (optional)',
   'Nome da cena': 'Scene name',
   'Inverter condição (NÃO)': 'Negate condition (NOT)',
+
+  // Icon pack library & unified search
+  'Câmera e Chamadas': 'Camera & Calls',
+  'Geral': 'General',
+  'Dispositivos de visualização não podem gerenciar pacotes de ícones.':
+      'Viewer devices cannot manage icon packs.',
+  'O arquivo excede o tamanho máximo permitido.':
+      'The file exceeds the maximum allowed size.',
+  'Não foi possível acessar a biblioteca de ícones do PC.':
+      'Could not access the PC icon library.',
+  'Pacote "{name}" importado ({n} ícones).':
+      'Pack "{name}" imported ({n} icons).',
+  'A imagem excede o limite de 512 KiB.':
+      'The image exceeds the 512 KiB limit.',
+  'Imagens PNG, JPG ou WebP devem ter no máximo 256 KiB.':
+      'PNG, JPG, or WebP images must be at most 256 KiB.',
+  'Imagem salva em "{pack}".': 'Image saved to "{pack}".',
+  'Excluir pacote de ícones?': 'Delete icon pack?',
+  'Excluir "{name}" ({n} ícones) do PC? Botões que já usam esses ícones continuam funcionando.':
+      'Delete "{name}" ({n} icons) from the PC? Buttons already using these icons will keep working.',
+  'Pacote "{name}" excluído.': 'Pack "{name}" deleted.',
+  'Não foi possível carregar o ícone selecionado.':
+      'Could not load the selected icon.',
+  'Buscar ícones': 'Search icons',
+  'Buscar ícones e pacotes...': 'Search icons and packs...',
+  'Limpar busca': 'Clear search',
+  'Importar pacote': 'Import pack',
+  'Salvar na biblioteca': 'Save to library',
+  'Excluir pacote': 'Delete pack',
+  'Todos': 'All',
+  'Nenhum ícone encontrado para "{query}".': 'No icons found for "{query}".',
+  'Ícones embutidos ({n})': 'Built-in icons ({n})',
+  'Pacotes instalados ({n})': 'Installed packs ({n})',
+  'Este pacote ainda não possui ícones.': 'This pack has no icons yet.',
 };
