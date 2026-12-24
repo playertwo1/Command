@@ -56,7 +56,7 @@ namespace Command
                 power.AllowNativeExecution = true;
                 return power;
             });
-            services.AddSingleton<ISecurityPolicyService, SecurityPolicyService>();
+            services.AddSingleton<ISecurityPolicyService>(SecurityPolicyService.Shared);
             services.AddSingleton<LocalBackupCatalogService>();
             services.AddSingleton<StagedRestoreCoordinator>();
             services.AddHostedSingleton<BackupScheduleBackgroundService>();

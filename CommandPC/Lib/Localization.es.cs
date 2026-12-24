@@ -163,6 +163,9 @@ namespace Command.Lib
             ["Documento"] = "Documento",
             ["Remover a pasta de destino \"{name}\"?"] = "¿Eliminar la carpeta de destino \"{name}\"?",
             ["cópia"] = "copia",
+            ["Permitir execução de scripts"] = "Permitir ejecución de scripts",
+            ["Permitir que dispositivos pareados executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nScripts executam comandos locais com as permissões da sua conta do Windows. Ative apenas se você confia nos dispositivos pareados."] =
+                "¿Permitir que los dispositivos emparejados ejecuten scripts (.ps1, .py, .bat, .cmd) en este PC?\n\nLos scripts ejecutan comandos locales con los permisos de tu cuenta de Windows. Actívalo solo si confías en tus dispositivos emparejados.",
         };
     }
 }

@@ -269,6 +269,7 @@ class CommandClient {
   Future<List<PairedDeviceModel>> getPairedDevices() => security.getPairedDevices();
   Future<void> revokePairedDevice(String deviceId) => security.revokePairedDevice(deviceId);
   Future<List<SecurityAuditEntryModel>> getSecurityAudit({int limit = 100}) => security.getSecurityAudit(limit: limit);
+  Future<ScriptsPolicyModel> getScriptsPolicy() => security.getScriptsPolicy();
   Future<EncryptedBackupEnvelopeModel> exportEncryptedBackup(String passphrase) => security.exportEncryptedBackup(passphrase);
   Future<EncryptedBackupRestoreResultModel> restoreEncryptedBackup(
     EncryptedBackupEnvelopeModel envelope,

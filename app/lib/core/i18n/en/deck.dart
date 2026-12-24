@@ -430,4 +430,11 @@ const Map<String, String> enDeck = {
   'Condição (opcional)': 'Condition (optional)',
   'Nome da cena': 'Scene name',
   'Inverter condição (NÃO)': 'Negate condition (NOT)',
+
+  // Script policy status & warning
+  'Desativado no PC': 'Disabled on PC',
+  'A execução de scripts está desativada no seu PC. Clique com o botão direito no Command na bandeja do Windows e ative Permitir execução de scripts.':
+      'Script execution is disabled on your PC. Right-click Command in the Windows system tray and turn on Allow script execution.',
+  'Verificar status novamente': 'Recheck status',
+  'Verificando…': 'Checking…',
 };

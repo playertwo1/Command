@@ -79,11 +79,41 @@ class ActionTypePickerLogic {
       PickerListLogic.moveCursor(current, delta, count);
 }
 
+/// Compact semantic badge indicating that host script execution is disabled on the PC.
+class ScriptDisabledBadge extends StatelessWidget {
+  const ScriptDisabledBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StatusBanner.resolveColors(
+      context,
+      tone: StatusBannerTone.warning,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: colors.background,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colors.border),
+      ),
+      child: Text(
+        tr('Desativado no PC'),
+        style: TextStyle(
+          color: colors.text,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+  }
+}
+
 /// Searchable, category-grouped modal dialog for choosing a deck action type.
 class ActionTypePickerDialog extends StatelessWidget {
   final List<ActionSchema> schemas;
   final String currentType;
   final String? title;
+  final bool? scriptsEnabled;
 
   static const searchFieldKey = Key('action_type_picker_search');
 
@@ -92,6 +122,7 @@ class ActionTypePickerDialog extends StatelessWidget {
     required this.schemas,
     required this.currentType,
     this.title,
+    this.scriptsEnabled,
   });
 
   @override
@@ -122,6 +153,27 @@ class ActionTypePickerDialog extends StatelessWidget {
         required onSelect,
       }) {
         final isCurrent = option.type == currentType;
+        final showDisabledBadge =
+            option.type == 'script' && scriptsEnabled == false;
+        Widget? trailing;
+        if (showDisabledBadge && isCurrent) {
+          trailing = const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ScriptDisabledBadge(
+                key: Key('action_type_script_disabled_badge'),
+              ),
+              SizedBox(width: 8),
+              ExcludeSemantics(child: Icon(Icons.check, size: 18)),
+            ],
+          );
+        } else if (showDisabledBadge) {
+          trailing = const ScriptDisabledBadge(
+            key: Key('action_type_script_disabled_badge'),
+          );
+        } else if (isCurrent) {
+          trailing = const ExcludeSemantics(child: Icon(Icons.check, size: 18));
+        }
         return Semantics(
           checked: isCurrent,
           child: ListTile(
@@ -137,9 +189,7 @@ class ActionTypePickerDialog extends StatelessWidget {
               option.title,
               overflow: TextOverflow.ellipsis,
             ),
-            trailing: isCurrent
-                ? const ExcludeSemantics(child: Icon(Icons.check, size: 18))
-                : null,
+            trailing: trailing,
             onTap: onSelect,
           ),
         );

@@ -84,6 +84,20 @@ class SecurityAuditEntryModel {
   }
 }
 
+class ScriptsPolicyModel {
+  final bool enabled;
+
+  const ScriptsPolicyModel({required this.enabled});
+
+  factory ScriptsPolicyModel.fromJson(Map<String, dynamic> json) {
+    return ScriptsPolicyModel(
+      enabled: json['enabled'] == true || json['Enabled'] == true,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'enabled': enabled};
+}
+
 class EncryptedBackupEnvelopeModel {
   final int formatVersion;
   final String app;

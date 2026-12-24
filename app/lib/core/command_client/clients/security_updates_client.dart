@@ -69,6 +69,16 @@ class SecurityUpdatesClient {
     return [];
   }
 
+  /// Consulta se a execução de scripts está permitida no host Windows.
+  Future<ScriptsPolicyModel> getScriptsPolicy() async {
+    final response = await _transport.dio.get('/api/v1/security/scripts');
+    final data = response.data;
+    if (data is Map) {
+      return ScriptsPolicyModel.fromJson(Map<String, dynamic>.from(data));
+    }
+    return const ScriptsPolicyModel(enabled: false);
+  }
+
   /// Exporta backup criptografado com chave derivada por PBKDF2/Argon2 e AES-GCM (Onda P1).
   Future<EncryptedBackupEnvelopeModel> exportEncryptedBackup(
       String passphrase) async {

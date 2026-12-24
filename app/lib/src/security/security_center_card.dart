@@ -35,6 +35,7 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
   bool _isCheckingSystem = false;
   UpdateStatusModel? _updateStatus;
   SystemStabilityModel? _stabilityStatus;
+  ScriptsPolicyModel? _scriptsPolicy;
   String? _checkError;
 
   @override
@@ -125,11 +126,18 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
     try {
       final update = await widget.client!.getUpdateStatus();
       final stability = await widget.client!.getSystemStability();
+      ScriptsPolicyModel? scriptsPolicy;
+      try {
+        scriptsPolicy = await widget.client!.getScriptsPolicy();
+      } catch (_) {
+        // Bridges antigas ou mocks sem /api/v1/security/scripts não devem falhar a verificação.
+      }
 
       if (mounted) {
         setState(() {
           _updateStatus = update;
           _stabilityStatus = stability;
+          _scriptsPolicy = scriptsPolicy;
           _isCheckingSystem = false;
         });
       }
@@ -581,7 +589,9 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
             ),
           ],
 
-          if (_updateStatus != null || _stabilityStatus != null) ...[
+          if (_updateStatus != null ||
+              _stabilityStatus != null ||
+              _scriptsPolicy != null) ...[
             const SizedBox(height: 14),
             Builder(
               builder: (context) {
@@ -601,9 +611,18 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                         'Mem: ${_stabilityStatus!.workingSetMb.toStringAsFixed(1)} MB | '
                         'Threads: ${_stabilityStatus!.threadCount} | '
                         'Handles: ${_stabilityStatus!.handleCount}';
+                final scriptsStatusLabel = _scriptsPolicy == null
+                    ? null
+                    : (_scriptsPolicy!.enabled
+                        ? tr('Ativada no PC')
+                        : tr('Desativada no PC'));
+                final scriptsText = scriptsStatusLabel == null
+                    ? null
+                    : '${tr('Execução de scripts')}: $scriptsStatusLabel';
                 final announcement = [
                   if (updateText != null) updateText,
                   if (stabilityText != null) stabilityText,
+                  if (scriptsText != null) scriptsText,
                 ].join('. ');
 
                 return AccessibleStatusRegion(
@@ -664,6 +683,44 @@ class _SecurityCenterCardState extends State<SecurityCenterCard> {
                                     color: cmd.muted,
                                     fontSize: 12,
                                   ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        if (scriptsStatusLabel != null) ...[
+                          if (updateText != null || stabilityText != null)
+                            const SizedBox(height: 6),
+                          Row(
+                            key: const Key('security_center_scripts_policy_row'),
+                            children: [
+                              Icon(
+                                Icons.code,
+                                color: _scriptsPolicy!.enabled
+                                    ? cmd.success
+                                    : cmd.warning,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  tr('Execução de scripts'),
+                                  style: TextStyle(
+                                    color: scheme.onSurface,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                scriptsStatusLabel,
+                                style: TextStyle(
+                                  color: _scriptsPolicy!.enabled
+                                      ? cmd.success
+                                      : cmd.warning,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
