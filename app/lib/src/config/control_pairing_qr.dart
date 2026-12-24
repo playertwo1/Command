@@ -50,7 +50,8 @@ class ControlPairingQr {
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(pin)) {
       return null;
     }
-    final tailscaleIp = (rawTsIp != null &&
+    final tailscaleIp =
+        (rawTsIp != null &&
             rawTsIp.isNotEmpty &&
             rawTsIp.length <= 253 &&
             ReconnectionFallbackService.isTailscaleIp(rawTsIp))

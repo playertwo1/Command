@@ -44,8 +44,9 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
     }
     // Puxa o estado atual uma vez (o signal também reflete updates ao vivo).
     try {
-      final s = await Injector.get<CommandClient>()
-          .getDiscordState(throwOnError: true);
+      final s = await Injector.get<CommandClient>().getDiscordState(
+        throwOnError: true,
+      );
       if (!mounted) return;
       if (s != null) {
         Injector.get<SignalRService>().discordState.value =
@@ -77,8 +78,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
 
   void _snack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _save() async {
@@ -130,9 +130,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
         LabeledTextField(
           controller: _idCtrl,
           labelText: tr('Client ID'),
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-          ),
+          decoration: const InputDecoration(border: OutlineInputBorder()),
           keyboardType: TextInputType.number,
         ),
         const SizedBox(height: 12),
@@ -142,8 +140,9 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
           hintText: _secretSaved
               ? tr('Salvo no PC (preencha só para trocar)')
               : null,
-          floatingLabelBehavior:
-              _secretSaved ? FloatingLabelBehavior.always : null,
+          floatingLabelBehavior: _secretSaved
+              ? FloatingLabelBehavior.always
+              : null,
         ),
         const SizedBox(height: 16),
         IntegrationActionRow(
@@ -157,7 +156,9 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
         ),
         const SizedBox(height: 8),
         Text(
-          tr('Ao conectar pela 1ª vez, aprove a janela que abrir no Discord do PC.'),
+          tr(
+            'Ao conectar pela 1ª vez, aprove a janela que abrir no Discord do PC.',
+          ),
           style: TextStyle(
             fontSize: 12,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -184,8 +185,10 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
       } else if (!connected) {
         tone = StatusBannerTone.neutral;
         icon = Icons.link_off;
-        text = tr('Configurado, mas desconectado. Com o Discord aberto no PC, toque em '
-            '"Conectar" (não precisa preencher os campos de novo).');
+        text = tr(
+          'Configurado, mas desconectado. Com o Discord aberto no PC, toque em '
+          '"Conectar" (não precisa preencher os campos de novo).',
+        );
       } else {
         tone = StatusBannerTone.success;
         icon = Icons.check_circle;
@@ -194,11 +197,7 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
             : tr('Conectado.');
       }
 
-      return IntegrationStatusCard(
-        tone: tone,
-        icon: icon,
-        text: text,
-      );
+      return IntegrationStatusCard(tone: tone, icon: icon, text: text);
     });
   }
 
@@ -206,8 +205,12 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
     return IntegrationGuideCard(
       title: tr('Como obter o Client ID e o Secret'),
       steps: [
-        tr('Acesse discord.com/developers/applications e clique em "New Application".'),
-        tr('Em OAuth2, copie o Client ID e o Client Secret (Reset Secret se preciso).'),
+        tr(
+          'Acesse discord.com/developers/applications e clique em "New Application".',
+        ),
+        tr(
+          'Em OAuth2, copie o Client ID e o Client Secret (Reset Secret se preciso).',
+        ),
         tr('Ainda em OAuth2 → Redirects, adicione o endereço abaixo e Salve:'),
       ],
       trailing: [
@@ -217,10 +220,9 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
           excludeSemantics: true,
           minHeight: 48,
           borderRadius: BorderRadius.circular(6),
-          semanticLabel: tr(
-            'Copiar endereço de redirecionamento {uri}',
-            {'uri': redirectUri},
-          ),
+          semanticLabel: tr('Copiar endereço de redirecionamento {uri}', {
+            'uri': redirectUri,
+          }),
           tooltip: tr('Copiar'),
           onTap: () {
             Clipboard.setData(const ClipboardData(text: redirectUri));
@@ -250,11 +252,14 @@ class _DiscordSettingsPageState extends State<DiscordSettingsPage> {
         ),
         const SizedBox(height: 8),
         Text(
-          tr('Cada usuário usa o próprio app — o RPC do Discord só libera o dono do app, '
-              'sem precisar de aprovação. Não compartilhe o seu Secret.'),
+          tr(
+            'Cada usuário usa o próprio app — o RPC do Discord só libera o dono do app, '
+            'sem precisar de aprovação. Não compartilhe o seu Secret.',
+          ),
           style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant),
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );

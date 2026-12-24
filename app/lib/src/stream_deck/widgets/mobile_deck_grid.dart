@@ -15,16 +15,18 @@ class MobileDeckGrid extends StatelessWidget {
   final void Function(DeckButton button)? onButtonHoldStart;
   final void Function(DeckButton button)? onButtonHoldEnd;
   final void Function(DeckButton button, {int? gridRows, int? gridColumns})
-      onShowButtonMenu;
+  onShowButtonMenu;
   final void Function(DeckButton button, {int? gridRows, int? gridColumns})
-      onEditButton;
+  onEditButton;
   final void Function(
     DeckProfile source,
     DeckButton button,
     int row,
     int column,
-  ) onMoveDraggedButton;
-  final void Function(DeckButton dragged, DeckButton target) onSwapDraggedButtons;
+  )
+  onMoveDraggedButton;
+  final void Function(DeckButton dragged, DeckButton target)
+  onSwapDraggedButtons;
 
   const MobileDeckGrid({
     super.key,
@@ -59,16 +61,10 @@ class MobileDeckGrid extends StatelessWidget {
         action: DeckAction(type: 'none'),
       );
       return DeckEmptyTile(
-        onTap: () => onEditButton(
-          novo,
-          gridRows: gridRows,
-          gridColumns: gridColumns,
-        ),
-        onLongPress: () => onEditButton(
-          novo,
-          gridRows: gridRows,
-          gridColumns: gridColumns,
-        ),
+        onTap: () =>
+            onEditButton(novo, gridRows: gridRows, gridColumns: gridColumns),
+        onLongPress: () =>
+            onEditButton(novo, gridRows: gridRows, gridColumns: gridColumns),
       );
     }
     // Toque longo com ação própria executa a ação; com toque duplo configurado
@@ -79,10 +75,11 @@ class MobileDeckGrid extends StatelessWidget {
     final hasDoubleTap = existing.doubleTapAction != null;
     final isVolumeSlider =
         existing.dynamicType == 'slider' ||
-        existing.dynamicType == 'mixer_slider';
-    final isHoldToPress = !editMode &&
-        existing.holdToPress &&
-        existing.action?.type == 'hotkey';
+        existing.dynamicType == 'mixer_slider' ||
+        existing.dynamicType == 'display_brightness' ||
+        existing.dynamicType == 'display_brightness_slider';
+    final isHoldToPress =
+        !editMode && existing.holdToPress && existing.action?.type == 'hotkey';
     final failed = failedButtonId == existing.id;
     // Só botões com toque duplo registram onDoubleTap (preserva os ~300 ms
     // de latência do gesto simples nos demais botões).
@@ -97,31 +94,31 @@ class MobileDeckGrid extends StatelessWidget {
           : null,
       onTap: editMode
           ? () => onShowButtonMenu(
-                existing,
-                gridRows: gridRows,
-                gridColumns: gridColumns,
-              )
+              existing,
+              gridRows: gridRows,
+              gridColumns: gridColumns,
+            )
           : isVolumeSlider
-              ? () {}
-              : () => onButtonPress(existing),
+          ? () {}
+          : () => onButtonPress(existing),
       onLongPress: !editMode && hasLongPress
           ? () => onButtonPress(existing, gesture: 'longPress')
           : !editMode && hasDoubleTap
-              ? () => onShowButtonMenu(
-                    existing,
-                    gridRows: gridRows,
-                    gridColumns: gridColumns,
-                  )
-              : () => onEditButton(
-                    existing,
-                    gridRows: gridRows,
-                    gridColumns: gridColumns,
-                  ),
+          ? () => onShowButtonMenu(
+              existing,
+              gridRows: gridRows,
+              gridColumns: gridColumns,
+            )
+          : () => onEditButton(
+              existing,
+              gridRows: gridRows,
+              gridColumns: gridColumns,
+            ),
       onLongPressHint: !editMode && hasLongPress
           ? tr('Executar ação de toque longo')
           : !editMode && hasDoubleTap
-              ? tr('Opções do botão')
-              : null,
+          ? tr('Opções do botão')
+          : null,
       onDoubleTap: !editMode && hasDoubleTap
           ? () => onButtonPress(existing, gesture: 'doubleTap')
           : null,
@@ -144,7 +141,9 @@ class MobileDeckGrid extends StatelessWidget {
     final displayButtons = reflow
         ? reflowButtons(profile.buttons, g.columns)
         : profile.buttons;
-    final originalById = {for (final button in profile.buttons) button.id: button};
+    final originalById = {
+      for (final button in profile.buttons) button.id: button,
+    };
     var rows = g.rows;
     var columns = g.columns;
     if (profile.buttons.isNotEmpty && !editMode) {
@@ -168,7 +167,8 @@ class MobileDeckGrid extends StatelessWidget {
     final cellStep = g.cell + g.spacing;
     double spanExtent(int span) => span * g.cell + (span - 1) * g.spacing;
     final showEmptySlots = editMode || profile.buttons.isEmpty;
-    final canDrag = editMode &&
+    final canDrag =
+        editMode &&
         !reflow &&
         !offline &&
         profile.revision != null &&
@@ -193,8 +193,12 @@ class MobileDeckGrid extends StatelessWidget {
                     other.column + other.columnSpan > column,
               );
         },
-        onAcceptWithDetails: (details) =>
-            onMoveDraggedButton(details.data.source, details.data.button, row, column),
+        onAcceptWithDetails: (details) => onMoveDraggedButton(
+          details.data.source,
+          details.data.button,
+          row,
+          column,
+        ),
         builder: (context, candidates, _) => DecoratedBox(
           decoration: BoxDecoration(
             color: candidates.isEmpty
@@ -222,35 +226,36 @@ class MobileDeckGrid extends StatelessWidget {
           child,
           Align(
             alignment: AlignmentDirectional.bottomEnd,
-            child: LongPressDraggable<({DeckProfile source, DeckButton button})>(
-              data: (source: profile, button: button),
-              maxSimultaneousDrags: 1,
-              hitTestBehavior: HitTestBehavior.opaque,
-              dragAnchorStrategy: pointerDragAnchorStrategy,
-              feedback: Material(
-                color: Theme.of(context).colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(button.label ?? tr('Mover botão')),
-                ),
-              ),
-              child: Tooltip(
-                message: tr('Arrastar botão'),
-                triggerMode: TooltipTriggerMode.manual,
-                child: const SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Align(
-                    alignment: AlignmentDirectional.bottomEnd,
+            child:
+                LongPressDraggable<({DeckProfile source, DeckButton button})>(
+                  data: (source: profile, button: button),
+                  maxSimultaneousDrags: 1,
+                  hitTestBehavior: HitTestBehavior.opaque,
+                  dragAnchorStrategy: pointerDragAnchorStrategy,
+                  feedback: Material(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
                     child: Padding(
-                      padding: EdgeInsets.all(4),
-                      child: Icon(Icons.drag_indicator, size: 18),
+                      padding: const EdgeInsets.all(12),
+                      child: Text(button.label ?? tr('Mover botão')),
+                    ),
+                  ),
+                  child: Tooltip(
+                    message: tr('Arrastar botão'),
+                    triggerMode: TooltipTriggerMode.manual,
+                    child: const SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Align(
+                        alignment: AlignmentDirectional.bottomEnd,
+                        child: Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(Icons.drag_indicator, size: 18),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
           ),
         ],
       );
@@ -289,10 +294,11 @@ class MobileDeckGrid extends StatelessWidget {
                         : 'swap_reject_${button.id}',
                   ),
                   decoration: BoxDecoration(
-                    color: (isAccepted
-                            ? scheme.primaryContainer
-                            : scheme.errorContainer)
-                        .withValues(alpha: 0.35),
+                    color:
+                        (isAccepted
+                                ? scheme.primaryContainer
+                                : scheme.errorContainer)
+                            .withValues(alpha: 0.35),
                     border: Border.all(
                       color: isAccepted ? scheme.primary : scheme.error,
                       width: 3,

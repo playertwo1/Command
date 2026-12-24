@@ -242,7 +242,6 @@ namespace Command.Services
         public Task ToggleReplayBufferAsync() => RequestVoid("ToggleReplayBuffer");
         public Task SaveReplayAsync() => RequestVoid("SaveReplayBuffer");
         public Task ToggleInputMuteAsync(string input) => RequestVoid("ToggleInputMute", new { inputName = input });
-
         /// <summary>Reads OBS input volume multiplier (0.0-1.0) and dB via obs-websocket v5 GetInputVolume.</summary>
         public async Task<(double VolumeMul, double VolumeDb)> GetInputVolumeAsync(string inputName)
         {

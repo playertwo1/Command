@@ -112,7 +112,7 @@ namespace Command.Services
                         ? "droiddeck"
                         : "command",
                 };
-                foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith("profiles/") && e.FullName.EndsWith(".json")))
+                foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith("profiles/", StringComparison.Ordinal) && e.FullName.EndsWith(".json", StringComparison.Ordinal)))
                 {
                     using var s = entry.Open();
                     var profile = JsonSerializer.Deserialize<DeckProfile>(s, Json);

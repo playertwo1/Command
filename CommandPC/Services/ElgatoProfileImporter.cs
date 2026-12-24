@@ -351,45 +351,45 @@ namespace Command.Services
                     return ConvertMultimedia(settings);
 
                 case "com.elgato.streamdeck.system.website":
-                {
-                    var url = GetString(settings, "path")?.Trim();
-                    if (string.IsNullOrWhiteSpace(url)) return null;
-                    return new DeckAction
                     {
-                        Type = "launch_app",
-                        Parameters = new Dictionary<string, string> { ["path"] = url },
-                    };
-                }
+                        var url = GetString(settings, "path")?.Trim();
+                        if (string.IsNullOrWhiteSpace(url)) return null;
+                        return new DeckAction
+                        {
+                            Type = "launch_app",
+                            Parameters = new Dictionary<string, string> { ["path"] = url },
+                        };
+                    }
 
                 case "com.elgato.streamdeck.system.open":
-                {
-                    var path = GetString(settings, "path")?.Trim().Trim('"');
-                    if (string.IsNullOrWhiteSpace(path)) return null;
-                    return new DeckAction
                     {
-                        Type = "launch_app",
-                        Parameters = new Dictionary<string, string> { ["path"] = path },
-                    };
-                }
+                        var path = GetString(settings, "path")?.Trim().Trim('"');
+                        if (string.IsNullOrWhiteSpace(path)) return null;
+                        return new DeckAction
+                        {
+                            Type = "launch_app",
+                            Parameters = new Dictionary<string, string> { ["path"] = path },
+                        };
+                    }
 
                 case "com.elgato.streamdeck.system.hotkey":
                     return ConvertHotkey(settings);
 
                 case "com.elgato.streamdeck.profile.openchild":
-                {
-                    var childUuid = GetString(settings, "ProfileUUID");
-                    if (string.IsNullOrWhiteSpace(childUuid)) return null;
-                    if (!pageIdMap.TryGetValue(childUuid, out var targetId))
                     {
-                        targetId = Guid.NewGuid().ToString();
-                        pageIdMap[childUuid] = targetId;
+                        var childUuid = GetString(settings, "ProfileUUID");
+                        if (string.IsNullOrWhiteSpace(childUuid)) return null;
+                        if (!pageIdMap.TryGetValue(childUuid, out var targetId))
+                        {
+                            targetId = Guid.NewGuid().ToString();
+                            pageIdMap[childUuid] = targetId;
+                        }
+                        return new DeckAction
+                        {
+                            Type = "open_profile",
+                            Parameters = new Dictionary<string, string> { ["profileId"] = targetId },
+                        };
                     }
-                    return new DeckAction
-                    {
-                        Type = "open_profile",
-                        Parameters = new Dictionary<string, string> { ["profileId"] = targetId },
-                    };
-                }
 
                 case "com.elgato.streamdeck.profile.backtoparent":
                     return new DeckAction { Type = "back" };

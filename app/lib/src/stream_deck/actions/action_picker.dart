@@ -27,14 +27,19 @@ class ActionPicker extends StatefulWidget {
   final String? activeProfileId;
   final ValueChanged<String> suggestLabel;
   final ValueChanged<String> suggestIcon;
+
   /// Rótulo do seletor; null = "Ação".
   final String? label;
 
   /// Tipos ocultos do seletor (ex.: `{'multi'}` dentro do editor de passos).
   final Set<String> excludeTypes;
 
+  /// Sobrescrita opcional do status da política de scripts no PC (usada em testes).
+  final bool? scriptsEnabled;
+
   /// Chave estável do campo que abre o seletor pesquisável de ação.
   static const typePickerKey = Key('action_type_picker_trigger');
+  static const scriptDisabledBannerKey = Key('script_disabled_guidance_banner');
 
   const ActionPicker({
     super.key,
@@ -47,6 +52,7 @@ class ActionPicker extends StatefulWidget {
     this.activeProfileId,
     this.label,
     this.excludeTypes = const {},
+    this.scriptsEnabled,
   });
 
   /// Abrir app, atalho, ativar janela e HTTP executam código (ou acessam a rede) a
@@ -92,10 +98,7 @@ class ActionPicker extends StatefulWidget {
             ? rawParams.map((k, v) => MapEntry('$k', v?.toString() ?? ''))
             : const <String, String>{};
         return isPrivileged(
-          DeckAction(
-            type: '${s['type'] ?? ''}',
-            parameters: params,
-          ),
+          DeckAction(type: '${s['type'] ?? ''}', parameters: params),
         );
       });
     } catch (_) {
@@ -111,8 +114,10 @@ class _ActionPickerState extends State<ActionPicker> {
   final _catalog = ActionCatalog.instance;
   late String _type;
   late Map<String, String> _params;
+
   /// App instalado é privilegiado, mas o celular pareado pode trocá-lo: o PC valida o ID.
-  late final bool _locked = widget.remote &&
+  late final bool _locked =
+      widget.remote &&
       ActionPicker.isPrivileged(widget.initial) &&
       widget.initial?.type != 'catalog_app';
 
@@ -129,7 +134,10 @@ class _ActionPickerState extends State<ActionPicker> {
   void _emit() {
     if (_locked) return; // a ação travada segue como está
     widget.onChanged(
-        _type == 'none' ? null : DeckAction(type: _type, parameters: Map.of(_params)));
+      _type == 'none'
+          ? null
+          : DeckAction(type: _type, parameters: Map.of(_params)),
+    );
   }
 
   void _selectType(String type) {
@@ -156,20 +164,27 @@ class _ActionPickerState extends State<ActionPicker> {
   /// No celular: atalho só entra se a tecla passar na allowlist do PC.
   /// App do catálogo já não é privilegiado. Caminho livre, janela e HTTP continuam no PC.
   bool _phoneCanCreate(ActionSchema schema) =>
-      !schema.privileged || schema.type == 'hotkey' || schema.type == 'catalog_app';
+      !schema.privileged ||
+      schema.type == 'hotkey' ||
+      schema.type == 'catalog_app';
 
   @override
   Widget build(BuildContext context) {
     return Watch((context) {
       _catalog.schemas.value;
+      final effectiveScriptsEnabled =
+          widget.scriptsEnabled ?? _catalog.scriptsEnabled.value;
+      final showScriptDisabledBanner =
+          _type.toLowerCase() == 'script' && effectiveScriptsEnabled == false;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_locked) ...[
-            _lockedNotice(),
-            const SizedBox(height: 16),
+          if (_locked) ...[_lockedNotice(), const SizedBox(height: 16)],
+          _typePicker(context, scriptsEnabled: effectiveScriptsEnabled),
+          if (showScriptDisabledBanner) ...[
+            const SizedBox(height: 12),
+            _scriptDisabledNotice(),
           ],
-          _typePicker(context),
           const SizedBox(height: 16),
           _editor(),
         ],
@@ -177,13 +192,17 @@ class _ActionPickerState extends State<ActionPicker> {
     });
   }
 
-  Future<void> _openTypePicker(BuildContext context) async {
+  Future<void> _openTypePicker(
+    BuildContext context, {
+    bool? scriptsEnabled,
+  }) async {
     final picked = await showDialog<String>(
       context: context,
       builder: (_) => ActionTypePickerDialog(
         schemas: _available,
         currentType: _type,
         title: widget.label ?? tr('Escolher ação'),
+        scriptsEnabled: scriptsEnabled,
       ),
     );
     if (!mounted || picked == null) return;
@@ -191,7 +210,7 @@ class _ActionPickerState extends State<ActionPicker> {
   }
 
   /// Seletor de tipo que abre o diálogo pesquisável agrupado por categoria.
-  Widget _typePicker(BuildContext context) {
+  Widget _typePicker(BuildContext context, {bool? scriptsEnabled}) {
     final schemas = _available;
     ActionSchema? currentSchema;
     for (final s in schemas) {
@@ -220,10 +239,7 @@ class _ActionPickerState extends State<ActionPicker> {
     } else {
       // Tipo que este PC não anuncia (botão de uma versão mais nova/antiga).
       valueLabel = tr('{type} (desconhecido)', {'type': _type});
-      valueChild = Text(
-        valueLabel,
-        overflow: TextOverflow.ellipsis,
-      );
+      valueChild = Text(valueLabel, overflow: TextOverflow.ellipsis);
     }
 
     final fieldLabel = widget.label ?? tr('Ação');
@@ -235,7 +251,9 @@ class _ActionPickerState extends State<ActionPicker> {
       minHeight: 48,
       borderRadius: BorderRadius.circular(4),
       semanticLabel: '$fieldLabel: $valueLabel',
-      onTap: _locked ? null : () => _openTypePicker(context),
+      onTap: _locked
+          ? null
+          : () => _openTypePicker(context, scriptsEnabled: scriptsEnabled),
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: fieldLabel,
@@ -285,6 +303,35 @@ class _ActionPickerState extends State<ActionPicker> {
     );
   }
 
+  /// Aviso quando o tipo 'script' está selecionado, mas a execução de scripts está desativada no PC.
+  Widget _scriptDisabledNotice() {
+    final guidance = tr(
+      'A execução de scripts está desativada no PC. Ative "Permitir execução de scripts" no ícone do Command na bandeja do Windows para executar este botão.',
+    );
+    return StatusBanner(
+      key: ActionPicker.scriptDisabledBannerKey,
+      tone: StatusBannerTone.warning,
+      icon: Icons.terminal_outlined,
+      iconSize: 22,
+      padding: const EdgeInsets.all(12),
+      borderRadius: 8,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      liveRegion: true,
+      announcement: '${tr('Desativado no PC')}. $guidance',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr('Desativado no PC'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(guidance),
+        ],
+      ),
+    );
+  }
+
   /// Aviso no lugar dos campos de uma ação que só pode mudar no PC.
   Widget _lockedNotice() {
     final a = widget.initial!;
@@ -293,7 +340,9 @@ class _ActionPickerState extends State<ActionPicker> {
       case 'hotkey':
         summary = tr('Atalho: {keys}', {'keys': a.parameters['keys'] ?? ''});
       case 'type_text':
-        final raw = (a.parameters['text'] ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+        final raw = (a.parameters['text'] ?? '')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
         final preview = raw.length > 40 ? '${raw.substring(0, 40)}…' : raw;
         summary = tr('Digitar texto: {text}', {'text': preview});
       case 'launch_app':
@@ -319,9 +368,11 @@ class _ActionPickerState extends State<ActionPicker> {
           Text(summary, style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
           Text(
-            tr('Ações que abrem programas, enviam atalhos ou fazem requisições '
-                'só podem ser alteradas no configurador do PC (http://localhost:4787). '
-                'Aqui você pode mudar o nome, o ícone e as cores.'),
+            tr(
+              'Ações que abrem programas, enviam atalhos ou fazem requisições '
+              'só podem ser alteradas no configurador do PC (http://localhost:4787). '
+              'Aqui você pode mudar o nome, o ícone e as cores.',
+            ),
           ),
         ],
       ),

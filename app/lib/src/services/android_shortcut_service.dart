@@ -75,7 +75,9 @@ AndroidShortcutRequest? parseShortcutUri(String? rawUri) {
     if (host == 'shortcut' || host == 'action') {
       actionSlug = segments.isNotEmpty ? segments.first.toLowerCase() : null;
     } else if (host == 'notification') {
-      final target = segments.isNotEmpty ? segments.first.toLowerCase() : 'status';
+      final target = segments.isNotEmpty
+          ? segments.first.toLowerCase()
+          : 'status';
       actionSlug = switch (target) {
         'status' || 'status_pc' => 'status_pc',
         'actions' => 'open_actions',
@@ -130,7 +132,7 @@ AndroidShortcutRequest? parseShortcutUri(String? rawUri) {
 /// Ponte de canal de plataforma (`command/android_shortcuts`) entre `MainActivity.kt` e Flutter.
 class AndroidShortcutService {
   AndroidShortcutService({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel(channelName);
+    : _channel = channel ?? const MethodChannel(channelName);
 
   static const String channelName = 'command/android_shortcuts';
   static final AndroidShortcutService instance = AndroidShortcutService();

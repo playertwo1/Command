@@ -12,9 +12,7 @@ class SliderClient {
     if (data is! List) return const [];
     return data
         .whereType<Map>()
-        .map(
-          (e) => SliderTargetCategory.fromJson(Map<String, dynamic>.from(e)),
-        )
+        .map((e) => SliderTargetCategory.fromJson(Map<String, dynamic>.from(e)))
         .toList();
   }
 

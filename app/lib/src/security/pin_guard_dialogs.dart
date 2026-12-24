@@ -34,10 +34,7 @@ InputDecoration _pinInputDecoration(
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(
-        color: scheme.primary,
-        width: 2,
-      ),
+      borderSide: BorderSide(color: scheme.primary, width: 2),
     ),
   );
 }
@@ -49,22 +46,14 @@ ButtonStyle _pinPrimaryButtonStyle(
   return ElevatedButton.styleFrom(
     backgroundColor: backgroundColor,
     foregroundColor: foregroundColor,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(8),
-    ),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
   );
 }
 
-Widget _pinCancelButton(
-  CommandTheme cmd, {
-  required VoidCallback? onPressed,
-}) {
+Widget _pinCancelButton(CommandTheme cmd, {required VoidCallback? onPressed}) {
   return TextButton(
     onPressed: onPressed,
-    child: Text(
-      tr('Cancelar'),
-      style: TextStyle(color: cmd.muted),
-    ),
+    child: Text(tr('Cancelar'), style: TextStyle(color: cmd.muted)),
   );
 }
 
@@ -105,11 +94,7 @@ class _PinGuardDialogShell extends StatelessWidget {
               color: accentColor.withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              icon,
-              color: accentColor,
-              size: iconSize,
-            ),
+            child: Icon(icon, color: accentColor, size: iconSize),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -382,10 +367,7 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
       title: widget.title,
       titleFontSize: 17,
       contentChildren: [
-        Text(
-          widget.subtitle,
-          style: TextStyle(color: cmd.muted, fontSize: 13),
-        ),
+        Text(widget.subtitle, style: TextStyle(color: cmd.muted, fontSize: 13)),
         const SizedBox(height: 16),
         TextField(
           key: const Key('field_pin_new'),
@@ -441,9 +423,7 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
             decoration: BoxDecoration(
               color: cmd.elevated,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: scheme.primary.withValues(alpha: 0.4),
-              ),
+              border: Border.all(color: scheme.primary.withValues(alpha: 0.4)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -493,10 +473,7 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
                       ),
                       label: Text(
                         _copiedRecoveryCode ? tr('Copiado.') : tr('Copiar'),
-                        style: TextStyle(
-                          color: scheme.primary,
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: scheme.primary, fontSize: 12),
                       ),
                     ),
                   ],
@@ -506,11 +483,7 @@ class _PinSetupDialogState extends State<PinSetupDialog> {
                   tr(
                     'Guarde este código em local seguro. Ele não será exibido novamente após salvar.',
                   ),
-                  style: TextStyle(
-                    color: cmd.muted,
-                    fontSize: 12,
-                    height: 1.3,
-                  ),
+                  style: TextStyle(color: cmd.muted, fontSize: 12, height: 1.3),
                 ),
               ],
             ),
@@ -696,11 +669,7 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
             tr(
               'Redefinir o Guardião de PIN apagará o PIN salvo e o código de recuperação deste aparelho e desativará a exigência de PIN em ações críticas.',
             ),
-            style: TextStyle(
-              color: cmd.muted,
-              fontSize: 13,
-              height: 1.35,
-            ),
+            style: TextStyle(color: cmd.muted, fontSize: 13, height: 1.35),
           ),
         ] else ...[
           Text(
@@ -716,11 +685,7 @@ class _PinRecoveryDialogState extends State<PinRecoveryDialog> {
             tr(
               'Confirme que deseja apagar as chaves do PIN e desativar o Guardião de Segurança agora. Você poderá configurar um novo PIN depois.',
             ),
-            style: TextStyle(
-              color: cmd.muted,
-              fontSize: 13,
-              height: 1.35,
-            ),
+            style: TextStyle(color: cmd.muted, fontSize: 13, height: 1.35),
           ),
         ],
       ],

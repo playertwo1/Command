@@ -9,7 +9,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 /// Resolves a [DeckButton]'s slider target and entityId, preserving backward
-/// compatibility for legacy `mixer_slider` buttons (`deviceKind` / `deviceId`).
+/// compatibility for legacy `mixer_slider` buttons (`deviceKind` / `deviceId`)
+/// and Wave 3 `targetKind` / `targetId` parameters.
 class SliderBinding {
   final String target;
   final String entityId;
@@ -32,6 +33,26 @@ class SliderBinding {
     final explicitEntity = params['entityId']?.trim() ?? '';
     if (explicitTarget.isNotEmpty || explicitEntity.isNotEmpty) {
       return SliderBinding(target: explicitTarget, entityId: explicitEntity);
+    }
+
+    final legacyKind = params['targetKind']?.trim() ?? '';
+    final legacyTargetId = params['targetId']?.trim() ?? '';
+    if (dynamicType == 'display_brightness' ||
+        legacyKind.isNotEmpty ||
+        legacyTargetId.isNotEmpty) {
+      final rawKind = dynamicType == 'display_brightness'
+          ? 'display_brightness'
+          : legacyKind;
+      final normalizedTarget = rawKind == 'display_brightness'
+          ? 'monitor_brightness'
+          : rawKind == 'ha_light'
+          ? 'homeassistant_light'
+          : rawKind;
+      final sep = legacyTargetId.indexOf(':');
+      final entity = sep > 0
+          ? legacyTargetId.substring(sep + 1)
+          : legacyTargetId;
+      return SliderBinding(target: normalizedTarget, entityId: entity);
     }
 
     if (dynamicType == 'mixer_slider' || params.containsKey('deviceId')) {

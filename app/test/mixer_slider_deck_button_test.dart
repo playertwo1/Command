@@ -37,52 +37,53 @@ void main() {
     }
   });
 
-  testWidgets('settings pick target categories and entities from slider targets', (
-    tester,
-  ) async {
-    final published = <Map<String, String>>[];
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SliderSettings(
-            dynamicType: 'slider',
-            parameters: const {},
-            onChanged: published.add,
+  testWidgets(
+    'settings pick target categories and entities from slider targets',
+    (tester) async {
+      final published = <Map<String, String>>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SliderSettings(
+              dynamicType: 'slider',
+              parameters: const {},
+              onChanged: published.add,
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final dropdowns = find.byType(DropdownButtonFormField<String>);
-    expect(dropdowns, findsNWidgets(2));
-    expect(client.listTargetsCalls, 1);
+      final dropdowns = find.byType(DropdownButtonFormField<String>);
+      expect(dropdowns, findsNWidgets(2));
+      expect(client.listTargetsCalls, 1);
 
-    await tester.tap(dropdowns.first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Audio Input').last);
-    await tester.pumpAndSettle();
-    await tester.tap(dropdowns.last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Microfone USB').last);
-    await tester.pumpAndSettle();
+      await tester.tap(dropdowns.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Audio Input').last);
+      await tester.pumpAndSettle();
+      await tester.tap(dropdowns.last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Microfone USB').last);
+      await tester.pumpAndSettle();
 
-    expect(published.last, {'target': 'audio_input', 'entityId': 'mic-usb'});
+      expect(published.last, {'target': 'audio_input', 'entityId': 'mic-usb'});
 
-    await tester.tap(dropdowns.first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Monitor Brightness').last);
-    await tester.pumpAndSettle();
-    await tester.tap(dropdowns.last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Display 1').last);
-    await tester.pumpAndSettle();
+      await tester.tap(dropdowns.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Monitor Brightness').last);
+      await tester.pumpAndSettle();
+      await tester.tap(dropdowns.last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Display 1').last);
+      await tester.pumpAndSettle();
 
-    expect(published.last, {
-      'target': 'monitor_brightness',
-      'entityId': 'ddc:0',
-    });
-  });
+      expect(published.last, {
+        'target': 'monitor_brightness',
+        'entityId': 'ddc:0',
+      });
+    },
+  );
 
   testWidgets(
     'legacy mixer_slider output button maps to audio_output and writes bounded volume to selected PC',
@@ -139,11 +140,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pumpAndSettle();
     expect(client.writes, [
-      const _SliderWrite(
-        target: 'audio_input',
-        entityId: 'mic-usb',
-        value: 0,
-      ),
+      const _SliderWrite(target: 'audio_input', entityId: 'mic-usb', value: 0),
     ]);
   });
 
@@ -375,9 +372,7 @@ class _SliderTestClient extends CommandClient {
         target: 'audio_output',
         label: 'Audio Output',
         available: true,
-        items: [
-          SliderTargetItem(id: 'speaker-usb', label: 'Alto-falante USB'),
-        ],
+        items: [SliderTargetItem(id: 'speaker-usb', label: 'Alto-falante USB')],
       ),
       SliderTargetCategory(
         target: 'audio_input',
@@ -389,12 +384,7 @@ class _SliderTestClient extends CommandClient {
         target: 'monitor_brightness',
         label: 'Monitor Brightness',
         available: true,
-        items: [
-          SliderTargetItem(
-            id: 'ddc:0',
-            label: 'Display 1',
-          ),
-        ],
+        items: [SliderTargetItem(id: 'ddc:0', label: 'Display 1')],
       ),
     ];
   }

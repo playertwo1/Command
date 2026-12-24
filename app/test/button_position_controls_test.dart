@@ -20,7 +20,7 @@ class _FakeDeckClient extends CommandClient {
   Future<List<DeckProfile>> getProfiles() async => [profile];
 
   @override
-  Future<List<Map<String, dynamic>>> getActionSchema() async => const [];
+  Future<List<ActionSchema>> getActionSchema() async => const [];
 
   @override
   Future<DeckProfile> saveProfile(DeckProfile next) async {
@@ -142,16 +142,18 @@ void main() {
     'keyboard activation of nudge and coordinate controls moves button and announces position',
     (tester) async {
       final announcements = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<
-          dynamic>(SystemChannels.accessibility, (message) async {
-        if (message is Map && message['type'] == 'announce') {
-          final data = message['data'];
-          if (data is Map && data['message'] is String) {
-            announcements.add(data['message'] as String);
-          }
-        }
-        return null;
-      });
+      tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, (
+            message,
+          ) async {
+            if (message is Map && message['type'] == 'announce') {
+              final data = message['data'];
+              if (data is Map && data['message'] is String) {
+                announcements.add(data['message'] as String);
+              }
+            }
+            return null;
+          });
       addTearDown(
         () => tester.binding.defaultBinaryMessenger
             .setMockDecodedMessageHandler<dynamic>(
@@ -199,10 +201,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(moves, [(0, 1)]);
-      expect(
-        announcements,
-        contains('Botão movido para linha 1, coluna 2.'),
-      );
+      expect(announcements, contains('Botão movido para linha 1, coluna 2.'));
       // Focus stays on the nudge-right button since it is still enabled
       expect(rightNode.hasFocus, isTrue);
 
@@ -234,10 +233,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(moves, [(0, 1), (1, 1)]);
-      expect(
-        announcements,
-        contains('Botão movido para linha 2, coluna 2.'),
-      );
+      expect(announcements, contains('Botão movido para linha 2, coluna 2.'));
     },
   );
 
@@ -252,16 +248,18 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
       final announcements = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<
-          dynamic>(SystemChannels.accessibility, (message) async {
-        if (message is Map && message['type'] == 'announce') {
-          final data = message['data'];
-          if (data is Map && data['message'] is String) {
-            announcements.add(data['message'] as String);
-          }
-        }
-        return null;
-      });
+      tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, (
+            message,
+          ) async {
+            if (message is Map && message['type'] == 'announce') {
+              final data = message['data'];
+              if (data is Map && data['message'] is String) {
+                announcements.add(data['message'] as String);
+              }
+            }
+            return null;
+          });
       addTearDown(
         () => tester.binding.defaultBinaryMessenger
             .setMockDecodedMessageHandler<dynamic>(
@@ -316,18 +314,18 @@ void main() {
       final buttonB = buttonsAfterSwap.firstWhere((b) => b.id == 'b');
       expect((buttonA.row, buttonA.column), (0, 1));
       expect((buttonB.row, buttonB.column), (0, 0));
-      expect(
-        announcements,
-        contains('Botão movido para linha 1, coluna 2.'),
-      );
+      expect(announcements, contains('Botão movido para linha 1, coluna 2.'));
 
       // Selected button tracks (0, 1), so nudging right again moves Botão A to (0, 2)
       await tester.tap(find.byKey(const ValueKey('nudge-right')));
       await tester.pumpAndSettle();
 
-      final buttonAAfterSecondMove =
-          controller.currentProfile.value!.buttons.firstWhere((b) => b.id == 'a');
-      expect((buttonAAfterSecondMove.row, buttonAAfterSecondMove.column), (0, 2));
+      final buttonAAfterSecondMove = controller.currentProfile.value!.buttons
+          .firstWhere((b) => b.id == 'a');
+      expect(
+        (buttonAAfterSecondMove.row, buttonAAfterSecondMove.column),
+        (0, 2),
+      );
       expect(
         tester
             .widget<IconButton>(find.byKey(const ValueKey('nudge-right')))

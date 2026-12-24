@@ -16,10 +16,11 @@ HttpClient createPinnedDartHttpClient(PinnedTlsConfig config) {
   final expectedPin = config.certificatePin.toLowerCase();
 
   final client = HttpClient(context: SecurityContext(withTrustedRoots: false));
-  client.badCertificateCallback = (X509Certificate cert, String host, int port) =>
-      host.toLowerCase() == expectedHost &&
-      port == expectedPort &&
-      matchesControlCertificatePin(cert.der, expectedPin);
+  client.badCertificateCallback =
+      (X509Certificate cert, String host, int port) =>
+          host.toLowerCase() == expectedHost &&
+          port == expectedPort &&
+          matchesControlCertificatePin(cert.der, expectedPin);
   return client;
 }
 

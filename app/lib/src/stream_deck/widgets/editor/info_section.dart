@@ -38,6 +38,7 @@ class InfoSection extends StatelessWidget {
     'url': 'Valor de uma URL (PC)',
     'slider': 'Controle deslizante',
     'mixer_slider': 'Controle de volume do PC',
+    'display_brightness_slider': 'Brilho do monitor (PC)',
   };
 
   /// Comando e URL rodam no PC: como os atalhos, só mudam no configurador.
@@ -233,6 +234,7 @@ class InfoSection extends StatelessWidget {
         ];
       case 'slider':
       case 'mixer_slider':
+      case 'display_brightness':
         return [
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -248,6 +250,25 @@ class InfoSection extends StatelessWidget {
           ),
           SliderSettings(
             dynamicType: type,
+            parameters: params,
+            onChanged: (next) => onChanged(type, next),
+          ),
+        ];
+      case 'display_brightness_slider':
+        return [
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              tr(
+                'Ajusta o brilho do monitor selecionado ou de todos os monitores compatíveis no PC atual.',
+              ),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          DisplayBrightnessSliderSettings(
             parameters: params,
             onChanged: (next) => onChanged(type, next),
           ),
@@ -340,9 +361,8 @@ class _SliderSettingsState extends State<SliderSettings> {
     widget.onChanged(next);
   }
 
-  String _itemLabel(SliderTargetItem item) => item.available
-      ? item.label
-      : '${item.label} (${tr('Indisponível')})';
+  String _itemLabel(SliderTargetItem item) =>
+      item.available ? item.label : '${item.label} (${tr('Indisponível')})';
 
   @override
   Widget build(BuildContext context) {
@@ -364,7 +384,8 @@ class _SliderSettingsState extends State<SliderSettings> {
             border: const OutlineInputBorder(),
           ),
           items: [
-            if (currentTarget != null && !availableTargets.contains(currentTarget))
+            if (currentTarget != null &&
+                !availableTargets.contains(currentTarget))
               DropdownMenuItem(
                 value: currentTarget,
                 child: Text(tr('Alvo indisponível')),
@@ -417,9 +438,12 @@ class _SliderSettingsState extends State<SliderSettings> {
           },
         ),
         if (_loading)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: LinearProgressIndicator(minHeight: 2),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              semanticsLabel: tr('Carregando...'),
+            ),
           ),
         if (_loadFailed)
           Padding(
@@ -436,6 +460,142 @@ class _SliderSettingsState extends State<SliderSettings> {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             onPressed: _loading ? null : _loadTargets,
+            icon: const Icon(Icons.refresh, size: 16),
+            label: Text(tr('Atualizar lista')),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class DisplayBrightnessSliderSettings extends StatefulWidget {
+  final Map<String, String> parameters;
+  final ValueChanged<Map<String, String>> onChanged;
+
+  const DisplayBrightnessSliderSettings({
+    super.key,
+    required this.parameters,
+    required this.onChanged,
+  });
+
+  @override
+  State<DisplayBrightnessSliderSettings> createState() =>
+      _DisplayBrightnessSliderSettingsState();
+}
+
+class _DisplayBrightnessSliderSettingsState
+    extends State<DisplayBrightnessSliderSettings> {
+  late String _monitorId =
+      widget.parameters['monitorId']?.trim().isNotEmpty == true
+      ? widget.parameters['monitorId']!.trim()
+      : 'all';
+  List<DisplayMonitorState> _displays = const [];
+  bool _loading = false;
+  bool _loadFailed = false;
+  bool _oldBackend = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDisplays();
+  }
+
+  Future<void> _loadDisplays() async {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+      _oldBackend = false;
+    });
+    try {
+      final client = Injector.get<CommandClient>();
+      final state = await client.getDisplayState();
+      if (!mounted) return;
+      setState(() {
+        _displays = state.displays;
+        _oldBackend = state.isOldBackend;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadFailed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _publish(String monitorId) {
+    final next = Map<String, String>.of(widget.parameters);
+    next['monitorId'] = monitorId;
+    widget.onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final availableIds = {'all', ..._displays.map((d) => d.monitorId)};
+    return Column(
+      children: [
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: availableIds.contains(_monitorId) ? _monitorId : 'all',
+          decoration: InputDecoration(
+            labelText: tr('Monitor'),
+            border: const OutlineInputBorder(),
+          ),
+          items: [
+            DropdownMenuItem(
+              value: 'all',
+              child: Text(tr('Todos os monitores')),
+            ),
+            for (final display in _displays)
+              DropdownMenuItem(
+                value: display.monitorId,
+                child: Text(
+                  display.supportsBrightness
+                      ? display.friendlyName
+                      : '${display.friendlyName} (${tr('sem suporte')})',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() => _monitorId = value);
+            _publish(value);
+          },
+        ),
+        if (_loading)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              semanticsLabel: tr('Carregando monitores...'),
+            ),
+          ),
+        if (_oldBackend)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              tr('Atualize o Command no PC para listar monitores compatíveis.'),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        if (_loadFailed)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              tr('Não foi possível listar os monitores conectados.'),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _loading ? null : _loadDisplays,
             icon: const Icon(Icons.refresh, size: 16),
             label: Text(tr('Atualizar lista')),
           ),

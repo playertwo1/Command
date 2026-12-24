@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/services/signalr_service.dart';
@@ -144,7 +145,9 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(
-        find.text('QR expirado. Clique em Atualizar QR para gerar um novo código.'),
+        find.text(
+          'QR expirado. Clique em Atualizar QR para gerar um novo código.',
+        ),
         findsOneWidget,
       );
 
@@ -174,24 +177,20 @@ void main() {
       final handle = tester.ensureSemantics();
 
       final announcements = <Map<String, dynamic>>[];
-      tester.binding.defaultBinaryMessenger
-          .setMockDecodedMessageHandler<dynamic>(
-        SystemChannels.accessibility,
-        (dynamic message) async {
-          if (message is Map && message['type'] == 'announce') {
-            announcements.add(
-              Map<String, dynamic>.from(message['data'] as Map),
-            );
-          }
-          return null;
-        },
-      );
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<
+        dynamic
+      >(SystemChannels.accessibility, (dynamic message) async {
+        if (message is Map && message['type'] == 'announce') {
+          announcements.add(Map<String, dynamic>.from(message['data'] as Map));
+        }
+        return null;
+      });
       addTearDown(() {
         tester.binding.defaultBinaryMessenger
             .setMockDecodedMessageHandler<dynamic>(
-          SystemChannels.accessibility,
-          null,
-        );
+              SystemChannels.accessibility,
+              null,
+            );
       });
 
       final createCompleter = Completer<PairingSession>();
@@ -212,9 +211,7 @@ void main() {
                   onPressed: () {},
                   child: const Text('Keep Focus'),
                 ),
-                Expanded(
-                  child: PairingQrDialog(client: client),
-                ),
+                Expanded(child: PairingQrDialog(client: client)),
               ],
             ),
           ),
@@ -231,10 +228,7 @@ void main() {
         matchesSemantics(isLiveRegion: true),
       );
       expect(announcements, hasLength(1));
-      expect(
-        announcements.last['message'],
-        'Gerando código QR de pareamento…',
-      );
+      expect(announcements.last['message'], 'Gerando código QR de pareamento…');
       expect(announcements.last['assertiveness'], isNull);
 
       // Resolve into pending state.
@@ -274,10 +268,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(announcements, hasLength(3));
-      expect(
-        announcements.last['message'],
-        'Dispositivo pareado com sucesso!',
-      );
+      expect(announcements.last['message'], 'Dispositivo pareado com sucesso!');
       expect(announcements.last['assertiveness'], isNull);
       expect(focusNode.hasFocus, isTrue);
 
@@ -341,6 +332,472 @@ void main() {
       handle.dispose();
     },
   );
+
+  group('StreamDeckController undo/redo history', () {
+    test(
+      'undoes and redoes button edits, moves, clears, and profile deletions with revision safety',
+      () async {
+        final client = _FakeDeckCommandClient(
+          initialProfiles: [
+            DeckProfile(
+              id: 'p1',
+              revision: 'rev-1',
+              name: 'Principal',
+              buttons: [
+                DeckButton(id: 'b1', row: 0, column: 0, label: 'Alpha'),
+                DeckButton(id: 'b2', row: 0, column: 1, label: 'Beta'),
+              ],
+            ),
+            DeckProfile(
+              id: 'p2',
+              revision: 'rev-10',
+              name: 'Secundário',
+              buttons: [
+                DeckButton(id: 'b3', row: 0, column: 0, label: 'Gamma'),
+              ],
+            ),
+          ],
+        );
+        final controller = StreamDeckController(client: client);
+        await controller.loadProfiles();
+        controller.switchProfile('p1');
+
+        expect(controller.canUndo.value, isFalse);
+        expect(controller.canRedo.value, isFalse);
+
+        // 1. Edit button
+        final editErr = await controller.updateButton(
+          DeckButton(id: 'b1', row: 0, column: 0, label: 'Alpha Edited'),
+        );
+        expect(editErr, isNull);
+        expect(controller.canUndo.value, isTrue);
+        expect(controller.canRedo.value, isFalse);
+        expect(
+          controller.currentProfile.value!.buttons
+              .firstWhere((b) => b.id == 'b1')
+              .label,
+          'Alpha Edited',
+        );
+
+        // 2. Move button (swaps b1 and b2)
+        final b1Edited = controller.currentProfile.value!.buttons.firstWhere(
+          (b) => b.id == 'b1',
+        );
+        await controller.moveButton(b1Edited, 0, 1);
+        expect(
+          controller.currentProfile.value!.buttons
+              .firstWhere((b) => b.id == 'b1')
+              .column,
+          1,
+        );
+        expect(
+          controller.currentProfile.value!.buttons
+              .firstWhere((b) => b.id == 'b2')
+              .column,
+          0,
+        );
+
+        // 3. Clear button at (0, 1)
+        await controller.updateButton(
+          DeckButton(id: '', row: 0, column: 1, label: '', backgroundColor: ''),
+        );
+        expect(controller.currentProfile.value!.buttons, hasLength(1));
+
+        // 4. Delete secondary profile
+        final delErr = await controller.deleteProfile('p2');
+        expect(delErr, isNull);
+        expect(controller.profiles.value.map((p) => p.id), ['p1']);
+
+        // Undo 4: restores deleted profile with null revision
+        expect(await controller.undo(), isTrue);
+        expect(client.savedRevisions.last, isNull);
+        expect(controller.profiles.value.map((p) => p.id), contains('p2'));
+        expect(controller.canRedo.value, isTrue);
+
+        // Undo 3: restores cleared button
+        expect(await controller.undo(), isTrue);
+        expect(controller.currentProfile.value!.id, 'p1');
+        expect(controller.currentProfile.value!.buttons, hasLength(2));
+        expect(
+          controller.currentProfile.value!.buttons
+              .firstWhere((b) => b.id == 'b1')
+              .column,
+          1,
+        );
+
+        // Undo 2: reverts move
+        expect(await controller.undo(), isTrue);
+        expect(
+          controller.currentProfile.value!.buttons
+              .firstWhere((b) => b.id == 'b1')
+              .column,
+          0,
+        );
+        expect(
+          controller.currentProfile.value!.buttons
+              .firstWhere((b) => b.id == 'b2')
+              .column,
+          1,
+        );
+
+        // Undo 1: reverts label edit
+        expect(await controller.undo(), isTrue);
+        expect(
+          controller.currentProfile.value!.buttons
+              .firstWhere((b) => b.id == 'b1')
+              .label,
+          'Alpha',
+        );
+        expect(controller.canUndo.value, isFalse);
+        expect(controller.canRedo.value, isTrue);
+
+        // Redo 1 -> 2 -> 3 -> 4
+        expect(await controller.redo(), isTrue);
+        expect(
+          controller.currentProfile.value!.buttons
+              .firstWhere((b) => b.id == 'b1')
+              .label,
+          'Alpha Edited',
+        );
+        expect(await controller.redo(), isTrue);
+        expect(
+          controller.currentProfile.value!.buttons
+              .firstWhere((b) => b.id == 'b1')
+              .column,
+          1,
+        );
+        expect(await controller.redo(), isTrue);
+        expect(controller.currentProfile.value!.buttons, hasLength(1));
+        expect(await controller.redo(), isTrue);
+        expect(controller.profiles.value.map((p) => p.id), ['p1']);
+        expect(controller.canRedo.value, isFalse);
+
+        // Undo once, then make a new mutation -> clears redo stack
+        expect(await controller.undo(), isTrue);
+        expect(controller.canRedo.value, isTrue);
+        controller.switchProfile('p1');
+        await controller.updateButton(
+          DeckButton(id: 'b_new', row: 1, column: 0, label: 'New'),
+        );
+        expect(controller.canRedo.value, isFalse);
+      },
+    );
+
+    test(
+      'bounds history to maxHistoryEntries and clears history on 409 conflict',
+      () async {
+        final client = _FakeDeckCommandClient(
+          initialProfiles: [
+            DeckProfile(
+              id: 'p1',
+              revision: 'rev-1',
+              name: 'Principal',
+              buttons: [DeckButton(id: 'b1', row: 0, column: 0, label: 'L0')],
+            ),
+          ],
+        );
+        final controller = StreamDeckController(client: client);
+        await controller.loadProfiles();
+        controller.switchProfile('p1');
+
+        for (var i = 1; i <= StreamDeckController.maxHistoryEntries + 5; i++) {
+          await controller.updateButton(
+            DeckButton(id: 'b1', row: 0, column: 0, label: 'L$i'),
+          );
+        }
+
+        var undoCount = 0;
+        while (await controller.undo()) {
+          undoCount++;
+        }
+        expect(undoCount, StreamDeckController.maxHistoryEntries);
+
+        // Re-apply one step and simulate a 409 conflict on the server
+        expect(await controller.redo(), isTrue);
+        expect(controller.canUndo.value, isTrue);
+        client.forceConflictOnNextSave = true;
+
+        expect(await controller.undo(), isFalse);
+        expect(controller.canUndo.value, isFalse);
+        expect(controller.canRedo.value, isFalse);
+      },
+    );
+  });
+
+  group('SteamDeckDesktopLayout shortcuts, clipboard, and toolbar undo/redo', () {
+    Future<({StreamDeckController controller, _FakeDeckCommandClient client})>
+    pumpDesktopEditor(
+      WidgetTester tester, {
+      List<DeckProfile>? profiles,
+    }) async {
+      tester.view.physicalSize = const Size(1600, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // Ahem test font is wider than real UI fonts; scale down for 350px sidebar.
+      tester.platformDispatcher.textScaleFactorTestValue = 0.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final client = _FakeDeckCommandClient(
+        initialProfiles:
+            profiles ??
+            [
+              DeckProfile(
+                id: 'main',
+                revision: 'rev-1',
+                name: 'Principal',
+                buttons: [
+                  DeckButton(
+                    id: 'btn-1',
+                    row: 0,
+                    column: 0,
+                    label: 'Mutar',
+                    backgroundColor: '#FF0000',
+                  ),
+                ],
+              ),
+              DeckProfile(
+                id: 'secondary',
+                revision: 'rev-2',
+                name: 'Secundário',
+                buttons: const [],
+              ),
+            ],
+      );
+      GetIt.I.registerSingleton<CommandClient>(client);
+      GetIt.I.registerSingleton<SignalRService>(
+        SignalRService()..connectionStatus.value = 'Connected',
+      );
+      final controller = StreamDeckController(client: client);
+      await controller.loadProfiles();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SteamDeckDesktopLayout(
+            controller: controller,
+            onToggleFullscreen: () {},
+            isFullscreen: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return (controller: controller, client: client);
+    }
+
+    Future<void> sendCtrlKey(
+      WidgetTester tester,
+      LogicalKeyboardKey key,
+    ) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'supports Ctrl+C, Ctrl+V, Ctrl+X, Delete, Ctrl+Z, Ctrl+Y and toolbar undo/redo buttons',
+      (tester) async {
+        final env = await pumpDesktopEditor(tester);
+        final controller = env.controller;
+
+        final undoBtn = find.byKey(const ValueKey('deck-undo-button'));
+        final redoBtn = find.byKey(const ValueKey('deck-redo-button'));
+        expect(tester.widget<IconButton>(undoBtn).onPressed, isNull);
+        expect(tester.widget<IconButton>(redoBtn).onPressed, isNull);
+
+        // Select button at (0, 0) and copy with Ctrl+C
+        await tester.tap(find.text('Mutar'));
+        await tester.pumpAndSettle();
+        await sendCtrlKey(tester, LogicalKeyboardKey.keyC);
+        expect(find.text('Botão copiado.'), findsOneWidget);
+
+        // Select empty slot at (0, 1) and paste with Ctrl+V
+        await tester.tap(
+          find.byWidgetPredicate(
+            (w) =>
+                w is AccessibleSurface &&
+                w.tooltip == 'Espaço vazio linha 1, coluna 2',
+          ),
+        );
+        await tester.pumpAndSettle();
+        await sendCtrlKey(tester, LogicalKeyboardKey.keyV);
+
+        final afterPaste = controller.currentProfile.value!.buttons;
+        expect(afterPaste, hasLength(2));
+        final pasted = afterPaste.firstWhere(
+          (b) => b.row == 0 && b.column == 1,
+        );
+        expect(pasted.label, 'Mutar');
+        expect(pasted.id, isNot('btn-1'));
+        expect(pasted.id, isNotEmpty);
+        expect(tester.widget<IconButton>(undoBtn).onPressed, isNotNull);
+
+        // Undo paste via toolbar button
+        await tester.tap(undoBtn);
+        await tester.pumpAndSettle();
+        expect(controller.currentProfile.value!.buttons, hasLength(1));
+        expect(tester.widget<IconButton>(redoBtn).onPressed, isNotNull);
+
+        // Redo paste via toolbar button
+        await tester.tap(redoBtn);
+        await tester.pumpAndSettle();
+        expect(controller.currentProfile.value!.buttons, hasLength(2));
+
+        // Select the pasted button at (0, 1) and cut with Ctrl+X
+        await tester.tap(find.text('Mutar').at(1));
+        await tester.pumpAndSettle();
+        await sendCtrlKey(tester, LogicalKeyboardKey.keyX);
+        expect(controller.currentProfile.value!.buttons, hasLength(1));
+
+        // Paste cut button into empty slot (0, 2) with Ctrl+V
+        await tester.tap(
+          find.byWidgetPredicate(
+            (w) =>
+                w is AccessibleSurface &&
+                w.tooltip == 'Espaço vazio linha 1, coluna 3',
+          ),
+        );
+        await tester.pumpAndSettle();
+        await sendCtrlKey(tester, LogicalKeyboardKey.keyV);
+        expect(
+          controller.currentProfile.value!.buttons.any(
+            (b) => b.row == 0 && b.column == 2 && b.label == 'Mutar',
+          ),
+          isTrue,
+        );
+
+        // Delete selected button at (0, 2) with Delete key
+        await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+        await tester.pumpAndSettle();
+        expect(controller.currentProfile.value!.buttons, hasLength(1));
+
+        // Undo Delete via Ctrl+Z, then redo via Ctrl+Y
+        await sendCtrlKey(tester, LogicalKeyboardKey.keyZ);
+        expect(controller.currentProfile.value!.buttons, hasLength(2));
+        await sendCtrlKey(tester, LogicalKeyboardKey.keyY);
+        expect(controller.currentProfile.value!.buttons, hasLength(1));
+      },
+    );
+
+    testWidgets(
+      'ignores deck shortcuts while a TextField in ButtonPropertyPanel has focus',
+      (tester) async {
+        final env = await pumpDesktopEditor(tester);
+        final controller = env.controller;
+
+        // Select button at (0, 0)
+        await tester.tap(find.text('Mutar'));
+        await tester.pumpAndSettle();
+
+        // Focus the label TextField in ButtonPropertyPanel
+        final labelField = find.byType(TextField).first;
+        await tester.tap(labelField);
+        await tester.pumpAndSettle();
+
+        // Press Delete, Backspace, Ctrl+X, Ctrl+C while TextField is focused
+        await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.pumpAndSettle();
+        await sendCtrlKey(tester, LogicalKeyboardKey.keyX);
+        await sendCtrlKey(tester, LogicalKeyboardKey.keyC);
+
+        // Button must NOT have been deleted, cut, or copied to deck clipboard
+        expect(controller.currentProfile.value!.buttons, hasLength(1));
+        expect(controller.canUndo.value, isFalse);
+        expect(find.text('Botão copiado.'), findsNothing);
+        expect(find.text('Botão recortado.'), findsNothing);
+        expect(find.text('Botão removido.'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'profile delete dialog reflects undoable flow and SnackBar Undo restores deleted profile',
+      (tester) async {
+        final env = await pumpDesktopEditor(tester);
+        final controller = env.controller;
+
+        // Open options menu for Secundário profile
+        final menuButtons = find.byTooltip('Opções do perfil');
+        expect(menuButtons, findsNWidgets(2));
+        await tester.tap(menuButtons.at(1));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Excluir perfil'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Excluir "Secundário"? Você poderá desfazer esta ação.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Não dá para desfazer'), findsNothing);
+
+        // Confirm delete
+        await tester.tap(find.text('Excluir'));
+        await tester.pumpAndSettle();
+
+        expect(controller.profiles.value.map((p) => p.id), ['main']);
+        expect(find.text('Perfil "Secundário" excluído.'), findsOneWidget);
+
+        // Tap SnackBar Undo action to restore profile
+        await tester.tap(find.widgetWithText(SnackBarAction, 'Desfazer'));
+        await tester.pumpAndSettle();
+
+        expect(
+          controller.profiles.value.map((p) => p.id),
+          containsAll(['main', 'secondary']),
+        );
+      },
+    );
+  });
+}
+
+class _FakeDeckCommandClient extends CommandClient {
+  final List<DeckProfile> _store;
+  final List<String?> savedRevisions = [];
+  bool forceConflictOnNextSave = false;
+  int _revSeq = 100;
+
+  _FakeDeckCommandClient({required List<DeckProfile> initialProfiles})
+    : _store = List<DeckProfile>.from(initialProfiles),
+      super(baseUrl: 'http://localhost:4787');
+
+  @override
+  Future<List<DeckProfile>> getProfiles() async =>
+      List<DeckProfile>.from(_store);
+
+  @override
+  Future<DeckProfile> saveProfile(DeckProfile profile) async {
+    savedRevisions.add(profile.revision);
+    final idx = _store.indexWhere((p) => p.id == profile.id);
+    final existing = idx >= 0 ? _store[idx] : null;
+    if (forceConflictOnNextSave || existing?.revision != profile.revision) {
+      forceConflictOnNextSave = false;
+      throw DioException(
+        requestOptions: RequestOptions(path: '/api/StreamDeck/profiles'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/StreamDeck/profiles'),
+          statusCode: 409,
+          data: {'error': 'Conflito de revisão'},
+        ),
+      );
+    }
+    _revSeq++;
+    final json =
+        jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>;
+    json['revision'] = 'rev-$_revSeq';
+    final saved = DeckProfile.fromJson(json);
+    if (idx >= 0) {
+      _store[idx] = saved;
+    } else {
+      _store.add(saved);
+    }
+    return saved;
+  }
+
+  @override
+  Future<void> deleteProfile(String id) async {
+    _store.removeWhere((p) => p.id == id);
+  }
 }
 
 class _FakePairingCommandClient extends CommandClient {
@@ -358,12 +815,8 @@ class _FakePairingCommandClient extends CommandClient {
 
   @override
   Future<List<DeckProfile>> getProfiles() async => [
-        DeckProfile(
-          id: 'main',
-          name: 'Principal',
-          buttons: const [],
-        ),
-      ];
+    DeckProfile(id: 'main', name: 'Principal', buttons: const []),
+  ];
 
   @override
   Future<PairingSession> createPairingSession() async {

@@ -7,13 +7,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Builder for a single item row inside [SearchableGroupedPickerDialog].
-typedef SearchablePickerItemBuilder<T> = Widget Function(
-  BuildContext context,
-  T item, {
-  required bool isCursorSelected,
-  required Key? itemKey,
-  required VoidCallback onSelect,
-});
+typedef SearchablePickerItemBuilder<T> =
+    Widget Function(
+      BuildContext context,
+      T item, {
+      required bool isCursorSelected,
+      required Key? itemKey,
+      required VoidCallback onSelect,
+    });
 
 /// Shared searchable, category-grouped modal dialog with keyboard navigation
 /// (ArrowUp, ArrowDown, Enter, Escape), double-close protection, accessible
@@ -31,7 +32,7 @@ class SearchableGroupedPickerDialog<T> extends StatefulWidget {
   final Map<String, List<T>> Function(String query) buildGroups;
   final SearchablePickerItemBuilder<T> itemBuilder;
   final Widget Function(BuildContext context, String groupTitle)?
-      groupHeaderBuilder;
+  groupHeaderBuilder;
   final bool uppercaseGroupHeaders;
   final FutureOr<void> Function(T item) onSelect;
   final List<Widget> extraActions;
@@ -203,8 +204,7 @@ class _SearchableGroupedPickerDialogState<T>
     final isCompactHeight =
         usableHeight < 280 || (usableHeight < 360 && scaledBody > 18);
 
-    final double maxContentHeight =
-        (usableHeight - 176.0).clamp(140.0, 440.0);
+    final double maxContentHeight = (usableHeight - 176.0).clamp(140.0, 440.0);
 
     var flatIndex = 0;
 
@@ -246,7 +246,8 @@ class _SearchableGroupedPickerDialogState<T>
             ],
           );
 
-    final Widget listArea = widget.bodyOverride ??
+    final Widget listArea =
+        widget.bodyOverride ??
         (flat.isEmpty
             ? Center(
                 child: SingleChildScrollView(
@@ -337,10 +338,7 @@ class _SearchableGroupedPickerDialogState<T>
       content: dialogBody,
       actions: [
         ...widget.extraActions,
-        TextButton(
-          onPressed: _handleDismiss,
-          child: Text(widget.closeLabel),
-        ),
+        TextButton(onPressed: _handleDismiss, child: Text(widget.closeLabel)),
       ],
     );
   }

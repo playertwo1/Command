@@ -62,10 +62,11 @@ class LabeledDropdownFormField<T> extends StatelessWidget {
       'LabeledDropdownFormField requires a non-empty labelText or semanticLabel.',
     );
 
-    final effectiveDecoration = (decoration ?? const InputDecoration()).copyWith(
-      labelText: labelText ?? decoration?.labelText,
-      hintText: hintText ?? decoration?.hintText,
-    );
+    final effectiveDecoration = (decoration ?? const InputDecoration())
+        .copyWith(
+          labelText: labelText ?? decoration?.labelText,
+          hintText: hintText ?? decoration?.hintText,
+        );
 
     final field = DropdownButtonFormField<T>(
       key: fieldKey,
@@ -88,11 +89,7 @@ class LabeledDropdownFormField<T> extends StatelessWidget {
     );
 
     if (effectiveSemantic.isNotEmpty) {
-      return Semantics(
-        label: effectiveSemantic,
-        container: true,
-        child: field,
-      );
+      return Semantics(label: effectiveSemantic, container: true, child: field);
     }
 
     return field;

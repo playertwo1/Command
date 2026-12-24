@@ -40,18 +40,12 @@ class LiveScreenZoomResetChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.scrim,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: foreground.withValues(alpha: 0.65),
-          ),
+          border: Border.all(color: foreground.withValues(alpha: 0.65)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.center_focus_strong,
-              size: 13,
-              color: foreground,
-            ),
+            Icon(Icons.center_focus_strong, size: 13, color: foreground),
             const SizedBox(width: 4),
             Text(
               label,

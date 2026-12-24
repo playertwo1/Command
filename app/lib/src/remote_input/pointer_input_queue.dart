@@ -38,9 +38,9 @@ class PointerInputQueue {
     required Future<void> Function(int deltaX, int deltaY) onSendScroll,
     void Function(Object error)? onError,
     this.minDispatchInterval = defaultMinDispatchInterval,
-  })  : _onSendMove = onSendMove,
-        _onSendScroll = onSendScroll,
-        _onError = onError;
+  }) : _onSendMove = onSendMove,
+       _onSendScroll = onSendScroll,
+       _onError = onError;
 
   bool get _hasPendingMove => _pendingMoveDx != 0.0 || _pendingMoveDy != 0.0;
   bool get _hasPendingScroll => _pendingScrollDx != 0 || _pendingScrollDy != 0;
@@ -164,9 +164,11 @@ class PointerInputQueue {
 
   _PendingKind? _nextPendingKind() {
     // Clean up any entries whose accumulated deltas cancelled out to zero.
-    _pendingOrder.removeWhere((kind) =>
-        (kind == _PendingKind.move && !_hasPendingMove) ||
-        (kind == _PendingKind.scroll && !_hasPendingScroll));
+    _pendingOrder.removeWhere(
+      (kind) =>
+          (kind == _PendingKind.move && !_hasPendingMove) ||
+          (kind == _PendingKind.scroll && !_hasPendingScroll),
+    );
 
     if (_pendingOrder.isEmpty) return null;
 

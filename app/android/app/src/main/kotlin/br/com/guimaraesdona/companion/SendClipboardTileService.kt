@@ -5,12 +5,10 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import androidx.annotation.RequiresApi
 
 /**
  * Dedicated Quick Settings Tile for sending the Android clipboard to the paired PC in one tap.
  */
-@RequiresApi(Build.VERSION_CODES.N)
 class SendClipboardTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()

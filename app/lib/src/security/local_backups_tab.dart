@@ -143,26 +143,20 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              tr(
-                '{kind} · {date} · {size}',
-                {
-                  'kind': _kindLabel(snap.kind),
-                  'date': _formatDate(snap.createdAtUtc),
-                  'size': _formatSize(snap.sizeBytes),
-                },
-              ),
+              tr('{kind} · {date} · {size}', {
+                'kind': _kindLabel(snap.kind),
+                'date': _formatDate(snap.createdAtUtc),
+                'size': _formatSize(snap.sizeBytes),
+              }),
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
             Text(
-              tr(
-                '{p} perfis · {r} rotinas · {d} permissões',
-                {
-                  'p': snap.profileCount,
-                  'r': snap.routineCount,
-                  'd': snap.permissionCount,
-                },
-              ),
+              tr('{p} perfis · {r} rotinas · {d} permissões', {
+                'p': snap.profileCount,
+                'r': snap.routineCount,
+                'd': snap.permissionCount,
+              }),
               style: TextStyle(color: cmd.muted, fontSize: 13),
             ),
             if (snap.isPinned) ...[
@@ -236,7 +230,9 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
 
       if (!preview.success) {
         setState(() {
-          _error = preview.errorMessage ?? tr('Não foi possível pré-visualizar o snapshot.');
+          _error =
+              preview.errorMessage ??
+              tr('Não foi possível pré-visualizar o snapshot.');
         });
         return;
       }
@@ -387,9 +383,13 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
       setState(() {
         _busy = false;
         if (result.success) {
-          _statusMessage = tr('Configuração revertida para o ponto de segurança.');
+          _statusMessage = tr(
+            'Configuração revertida para o ponto de segurança.',
+          );
         } else {
-          _error = result.errorMessage ?? tr('Falha ao reverter para o ponto de segurança.');
+          _error =
+              result.errorMessage ??
+              tr('Falha ao reverter para o ponto de segurança.');
         }
       });
     } catch (e) {
@@ -470,7 +470,11 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
                   tr(
                     'Agende backups automáticos no PC, controle quantos snapshots manter e reverta restaurações com segurança.',
                   ),
-                  style: TextStyle(color: cmd.muted, fontSize: 13.5, height: 1.4),
+                  style: TextStyle(
+                    color: cmd.muted,
+                    fontSize: 13.5,
+                    height: 1.4,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Container(
@@ -492,276 +496,293 @@ class _LocalBackupsTabState extends State<LocalBackupsTab> {
                           fontSize: 14,
                         ),
                       ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    ChoiceChip(
-                      key: const Key('chip_cadence_disabled'),
-                      label: Text(tr('Desativado')),
-                      selected: _cadence == 'disabled',
-                      onSelected: _busy
-                          ? null
-                          : (_) => setState(() => _cadence = 'disabled'),
-                    ),
-                    ChoiceChip(
-                      key: const Key('chip_cadence_daily'),
-                      label: Text(tr('Diário')),
-                      selected: _cadence == 'daily',
-                      onSelected: _busy
-                          ? null
-                          : (_) => setState(() => _cadence = 'daily'),
-                    ),
-                    ChoiceChip(
-                      key: const Key('chip_cadence_weekly'),
-                      label: Text(tr('Semanal')),
-                      selected: _cadence == 'weekly',
-                      onSelected: _busy
-                          ? null
-                          : (_) => setState(() => _cadence = 'weekly'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        tr('Manter últimos snapshots: {n}', {'n': _keepLatest}),
-                        style: TextStyle(
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            key: const Key('chip_cadence_disabled'),
+                            label: Text(tr('Desativado')),
+                            selected: _cadence == 'disabled',
+                            onSelected: _busy
+                                ? null
+                                : (_) => setState(() => _cadence = 'disabled'),
+                          ),
+                          ChoiceChip(
+                            key: const Key('chip_cadence_daily'),
+                            label: Text(tr('Diário')),
+                            selected: _cadence == 'daily',
+                            onSelected: _busy
+                                ? null
+                                : (_) => setState(() => _cadence = 'daily'),
+                          ),
+                          ChoiceChip(
+                            key: const Key('chip_cadence_weekly'),
+                            label: Text(tr('Semanal')),
+                            selected: _cadence == 'weekly',
+                            onSelected: _busy
+                                ? null
+                                : (_) => setState(() => _cadence = 'weekly'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              tr('Manter últimos snapshots: {n}', {
+                                'n': _keepLatest,
+                              }),
+                              style: TextStyle(
+                                color: scheme.onSurface,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          AccessibleIconButton(
+                            key: const Key('btn_keep_latest_dec'),
+                            tooltip: tr('Diminuir retenção'),
+                            icon: const Icon(Icons.remove_circle_outline),
+                            onPressed: _busy || _keepLatest <= 1
+                                ? null
+                                : () => setState(() => _keepLatest -= 1),
+                          ),
+                          AccessibleIconButton(
+                            key: const Key('btn_keep_latest_inc'),
+                            tooltip: tr('Aumentar retenção'),
+                            icon: const Icon(Icons.add_circle_outline),
+                            onPressed: _busy || _keepLatest >= 100
+                                ? null
+                                : () => setState(() => _keepLatest += 1),
+                          ),
+                        ],
+                      ),
+                      LabeledSwitchRow(
+                        switchKey: const Key('switch_backup_on_startup'),
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        label: tr('Backup ao iniciar o PC'),
+                        labelStyle: TextStyle(
                           color: scheme.onSurface,
                           fontSize: 13,
                         ),
+                        value: _runOnStartup,
+                        onChanged: _busy
+                            ? null
+                            : (val) => setState(() => _runOnStartup = val),
                       ),
-                    ),
-                    AccessibleIconButton(
-                      key: const Key('btn_keep_latest_dec'),
-                      tooltip: tr('Diminuir retenção'),
-                      icon: const Icon(Icons.remove_circle_outline),
-                      onPressed: _busy || _keepLatest <= 1
-                          ? null
-                          : () => setState(() => _keepLatest -= 1),
-                    ),
-                    AccessibleIconButton(
-                      key: const Key('btn_keep_latest_inc'),
-                      tooltip: tr('Aumentar retenção'),
-                      icon: const Icon(Icons.add_circle_outline),
-                      onPressed: _busy || _keepLatest >= 100
-                          ? null
-                          : () => setState(() => _keepLatest += 1),
-                    ),
-                  ],
-                ),
-                LabeledSwitchRow(
-                  switchKey: const Key('switch_backup_on_startup'),
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  label: tr('Backup ao iniciar o PC'),
-                  labelStyle: TextStyle(
-                    color: scheme.onSurface,
-                    fontSize: 13,
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton(
+                              key: const Key('btn_save_local_backup_settings'),
+                              onPressed: _busy ? null : _saveSettings,
+                              child: Text(tr('Salvar agenda')),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              key: const Key('btn_trigger_local_backup'),
+                              onPressed: _busy ? null : _triggerManualBackup,
+                              icon: const Icon(Icons.backup_outlined, size: 18),
+                              label: Text(tr('Backup agora')),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  value: _runOnStartup,
-                  onChanged: _busy
-                      ? null
-                      : (val) => setState(() => _runOnStartup = val),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton(
-                        key: const Key('btn_save_local_backup_settings'),
-                        onPressed: _busy ? null : _saveSettings,
-                        child: Text(tr('Salvar agenda')),
+                if (latestSafetyId != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    key: const Key('latest_safety_rollback_banner'),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: cmd.warning.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: cmd.warning.withValues(alpha: 0.5),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        key: const Key('btn_trigger_local_backup'),
-                        onPressed: _busy ? null : _triggerManualBackup,
-                        icon: const Icon(Icons.backup_outlined, size: 18),
-                        label: Text(tr('Backup agora')),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          if (latestSafetyId != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              key: const Key('latest_safety_rollback_banner'),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: cmd.warning.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: cmd.warning.withValues(alpha: 0.5)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.history_rounded, color: cmd.warning, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      tr('Último ponto de segurança disponível'),
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    key: const Key('btn_rollback_latest_safety'),
-                    onPressed: _busy
-                        ? null
-                        : () => _rollback(snapshotId: latestSafetyId),
-                    child: Text(tr('Reverter')),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 10),
-            StatusBanner(
-              tone: StatusBannerTone.error,
-              icon: Icons.error_outline,
-              surfaceColor: cmd.surface,
-              liveRegion: true,
-              announcement: _error,
-              child: Text(
-                _error!,
-                style: const TextStyle(fontSize: 12.5),
-              ),
-            ),
-          ],
-          if (_statusMessage != null) ...[
-            const SizedBox(height: 10),
-            StatusBanner(
-              tone: StatusBannerTone.success,
-              icon: Icons.check_circle_outline,
-              surfaceColor: cmd.surface,
-              liveRegion: true,
-              announcement: _statusMessage,
-              child: Text(
-                _statusMessage!,
-                style: const TextStyle(fontSize: 12.5),
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          AccessibleSectionHeader.section(
-            title: tr('Histórico de snapshots ({n})', {'n': snapshots.length}),
-            headingLevel: 3,
-            titleStyle: TextStyle(
-              color: scheme.onSurface,
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (snapshots.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(
-                tr('Nenhum backup local salvo ainda.'),
-                style: TextStyle(color: cmd.muted, fontSize: 13),
-              ),
-            )
-          else
-            for (final snap in snapshots)
-              Container(
-                key: Key('local_snapshot_${snap.id}'),
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: cmd.elevated,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: cmd.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                    child: Row(
                       children: [
-                        AccessibleBadge(
-                          label: _kindLabel(snap.kind),
-                          tintColor: scheme.primary,
-                          usePrimaryToken: true,
-                          surfaceColor: cmd.elevated,
+                        Icon(
+                          Icons.history_rounded,
+                          color: cmd.warning,
+                          size: 20,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            _formatDate(snap.createdAtUtc),
+                            tr('Último ponto de segurança disponível'),
                             style: TextStyle(
                               color: scheme.onSurface,
                               fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
-                        Text(
-                          _formatSize(snap.sizeBytes),
-                          style: TextStyle(color: cmd.muted, fontSize: 12),
+                        TextButton(
+                          key: const Key('btn_rollback_latest_safety'),
+                          onPressed: _busy
+                              ? null
+                              : () => _rollback(snapshotId: latestSafetyId),
+                          child: Text(tr('Reverter')),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      tr(
-                        '{p} perfis · {r} rotinas · {d} permissões',
-                        {
-                          'p': snap.profileCount,
-                          'r': snap.routineCount,
-                          'd': snap.permissionCount,
-                        },
-                      ),
-                      style: TextStyle(color: cmd.muted, fontSize: 12),
+                  ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 10),
+                  StatusBanner(
+                    tone: StatusBannerTone.error,
+                    icon: Icons.error_outline,
+                    surfaceColor: cmd.surface,
+                    liveRegion: true,
+                    announcement: _error,
+                    child: Text(
+                      _error!,
+                      style: const TextStyle(fontSize: 12.5),
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        AccessibleIconButton(
-                          tooltip: snap.isPinned
-                              ? tr('Desafixar snapshot')
-                              : tr('Fixar snapshot'),
-                          toggled: snap.isPinned,
-                          icon: Icon(
-                            snap.isPinned
-                                ? Icons.push_pin
-                                : Icons.push_pin_outlined,
-                            size: 18,
-                            color: snap.isPinned ? scheme.primary : cmd.muted,
-                          ),
-                          onPressed: _busy ? null : () => _togglePin(snap),
-                        ),
-                        AccessibleIconButton(
-                          tooltip: tr('Excluir snapshot'),
-                          icon: Icon(
-                            Icons.delete_outline,
-                            size: 18,
-                            color: cmd.muted,
-                          ),
-                          onPressed: _busy ? null : () => _deleteSnapshot(snap),
-                        ),
-                        const SizedBox(width: 4),
-                        OutlinedButton(
-                          key: Key('btn_restore_snapshot_${snap.id}'),
-                          onPressed:
-                              _busy ? null : () => _restoreSnapshot(snap),
-                          child: Text(tr('Restaurar')),
-                        ),
-                      ],
+                  ),
+                ],
+                if (_statusMessage != null) ...[
+                  const SizedBox(height: 10),
+                  StatusBanner(
+                    tone: StatusBannerTone.success,
+                    icon: Icons.check_circle_outline,
+                    surfaceColor: cmd.surface,
+                    liveRegion: true,
+                    announcement: _statusMessage,
+                    child: Text(
+                      _statusMessage!,
+                      style: const TextStyle(fontSize: 12.5),
                     ),
-                  ],
+                  ),
+                ],
+                const SizedBox(height: 16),
+                AccessibleSectionHeader.section(
+                  title: tr('Histórico de snapshots ({n})', {
+                    'n': snapshots.length,
+                  }),
+                  headingLevel: 3,
+                  titleStyle: TextStyle(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 8),
+                if (snapshots.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Text(
+                      tr('Nenhum backup local salvo ainda.'),
+                      style: TextStyle(color: cmd.muted, fontSize: 13),
+                    ),
+                  )
+                else
+                  for (final snap in snapshots)
+                    Container(
+                      key: Key('local_snapshot_${snap.id}'),
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: cmd.elevated,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: cmd.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              AccessibleBadge(
+                                label: _kindLabel(snap.kind),
+                                tintColor: scheme.primary,
+                                usePrimaryToken: true,
+                                surfaceColor: cmd.elevated,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _formatDate(snap.createdAtUtc),
+                                  style: TextStyle(
+                                    color: scheme.onSurface,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                _formatSize(snap.sizeBytes),
+                                style: TextStyle(
+                                  color: cmd.muted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            tr('{p} perfis · {r} rotinas · {d} permissões', {
+                              'p': snap.profileCount,
+                              'r': snap.routineCount,
+                              'd': snap.permissionCount,
+                            }),
+                            style: TextStyle(color: cmd.muted, fontSize: 12),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              AccessibleIconButton(
+                                tooltip: snap.isPinned
+                                    ? tr('Desafixar snapshot')
+                                    : tr('Fixar snapshot'),
+                                toggled: snap.isPinned,
+                                icon: Icon(
+                                  snap.isPinned
+                                      ? Icons.push_pin
+                                      : Icons.push_pin_outlined,
+                                  size: 18,
+                                  color: snap.isPinned
+                                      ? scheme.primary
+                                      : cmd.muted,
+                                ),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _togglePin(snap),
+                              ),
+                              AccessibleIconButton(
+                                tooltip: tr('Excluir snapshot'),
+                                icon: Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                  color: cmd.muted,
+                                ),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _deleteSnapshot(snap),
+                              ),
+                              const SizedBox(width: 4),
+                              OutlinedButton(
+                                key: Key('btn_restore_snapshot_${snap.id}'),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _restoreSnapshot(snap),
+                                child: Text(tr('Restaurar')),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
               ],
             ),
           ),

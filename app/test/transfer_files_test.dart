@@ -21,7 +21,8 @@ class FakeTransferClient extends CommandClient {
   Future<List<AllowedApp>> getApps() async => [];
 
   @override
-  Future<List<CommandJob>> getJobs({String? deviceId, int limit = 50}) async => [];
+  Future<List<CommandJob>> getJobs({String? deviceId, int limit = 50}) async =>
+      [];
 
   @override
   Future<List<TransferItem>> listOutboundTransfers({String? deviceId}) async {
@@ -112,19 +113,38 @@ void main() {
     });
 
     test('TransferItem formattedSize handles bytes, KB, and MB', () {
-      final b = TransferItem(name: 'a', sizeBytes: 500, sha256: 'h', modifiedAtUtc: DateTime.now());
+      final b = TransferItem(
+        name: 'a',
+        sizeBytes: 500,
+        sha256: 'h',
+        modifiedAtUtc: DateTime.now(),
+      );
       expect(b.formattedSize, '500 B');
 
-      final kb = TransferItem(name: 'b', sizeBytes: 15360, sha256: 'h', modifiedAtUtc: DateTime.now());
+      final kb = TransferItem(
+        name: 'b',
+        sizeBytes: 15360,
+        sha256: 'h',
+        modifiedAtUtc: DateTime.now(),
+      );
       expect(kb.formattedSize, '15.0 KB');
 
-      final mb = TransferItem(name: 'c', sizeBytes: 5242880, sha256: 'h', modifiedAtUtc: DateTime.now());
+      final mb = TransferItem(
+        name: 'c',
+        sizeBytes: 5242880,
+        sha256: 'h',
+        modifiedAtUtc: DateTime.now(),
+      );
       expect(mb.formattedSize, '5.0 MB');
     });
 
     test('FileDownloadData and UploadTransferResult hold correct values', () {
       final bytes = Uint8List.fromList([1, 2, 3]);
-      final dl = FileDownloadData(fileName: 'f.txt', bytes: bytes, checksumSha256: 'hash');
+      final dl = FileDownloadData(
+        fileName: 'f.txt',
+        bytes: bytes,
+        checksumSha256: 'hash',
+      );
       expect(dl.fileName, 'f.txt');
       expect(dl.bytes.length, 3);
       expect(dl.checksumSha256, 'hash');
@@ -149,12 +169,15 @@ void main() {
       signalRService.dispose();
     });
 
-    testWidgets('Renderiza card de transferência e lista arquivos outbound', (tester) async {
+    testWidgets('Renderiza card de transferência e lista arquivos outbound', (
+      tester,
+    ) async {
       client.outboundFiles = [
         TransferItem(
           name: 'relatorio_vendas.csv',
           sizeBytes: 12450,
-          sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+          sha256:
+              'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
           modifiedAtUtc: DateTime.now().toUtc(),
         ),
       ];
@@ -182,7 +205,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Transferência de Arquivos'), findsOneWidget);
-      expect(find.text('Disponíveis para Download (Pasta de saída)'), findsOneWidget);
+      expect(
+        find.text('Disponíveis para Download (Pasta de saída)'),
+        findsOneWidget,
+      );
       expect(find.text('relatorio_vendas.csv'), findsOneWidget);
       expect(find.textContaining('12.2 KB'), findsOneWidget);
       expect(find.byIcon(Icons.download), findsOneWidget);
@@ -228,7 +254,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(client.downloadCalls, 1);
-      expect(find.textContaining('Download concluído! SHA-256 verificado'), findsOneWidget);
+      expect(
+        find.textContaining('Download concluído! SHA-256 verificado'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('Exibe o botão de enviar arquivo ao PC', (tester) async {
@@ -262,44 +291,47 @@ void main() {
   });
 
   group('TransfersClient.downloadNestedFile rootId routing', () {
-    test('requests /api/transfers/<rootId>/download and defaults to outbound', () async {
-      final requestedPaths = <String>[];
-      final dio = Dio(BaseOptions(baseUrl: 'http://localhost:4787'));
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            requestedPaths.add(options.path);
-            final payload = utf8.encode('hello-file');
-            handler.resolve(
-              Response<List<int>>(
-                requestOptions: options,
-                statusCode: 200,
-                data: payload,
-                headers: Headers.fromMap({
-                  'X-Checksum-Sha256': [sha256.convert(payload).toString()],
-                }),
-              ),
-            );
-          },
-        ),
-      );
+    test(
+      'requests /api/transfers/<rootId>/download and defaults to outbound',
+      () async {
+        final requestedPaths = <String>[];
+        final dio = Dio(BaseOptions(baseUrl: 'http://localhost:4787'));
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              requestedPaths.add(options.path);
+              final payload = utf8.encode('hello-file');
+              handler.resolve(
+                Response<List<int>>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: payload,
+                  headers: Headers.fromMap({
+                    'X-Checksum-Sha256': [sha256.convert(payload).toString()],
+                  }),
+                ),
+              );
+            },
+          ),
+        );
 
-      final transport = CommandHttpTransport(
-        baseUrl: 'http://localhost:4787',
-        dio: dio,
-      );
-      final client = TransfersClient(transport);
+        final transport = CommandHttpTransport(
+          baseUrl: 'http://localhost:4787',
+          dio: dio,
+        );
+        final client = TransfersClient(transport);
 
-      await client.downloadNestedFile('docs/manual.pdf');
-      await client.downloadNestedFile(
-        'sub/Relatório (1).pdf',
-        rootId: 'dest-downloads-1',
-      );
+        await client.downloadNestedFile('docs/manual.pdf');
+        await client.downloadNestedFile(
+          'sub/Relatório (1).pdf',
+          rootId: 'dest-downloads-1',
+        );
 
-      expect(requestedPaths, [
-        '/api/transfers/outbound/download',
-        '/api/transfers/dest-downloads-1/download',
-      ]);
-    });
+        expect(requestedPaths, [
+          '/api/transfers/outbound/download',
+          '/api/transfers/dest-downloads-1/download',
+        ]);
+      },
+    );
   });
 }
