@@ -55,6 +55,7 @@ class _DesktopFullScreenViewerPageState
 
   DesktopFullScreenInteractionMode _interactionMode =
       DesktopFullScreenInteractionMode.touch;
+  bool _showStatsOverlay = false;
   String? _statusBannerMessage;
   bool _statusBannerIsError = true;
   bool _sessionStarted = false;
@@ -235,6 +236,24 @@ class _DesktopFullScreenViewerPageState
     if (_keyboardController.showPanel) {
       unawaited(_initSessionIfNeeded());
     }
+  }
+
+  void _toggleStatsOverlay() {
+    setState(() {
+      _showStatsOverlay = !_showStatsOverlay;
+    });
+  }
+
+  void _handleToggleAudio(bool enabled) {
+    unawaited(
+      widget.controller.setAudioEnabled(
+        enabled,
+        baseUrl: widget.baseUrl,
+        apiKey: widget.apiKey,
+        bearerToken: widget.client?.bearerToken,
+        certificatePin: widget.client?.certificatePin,
+      ),
+    );
   }
 
   void _sendKeyboardKey(String key) {
@@ -766,12 +785,15 @@ class _DesktopFullScreenViewerPageState
                               controller: widget.controller,
                               viewportController: _viewportController,
                               showKeyboardPanel: showKeyboardPanel,
+                              showStatsOverlay: _showStatsOverlay,
                               interactionMode: _interactionMode,
                               isDragLocked: _gestureController.isDragLocked,
                               displays: widget.displays,
                               selectedDisplayId: widget.selectedDisplayId,
                               onBack: _handleBackPressed,
                               onToggleKeyboard: _toggleKeyboardPanel,
+                              onToggleStats: _toggleStatsOverlay,
+                              onToggleAudio: _handleToggleAudio,
                               onCycleMode: _cycleInteractionMode,
                               onToggleDragLock: _toggleDragLock,
                               onSelectDisplay: _handleSelectDisplay,
@@ -783,6 +805,11 @@ class _DesktopFullScreenViewerPageState
                             DesktopFullScreenStatusBanner(
                               message: _statusBannerMessage!,
                               isError: _statusBannerIsError,
+                            ),
+                          if (_showStatsOverlay)
+                            DesktopFullScreenStatsOverlay(
+                              controller: widget.controller,
+                              hasStatusBanner: _statusBannerMessage != null,
                             ),
                           if (!showKeyboardPanel)
                             DesktopFullScreenModeHint(

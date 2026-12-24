@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:command/core/core.dart';
+import 'package:command/src/desktop_stream/desktop_fullscreen_overlays.dart';
 import 'package:command/src/desktop_stream/desktop_stream_controller.dart';
 import 'package:command/src/desktop_stream/desktop_live_stream_viewer.dart';
 import 'package:command/src/desktop_stream/live_screen_zoom_reset_chip.dart';
@@ -2435,6 +2436,279 @@ void main() {
         await tester.tap(chipFinder);
         await tester.pump();
         expect(resetCount, 1);
+      },
+    );
+  });
+
+  group('Fullscreen Audio Toggle & Stream Diagnostics HUD', () {
+    test(
+      'DesktopStreamStats computes resolution, rolling bitrate, frame interval, rendered FPS, and resets on stop',
+      () async {
+        final source = StreamController<List<int>>();
+        final controller = DesktopStreamController();
+        final emittedStats = <DesktopStreamStats>[];
+        void listener() => emittedStats.add(controller.stats);
+        controller.statsListenable.addListener(listener);
+
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: source.stream,
+          ),
+        );
+
+        expect(controller.stats, equals(const DesktopStreamStats()));
+
+        source.add(dummyJpeg);
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+
+        expect(controller.stats.fps, equals(1));
+        expect(controller.stats.width, equals(1));
+        expect(controller.stats.height, equals(1));
+        expect(controller.stats.hasResolution, isTrue);
+        expect(controller.stats.bitrateBps, equals(dummyJpeg.length * 8));
+        expect(controller.stats.avgFrameIntervalMs, isNull);
+
+        source.add(dummyJpeg);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(controller.stats.fps, equals(2));
+        expect(controller.stats.bitrateBps, equals(dummyJpeg.length * 2 * 8));
+        expect(controller.stats.avgFrameIntervalMs, isNotNull);
+        expect(controller.stats.avgFrameIntervalMs!, greaterThanOrEqualTo(15));
+        expect(emittedStats, isNotEmpty);
+
+        await controller.stop();
+        expect(controller.stats, equals(const DesktopStreamStats()));
+        expect(controller.stats.hasResolution, isFalse);
+
+        controller.statsListenable.removeListener(listener);
+        await source.close();
+        controller.dispose();
+      },
+    );
+
+    test(
+      'DesktopStreamStats records decoded preview dimensions and updates renderedFps via markRendered',
+      () async {
+        final source = StreamController<List<int>>();
+        final controller = DesktopStreamController(decodePreview: true);
+        await controller.start(
+          baseUrl: 'http://127.0.0.1:5000',
+          clientOverride: MockStreamHttpClient(
+            statusCode: 200,
+            responseStream: source.stream,
+          ),
+        );
+
+        source.add(dummyJpeg);
+        for (var i = 0; i < 20 && controller.previewImage == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+
+        final decoded = controller.previewImage;
+        expect(decoded, isNotNull);
+        expect(controller.stats.width, equals(decoded!.width));
+        expect(controller.stats.height, equals(decoded.height));
+        expect(controller.stats.renderedFps, equals(0));
+
+        controller.markRendered(decoded);
+        expect(controller.stats.renderedFps, equals(1));
+
+        await controller.stop();
+        expect(controller.stats, equals(const DesktopStreamStats()));
+        await source.close();
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Fullscreen audio button toggles PC audio while playing and hides when stopped',
+      (tester) async {
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              apiKey: 'secret-key',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final audioButton = find.byKey(
+          const ValueKey('desktop_audio_toggle_button'),
+        );
+        expect(audioButton, findsOneWidget);
+        expect(find.byIcon(Icons.volume_off), findsOneWidget);
+        expect(controller.audioEnabled, isFalse);
+
+        await tester.tap(audioButton);
+        await tester.pump();
+
+        expect(controller.audioEnabled, isTrue);
+        expect(find.byIcon(Icons.volume_up), findsOneWidget);
+
+        await tester.tap(audioButton);
+        await tester.pump();
+
+        expect(controller.audioEnabled, isFalse);
+        expect(find.byIcon(Icons.volume_off), findsOneWidget);
+
+        await controller.stop();
+        await tester.pump();
+
+        expect(audioButton, findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Tapping FPS badge toggles diagnostics HUD with live metrics and placeholder dashes when unknown',
+      (tester) async {
+        final controller = DesktopStreamController(
+          initialPreset: StreamQualityPreset.high,
+        );
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          fps: 0,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final statsToggle = find.byKey(
+          const ValueKey('desktop_stats_toggle_button'),
+        );
+        final statsOverlay = find.byKey(
+          const ValueKey('desktop_stats_overlay'),
+        );
+
+        expect(statsToggle, findsOneWidget);
+        expect(statsOverlay, findsNothing);
+
+        // Open diagnostics HUD before any frame arrives -> shows placeholder dashes.
+        await tester.tap(statsToggle);
+        await tester.pump();
+
+        expect(statsOverlay, findsOneWidget);
+        expect(find.text('Diagnóstico do Stream'), findsOneWidget);
+        expect(find.text('--'), findsNWidgets(3));
+        expect(find.text('Alta (15 FPS)'), findsOneWidget);
+        expect(find.text('Mudo'), findsOneWidget);
+
+        // Publish live metrics and toggle audio enabled state.
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 15,
+          renderedFps: 14,
+          bitrateBps: 1500000,
+          avgFrameIntervalMs: 66.4,
+        );
+        await tester.pump();
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_audio_toggle_button')),
+        );
+        await tester.pump();
+
+        expect(find.text('15 FPS'), findsWidgets);
+        expect(find.text('14 FPS'), findsOneWidget);
+        expect(find.text('1×1'), findsOneWidget);
+        expect(find.text('1.5 Mbps'), findsOneWidget);
+        expect(find.text('66 ms'), findsOneWidget);
+        expect(find.text('Ativo'), findsOneWidget);
+
+        // Close diagnostics HUD by tapping FPS pill again.
+        await tester.tap(statsToggle);
+        await tester.pump();
+
+        expect(statsOverlay, findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'Diagnostics HUD uses IgnorePointer for gesture passthrough and shifts below status banner when visible',
+      (tester) async {
+        final controller = DesktopStreamController();
+        final mockClient = MockRemoteInputClient();
+        controller.setStreamStateForTesting(
+          isPlaying: true,
+          frame: dummyJpeg,
+          fps: 12,
+          bitrateBps: 640000,
+          avgFrameIntervalMs: 83.0,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DesktopFullScreenViewerPage(
+              controller: controller,
+              baseUrl: 'http://192.168.1.100:5000',
+              client: mockClient,
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // Open diagnostics HUD.
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_stats_toggle_button')),
+        );
+        await tester.pump();
+
+        final overlayFinder = find.byKey(
+          const ValueKey('desktop_stats_overlay'),
+        );
+        expect(overlayFinder, findsOneWidget);
+        expect(tester.widget<IgnorePointer>(overlayFinder).ignoring, isTrue);
+
+        // Tapping directly over the HUD passes through to the video canvas.
+        final overlayRect = tester.getRect(overlayFinder);
+        await tester.tapAt(overlayRect.center);
+        await tester.pump();
+
+        expect(mockClient.clickCalls, isNotEmpty);
+
+        // Trigger a status banner (remote input locked) and verify HUD shifts below it.
+        mockClient.throwOnClick = true;
+        mockClient.clickException = const RemoteInputLockedException(
+          'Controle remoto bloqueado no PC.',
+        );
+        await tester.tapAt(overlayRect.center);
+        await tester.pump();
+
+        final bannerFinder = find.byType(DesktopFullScreenStatusBanner);
+        expect(bannerFinder, findsOneWidget);
+
+        final bannerRect = tester.getRect(bannerFinder);
+        final shiftedOverlayRect = tester.getRect(overlayFinder);
+        expect(shiftedOverlayRect.top, greaterThanOrEqualTo(bannerRect.bottom));
+
+        await tester.pumpWidget(const SizedBox());
+        controller.dispose();
       },
     );
   });

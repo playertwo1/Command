@@ -23,12 +23,15 @@ class DesktopFullScreenTopBar extends StatelessWidget {
     required this.controller,
     required this.viewportController,
     required this.showKeyboardPanel,
+    required this.showStatsOverlay,
     required this.interactionMode,
     required this.isDragLocked,
     required this.displays,
     required this.selectedDisplayId,
     required this.onBack,
     required this.onToggleKeyboard,
+    required this.onToggleStats,
+    required this.onToggleAudio,
     required this.onCycleMode,
     required this.onToggleDragLock,
     required this.onSelectDisplay,
@@ -39,12 +42,15 @@ class DesktopFullScreenTopBar extends StatelessWidget {
   final DesktopStreamController controller;
   final LiveScreenViewportController viewportController;
   final bool showKeyboardPanel;
+  final bool showStatsOverlay;
   final DesktopFullScreenInteractionMode interactionMode;
   final bool isDragLocked;
   final List<DisplayInfo>? displays;
   final String? selectedDisplayId;
   final VoidCallback onBack;
   final VoidCallback onToggleKeyboard;
+  final VoidCallback onToggleStats;
+  final ValueChanged<bool> onToggleAudio;
   final VoidCallback onCycleMode;
   final VoidCallback onToggleDragLock;
   final ValueChanged<DisplayInfo> onSelectDisplay;
@@ -125,26 +131,41 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       if (!state.isPlaying) {
                         return const SizedBox.shrink();
                       }
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.scrim,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: colors.success,
+                      final statsTooltip = showStatsOverlay
+                          ? tr('Ocultar estatísticas do stream')
+                          : tr('Mostrar estatísticas do stream');
+                      return AccessibleSurface(
+                        key: const ValueKey('desktop_stats_toggle_button'),
+                        onTap: onToggleStats,
+                        toggled: showStatsOverlay,
+                        tooltip: statsTooltip,
+                        semanticLabel: statsTooltip,
+                        borderRadius: BorderRadius.circular(16),
+                        focusBackgroundColor: colors.scrim,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
                           ),
-                        ),
-                        child: ValueListenableBuilder<int>(
-                          valueListenable: controller.fpsListenable,
-                          builder: (context, fps, _) => Text(
-                            '$fps FPS',
-                            style: TextStyle(
+                          decoration: BoxDecoration(
+                            color: showStatsOverlay
+                                ? colors.success.withValues(alpha: 0.25)
+                                : colors.scrim,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
                               color: colors.success,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
+                              width: showStatsOverlay ? 1.5 : 1,
+                            ),
+                          ),
+                          child: ValueListenableBuilder<int>(
+                            valueListenable: controller.fpsListenable,
+                            builder: (context, fps, _) => Text(
+                              '$fps FPS',
+                              style: TextStyle(
+                                color: colors.success,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
                         ),
@@ -243,6 +264,47 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                     },
                   ),
 
+                  // Alternador de áudio do PC (visível durante transmissão ativa)
+                  ValueListenableBuilder<DesktopStreamControlState>(
+                    valueListenable: controller.controlStateListenable,
+                    builder: (context, state, _) {
+                      if (!state.isPlaying) {
+                        return const SizedBox.shrink();
+                      }
+                      final audioEnabled = state.audioEnabled;
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: audioEnabled
+                                ? primary.withValues(alpha: 0.3)
+                                : colors.scrim,
+                            child: AccessibleIconButton(
+                              key: const ValueKey(
+                                'desktop_audio_toggle_button',
+                              ),
+                              toggled: audioEnabled,
+                              icon: Icon(
+                                audioEnabled
+                                    ? Icons.volume_up
+                                    : Icons.volume_off,
+                                color: audioEnabled
+                                    ? primary
+                                    : colors.onScrimMuted,
+                                size: 20,
+                              ),
+                              tooltip: audioEnabled
+                                  ? tr('Silenciar áudio do PC')
+                                  : tr('Ouvir áudio do PC'),
+                              onPressed: () => onToggleAudio(!audioEnabled),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      );
+                    },
+                  ),
+
                   // Menu de qualidade
                   ValueListenableBuilder<DesktopStreamControlState>(
                     valueListenable: controller.controlStateListenable,
@@ -307,6 +369,146 @@ class DesktopFullScreenTopBar extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class DesktopFullScreenStatsOverlay extends StatelessWidget {
+  const DesktopFullScreenStatsOverlay({
+    super.key,
+    required this.controller,
+    this.hasStatusBanner = false,
+  });
+
+  final DesktopStreamController controller;
+  final bool hasStatusBanner;
+
+  static String formatBitrate(int bitrateBps) {
+    if (bitrateBps <= 0) return '--';
+    if (bitrateBps >= 1000000) {
+      return '${(bitrateBps / 1000000).toStringAsFixed(1)} Mbps';
+    }
+    if (bitrateBps >= 1000) {
+      return '${(bitrateBps / 1000).round()} kbps';
+    }
+    return '$bitrateBps bps';
+  }
+
+  static String formatResolution(int? width, int? height) {
+    if (width == null || height == null || width <= 0 || height <= 0) {
+      return '--';
+    }
+    return '$width×$height';
+  }
+
+  static String formatFrameInterval(double? avgFrameIntervalMs) {
+    if (avgFrameIntervalMs == null || !avgFrameIntervalMs.isFinite) {
+      return '--';
+    }
+    return '${avgFrameIntervalMs.round()} ms';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = CommandColors.of(context);
+
+    return Positioned(
+      top: hasStatusBanner ? 124 : 68,
+      left: 12,
+      child: IgnorePointer(
+        key: const ValueKey('desktop_stats_overlay'),
+        child: ValueListenableBuilder<DesktopStreamStats>(
+          valueListenable: controller.statsListenable,
+          builder: (context, stats, _) {
+            return ValueListenableBuilder<DesktopStreamControlState>(
+              valueListenable: controller.controlStateListenable,
+              builder: (context, state, _) {
+                final labelStyle = TextStyle(
+                  color: colors.onScrimMuted,
+                  fontSize: 12,
+                );
+                final valueStyle = TextStyle(
+                  color: colors.onScrim,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                );
+
+                Widget row(String label, String value) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 1.5),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(label, style: labelStyle),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            value,
+                            style: valueStyle,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                return ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 204,
+                    maxWidth: 272,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.scrim,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: colors.onScrim.withValues(alpha: 0.2),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          tr('Diagnóstico do Stream'),
+                          style: TextStyle(
+                            color: colors.success,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        row(tr('FPS recebido'), '${stats.fps} FPS'),
+                        row(tr('FPS renderizado'), '${stats.renderedFps} FPS'),
+                        row(
+                          tr('Resolução'),
+                          formatResolution(stats.width, stats.height),
+                        ),
+                        row(tr('Bitrate'), formatBitrate(stats.bitrateBps)),
+                        row(
+                          tr('Intervalo'),
+                          formatFrameInterval(stats.avgFrameIntervalMs),
+                        ),
+                        row(tr('Qualidade'), tr(state.preset.label)),
+                        row(
+                          tr('Áudio'),
+                          state.audioEnabled ? tr('Ativo') : tr('Mudo'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
