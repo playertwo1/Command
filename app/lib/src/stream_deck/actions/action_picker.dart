@@ -117,6 +117,7 @@ class _ActionPickerState extends State<ActionPicker> {
   late String _type;
   late Map<String, String> _params;
   bool? _scriptsEnabled;
+
   /// App instalado é privilegiado, mas o celular pareado pode trocá-lo: o PC valida o ID.
   late final bool _locked =
       widget.remote &&
@@ -155,8 +156,9 @@ class _ActionPickerState extends State<ActionPicker> {
     _params = Map<String, String>.from(a?.parameters ?? const {});
     if (_type == 'script' ||
         _catalog.schemas.value.any((s) => s.type == 'script')) {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _refreshScriptsPolicy());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _refreshScriptsPolicy(),
+      );
     }
   }
 
@@ -202,7 +204,9 @@ class _ActionPickerState extends State<ActionPicker> {
     return Watch((context) {
       _catalog.schemas.value;
       final effectiveScriptsEnabled =
-          widget.scriptsEnabled ?? _scriptsEnabled ?? _catalog.scriptsEnabled.value;
+          widget.scriptsEnabled ??
+          _scriptsEnabled ??
+          _catalog.scriptsEnabled.value;
       final schema = _catalog.find(_type);
       final schemaFormHandlesScriptBanner =
           !_locked &&

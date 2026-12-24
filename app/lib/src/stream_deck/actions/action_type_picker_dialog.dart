@@ -145,55 +145,56 @@ class ActionTypePickerDialog extends StatelessWidget {
       onSelect: (option) {
         Navigator.of(context).pop(option.type);
       },
-      itemBuilder: (
-        itemContext,
-        option, {
-        required isCursorSelected,
-        required itemKey,
-        required onSelect,
-      }) {
-        final isCurrent = option.type == currentType;
-        final showDisabledBadge =
-            option.type.toLowerCase() == 'script' && scriptsEnabled == false;
-        Widget? trailing;
-        if (showDisabledBadge && isCurrent) {
-          trailing = const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ScriptDisabledBadge(
+      itemBuilder:
+          (
+            itemContext,
+            option, {
+            required isCursorSelected,
+            required itemKey,
+            required onSelect,
+          }) {
+            final isCurrent = option.type == currentType;
+            final showDisabledBadge =
+                option.type.toLowerCase() == 'script' &&
+                scriptsEnabled == false;
+            Widget? trailing;
+            if (showDisabledBadge && isCurrent) {
+              trailing = const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ScriptDisabledBadge(
+                    key: ActionTypePickerDialog.scriptDisabledBadgeKey,
+                  ),
+                  SizedBox(width: 8),
+                  ExcludeSemantics(child: Icon(Icons.check, size: 18)),
+                ],
+              );
+            } else if (showDisabledBadge) {
+              trailing = const ScriptDisabledBadge(
                 key: ActionTypePickerDialog.scriptDisabledBadgeKey,
+              );
+            } else if (isCurrent) {
+              trailing = const ExcludeSemantics(
+                child: Icon(Icons.check, size: 18),
+              );
+            }
+            return Semantics(
+              checked: isCurrent,
+              child: ListTile(
+                key: itemKey,
+                dense: true,
+                selected: isCursorSelected,
+                leading: Icon(
+                  option.iconData ?? Icons.block,
+                  size: 20,
+                  color: option.iconData == null ? muted : null,
+                ),
+                title: Text(option.title, overflow: TextOverflow.ellipsis),
+                trailing: trailing,
+                onTap: onSelect,
               ),
-              SizedBox(width: 8),
-              ExcludeSemantics(child: Icon(Icons.check, size: 18)),
-            ],
-          );
-        } else if (showDisabledBadge) {
-          trailing = const ScriptDisabledBadge(
-            key: ActionTypePickerDialog.scriptDisabledBadgeKey,
-          );
-        } else if (isCurrent) {
-          trailing = const ExcludeSemantics(child: Icon(Icons.check, size: 18));
-        }
-        return Semantics(
-          checked: isCurrent,
-          child: ListTile(
-            key: itemKey,
-            dense: true,
-            selected: isCursorSelected,
-            leading: Icon(
-              option.iconData ?? Icons.block,
-              size: 20,
-              color: option.iconData == null ? muted : null,
-            ),
-            title: Text(
-              option.title,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: trailing,
-            onTap: onSelect,
-          ),
-        );
-      },
+            );
+          },
     );
   }
 }

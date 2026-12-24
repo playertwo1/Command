@@ -17,7 +17,7 @@ class _FakeScriptPolicyClient extends CommandClient {
   int getScriptsPolicyCalls = 0;
 
   _FakeScriptPolicyClient({this.scriptsEnabled = false})
-      : super(baseUrl: 'http://localhost:4787');
+    : super(baseUrl: 'http://localhost:4787');
 
   @override
   Future<ScriptsPolicyModel> getScriptsPolicy() async {
@@ -91,19 +91,20 @@ const _scriptSchemaEn = ActionSchema(
 );
 
 Widget _wrap(Widget child) => MaterialApp(
-      theme: ThemeData.dark(),
-      home: Scaffold(
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: child,
-        ),
-      ),
-    );
+  theme: ThemeData.dark(),
+  home: Scaffold(
+    body: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: child,
+    ),
+  ),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final savedSchemas =
-      List<ActionSchema>.from(ActionCatalog.instance.schemas.value);
+  final savedSchemas = List<ActionSchema>.from(
+    ActionCatalog.instance.schemas.value,
+  );
 
   setUp(() {
     AppLanguage.choice.value = 'en';
@@ -124,40 +125,46 @@ void main() {
 
   tearDown(() {
     AppLanguage.choice.value = 'pt';
-    ActionCatalog.instance.schemas.value =
-        List<ActionSchema>.from(savedSchemas);
+    ActionCatalog.instance.schemas.value = List<ActionSchema>.from(
+      savedSchemas,
+    );
   });
 
   group('SecurityUpdatesClient.getScriptsPolicy', () {
-    test('calls GET /api/v1/security/scripts and parses enabled flag',
-        () async {
-      final dio = Dio(BaseOptions(baseUrl: 'http://localhost:4787'));
-      String? requestedPath;
-      bool serverEnabled = false;
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            requestedPath = options.path;
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 200,
-                data: {'enabled': serverEnabled},
-              ),
-            );
-          },
-        ),
-      );
+    test(
+      'calls GET /api/v1/security/scripts and parses enabled flag',
+      () async {
+        final dio = Dio(BaseOptions(baseUrl: 'http://localhost:4787'));
+        String? requestedPath;
+        bool serverEnabled = false;
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              requestedPath = options.path;
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {'enabled': serverEnabled},
+                ),
+              );
+            },
+          ),
+        );
 
-      final client = CommandClient(baseUrl: 'http://localhost:4787', dio: dio);
-      final disabled = await client.getScriptsPolicy();
-      expect(requestedPath, '/api/v1/security/scripts');
-      expect(disabled.enabled, isFalse);
+        final client = CommandClient(
+          baseUrl: 'http://localhost:4787',
+          dio: dio,
+        );
+        final disabled = await client.getScriptsPolicy();
+        expect(requestedPath, '/api/v1/security/scripts');
+        expect(disabled.enabled, isFalse);
 
-      serverEnabled = true;
-      final enabled = await client.getScriptsPolicy();
-      expect(enabled.enabled, isTrue);
-    });
+        serverEnabled = true;
+        final enabled = await client.getScriptsPolicy();
+        expect(enabled.enabled, isTrue);
+      },
+    );
   });
 
   group('ActionTypePickerDialog script status badge', () {
@@ -175,8 +182,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(ActionTypePickerDialog.scriptDisabledBadgeKey),
-            findsOneWidget);
+        expect(
+          find.byKey(ActionTypePickerDialog.scriptDisabledBadgeKey),
+          findsOneWidget,
+        );
         expect(find.text('Disabled on PC'), findsOneWidget);
 
         // Portuguese locale renders Portuguese copy.
@@ -205,8 +214,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byKey(ActionTypePickerDialog.scriptDisabledBadgeKey),
-            findsNothing);
+        expect(
+          find.byKey(ActionTypePickerDialog.scriptDisabledBadgeKey),
+          findsNothing,
+        );
       },
     );
   });
@@ -236,10 +247,14 @@ void main() {
         await tester.pumpAndSettle();
 
         // Both the selected action row badge and the inline StatusBanner are visible.
-        expect(find.byKey(const Key('action_picker_script_disabled_badge')),
-            findsOneWidget);
-        expect(find.byKey(const Key('script_policy_disabled_banner')),
-            findsOneWidget);
+        expect(
+          find.byKey(const Key('action_picker_script_disabled_badge')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('script_policy_disabled_banner')),
+          findsOneWidget,
+        );
         expect(
           find.text(
             'Script execution is disabled on your PC. Right-click Command in the Windows system tray and turn on Allow script execution.',
@@ -263,10 +278,14 @@ void main() {
         await tester.tap(find.byKey(const Key('btn_recheck_script_policy')));
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('script_policy_disabled_banner')),
-            findsNothing);
-        expect(find.byKey(const Key('action_picker_script_disabled_badge')),
-            findsNothing);
+        expect(
+          find.byKey(const Key('script_policy_disabled_banner')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('action_picker_script_disabled_badge')),
+          findsNothing,
+        );
       },
     );
 
@@ -287,8 +306,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(client.getScriptsPolicyCalls, 1);
-        expect(find.byKey(const Key('script_policy_disabled_banner')),
-            findsOneWidget);
+        expect(
+          find.byKey(const Key('script_policy_disabled_banner')),
+          findsOneWidget,
+        );
       },
     );
   });
@@ -301,28 +322,27 @@ void main() {
         final guard = BiometricGuardService();
 
         await tester.pumpWidget(
-          _wrap(
-            SecurityCenterCard(
-              client: client,
-              guardService: guard,
-            ),
-          ),
+          _wrap(SecurityCenterCard(client: client, guardService: guard)),
         );
         await tester.pumpAndSettle();
 
         // Guardrail: zero network calls in initState.
         ActionCatalog.instance.scriptsEnabled.value = null;
         expect(client.getScriptsPolicyCalls, 0);
-        expect(find.byKey(SecurityCenterCard.scriptPolicyCardKey),
-            findsOneWidget);
+        expect(
+          find.byKey(SecurityCenterCard.scriptPolicyCardKey),
+          findsOneWidget,
+        );
 
         // User taps Check Updates & Stability.
         await tester.tap(find.byKey(const Key('btn_check_system_stability')));
         await tester.pumpAndSettle();
 
         expect(client.getScriptsPolicyCalls, 1);
-        expect(find.byKey(SecurityCenterCard.scriptPolicyCardKey),
-            findsOneWidget);
+        expect(
+          find.byKey(SecurityCenterCard.scriptPolicyCardKey),
+          findsOneWidget,
+        );
         expect(find.text('Script execution on PC'), findsOneWidget);
         expect(find.text('Disabled on PC'), findsOneWidget);
 
