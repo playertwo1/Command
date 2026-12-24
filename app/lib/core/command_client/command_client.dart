@@ -733,13 +733,12 @@ class CommandClient {
     required String type,
     required String value,
     String? initialValue,
-  }) =>
-      variables.upsertVariable(
-        name: name,
-        type: type,
-        value: value,
-        initialValue: initialValue,
-      );
+  }) => variables.upsertVariable(
+    name: name,
+    type: type,
+    value: value,
+    initialValue: initialValue,
+  );
   Future<void> deleteVariable(String name) => variables.deleteVariable(name);
 
   // ---- Windows ----

@@ -21,9 +21,9 @@ class UserVariableModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'type': type,
-        'value': value,
-        'initialValue': initialValue,
-      };
+    'name': name,
+    'type': type,
+    'value': value,
+    'initialValue': initialValue,
+  };
 }

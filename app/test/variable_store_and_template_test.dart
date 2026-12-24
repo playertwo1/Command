@@ -74,7 +74,10 @@ void main() {
         'Missing: []',
       );
       expect(
-        interpolateLabelTemplate('Empty fallback: {{ vars.empty | default:Idle }}', vars),
+        interpolateLabelTemplate(
+          'Empty fallback: {{ vars.empty | default:Idle }}',
+          vars,
+        ),
         'Empty fallback: Idle',
       );
       expect(
@@ -122,65 +125,73 @@ void main() {
       await GetIt.I.reset();
     });
 
-    testWidgets('updates button label and activeLabel immediately on ReceiveVariables',
-        (tester) async {
-      final button = DeckButton(
-        id: 'btn-deaths',
-        row: 0,
-        column: 0,
-        label: 'Deaths: {{ vars.deaths | default:0 }}',
-        activeLabel: 'Mode: {{ vars.stream_mode }}',
-        toggle: true,
-        action: DeckAction(
-          type: 'variable',
-          parameters: const {'name': 'deaths', 'operation': 'increment', 'step': '1'},
-        ),
-      );
+    testWidgets(
+      'updates button label and activeLabel immediately on ReceiveVariables',
+      (tester) async {
+        final button = DeckButton(
+          id: 'btn-deaths',
+          row: 0,
+          column: 0,
+          label: 'Deaths: {{ vars.deaths | default:0 }}',
+          activeLabel: 'Mode: {{ vars.stream_mode }}',
+          toggle: true,
+          action: DeckAction(
+            type: 'variable',
+            parameters: const {
+              'name': 'deaths',
+              'operation': 'increment',
+              'step': '1',
+            },
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData.dark(),
-          home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 140,
-                height: 140,
-                child: DeckGridButton(
-                  button: button,
-                  onTap: () {},
-                  onLongPress: () {},
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 140,
+                  height: 140,
+                  child: DeckGridButton(
+                    button: button,
+                    onTap: () {},
+                    onLongPress: () {},
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Deaths: 0'), findsOneWidget);
+        expect(find.text('Deaths: 0'), findsOneWidget);
 
-      // Update variable via SignalR state without reloading profile
-      signalR.seedState('ReceiveVariablesUpdate', {
-        'deaths': '7',
-        'stream_mode': 'Gaming',
-      });
-      await tester.pump();
-      expect(find.text('Deaths: 7'), findsOneWidget);
+        // Update variable via SignalR state without reloading profile
+        signalR.seedState('ReceiveVariablesUpdate', {
+          'deaths': '7',
+          'stream_mode': 'Gaming',
+        });
+        await tester.pump();
+        expect(find.text('Deaths: 7'), findsOneWidget);
 
-      // Toggle button active -> activeLabel is interpolated too
-      signalR.seedState('ReceiveButtonToggles', {'btn-deaths': true});
-      await tester.pump();
-      expect(find.text('Mode: Gaming'), findsOneWidget);
+        // Toggle button active -> activeLabel is interpolated too
+        signalR.seedState('ReceiveButtonToggles', {'btn-deaths': true});
+        await tester.pump();
+        expect(find.text('Mode: Gaming'), findsOneWidget);
 
-      // Update variable again while active
-      signalR.seedState('ReceiveVariablesUpdate', {
-        'deaths': '8',
-        'stream_mode': 'BRB',
-      });
-      await tester.pump();
-      expect(find.text('Mode: BRB'), findsOneWidget);
-    });
+        // Update variable again while active
+        signalR.seedState('ReceiveVariablesUpdate', {
+          'deaths': '8',
+          'stream_mode': 'BRB',
+        });
+        await tester.pump();
+        expect(find.text('Mode: BRB'), findsOneWidget);
+      },
+    );
 
-    testWidgets('malformed template renders literally without exception', (tester) async {
+    testWidgets('malformed template renders literally without exception', (
+      tester,
+    ) async {
       final button = DeckButton(
         id: 'btn-malformed',
         row: 0,
@@ -213,62 +224,74 @@ void main() {
   });
 
   group('MultiActionEditor variable conditions', () {
-    testWidgets('shows target and value fields for var_equals and encodes JSON',
-        (tester) async {
-      Map<String, String> latest = {};
-      final initialSteps = jsonEncode([
-        {
-          'type': 'variable',
-          'parameters': {'name': 'deaths', 'operation': 'increment', 'step': '1'},
-          'delayMs': 0,
-          'continueOnError': false,
-          'if': {
-            'type': 'var_equals',
-            'target': 'stream_mode',
-            'value': 'live',
-            'negate': false,
+    testWidgets(
+      'shows target and value fields for var_equals and encodes JSON',
+      (tester) async {
+        Map<String, String> latest = {};
+        final initialSteps = jsonEncode([
+          {
+            'type': 'variable',
+            'parameters': {
+              'name': 'deaths',
+              'operation': 'increment',
+              'step': '1',
+            },
+            'delayMs': 0,
+            'continueOnError': false,
+            'if': {
+              'type': 'var_equals',
+              'target': 'stream_mode',
+              'value': 'live',
+              'negate': false,
+            },
           },
-        },
-      ]);
+        ]);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData.dark(),
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: MultiActionEditor(
-                args: ActionEditorArgs(
-                  initial: {'steps': initialSteps},
-                  onChanged: (params) => latest = params,
-                  remote: true,
-                  profiles: const [],
-                  activeProfileId: null,
-                  suggestLabel: (_) {},
-                  suggestIcon: (_) {},
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: MultiActionEditor(
+                  args: ActionEditorArgs(
+                    initial: {'steps': initialSteps},
+                    onChanged: (params) => latest = params,
+                    remote: true,
+                    profiles: const [],
+                    activeProfileId: null,
+                    suggestLabel: (_) {},
+                    suggestIcon: (_) {},
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('multi_step_cond_target_0_var_equals')), findsOneWidget);
-      expect(find.byKey(const ValueKey('multi_step_cond_value_0_var_equals')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('multi_step_cond_target_0_var_equals')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('multi_step_cond_value_0_var_equals')),
+          findsOneWidget,
+        );
 
-      await tester.enterText(
-        find.byKey(const ValueKey('multi_step_cond_value_0_var_equals')),
-        'brb',
-      );
-      await tester.pump();
+        await tester.enterText(
+          find.byKey(const ValueKey('multi_step_cond_value_0_var_equals')),
+          'brb',
+        );
+        await tester.pump();
 
-      final decoded = jsonDecode(latest['steps']!) as List;
-      expect(decoded.length, 1);
-      final cond = (decoded[0] as Map)['if'] as Map;
-      expect(cond['type'], 'var_equals');
-      expect(cond['target'], 'stream_mode');
-      expect(cond['value'], 'brb');
-    });
+        final decoded = jsonDecode(latest['steps']!) as List;
+        expect(decoded.length, 1);
+        final cond = (decoded[0] as Map)['if'] as Map;
+        expect(cond['type'], 'var_equals');
+        expect(cond['target'], 'stream_mode');
+        expect(cond['value'], 'brb');
+      },
+    );
   });
 
   group('VariableManagerSheet', () {
@@ -285,9 +308,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark(),
-          home: Scaffold(
-            body: VariableManagerSheet(client: fakeClient),
-          ),
+          home: Scaffold(body: VariableManagerSheet(client: fakeClient)),
         ),
       );
       await tester.pumpAndSettle();
@@ -298,12 +319,21 @@ void main() {
       // Create new variable
       await tester.tap(find.byKey(const Key('variable_manager_add')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('variable_form_name')), 'stream_mode');
-      await tester.enterText(find.byKey(const Key('variable_form_value')), 'live');
+      await tester.enterText(
+        find.byKey(const Key('variable_form_name')),
+        'stream_mode',
+      );
+      await tester.enterText(
+        find.byKey(const Key('variable_form_value')),
+        'live',
+      );
       await tester.tap(find.byKey(const Key('variable_form_save')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('variable_row_stream_mode')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('variable_row_stream_mode')),
+        findsOneWidget,
+      );
 
       // Delete deaths
       await tester.tap(find.byKey(const ValueKey('variable_delete_deaths')));

@@ -61,10 +61,8 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
   Future<void> _openEditor([UserVariableModel? existing]) async {
     final result = await showDialog<_VariableFormResult>(
       context: context,
-      builder: (_) => _VariableEditorDialog(
-        existing: existing,
-        namePattern: _namePattern,
-      ),
+      builder: (_) =>
+          _VariableEditorDialog(existing: existing, namePattern: _namePattern),
     );
     if (result == null || !mounted) return;
 
@@ -107,9 +105,10 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
       builder: (ctx) => AlertDialog(
         title: Text(tr('Excluir variável?')),
         content: Text(
-          tr('Excluir "{name}"? Botões que usam este nome mostrarão o valor padrão.', {
-            'name': variable.name,
-          }),
+          tr(
+            'Excluir "{name}"? Botões que usam este nome mostrarão o valor padrão.',
+            {'name': variable.name},
+          ),
         ),
         actions: [
           TextButton(
@@ -132,9 +131,7 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
     try {
       await _client.deleteVariable(variable.name);
       if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(tr('Variável excluída.'))),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(tr('Variável excluída.'))));
       await _load();
     } catch (e) {
       if (!mounted) return;
@@ -151,10 +148,10 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
   }
 
   String _typeLabel(String type) => switch (type) {
-        'number' => tr('Número'),
-        'bool' => tr('Booleano'),
-        _ => tr('Texto'),
-      };
+    'number' => tr('Número'),
+    'bool' => tr('Booleano'),
+    _ => tr('Texto'),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -194,7 +191,9 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
             ),
             const SizedBox(height: 6),
             Text(
-              tr('Use {{ vars.nome }} no rótulo de qualquer botão para exibir o valor ao vivo.'),
+              tr(
+                'Use {{ vars.nome }} no rótulo de qualquer botão para exibir o valor ao vivo.',
+              ),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -233,7 +232,9 @@ class _VariableManagerSheetState extends State<VariableManagerSheet> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Text(
-                  tr('Nenhuma variável criada ainda. Toque em "Nova" para criar a primeira.'),
+                  tr(
+                    'Nenhuma variável criada ainda. Toque em "Nova" para criar a primeira.',
+                  ),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colors.onSurfaceVariant,
@@ -362,7 +363,9 @@ class _VariableEditorDialogState extends State<_VariableEditorDialog> {
     final e = widget.existing;
     _type = e?.type ?? 'string';
     _nameController = TextEditingController(text: e?.name ?? '');
-    _valueController = TextEditingController(text: e?.value ?? (_type == 'number' ? '0' : ''));
+    _valueController = TextEditingController(
+      text: e?.value ?? (_type == 'number' ? '0' : ''),
+    );
     _initialController = TextEditingController(
       text: e?.initialValue ?? (_type == 'number' ? '0' : ''),
     );
@@ -382,7 +385,9 @@ class _VariableEditorDialogState extends State<_VariableEditorDialog> {
     final name = _nameController.text.trim();
     if (!widget.namePattern.hasMatch(name) || name == '_receivedAt') {
       setState(() {
-        _validationError = tr('Use apenas letras, números, _ e . (máx. 64 caracteres).');
+        _validationError = tr(
+          'Use apenas letras, números, _ e . (máx. 64 caracteres).',
+        );
       });
       return;
     }
@@ -400,16 +405,28 @@ class _VariableEditorDialogState extends State<_VariableEditorDialog> {
         return;
       }
       final rawInit = _initialController.text.trim();
-      final parsedInit = double.tryParse(rawInit.isEmpty ? rawVal.isEmpty ? '0' : rawVal : rawInit);
+      final parsedInit = double.tryParse(
+        rawInit.isEmpty
+            ? rawVal.isEmpty
+                  ? '0'
+                  : rawVal
+            : rawInit,
+      );
       if (parsedInit == null || parsedInit.isNaN || parsedInit.isInfinite) {
-        setState(() => _validationError = tr('Informe um valor inicial numérico válido.'));
+        setState(
+          () => _validationError = tr(
+            'Informe um valor inicial numérico válido.',
+          ),
+        );
         return;
       }
       value = rawVal.isEmpty ? '0' : rawVal;
       initial = rawInit.isEmpty ? value : rawInit;
     } else {
       value = _valueController.text;
-      initial = _initialController.text.isEmpty ? value : _initialController.text;
+      initial = _initialController.text.isEmpty
+          ? value
+          : _initialController.text;
     }
 
     Navigator.of(context).pop(
@@ -522,10 +539,7 @@ class _VariableEditorDialogState extends State<_VariableEditorDialog> {
             ],
             if (_validationError != null) ...[
               const SizedBox(height: 8),
-              Text(
-                _validationError!,
-                style: TextStyle(color: colors.error),
-              ),
+              Text(_validationError!, style: TextStyle(color: colors.error)),
             ],
           ],
         ),

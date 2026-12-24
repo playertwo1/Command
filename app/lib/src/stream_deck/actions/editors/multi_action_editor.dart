@@ -481,13 +481,16 @@ class _MultiActionEditorState extends State<MultiActionEditor> {
               ),
               initialValue: step.condition!.value,
               keyboardType: _isNumericVariableCondition(step.condition!.type)
-                  ? const TextInputType.numberWithOptions(decimal: true, signed: true)
+                  ? const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    )
                   : TextInputType.text,
               decoration: InputDecoration(
                 labelText: _isVariableCondition(step.condition!.type)
                     ? (_isNumericVariableCondition(step.condition!.type)
-                        ? tr('Valor numérico')
-                        : tr('Valor esperado'))
+                          ? tr('Valor numérico')
+                          : tr('Valor esperado'))
                     : tr('Nome da cena'),
                 isDense: true,
                 border: const OutlineInputBorder(),
