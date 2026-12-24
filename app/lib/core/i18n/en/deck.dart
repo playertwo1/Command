@@ -411,6 +411,13 @@ const Map<String, String> enDeck = {
   'Este perfil contém ações privilegiadas que exigem aprovação no PC.':
       'This profile contains privileged actions that require PC approval.',
   'Pré-visualizar': 'Preview',
+  'Escanear QR code': 'Scan QR code',
+  'ou cole o código': 'or paste code',
+  'Escanear QR do perfil': 'Scan profile QR',
+  'Aponte a câmera para o QR code do perfil compartilhado':
+      'Point the camera at the shared profile QR code',
+  'Este perfil é grande demais para gerar um QR code. Você ainda pode compartilhá-lo copiando o código de texto abaixo.':
+      'This profile is too large to generate a QR code. You can still share it by copying the text code below.',
 
   // Hold-to-press & multi-action conditions
   'Manter pressionado enquanto segura': 'Hold key while pressed',

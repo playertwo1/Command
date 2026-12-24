@@ -100,7 +100,7 @@ namespace Command.Controllers
             }
             catch (ArgumentException ex)
             {
-                return BadRequest(new { error = ex.Message });
+                return BadRequest(new { error = L.T(ex.Message) });
             }
         }
 
@@ -127,7 +127,7 @@ namespace Command.Controllers
             }
             catch (ArgumentException ex)
             {
-                return BadRequest(new { error = ex.Message });
+                return BadRequest(new { error = L.T(ex.Message) });
             }
             catch (DeckEditException ex)
             {

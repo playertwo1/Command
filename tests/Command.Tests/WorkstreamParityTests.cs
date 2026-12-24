@@ -267,6 +267,60 @@ namespace Command.Tests
             Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview("INVALID:abc"));
         }
 
+        [Fact]
+        public void ProfileShareService_ErrorsUsePlainLanguageAndTranslateInPtEnEs()
+        {
+            var svc = new ProfileShareService();
+            var invalidInputs = new[]
+            {
+                "",
+                "INVALID:abc",
+                "CMD1:a",
+                "CMD1:!!!not-base64!!!",
+                "CMD1:" + new string('A', ProfileShareService.MaxEncodedLength + 1),
+            };
+
+            var forbiddenJargon = new[] { "CMD1:", "Base64Url", "Base64", "Deflate", "JSON", "descomprimir" };
+
+            var prevEnglish = L.English;
+            var prevSpanish = L.Spanish;
+            try
+            {
+                foreach (var input in invalidInputs)
+                {
+                    var ex = Assert.Throws<ArgumentException>(() => svc.DecodeAndPreview(input));
+
+                    L.English = false;
+                    L.Spanish = false;
+                    var pt = L.T(ex.Message);
+
+                    L.English = true;
+                    var en = L.T(ex.Message);
+
+                    L.Spanish = true;
+                    var es = L.T(ex.Message);
+
+                    Assert.NotEqual(pt, en);
+                    Assert.NotEqual(pt, es);
+                    Assert.NotEqual(en, es);
+
+                    foreach (var jargon in forbiddenJargon)
+                    {
+                        Assert.DoesNotContain(jargon, pt, StringComparison.OrdinalIgnoreCase);
+                        Assert.DoesNotContain(jargon, en, StringComparison.OrdinalIgnoreCase);
+                        Assert.DoesNotContain(jargon, es, StringComparison.OrdinalIgnoreCase);
+                    }
+                }
+            }
+            finally
+            {
+                L.English = false;
+                L.Spanish = false;
+                if (prevEnglish) L.English = true;
+                else if (prevSpanish) L.Spanish = true;
+            }
+        }
+
         // ============================================================
         // Workstream D2: ScriptProvider Guardrails & Arg Splitting
         // ============================================================

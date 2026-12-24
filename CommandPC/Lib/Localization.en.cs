@@ -545,6 +545,18 @@ namespace Command.Lib
             ["Script encerrou com código {code}."] = "Script exited with code {code}.",
             ["Script encerrou com código {code}: {detail}"] = "Script exited with code {code}: {detail}",
             ["Limite máximo de encadeamento de ações excedido."] = "Maximum action chaining depth exceeded.",
+
+            // ---- Compartilhamento de perfis ----
+            ["Perfil inválido."] = "Invalid profile.",
+            ["Perfil não encontrado."] = "Profile not found.",
+            ["Código de compartilhamento inválido."] = "Invalid share code.",
+            ["Dispositivos de visualização não podem editar o Deck."] = "View-only devices cannot edit the Deck.",
+            ["Cole ou escaneie um código de compartilhamento para continuar."] = "Paste or scan a share code to continue.",
+            ["Este código de compartilhamento é grande demais para ser importado."] = "This share code is too large to import.",
+            ["Este código de compartilhamento não é válido. Peça a quem enviou para copiá-lo novamente."] = "This share code is not valid. Ask the sender to copy it again.",
+            ["Este código de compartilhamento está incompleto ou inválido. Peça a quem enviou para copiá-lo novamente."] = "This share code is incomplete or invalid. Ask the sender to copy it again.",
+            ["Este perfil compartilhado é grande demais para ser importado."] = "This shared profile is too large to import.",
+            ["Este código de compartilhamento não contém um perfil válido."] = "This share code does not contain a valid profile.",
         };
     }
 }
