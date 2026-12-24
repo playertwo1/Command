@@ -56,6 +56,7 @@ class SignalRService {
   final isCertMismatch = signal<bool>(false);
   final lastSeen = signal<DateTime?>(null);
   final callAudioState = signal<CallAudioPolicyState?>(null);
+  final displayState = signal<DisplayControlState?>(null);
   final currentUrl = signal<String>("Not Initialized");
   final volumeUpdates = signal<Map<String, dynamic>>({});
   final mediaStateUpdates = signal<Map<String, dynamic>?>(null);
@@ -128,6 +129,7 @@ class SignalRService {
     volumeUpdates: volumeUpdates,
     mediaStateUpdates: mediaStateUpdates,
     callAudioState: callAudioState,
+    displayState: displayState,
     deckUpdated: deckUpdated,
     muteStates: muteStates,
     discordState: discordState,

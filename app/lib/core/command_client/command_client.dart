@@ -30,6 +30,7 @@ class CommandClient {
   late final DiagnosticsClient diagnostics = DiagnosticsClient(transport);
   late final RoutinesClient routinesClient = RoutinesClient(transport);
   late final PowerClient power = PowerClient(transport);
+  late final DisplayClient display = DisplayClient(transport);
   late final SecurityUpdatesClient security = SecurityUpdatesClient(transport);
   late final RemoteInputClient remoteInput = RemoteInputClient(transport);
   late final ClipboardClient clipboard = ClipboardClient(transport);
@@ -263,6 +264,24 @@ class CommandClient {
   Future<LidPowerPolicyStatus> getLidPolicyStatus() => power.getLidPolicyStatus();
   Future<LidPowerPolicyStatus> setLidPolicy({required bool keepAwakeOnAc, required bool confirmed, String? requestId}) =>
       power.setLidPolicy(keepAwakeOnAc: keepAwakeOnAc, confirmed: confirmed, requestId: requestId);
+
+  // ---- Display Control ----
+  Future<DisplayControlState> getDisplayState() => display.getDisplayState();
+  Future<DisplayControlResult> setDisplayBrightness({
+    required String monitorId,
+    required int brightness,
+    String? requestId,
+  }) =>
+      display.setBrightness(
+        monitorId: monitorId,
+        brightness: brightness,
+        requestId: requestId,
+      );
+  Future<DisplayControlResult> setDisplayMode({
+    required String mode,
+    String? requestId,
+  }) =>
+      display.setDisplayMode(mode: mode, requestId: requestId);
 
   // ---- Security & Updates ----
   Future<List<DevicePermissionModel>> getSecurityDevices() => security.getSecurityDevices();
