@@ -54,10 +54,12 @@ class DynamicDeckButton extends StatelessWidget {
       );
     }
 
-    if (button.dynamicType == 'mixer_slider') {
-      final parameters = button.dynamicParameters ?? const <String, String>{};
+    if (button.dynamicType == 'slider' || button.dynamicType == 'mixer_slider') {
+      final binding = SliderBinding.fromButton(button);
       return MixerSliderDeckButton(
-        key: ValueKey('${PcStore.currentId}:${button.id}:${parameters['deviceKind']}:${parameters['deviceId']}'),
+        key: ValueKey(
+          '${PcStore.currentId}:${button.id}:${binding.target}:${binding.entityId}',
+        ),
         button: button,
         onTap: onTap,
         onLongPress: onLongPress,

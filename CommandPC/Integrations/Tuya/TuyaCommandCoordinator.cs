@@ -103,6 +103,51 @@ namespace Command.Services.Tuya
                    double.IsFinite(number);
         }
 
+        /// <summary>
+        /// Converte o valor bruto do DP (ex.: 10..1000) em percentual 0..100.
+        /// Retorna null quando a faixa ou o valor nao puderem ser interpretados.
+        /// </summary>
+        public static double? RawToPercent(TuyaFunction fn, object? rawValue)
+        {
+            if (rawValue == null || string.IsNullOrWhiteSpace(fn.Values)) return null;
+            double raw;
+            if (rawValue is JsonElement je)
+            {
+                if (je.ValueKind != JsonValueKind.Number || !je.TryGetDouble(out raw) || !double.IsFinite(raw))
+                    return null;
+            }
+            else if (rawValue is int i) raw = i;
+            else if (rawValue is long l) raw = l;
+            else if (rawValue is double d && double.IsFinite(d)) raw = d;
+            else if (rawValue is float f && float.IsFinite(f)) raw = f;
+            else if (double.TryParse(rawValue.ToString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed))
+            {
+                raw = parsed;
+            }
+            else
+            {
+                return null;
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(fn.Values);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object ||
+                    !TryGetDouble(root, "min", out var min) || !TryGetDouble(root, "max", out var max) ||
+                    max <= min)
+                    return null;
+
+                var pct = (raw - min) / (max - min) * 100.0;
+                return Math.Round(Math.Clamp(pct, 0.0, 100.0), 1);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException)
+            {
+                return null;
+            }
+        }
+
         /// <summary>Define o brilho em %. So se o aparelho declara DP de brilho; o efeito so conta quando o push confirma.</summary>
         public Task<TuyaButtonState> SetBrightnessAsync(string deviceId, double percent, CancellationToken ct = default)
         {

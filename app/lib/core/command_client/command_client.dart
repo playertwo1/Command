@@ -20,6 +20,7 @@ class CommandClient {
   final String baseUrl;
 
   late final MixerClient mixer = MixerClient(transport);
+  late final SliderClient slider = SliderClient(transport);
   late final MediaClient media = MediaClient(transport);
   late final IntegrationsClient integrations = IntegrationsClient(transport);
   late final StreamDeckClient streamDeck = StreamDeckClient(transport);
@@ -80,6 +81,16 @@ class CommandClient {
   Future<Map<String, dynamic>> mute(AudioTarget target) async => (await mixer.mute(target)).toJson();
   Future<Map<String, dynamic>> toggleMute(AudioTarget target) async => (await mixer.toggleMute(target)).toJson();
   Future<bool?> getMuteState(String process) => mixer.getMuteState(process);
+
+  // ---- Sliders ----
+  Future<List<SliderTargetCategory>> getSliderTargets() => slider.getTargets();
+  Future<SliderValue> getSliderValue(String target, String entityId) =>
+      slider.getValue(target, entityId);
+  Future<SliderValue> setSliderValue(
+    String target,
+    String entityId,
+    double value,
+  ) => slider.setValue(target, entityId, value);
 
   // ---- Integrations (Discord, OBS, Tuya) ----
   Future<Map<String, dynamic>?> getDiscordState({bool throwOnError = false}) async =>
