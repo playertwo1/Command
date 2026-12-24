@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Command.Models;
 using Command.Services;
+using Command.Services.Video;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -40,15 +41,20 @@ namespace Command.Controllers
         }
 
         /// <summary>
-        /// Negocia perfis adaptativos MJPEG e estado do transporte (U4).
-        /// WebRTC permanece em fallback seguro para MJPEG até homologação física.
+        /// Negocia perfis adaptativos (H.264 sobre WebSocket com fallback MJPEG) e estado do transporte.
+        /// WebRTC permanece em fallback seguro até homologação física.
         /// </summary>
         [HttpGet("profiles")]
         public ActionResult<TransportNegotiationResult> GetProfiles(
             [FromQuery] StreamQualityProfile profile = StreamQualityProfile.Balanced,
-            [FromQuery] bool preferWebRtc = false)
+            [FromQuery] bool preferWebRtc = false,
+            [FromQuery] bool preferH264 = true)
         {
-            return Ok(StreamProfileCatalog.Negotiate(profile, clientRequestsWebRtc: preferWebRtc));
+            return Ok(StreamProfileCatalog.Negotiate(
+                profile,
+                clientRequestsWebRtc: preferWebRtc,
+                clientSupportsH264: preferH264,
+                hostH264Available: _screenStreamService.IsH264Available));
         }
 
         /// <summary>
@@ -117,6 +123,49 @@ namespace Command.Controllers
             catch (ScreenStreamBusyException ex)
             {
                 return Conflict(new { code = "STREAM_BUSY", message = ex.Message });
+            }
+            catch (OperationCanceledException)
+            {
+                return new EmptyResult();
+            }
+        }
+
+        /// <summary>
+        /// Transmissão em tempo real da tela do PC em H.264 Annex-B (frames length-prefixed)
+        /// via WebSocket autenticado, compartilhando o bloqueio de cliente único com MJPEG.
+        /// </summary>
+        [HttpGet("h264")]
+        public async Task<IActionResult> StreamH264(
+            [FromQuery] int fps = 30,
+            [FromQuery] int bitrateKbps = 4500,
+            [FromQuery] int maxShortSide = 720,
+            [FromQuery] string? displayId = null)
+        {
+            if (!_screenStreamService.IsH264Available)
+            {
+                return StatusCode(503, new { code = "H264_ENCODER_UNAVAILABLE", message = "Codificador H.264 indisponível neste host." });
+            }
+
+            if (_screenStreamService.IsStreamingActive)
+            {
+                return Conflict(new { code = "STREAM_BUSY", message = "STREAM_BUSY: Outro cliente já está conectado ao streaming de tela." });
+            }
+
+            if (!HttpContext.WebSockets.IsWebSocketRequest)
+            {
+                return BadRequest(new { code = "WEBSOCKET_REQUIRED", message = "Conexão WebSocket obrigatória para streaming H.264." });
+            }
+
+            using var webSocket = await HttpContext.WebSockets.AcceptWebSocketAsync();
+            try
+            {
+                var options = new H264StreamOptions(fps, bitrateKbps, maxShortSide, displayId);
+                await _screenStreamService.StreamH264ToWebSocketAsync(webSocket, options, HttpContext.RequestAborted);
+                return new EmptyResult();
+            }
+            catch (ScreenStreamBusyException)
+            {
+                return new EmptyResult();
             }
             catch (OperationCanceledException)
             {

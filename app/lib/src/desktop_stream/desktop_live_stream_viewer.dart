@@ -37,13 +37,16 @@ class DesktopLiveStreamViewer extends StatelessWidget {
       selectedDisplayId ?? state.displayId;
 
   void _handleSelectDisplay(DisplayInfo display) {
+    final wasH264 = controller.isH264Active;
     controller.setDisplayId(display.id);
     onSelectDisplay?.call(display);
-    if (controller.isPlaying) {
+    if (controller.isPlaying && !wasH264) {
       unawaited(
         controller.start(
           baseUrl: baseUrl,
           apiKey: apiKey,
+          bearerToken: client?.bearerToken,
+          certificatePin: client?.certificatePin,
           displayId: display.id,
         ),
       );
@@ -51,9 +54,15 @@ class DesktopLiveStreamViewer extends StatelessWidget {
   }
 
   void _handleSelectPreset(StreamQualityPreset preset) {
+    final wasH264 = controller.isH264Active;
     controller.setPreset(preset);
-    if (controller.isPlaying) {
-      controller.start(baseUrl: baseUrl, apiKey: apiKey);
+    if (controller.isPlaying && !wasH264) {
+      controller.start(
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+        bearerToken: client?.bearerToken,
+        certificatePin: client?.certificatePin,
+      );
     }
   }
 
@@ -132,6 +141,7 @@ class DesktopLiveStreamViewer extends StatelessWidget {
               controller: controller,
               baseUrl: baseUrl,
               apiKey: apiKey,
+              client: client,
             ),
           ],
         ),
@@ -554,11 +564,13 @@ class _LiveStreamCardActionBar extends StatelessWidget {
     required this.controller,
     required this.baseUrl,
     required this.apiKey,
+    this.client,
   });
 
   final DesktopStreamController controller;
   final String baseUrl;
   final String? apiKey;
+  final CommandClient? client;
 
   @override
   Widget build(BuildContext context) {
@@ -598,7 +610,12 @@ class _LiveStreamCardActionBar extends StatelessWidget {
               if (controller.isPlaying) {
                 controller.stop();
               } else {
-                controller.start(baseUrl: baseUrl, apiKey: apiKey);
+                controller.start(
+                  baseUrl: baseUrl,
+                  apiKey: apiKey,
+                  bearerToken: client?.bearerToken,
+                  certificatePin: client?.certificatePin,
+                );
               }
             },
           ),

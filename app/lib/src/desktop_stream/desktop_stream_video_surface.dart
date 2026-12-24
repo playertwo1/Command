@@ -22,6 +22,64 @@ class DesktopStreamVideoSurface extends StatelessWidget {
       child: ValueListenableBuilder<DesktopStreamFrame>(
         valueListenable: controller.frameListenable,
         builder: (context, frame, _) {
+          final textureId = frame.textureId;
+          if (textureId != null) {
+            final width = (frame.videoWidth ?? 1280).toDouble();
+            final height = (frame.videoHeight ?? 720).toDouble();
+            final textureChild = Semantics(
+              image: true,
+              label: semanticLabel,
+              child: FittedBox(
+                fit: BoxFit.contain,
+                child: SizedBox(
+                  width: width,
+                  height: height,
+                  child: Texture(textureId: textureId),
+                ),
+              ),
+            );
+            final sizedTexture = expand
+                ? SizedBox.expand(child: textureChild)
+                : textureChild;
+            final sessionMessage = frame.sessionStateMessage;
+            if (sessionMessage != null && sessionMessage.isNotEmpty) {
+              final colors = CommandColors.of(context);
+              return Stack(
+                fit: expand ? StackFit.expand : StackFit.passthrough,
+                alignment: Alignment.center,
+                children: [
+                  sizedTexture,
+                  Container(
+                    color: colors.scrim,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.lock_outline,
+                          color: colors.onScrim,
+                          size: 28,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          sessionMessage,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: colors.onScrim,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+            return sizedTexture;
+          }
+
           final preview = frame.previewImage;
           if (preview != null) {
             WidgetsBinding.instance.addPostFrameCallback((_) {

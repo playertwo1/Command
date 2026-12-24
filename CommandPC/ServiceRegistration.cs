@@ -39,6 +39,7 @@ namespace Command
             services.AddHostedSingleton<InstalledAppInventoryRefreshWorker>();
             services.AddSingleton<IDesktopCaptureProvider, WindowsDesktopCaptureProvider>();
             services.AddSingleton<IScreenshotService, ScreenshotService>();
+            services.AddSingleton<Command.Services.Video.IH264VideoStreamPipeline, Command.Services.Video.H264VideoStreamPipeline>();
             services.AddSingleton<IScreenStreamService, ScreenStreamService>();
             services.AddSingleton<IAudioStreamService, AudioStreamService>();
             services.AddSingleton<IDestinationFolderStore>(DestinationFolderStore.Shared);
