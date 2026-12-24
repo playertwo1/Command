@@ -35,7 +35,7 @@ class _ControllableDeckClient extends CommandClient {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> getActionSchema() async => const [];
+  Future<List<ActionSchema>> getActionSchema() async => const [];
 
   @override
   Future<void> saveLayout(int rows, int columns) async {}

@@ -182,10 +182,7 @@ void main() {
       expect(rebuiltTypes[RefreshIndicator], isNull);
       expect(rebuiltTypes[ListView], isNull);
       expect(rebuiltTypes[PcDashboardCard], isNull);
-      expect(
-        rebuiltKeys[const ValueKey('pc_details_entry_card')],
-        isNull,
-      );
+      expect(rebuiltKeys[const ValueKey('pc_details_entry_card')], isNull);
     },
   );
 
@@ -387,11 +384,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: PcDetailPage(
-            signalRService: signalR,
-          ),
-        ),
+        MaterialApp(home: PcDetailPage(signalRService: signalR)),
       );
       await tester.pumpAndSettle();
 

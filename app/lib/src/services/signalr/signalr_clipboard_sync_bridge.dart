@@ -42,7 +42,9 @@ class ClipboardUpdatePayload {
     final kind = rawKind.isEmpty ? 'text' : rawKind;
     final text = (json['text'] ?? json['Text'] ?? '').toString();
     final utf8Bytes = utf8.encode(text);
-    final rawByteLength = parseJsonInt(json['byteLength'] ?? json['ByteLength']);
+    final rawByteLength = parseJsonInt(
+      json['byteLength'] ?? json['ByteLength'],
+    );
     final rawHash = (json['contentHash'] ?? json['ContentHash'] ?? '')
         .toString()
         .trim()
@@ -65,7 +67,9 @@ class ClipboardUpdatePayload {
       contentHash: contentHash,
       timestampUtc: timestampUtc,
       kind: kind,
-      entryId: (rawEntryId != null && rawEntryId.isNotEmpty) ? rawEntryId : null,
+      entryId: (rawEntryId != null && rawEntryId.isNotEmpty)
+          ? rawEntryId
+          : null,
       mimeType: (rawMime != null && rawMime.isNotEmpty) ? rawMime : null,
       width: rawWidth is num ? rawWidth.toInt() : null,
       height: rawHeight is num ? rawHeight.toInt() : null,
@@ -78,8 +82,7 @@ class ClipboardUpdatePayload {
 /// payload validation, deduplication, and clipboard writes (text and two-phase REST images).
 class SignalRClipboardSyncBridge {
   /// Chave de persistência do toggle opt-in de sincronização automática PC -> celular.
-  static const String autoClipboardSyncPrefsKey =
-      'clipboard_auto_sync_enabled';
+  static const String autoClipboardSyncPrefsKey = 'clipboard_auto_sync_enabled';
 
   SignalRClipboardSyncBridge({
     required Signal<bool> autoClipboardSyncEnabled,
@@ -110,7 +113,7 @@ class SignalRClipboardSyncBridge {
 
   /// Baixador de imagem (REST) injetável para testes unitários.
   Future<Uint8List?> Function(ClipboardUpdatePayload payload)?
-      clipboardImageDownloader;
+  clipboardImageDownloader;
 
   /// Escritor de imagem na área de transferência (Android FileProvider) injetável para testes unitários.
   Future<bool> Function(Uint8List bytes, String mimeType)? clipboardImageWriter;
@@ -160,7 +163,9 @@ class SignalRClipboardSyncBridge {
     }
   }
 
-  Future<Uint8List?> _defaultDownloadImage(ClipboardUpdatePayload payload) async {
+  Future<Uint8List?> _defaultDownloadImage(
+    ClipboardUpdatePayload payload,
+  ) async {
     CommandClient? client;
     try {
       client = Injector.get<CommandClient>();
@@ -168,7 +173,9 @@ class SignalRClipboardSyncBridge {
       return null;
     }
     if (payload.entryId != null && payload.entryId!.isNotEmpty) {
-      final historyBytes = await client.getClipboardHistoryImage(payload.entryId!);
+      final historyBytes = await client.getClipboardHistoryImage(
+        payload.entryId!,
+      );
       if (historyBytes != null && historyBytes.isNotEmpty) {
         return historyBytes;
       }
@@ -178,11 +185,13 @@ class SignalRClipboardSyncBridge {
   }
 
   Future<bool> _handleImageUpdate(ClipboardUpdatePayload payload) async {
-    if (payload.byteLength <= 0 || payload.byteLength > kMaxClipboardImageBytes) {
+    if (payload.byteLength <= 0 ||
+        payload.byteLength > kMaxClipboardImageBytes) {
       return false;
     }
-    final mimeType =
-        normalizeAllowedClipboardImageMimeType(payload.mimeType ?? 'image/png');
+    final mimeType = normalizeAllowedClipboardImageMimeType(
+      payload.mimeType ?? 'image/png',
+    );
     if (mimeType == null) {
       return false;
     }
@@ -204,9 +213,12 @@ class SignalRClipboardSyncBridge {
       return false;
     }
 
-    final writer = clipboardImageWriter ??
-        (b, mime) =>
-            ClipboardMediaChannel.instance.writeClipboardImage(b, mimeType: mime);
+    final writer =
+        clipboardImageWriter ??
+        (b, mime) => ClipboardMediaChannel.instance.writeClipboardImage(
+          b,
+          mimeType: mime,
+        );
     final written = await writer(bytes, mimeType);
     if (!written) {
       return false;

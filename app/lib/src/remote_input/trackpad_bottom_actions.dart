@@ -169,9 +169,7 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
         minimumSize: const Size(0, 44),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         side: BorderSide(color: cmd.border),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
       ),
       onPressed: widget.onRightClick,
@@ -234,10 +232,7 @@ class _TrackpadBottomActionsState extends State<TrackpadBottomActions> {
       tooltip: widget.isDragLocked
           ? tr('Soltar arraste')
           : tr('Travar arraste'),
-      icon: Icon(
-        widget.isDragLocked ? Icons.lock : Icons.lock_open,
-        size: 20,
-      ),
+      icon: Icon(widget.isDragLocked ? Icons.lock : Icons.lock_open, size: 20),
       onPressed: widget.directTouchMode ? null : widget.onToggleDragLock,
     );
   }

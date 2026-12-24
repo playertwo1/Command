@@ -467,7 +467,9 @@ namespace Command.Tests
                 allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
                 for (int i = 0; i < iterations; i++)
                 {
+#pragma warning disable xUnit1031 // Dedicated LongRunning thread intentionally blocks for per-thread GC allocation measurement
                     using var result = streaming.CaptureStreamFrameAsync(1.0, 70, 720, null).GetAwaiter().GetResult();
+#pragma warning restore xUnit1031
                     Assert.Equal(DesktopSessionState.Ready, result.SessionState);
                     Assert.Equal(4, result.FrameBytes.Length);
                 }

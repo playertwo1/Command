@@ -68,8 +68,8 @@ class DeckProfile {
     this.isFolder = false,
     this.buttons = const [],
     this.autoSwitchApps,
-  })  : gap = gap.clamp(4, 24).toInt(),
-        margin = margin.clamp(0, 32).toInt();
+  }) : gap = gap.clamp(4, 24).toInt(),
+       margin = margin.clamp(0, 32).toInt();
 
   /// Cópia com campos trocados, preservando os demais.
   DeckProfile copyWith({
@@ -86,26 +86,25 @@ class DeckProfile {
     bool? isFolder,
     List<DeckButton>? buttons,
     List<String>? autoSwitchApps,
-  }) =>
-      DeckProfile(
-        id: id,
-        revision: revision,
-        name: name ?? this.name,
-        rows: rows ?? this.rows,
-        columns: columns ?? this.columns,
-        useCustomGrid: useCustomGrid ?? this.useCustomGrid,
-        backgroundColor: backgroundColor ?? this.backgroundColor,
-        backgroundColorEnd: backgroundColorEnd ?? this.backgroundColorEnd,
-        backgroundImageBase64: clearBackgroundImage
-            ? null
-            : backgroundImageBase64 ?? this.backgroundImageBase64,
-        gap: gap ?? this.gap,
-        margin: margin ?? this.margin,
-        isDefault: isDefault,
-        isFolder: isFolder ?? this.isFolder,
-        buttons: buttons ?? this.buttons,
-        autoSwitchApps: autoSwitchApps ?? this.autoSwitchApps,
-      );
+  }) => DeckProfile(
+    id: id,
+    revision: revision,
+    name: name ?? this.name,
+    rows: rows ?? this.rows,
+    columns: columns ?? this.columns,
+    useCustomGrid: useCustomGrid ?? this.useCustomGrid,
+    backgroundColor: backgroundColor ?? this.backgroundColor,
+    backgroundColorEnd: backgroundColorEnd ?? this.backgroundColorEnd,
+    backgroundImageBase64: clearBackgroundImage
+        ? null
+        : backgroundImageBase64 ?? this.backgroundImageBase64,
+    gap: gap ?? this.gap,
+    margin: margin ?? this.margin,
+    isDefault: isDefault,
+    isFolder: isFolder ?? this.isFolder,
+    buttons: buttons ?? this.buttons,
+    autoSwitchApps: autoSwitchApps ?? this.autoSwitchApps,
+  );
 
   factory DeckProfile.fromJson(Map<String, dynamic> json) =>
       _$DeckProfileFromJson(json);

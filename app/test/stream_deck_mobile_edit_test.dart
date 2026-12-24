@@ -29,12 +29,13 @@ class _DeckClient extends CommandClient {
   Future<List<DeckProfile>> getProfiles() async =>
       onGetProfiles != null ? await onGetProfiles!() : [profile];
 
-  List<Map<String, dynamic>> schema = [];
+  List<ActionSchema> schema = [];
   DeckProfile? saved;
-  final List<({String profileId, String buttonId, String gesture})> presses = [];
+  final List<({String profileId, String buttonId, String gesture})> presses =
+      [];
 
   @override
-  Future<List<Map<String, dynamic>>> getActionSchema() async => schema;
+  Future<List<ActionSchema>> getActionSchema() async => schema;
 
   @override
   Future<void> pressButton(
@@ -47,10 +48,9 @@ class _DeckClient extends CommandClient {
   }
 
   @override
-  Future<dynamic> getJson(String path) async => path == '/api/installed-apps'
-      ? [
-          {'value': 'installed:fake', 'label': 'Editor Fictício — Win32'},
-        ]
+  Future<List<FieldOption>> getActionOptions(String optionsSource) async =>
+      optionsSource == '/api/installed-apps'
+      ? const [FieldOption('installed:fake', 'Editor Fictício — Win32')]
       : const [];
 
   @override
@@ -139,20 +139,20 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     SharedPreferences.setMockInitialValues({});
     final client = _DeckClient()
-      ..schema = [
-        {
-          'type': 'catalog_app',
-          'title': 'Abrir app',
-          'category': 'Sistema',
-          'fields': [
-            {
-              'key': 'appId',
-              'label': 'Aplicativo',
-              'kind': 'select',
-              'optionsSource': '/api/installed-apps',
-            },
+      ..schema = const [
+        ActionSchema(
+          type: 'catalog_app',
+          title: 'Abrir app',
+          category: 'Sistema',
+          fields: [
+            ActionField(
+              key: 'appId',
+              label: 'Aplicativo',
+              kind: 'select',
+              optionsSource: '/api/installed-apps',
+            ),
           ],
-        },
+        ),
       ];
     GetIt.I.registerSingleton<CommandClient>(client);
     GetIt.I.registerSingleton<SignalRService>(SignalRService());
@@ -289,10 +289,12 @@ void main() {
       // 1) Shift+Enter on focused tile runs doubleTapAction.
       final doubleFocus = Focus.of(
         tester.element(
-          find.descendant(
-            of: doubleSurface,
-            matching: find.byType(GestureDetector),
-          ).first,
+          find
+              .descendant(
+                of: doubleSurface,
+                matching: find.byType(GestureDetector),
+              )
+              .first,
         ),
       );
       doubleFocus.requestFocus();
@@ -328,7 +330,9 @@ void main() {
       // 3) Single-pointer context menu via long press exposes doubleTapAction item.
       await tester.longPress(find.text('Mídia'));
       await tester.pumpAndSettle();
-      final menuItem = find.byKey(const ValueKey('button_menu_double_tap_action'));
+      final menuItem = find.byKey(
+        const ValueKey('button_menu_double_tap_action'),
+      );
       expect(menuItem, findsOneWidget);
       await tester.tap(menuItem);
       await tester.pumpAndSettle();
@@ -400,14 +404,20 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       var returnEmpty = true;
       final client = _DeckClient()
-        ..onGetProfiles = () async => returnEmpty ? const [] : [DeckProfile(
-              id: 'deck',
-              revision: 'initial',
-              rows: 2,
-              columns: 2,
-              useCustomGrid: true,
-              buttons: [DeckButton(id: 'x', row: 0, column: 0, label: 'Recuperado')],
-            )];
+        ..onGetProfiles = () async => returnEmpty
+            ? const []
+            : [
+                DeckProfile(
+                  id: 'deck',
+                  revision: 'initial',
+                  rows: 2,
+                  columns: 2,
+                  useCustomGrid: true,
+                  buttons: [
+                    DeckButton(id: 'x', row: 0, column: 0, label: 'Recuperado'),
+                  ],
+                ),
+              ];
       GetIt.I.registerSingleton<CommandClient>(client);
       GetIt.I.registerSingleton<SignalRService>(SignalRService());
       addTearDown(GetIt.I.reset);
@@ -470,7 +480,8 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           routes: {
-            '/config': (_) => const Scaffold(body: Text('Tela de Configurações')),
+            '/config': (_) =>
+                const Scaffold(body: Text('Tela de Configurações')),
           },
           home: StatefulBuilder(
             builder: (context, setState) => StreamDeckPage(

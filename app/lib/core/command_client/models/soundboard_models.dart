@@ -3,16 +3,10 @@ class SoundDevice {
   final String id;
   final String name;
 
-  const SoundDevice({
-    required this.id,
-    required this.name,
-  });
+  const SoundDevice({required this.id, required this.name});
 
   factory SoundDevice.fromJson(Map<String, dynamic> json) {
-    return SoundDevice(
-      id: '${json['id']}',
-      name: '${json['name'] ?? ''}',
-    );
+    return SoundDevice(id: '${json['id']}', name: '${json['name'] ?? ''}');
   }
 
   Map<String, String> toStringMap() => {'id': id, 'name': name};

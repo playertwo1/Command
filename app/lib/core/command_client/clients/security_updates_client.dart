@@ -14,8 +14,11 @@ class SecurityUpdatesClient {
     final data = response.data;
     if (data is List) {
       return data
-          .map((e) => DevicePermissionModel.fromJson(
-              Map<String, dynamic>.from(e as Map)))
+          .map(
+            (e) => DevicePermissionModel.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
           .toList();
     }
     return [];
@@ -23,13 +26,16 @@ class SecurityUpdatesClient {
 
   /// Define a role RBAC de um dispositivo (ex: admin, operator, viewer) (Onda P0).
   Future<DevicePermissionModel> setDeviceRole(
-      String deviceId, String role) async {
+    String deviceId,
+    String role,
+  ) async {
     final response = await _transport.dio.post(
       '/api/v1/security/devices/role',
       data: {'deviceId': deviceId, 'role': role},
     );
     return DevicePermissionModel.fromJson(
-        Map<String, dynamic>.from(response.data as Map));
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
   /// Lista todos os dispositivos pareados na Bridge (metadados, papel e sessão ativa).
@@ -38,8 +44,10 @@ class SecurityUpdatesClient {
     final data = response.data;
     if (data is List) {
       return data
-          .map((e) => PairedDeviceModel.fromJson(
-              Map<String, dynamic>.from(e as Map)))
+          .map(
+            (e) =>
+                PairedDeviceModel.fromJson(Map<String, dynamic>.from(e as Map)),
+          )
           .toList();
     }
     return [];
@@ -53,8 +61,9 @@ class SecurityUpdatesClient {
   }
 
   /// Obtém o log de auditoria de segurança (Onda P0).
-  Future<List<SecurityAuditEntryModel>> getSecurityAudit(
-      {int limit = 100}) async {
+  Future<List<SecurityAuditEntryModel>> getSecurityAudit({
+    int limit = 100,
+  }) async {
     final response = await _transport.dio.get(
       '/api/v1/security/audit',
       queryParameters: {'limit': limit},
@@ -62,8 +71,11 @@ class SecurityUpdatesClient {
     final data = response.data;
     if (data is List) {
       return data
-          .map((e) => SecurityAuditEntryModel.fromJson(
-              Map<String, dynamic>.from(e as Map)))
+          .map(
+            (e) => SecurityAuditEntryModel.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
           .toList();
     }
     return [];
@@ -71,13 +83,15 @@ class SecurityUpdatesClient {
 
   /// Exporta backup criptografado com chave derivada por PBKDF2/Argon2 e AES-GCM (Onda P1).
   Future<EncryptedBackupEnvelopeModel> exportEncryptedBackup(
-      String passphrase) async {
+    String passphrase,
+  ) async {
     final response = await _transport.dio.post(
       '/api/v1/backup/encrypted/export',
       data: {'passphrase': passphrase},
     );
     return EncryptedBackupEnvelopeModel.fromJson(
-        Map<String, dynamic>.from(response.data as Map));
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
   /// Restaura dados a partir de um envelope criptografado validado (Onda P1).
@@ -96,12 +110,14 @@ class SecurityUpdatesClient {
         },
       );
       return EncryptedBackupRestoreResultModel.fromJson(
-          Map<String, dynamic>.from(response.data as Map));
+        Map<String, dynamic>.from(response.data as Map),
+      );
     } on DioException catch (e) {
       final data = e.response?.data;
       if (e.response?.statusCode == 403 && data is Map) {
         return EncryptedBackupRestoreResultModel.fromJson(
-            Map<String, dynamic>.from(data));
+          Map<String, dynamic>.from(data),
+        );
       }
       rethrow;
     }
@@ -114,10 +130,7 @@ class SecurityUpdatesClient {
   ) async {
     final response = await _transport.dio.post(
       '/api/v1/backup/encrypted/preview',
-      data: {
-        'passphrase': passphrase,
-        'envelope': envelope.toJson(),
-      },
+      data: {'passphrase': passphrase, 'envelope': envelope.toJson()},
     );
     return BackupRestorePreviewModel.fromJson(
       Map<String, dynamic>.from(response.data as Map),
@@ -245,13 +258,25 @@ class SecurityUpdatesClient {
   Future<UpdateStatusModel> getUpdateStatus() async {
     final response = await _transport.dio.get('/api/v1/system/update/status');
     return UpdateStatusModel.fromJson(
-        Map<String, dynamic>.from(response.data as Map));
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  /// Consulta se a execução de scripts está habilitada na política de segurança do PC.
+  Future<bool> getScriptsPolicy() async {
+    final response = await _transport.dio.get('/api/v1/security/scripts');
+    final data = response.data;
+    if (data is Map && data['enabled'] is bool) {
+      return data['enabled'] as bool;
+    }
+    return false;
   }
 
   /// Obtém métricas de estabilidade e integridade da bridge (Onda P2).
   Future<SystemStabilityModel> getSystemStability() async {
     final response = await _transport.dio.get('/api/v1/system/stability');
     return SystemStabilityModel.fromJson(
-        Map<String, dynamic>.from(response.data as Map));
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 }

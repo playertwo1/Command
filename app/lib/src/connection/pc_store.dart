@@ -47,8 +47,7 @@ class SavedPc {
   String get effectiveControlPort =>
       isUsbLoopback ? Constants.defaultUsbControlPort : controlPort;
   String get controlBaseUrl => 'https://$ip:$effectiveControlPort';
-  String get baseUrl =>
-      hasPinnedControl ? controlBaseUrl : 'http://$ip:$port';
+  String get baseUrl => hasPinnedControl ? controlBaseUrl : 'http://$ip:$port';
   bool get hasWakeOnLan => wolConfig != null && wolConfig!.isConfigured;
 
   SavedPc copyWith({
@@ -105,12 +104,14 @@ class SavedPc {
     final ip = '${j['ip']}'.trim();
     final rawLanIp = (j['lanIp'] as String?)?.trim();
     final rawTailscaleIp = (j['tailscaleIp'] as String?)?.trim();
-    String? lanIp = (rawLanIp != null &&
+    String? lanIp =
+        (rawLanIp != null &&
             rawLanIp.isNotEmpty &&
             !ReconnectionFallbackService.isLoopbackIp(rawLanIp))
         ? rawLanIp
         : null;
-    String? tailscaleIp = (rawTailscaleIp != null &&
+    String? tailscaleIp =
+        (rawTailscaleIp != null &&
             rawTailscaleIp.isNotEmpty &&
             !ReconnectionFallbackService.isLoopbackIp(rawTailscaleIp))
         ? rawTailscaleIp
@@ -169,7 +170,9 @@ class PcStore {
       // Versões antigas guardavam um PC só, direto nas chaves de conexão.
       final ip = prefs.getString(Constants.ipAddrKey);
       if (ip != null && ip.isNotEmpty) {
-        final cleanIp = ip.contains(':') ? ip.substring(0, ip.indexOf(':')) : ip;
+        final cleanIp = ip.contains(':')
+            ? ip.substring(0, ip.indexOf(':'))
+            : ip;
         final isTs = ReconnectionFallbackService.isTailscaleIp(cleanIp);
         final pc = SavedPc(
           id: _newId(),
@@ -196,9 +199,7 @@ class PcStore {
         (list.isNotEmpty ? list.first.id : null);
     return [
       for (final pc in list)
-        pc.copyWith(
-          controlCredential: await _readCredentialSafe(pc.id),
-        ),
+        pc.copyWith(controlCredential: await _readCredentialSafe(pc.id)),
     ];
   }
 
@@ -233,11 +234,13 @@ class PcStore {
     final isTailscale = ReconnectionFallbackService.isTailscaleIp(normalizedIp);
     final explicitLan = _normalizeOptionalIp(lanIp);
     final explicitTailscale = _normalizeOptionalIp(tailscaleIp);
-    final resolvedLanIp = (explicitLan != null &&
+    final resolvedLanIp =
+        (explicitLan != null &&
             !ReconnectionFallbackService.isTailscaleIp(explicitLan))
         ? explicitLan
         : (isTailscale ? null : normalizedIp);
-    final resolvedTailscaleIp = (explicitTailscale != null &&
+    final resolvedTailscaleIp =
+        (explicitTailscale != null &&
             ReconnectionFallbackService.isTailscaleIp(explicitTailscale))
         ? explicitTailscale
         : (isTailscale ? normalizedIp : null);
@@ -402,7 +405,8 @@ class PcStore {
 
     // Validação estrita: exige correspondência criptográfica da identidade
     if (targetPc.controlCertificatePin == null ||
-        targetPc.controlCertificatePin!.toLowerCase() != certPin.toLowerCase()) {
+        targetPc.controlCertificatePin!.toLowerCase() !=
+            certPin.toLowerCase()) {
       return false;
     }
 
@@ -413,19 +417,21 @@ class PcStore {
     if (isLoopback) {
       // Ponte USB em loopback nunca sobrescreve lanIp nem tailscaleIp.
       // Preserva também o IP sem fio anterior se o slot correspondente ainda estiver vazio.
-      final existingLan = (targetPc.lanIp != null &&
+      final existingLan =
+          (targetPc.lanIp != null &&
               !ReconnectionFallbackService.isLoopbackIp(targetPc.lanIp!))
           ? targetPc.lanIp
           : (!ReconnectionFallbackService.isTailscaleIp(targetPc.ip) &&
-                  !ReconnectionFallbackService.isLoopbackIp(targetPc.ip))
-              ? targetPc.ip
-              : null;
-      final existingTs = (targetPc.tailscaleIp != null &&
+                !ReconnectionFallbackService.isLoopbackIp(targetPc.ip))
+          ? targetPc.ip
+          : null;
+      final existingTs =
+          (targetPc.tailscaleIp != null &&
               ReconnectionFallbackService.isTailscaleIp(targetPc.tailscaleIp!))
           ? targetPc.tailscaleIp
           : ReconnectionFallbackService.isTailscaleIp(targetPc.ip)
-              ? targetPc.ip
-              : null;
+          ? targetPc.ip
+          : null;
       nextLanIp = existingLan;
       nextTailscaleIp = existingTs;
     } else {
@@ -466,12 +472,14 @@ class PcStore {
   }) async {
     final cleanLan = _normalizeOptionalIp(lanIp);
     final cleanTailscale = _normalizeOptionalIp(tailscaleIp);
-    final validLan = cleanLan != null &&
+    final validLan =
+        cleanLan != null &&
             !ReconnectionFallbackService.isTailscaleIp(cleanLan) &&
             !ReconnectionFallbackService.isLoopbackIp(cleanLan)
         ? cleanLan
         : null;
-    final validTailscale = cleanTailscale != null &&
+    final validTailscale =
+        cleanTailscale != null &&
             ReconnectionFallbackService.isTailscaleIp(cleanTailscale)
         ? cleanTailscale
         : null;
@@ -491,7 +499,8 @@ class PcStore {
 
     final nextLanIp = validLan ?? targetPc.lanIp;
     final nextTailscaleIp = validTailscale ?? targetPc.tailscaleIp;
-    if (nextLanIp == targetPc.lanIp && nextTailscaleIp == targetPc.tailscaleIp) {
+    if (nextLanIp == targetPc.lanIp &&
+        nextTailscaleIp == targetPc.tailscaleIp) {
       return true;
     }
 
@@ -563,8 +572,9 @@ class PcStore {
       return false;
     }
 
-    final activeWasTailscale =
-        ReconnectionFallbackService.isTailscaleIp(targetPc.ip);
+    final activeWasTailscale = ReconnectionFallbackService.isTailscaleIp(
+      targetPc.ip,
+    );
     final nextIp = activeWasTailscale
         ? (nextTailscaleIp ?? nextLanIp!)
         : (nextLanIp ?? nextTailscaleIp!);

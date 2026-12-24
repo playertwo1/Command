@@ -2,10 +2,7 @@ import 'package:command/core/core.dart';
 import 'package:command/src/remote_input/keyboard_input_queue.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum KeyboardInputMode {
-  live,
-  compose,
-}
+enum KeyboardInputMode { live, compose }
 
 class _ShortcutItem {
   final String key;
@@ -19,7 +16,11 @@ const List<String> trackpadModifierOrder = ['Ctrl', 'Alt', 'Shift', 'Win'];
 String buildTrackpadKeyCombo(String key, Set<String> activeModifiers) {
   if (activeModifiers.isEmpty) return key;
 
-  final parts = key.split('+').map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+  final parts = key
+      .split('+')
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty)
+      .toList();
   if (parts.isEmpty) return key;
 
   final baseKey = parts.last;
@@ -72,11 +73,11 @@ class TrackpadKeyboardController extends ChangeNotifier {
     required void Function(String text) onEnqueueText,
     required bool Function(String text) onSendComposeText,
     required VoidCallback onResetQueue,
-  })  : _isInputBlocked = isInputBlocked,
-        _onSendKey = onSendKey,
-        _onEnqueueText = onEnqueueText,
-        _onSendComposeText = onSendComposeText,
-        _onResetQueue = onResetQueue {
+  }) : _isInputBlocked = isInputBlocked,
+       _onSendKey = onSendKey,
+       _onEnqueueText = onEnqueueText,
+       _onSendComposeText = onSendComposeText,
+       _onResetQueue = onResetQueue {
     liveTextController.addListener(_ensureLiveCursorAfterSentinel);
   }
 
@@ -378,17 +379,18 @@ class TrackpadKeyboardPanel extends StatelessWidget {
           ),
         ),
         if (wrapShortcuts)
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: chips,
-          )
+          Wrap(spacing: 6, runSpacing: 6, children: chips)
         else
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: chips
-                  .map((chip) => Padding(padding: const EdgeInsets.only(right: 6), child: chip))
+                  .map(
+                    (chip) => Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: chip,
+                    ),
+                  )
                   .toList(),
             ),
           ),
@@ -409,9 +411,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
         backgroundColor: cmd.elevated,
         side: BorderSide(color: cmd.border),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         label: Text(
           item.label,
           style: TextStyle(
@@ -453,12 +453,8 @@ class TrackpadKeyboardPanel extends StatelessWidget {
         selected: selected,
         backgroundColor: cmd.elevated,
         selectedColor: scheme.primary.withValues(alpha: 0.25),
-        side: BorderSide(
-          color: selected ? scheme.primary : cmd.border,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
+        side: BorderSide(color: selected ? scheme.primary : cmd.border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         label: Text(
           modifier,
           style: TextStyle(
@@ -467,7 +463,8 @@ class TrackpadKeyboardPanel extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         ),
-        onSelected: (isSelected) => controller.setModifier(modifier, isSelected),
+        onSelected: (isSelected) =>
+            controller.setModifier(modifier, isSelected),
       );
     }).toList();
 
@@ -494,7 +491,10 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                         foregroundColor: scheme.onSurface,
                         side: BorderSide(color: cmd.border),
                         backgroundColor: cmd.elevated,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
@@ -507,7 +507,10 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                       label: Text(
                         tr('Enviar área de transferência'),
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       onPressed: clipboardEnabled ? onSendClipboard : null,
                     ),
@@ -522,7 +525,10 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                         foregroundColor: scheme.onSurface,
                         side: BorderSide(color: cmd.border),
                         backgroundColor: cmd.elevated,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
@@ -535,7 +541,10 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                       label: Text(
                         tr('Trazer do PC'),
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       onPressed: clipboardEnabled ? onPullClipboard : null,
                     ),
@@ -632,7 +641,8 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                onSelected: (_) => controller.setMode(KeyboardInputMode.compose),
+                onSelected: (_) =>
+                    controller.setMode(KeyboardInputMode.compose),
               ),
             ],
           ),
@@ -667,10 +677,16 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                       size: 18,
                       color: scheme.primary,
                     ),
-                    prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
                     filled: true,
                     fillColor: cmd.elevated,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: BorderSide(color: cmd.border),
@@ -691,7 +707,8 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                       child: ValueListenableBuilder<TextEditingValue>(
                         valueListenable: controller.liveTextController,
                         builder: (context, value, _) {
-                          if (value.text != TrackpadKeyboardController.liveSentinel) {
+                          if (value.text !=
+                              TrackpadKeyboardController.liveSentinel) {
                             return const SizedBox.shrink();
                           }
                           return Padding(
@@ -699,7 +716,9 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                tr('Digite aqui — enviado em tempo real ao PC...'),
+                                tr(
+                                  'Digite aqui — enviado em tempo real ao PC...',
+                                ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -740,8 +759,14 @@ class TrackpadKeyboardPanel extends StatelessWidget {
                       hintStyle: TextStyle(color: hintColor, fontSize: 13),
                       filled: true,
                       fillColor: cmd.elevated,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      counterStyle: TextStyle(color: counterColor, fontSize: 12),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      counterStyle: TextStyle(
+                        color: counterColor,
+                        fontSize: 12,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: BorderSide(color: cmd.border),

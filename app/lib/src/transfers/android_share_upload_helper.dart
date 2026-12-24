@@ -16,9 +16,7 @@ const int androidShareUploadChunkSize = 1048576;
 /// Shows a standard [SnackBar] message if [context] is still mounted.
 void showShareErrorSnackBar(BuildContext context, String message) {
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(message)),
-  );
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
 
 /// Releases a native Android `command/share_upload` handle by [id].

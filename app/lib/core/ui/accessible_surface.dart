@@ -154,8 +154,7 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
     SingleActivator(LogicalKeyboardKey.contextMenu): _SecondaryActivateIntent(),
   };
 
-  bool get _hasHold =>
-      widget.onHoldStart != null || widget.onHoldEnd != null;
+  bool get _hasHold => widget.onHoldStart != null || widget.onHoldEnd != null;
 
   bool get _isInteractive =>
       widget.onTap != null ||
@@ -274,8 +273,9 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
   String? _resolveSemanticHint() {
     final baseHint = widget.semanticHint?.trim();
     final holdHint = _hasHold
-        ? (widget.onHoldHint ?? tr('Mantenha pressionado ou toque para alternar'))
-            .trim()
+        ? (widget.onHoldHint ??
+                  tr('Mantenha pressionado ou toque para alternar'))
+              .trim()
         : null;
     if (baseHint != null && baseHint.isNotEmpty) {
       if (holdHint != null && holdHint.isNotEmpty && holdHint != baseHint) {
@@ -322,7 +322,8 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
         return widget.child;
       }
       final tooltipText = widget.tooltip?.trim();
-      final effectiveLabel = widget.semanticLabel ??
+      final effectiveLabel =
+          widget.semanticLabel ??
           (tooltipText != null && tooltipText.isNotEmpty ? tooltipText : null);
       return Semantics(
         container: true,
@@ -386,12 +387,15 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       ),
     );
 
-    final effectiveOnTapDown =
-        (widget.onTapDown != null || _hasHold) ? _handleTapDown : null;
-    final effectiveOnTapUp =
-        (widget.onTapUp != null || _hasHold) ? _handleTapUp : null;
-    final effectiveOnTapCancel =
-        (widget.onTapCancel != null || _hasHold) ? _handleTapCancel : null;
+    final effectiveOnTapDown = (widget.onTapDown != null || _hasHold)
+        ? _handleTapDown
+        : null;
+    final effectiveOnTapUp = (widget.onTapUp != null || _hasHold)
+        ? _handleTapUp
+        : null;
+    final effectiveOnTapCancel = (widget.onTapCancel != null || _hasHold)
+        ? _handleTapCancel
+        : null;
 
     final Widget interactiveChild;
     if (widget.enableInkSplash) {
@@ -457,8 +461,9 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
         ),
         child: DecoratedBox(
           position: DecorationPosition.foreground,
-          decoration:
-              _focused ? _focusDecoration(context) : const BoxDecoration(),
+          decoration: _focused
+              ? _focusDecoration(context)
+              : const BoxDecoration(),
           child: interactiveChild,
         ),
       ),
@@ -482,14 +487,16 @@ class _AccessibleSurfaceState extends State<AccessibleSurface> {
       );
     }
 
-    final effectiveToggled =
-        _hasHold ? ((widget.toggled ?? false) || _holding) : widget.toggled;
+    final effectiveToggled = _hasHold
+        ? ((widget.toggled ?? false) || _holding)
+        : widget.toggled;
 
     return Semantics(
       container: true,
       button: widget.button,
       enabled: _isInteractive,
-      label: widget.semanticLabel ??
+      label:
+          widget.semanticLabel ??
           (tooltipText != null && tooltipText.isNotEmpty ? tooltipText : null),
       hint: _resolveSemanticHint(),
       onLongPressHint: widget.onLongPressHint,

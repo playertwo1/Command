@@ -48,7 +48,8 @@ class ClipboardClient {
       );
     } else if (statusCode == 401 || statusCode == 403) {
       throw ClipboardUnauthorizedException(
-        reason ?? 'Dispositivo não autorizado para acessar a área de transferência.',
+        reason ??
+            'Dispositivo não autorizado para acessar a área de transferência.',
       );
     }
     throw e;
@@ -75,10 +76,7 @@ class ClipboardClient {
     try {
       final response = await _transport.dio.post(
         '/api/v1/clipboard',
-        data: {
-          'text': text,
-          'openUrl': openUrl,
-        },
+        data: {'text': text, 'openUrl': openUrl},
       );
       return ClipboardWriteResult.fromJson(
         Map<String, dynamic>.from(response.data as Map),
@@ -104,8 +102,12 @@ class ClipboardClient {
             response.headers.value(Headers.contentTypeHeader),
           ) ??
           'image/png';
-      final width = int.tryParse(response.headers.value('X-Clipboard-Width') ?? '');
-      final height = int.tryParse(response.headers.value('X-Clipboard-Height') ?? '');
+      final width = int.tryParse(
+        response.headers.value('X-Clipboard-Width') ?? '',
+      );
+      final height = int.tryParse(
+        response.headers.value('X-Clipboard-Height') ?? '',
+      );
       final hash = response.headers.value('X-Clipboard-Hash');
       return ClipboardImagePayload(
         bytes: bytes,
@@ -146,9 +148,7 @@ class ClipboardClient {
         data: Stream.fromIterable([bytes]),
         options: Options(
           contentType: normalizedMime,
-          headers: {
-            Headers.contentLengthHeader: bytes.length,
-          },
+          headers: {Headers.contentLengthHeader: bytes.length},
         ),
       );
       return ClipboardImageWriteResult.fromJson(

@@ -51,8 +51,14 @@ void main() {
 
   group('extractValidWebUrl', () {
     test('accepts http and https URLs', () {
-      expect(extractValidWebUrl('https://example.com/path?a=1'), 'https://example.com/path?a=1');
-      expect(extractValidWebUrl('  http://localhost:8080/status  '), 'http://localhost:8080/status');
+      expect(
+        extractValidWebUrl('https://example.com/path?a=1'),
+        'https://example.com/path?a=1',
+      );
+      expect(
+        extractValidWebUrl('  http://localhost:8080/status  '),
+        'http://localhost:8080/status',
+      );
     });
 
     test('rejects disallowed schemes and plain text', () {
@@ -90,7 +96,11 @@ void main() {
     test('getClipboardText handles non-error empty clipboard', () async {
       final dio = Dio();
       dio.httpClientAdapter = _FakeHttpClientAdapter(
-        (_) => _jsonResponse(200, {'hasText': false, 'text': null, 'byteLength': 0}),
+        (_) => _jsonResponse(200, {
+          'hasText': false,
+          'text': null,
+          'byteLength': 0,
+        }),
       );
 
       final client = CommandClient(baseUrl: 'https://pc.local', dio: dio);
@@ -105,10 +115,7 @@ void main() {
       final adapter = _FakeHttpClientAdapter((options) {
         expect(options.method, 'POST');
         expect(options.path, '/api/v1/clipboard');
-        expect(options.data, {
-          'text': 'https://example.com',
-          'openUrl': true,
-        });
+        expect(options.data, {'text': 'https://example.com', 'openUrl': true});
         return _jsonResponse(200, {
           'success': true,
           'byteLength': 19,
@@ -118,7 +125,10 @@ void main() {
       dio.httpClientAdapter = adapter;
 
       final client = CommandClient(baseUrl: 'https://pc.local', dio: dio);
-      final res = await client.setClipboardText('https://example.com', openUrl: true);
+      final res = await client.setClipboardText(
+        'https://example.com',
+        openUrl: true,
+      );
       expect(res.success, isTrue);
       expect(res.openedUrl, isTrue);
       expect(res.byteLength, 19);
@@ -146,42 +156,68 @@ void main() {
 
   group('ShareTextSheet', () {
     late _MockCommandClient client;
-    const pc = SavedPc(id: 'pc-1', name: 'Desktop Alpha', ip: '192.168.1.10', port: '4787');
+    const pc = SavedPc(
+      id: 'pc-1',
+      name: 'Desktop Alpha',
+      ip: '192.168.1.10',
+      port: '4787',
+    );
 
     setUp(() {
       client = _MockCommandClient();
     });
 
-    testWidgets('plain text > 500 chars shows Copy to PC clipboard without Open on PC', (tester) async {
-      final longText = 'A' * 1200;
-      when(() => client.setClipboardText(longText, openUrl: false)).thenAnswer(
-        (_) async => ClipboardWriteResult(success: true, byteLength: longText.length),
-      );
+    testWidgets(
+      'plain text > 500 chars shows Copy to PC clipboard without Open on PC',
+      (tester) async {
+        final longText = 'A' * 1200;
+        when(
+          () => client.setClipboardText(longText, openUrl: false),
+        ).thenAnswer(
+          (_) async =>
+              ClipboardWriteResult(success: true, byteLength: longText.length),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ShareTextSheet(text: longText, client: client, targetPc: pc),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ShareTextSheet(
+                text: longText,
+                client: client,
+                targetPc: pc,
+              ),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Destino: Desktop Alpha'), findsOneWidget);
-      expect(find.byKey(const Key('share-text-open-on-pc')), findsNothing);
-      expect(find.byKey(const Key('share-text-copy-to-pc')), findsOneWidget);
+        expect(find.text('Destino: Desktop Alpha'), findsOneWidget);
+        expect(find.byKey(const Key('share-text-open-on-pc')), findsNothing);
+        expect(find.byKey(const Key('share-text-copy-to-pc')), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('share-text-copy-to-pc')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('share-text-copy-to-pc')));
+        await tester.pumpAndSettle();
 
-      verify(() => client.setClipboardText(longText, openUrl: false)).called(1);
-      expect(find.text('Texto copiado para a área de transferência do PC!'), findsOneWidget);
-    });
+        verify(
+          () => client.setClipboardText(longText, openUrl: false),
+        ).called(1);
+        expect(
+          find.text('Texto copiado para a área de transferência do PC!'),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('valid https URL shows Open on PC and Copy to PC clipboard', (tester) async {
+    testWidgets('valid https URL shows Open on PC and Copy to PC clipboard', (
+      tester,
+    ) async {
       const url = 'https://github.com/playertwo1/Command';
       when(() => client.setClipboardText(url, openUrl: true)).thenAnswer(
-        (_) async => const ClipboardWriteResult(success: true, byteLength: 37, openedUrl: true),
+        (_) async => const ClipboardWriteResult(
+          success: true,
+          byteLength: 37,
+          openedUrl: true,
+        ),
       );
 
       await tester.pumpWidget(
@@ -207,12 +243,16 @@ void main() {
 
       verify(() => client.setClipboardText(url, openUrl: true)).called(1);
       expect(
-        find.text('Link aberto no navegador do PC e copiado para a área de transferência!'),
+        find.text(
+          'Link aberto no navegador do PC e copiado para a área de transferência!',
+        ),
         findsOneWidget,
       );
     });
 
-    testWidgets('disables buttons when text exceeds 64 KiB UTF-8', (tester) async {
+    testWidgets('disables buttons when text exceeds 64 KiB UTF-8', (
+      tester,
+    ) async {
       final hugeText = 'x' * (kMaxClipboardUtf8Bytes + 10);
 
       await tester.pumpWidget(
@@ -243,16 +283,18 @@ void main() {
 
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.getData') {
-          return mockDeviceClipboard == null ? null : <String, dynamic>{'text': mockDeviceClipboard};
-        }
-        if (call.method == 'Clipboard.setData') {
-          final args = call.arguments as Map<dynamic, dynamic>;
-          mockDeviceClipboard = args['text'] as String?;
-          return null;
-        }
-        return null;
-      });
+            if (call.method == 'Clipboard.getData') {
+              return mockDeviceClipboard == null
+                  ? null
+                  : <String, dynamic>{'text': mockDeviceClipboard};
+            }
+            if (call.method == 'Clipboard.setData') {
+              final args = call.arguments as Map<dynamic, dynamic>;
+              mockDeviceClipboard = args['text'] as String?;
+              return null;
+            }
+            return null;
+          });
     });
 
     tearDown(() {
@@ -260,7 +302,9 @@ void main() {
           .setMockMethodCallHandler(SystemChannels.platform, null);
     });
 
-    testWidgets('ActionsPage sends and pulls clipboard text > 500 chars', (tester) async {
+    testWidgets('ActionsPage sends and pulls clipboard text > 500 chars', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -274,8 +318,11 @@ void main() {
       final longSnippet = 'Snippet ' * 100; // 800 chars > 500
       mockDeviceClipboard = longSnippet;
 
-      when(() => client.setClipboardText(longSnippet, openUrl: false)).thenAnswer(
-        (_) async => ClipboardWriteResult(success: true, byteLength: longSnippet.length),
+      when(
+        () => client.setClipboardText(longSnippet, openUrl: false),
+      ).thenAnswer(
+        (_) async =>
+            ClipboardWriteResult(success: true, byteLength: longSnippet.length),
       );
       when(() => client.getClipboardText()).thenAnswer(
         (_) async => const ClipboardPayload(
@@ -307,9 +354,13 @@ void main() {
       await tester.tap(find.byKey(const Key('home-send-clipboard-button')));
       await tester.pumpAndSettle();
 
-      verify(() => client.setClipboardText(longSnippet, openUrl: false)).called(1);
+      verify(
+        () => client.setClipboardText(longSnippet, openUrl: false),
+      ).called(1);
       expect(
-        find.text('Área de transferência enviada para o PC (${longSnippet.length} caracteres).'),
+        find.text(
+          'Área de transferência enviada para o PC (${longSnippet.length} caracteres).',
+        ),
         findsOneWidget,
       );
 
@@ -320,47 +371,56 @@ void main() {
       expect(mockDeviceClipboard, 'https://example.com/from-pc');
     });
 
-    testWidgets('ActionsPage reports non-error empty state when PC clipboard has no text', (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400);
-      tester.view.devicePixelRatio = 2.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
+    testWidgets(
+      'ActionsPage reports non-error empty state when PC clipboard has no text',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
 
-      final signalR = SignalRService();
-      signalR.connectionStatus.value = 'Connected';
+        final signalR = SignalRService();
+        signalR.connectionStatus.value = 'Connected';
 
-      when(() => client.getClipboardText()).thenAnswer(
-        (_) async => const ClipboardPayload(hasText: false, text: null, byteLength: 0),
-      );
+        when(() => client.getClipboardText()).thenAnswer(
+          (_) async =>
+              const ClipboardPayload(hasText: false, text: null, byteLength: 0),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ActionsPage(
-            isFullscreen: false,
-            onToggleFullscreen: () {},
-            signalRService: signalR,
-            client: client,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ActionsPage(
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+              signalRService: signalR,
+              client: client,
+            ),
           ),
-        ),
-      );
-      await tester.pump();
+        );
+        await tester.pump();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('home-pull-clipboard-button')),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pump();
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('home-pull-clipboard-button')),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pump();
 
-      await tester.tap(find.byKey(const Key('home-pull-clipboard-button')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('home-pull-clipboard-button')));
+        await tester.pumpAndSettle();
 
-      expect(find.text('A área de transferência do PC não contém texto.'), findsOneWidget);
-    });
+        expect(
+          find.text('A área de transferência do PC não contém texto.'),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('ActionsPage shows clear message when no PC is paired', (tester) async {
+    testWidgets('ActionsPage shows clear message when no PC is paired', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -393,60 +453,78 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.'),
+        find.text(
+          'Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.',
+        ),
         findsOneWidget,
       );
     });
 
-    testWidgets('TrackpadPage sends >500 char clipboard and pulls PC clipboard', (tester) async {
-      final longSnippet = 'Trackpad clipboard ' * 40; // 760 chars > 500
-      mockDeviceClipboard = longSnippet;
+    testWidgets(
+      'TrackpadPage sends >500 char clipboard and pulls PC clipboard',
+      (tester) async {
+        final longSnippet = 'Trackpad clipboard ' * 40; // 760 chars > 500
+        mockDeviceClipboard = longSnippet;
 
-      when(() => client.startRemoteInputSession(deviceId: any(named: 'deviceId'))).thenAnswer(
-        (_) async => const RemoteControlSessionInfo(
-          sessionId: 'sess-1',
-          deviceId: 'dev-1',
-          timeoutSeconds: 60,
-          isActive: true,
-        ),
-      );
-      when(() => client.endRemoteInputSession(deviceId: any(named: 'deviceId')))
-          .thenAnswer((_) async {});
-      when(() => client.setClipboardText(longSnippet, openUrl: false)).thenAnswer(
-        (_) async => ClipboardWriteResult(success: true, byteLength: longSnippet.length),
-      );
-      when(() => client.getClipboardText()).thenAnswer(
-        (_) async => const ClipboardPayload(
-          hasText: true,
-          text: 'Copied on Windows',
-          byteLength: 17,
-        ),
-      );
+        when(
+          () =>
+              client.startRemoteInputSession(deviceId: any(named: 'deviceId')),
+        ).thenAnswer(
+          (_) async => const RemoteControlSessionInfo(
+            sessionId: 'sess-1',
+            deviceId: 'dev-1',
+            timeoutSeconds: 60,
+            isActive: true,
+          ),
+        );
+        when(
+          () => client.endRemoteInputSession(deviceId: any(named: 'deviceId')),
+        ).thenAnswer((_) async {});
+        when(
+          () => client.setClipboardText(longSnippet, openUrl: false),
+        ).thenAnswer(
+          (_) async => ClipboardWriteResult(
+            success: true,
+            byteLength: longSnippet.length,
+          ),
+        );
+        when(() => client.getClipboardText()).thenAnswer(
+          (_) async => const ClipboardPayload(
+            hasText: true,
+            text: 'Copied on Windows',
+            byteLength: 17,
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: TrackpadPage(client: client),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          MaterialApp(home: TrackpadPage(client: client)),
+        );
+        await tester.pumpAndSettle();
 
-      // Open keyboard panel
-      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
-      await tester.pumpAndSettle();
+        // Open keyboard panel
+        await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+        await tester.pumpAndSettle();
 
-      // Send clipboard (> 500 chars)
-      await tester.tap(find.byKey(const Key('trackpad-send-clipboard-button')));
-      await tester.pumpAndSettle();
+        // Send clipboard (> 500 chars)
+        await tester.tap(
+          find.byKey(const Key('trackpad-send-clipboard-button')),
+        );
+        await tester.pumpAndSettle();
 
-      verify(() => client.setClipboardText(longSnippet, openUrl: false)).called(1);
+        verify(
+          () => client.setClipboardText(longSnippet, openUrl: false),
+        ).called(1);
 
-      // Pull PC clipboard
-      await tester.tap(find.byKey(const Key('trackpad-pull-clipboard-button')));
-      await tester.pumpAndSettle();
+        // Pull PC clipboard
+        await tester.tap(
+          find.byKey(const Key('trackpad-pull-clipboard-button')),
+        );
+        await tester.pumpAndSettle();
 
-      verify(() => client.getClipboardText()).called(1);
-      expect(mockDeviceClipboard, 'Copied on Windows');
-    });
+        verify(() => client.getClipboardText()).called(1);
+        expect(mockDeviceClipboard, 'Copied on Windows');
+      },
+    );
 
     testWidgets(
       'ActionsPage auto clipboard sync switch persists across restarts and gates ReceiveClipboardUpdate',
@@ -463,6 +541,7 @@ void main() {
           isConnectedOverride: () => true,
           invokeOverride: (method, args) async {
             invokedHubCalls.add((method, args));
+            return null;
           },
         );
         signalR.connectionStatus.value = 'Connected';
@@ -571,14 +650,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
 
-        final afterDisable = await restartedSignalR.handleReceiveClipboardUpdate([
-          {
-            'text': 'should-be-blocked-after-disable',
-            'byteLength': 31,
-            'contentHash': 'hash-2',
-            'timestampUtc': '2026-12-22T08:00:02Z',
-          },
-        ]);
+        final afterDisable = await restartedSignalR
+            .handleReceiveClipboardUpdate([
+              {
+                'text': 'should-be-blocked-after-disable',
+                'byteLength': 31,
+                'contentHash': 'hash-2',
+                'timestampUtc': '2026-12-22T08:00:02Z',
+              },
+            ]);
         expect(afterDisable, isFalse);
         expect(mockDeviceClipboard, 'https://command.dev/copied-on-pc');
 
@@ -594,322 +674,385 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('deduplicates consecutive identical hashes and rejects oversized payloads', () async {
-      final written = <String>[];
-      final signalR = SignalRService()
-        ..clipboardWriter = (text) async => written.add(text);
+    test(
+      'deduplicates consecutive identical hashes and rejects oversized payloads',
+      () async {
+        final written = <String>[];
+        final signalR = SignalRService()
+          ..clipboardWriter = (text) async => written.add(text);
 
-      await signalR.setAutoClipboardSyncEnabled(true);
+        await signalR.setAutoClipboardSyncEnabled(true);
 
-      final first = await signalR.handleReceiveClipboardUpdate([
-        {
-          'text': 'hello from PC',
-          'byteLength': 13,
-          'contentHash': 'abc123',
-          'timestampUtc': '2026-12-22T08:00:00Z',
-        },
-      ]);
-      expect(first, isTrue);
-      expect(written, ['hello from PC']);
+        final first = await signalR.handleReceiveClipboardUpdate([
+          {
+            'text': 'hello from PC',
+            'byteLength': 13,
+            'contentHash': 'abc123',
+            'timestampUtc': '2026-12-22T08:00:00Z',
+          },
+        ]);
+        expect(first, isTrue);
+        expect(written, ['hello from PC']);
 
-      // Consecutive duplicate hash is skipped
-      final duplicate = await signalR.handleReceiveClipboardUpdate([
-        {
-          'text': 'hello from PC',
-          'byteLength': 13,
-          'contentHash': 'ABC123',
-          'timestampUtc': '2026-12-22T08:00:01Z',
-        },
-      ]);
-      expect(duplicate, isFalse);
-      expect(written, ['hello from PC']);
+        // Consecutive duplicate hash is skipped
+        final duplicate = await signalR.handleReceiveClipboardUpdate([
+          {
+            'text': 'hello from PC',
+            'byteLength': 13,
+            'contentHash': 'ABC123',
+            'timestampUtc': '2026-12-22T08:00:01Z',
+          },
+        ]);
+        expect(duplicate, isFalse);
+        expect(written, ['hello from PC']);
 
-      // Oversized payload (> 64 KiB) is silently skipped
-      final oversized = await signalR.handleReceiveClipboardUpdate([
-        {
-          'text': 'x' * (kMaxClipboardUtf8Bytes + 1),
-          'byteLength': kMaxClipboardUtf8Bytes + 1,
-          'contentHash': 'oversized-hash',
-          'timestampUtc': '2026-12-22T08:00:02Z',
-        },
-      ]);
-      expect(oversized, isFalse);
-      expect(written, ['hello from PC']);
+        // Oversized payload (> 64 KiB) is silently skipped
+        final oversized = await signalR.handleReceiveClipboardUpdate([
+          {
+            'text': 'x' * (kMaxClipboardUtf8Bytes + 1),
+            'byteLength': kMaxClipboardUtf8Bytes + 1,
+            'contentHash': 'oversized-hash',
+            'timestampUtc': '2026-12-22T08:00:02Z',
+          },
+        ]);
+        expect(oversized, isFalse);
+        expect(written, ['hello from PC']);
 
-      // Different payload is applied
-      final second = await signalR.handleReceiveClipboardUpdate([
-        {
-          'text': 'second copy',
-          'byteLength': 11,
-          'contentHash': 'def456',
-          'timestampUtc': '2026-12-22T08:00:03Z',
-        },
-      ]);
-      expect(second, isTrue);
-      expect(written, ['hello from PC', 'second copy']);
-    });
+        // Different payload is applied
+        final second = await signalR.handleReceiveClipboardUpdate([
+          {
+            'text': 'second copy',
+            'byteLength': 11,
+            'contentHash': 'def456',
+            'timestampUtc': '2026-12-22T08:00:03Z',
+          },
+        ]);
+        expect(second, isTrue);
+        expect(written, ['hello from PC', 'second copy']);
+      },
+    );
 
-    test('two-phase image update downloads PNG over REST, deduplicates, and rejects invalid metadata', () async {
-      final pngBytes = Uint8List.fromList([
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-      ]);
-      final downloadedIds = <String?>[];
-      final writtenImages = <(Uint8List, String)>[];
+    test(
+      'two-phase image update downloads PNG over REST, deduplicates, and rejects invalid metadata',
+      () async {
+        final pngBytes = Uint8List.fromList([
+          0x89,
+          0x50,
+          0x4E,
+          0x47,
+          0x0D,
+          0x0A,
+          0x1A,
+          0x0A,
+          0x00,
+          0x00,
+          0x00,
+          0x0D,
+          0x49,
+          0x48,
+          0x44,
+          0x52,
+        ]);
+        final downloadedIds = <String?>[];
+        final writtenImages = <(Uint8List, String)>[];
 
-      final signalR = SignalRService()
-        ..clipboardImageDownloader = (payload) async {
-          downloadedIds.add(payload.entryId);
-          return pngBytes;
-        }
-        ..clipboardImageWriter = (bytes, mimeType) async {
-          writtenImages.add((bytes, mimeType));
-          return true;
-        };
+        final signalR = SignalRService()
+          ..clipboardImageDownloader = (payload) async {
+            downloadedIds.add(payload.entryId);
+            return pngBytes;
+          }
+          ..clipboardImageWriter = (bytes, mimeType) async {
+            writtenImages.add((bytes, mimeType));
+            return true;
+          };
 
-      await signalR.setAutoClipboardSyncEnabled(true);
+        await signalR.setAutoClipboardSyncEnabled(true);
 
-      final applied = await signalR.handleReceiveClipboardUpdate([
-        {
-          'kind': 'image',
-          'entryId': 'entry-42',
-          'mimeType': 'image/png',
-          'byteLength': pngBytes.length,
-          'width': 1,
-          'height': 1,
-          'contentHash': 'img-hash-1',
-          'timestampUtc': '2026-12-24T08:00:00Z',
-        },
-      ]);
-      expect(applied, isTrue);
-      expect(downloadedIds, ['entry-42']);
-      expect(writtenImages.length, 1);
-      expect(writtenImages.first.$2, 'image/png');
+        final applied = await signalR.handleReceiveClipboardUpdate([
+          {
+            'kind': 'image',
+            'entryId': 'entry-42',
+            'mimeType': 'image/png',
+            'byteLength': pngBytes.length,
+            'width': 1,
+            'height': 1,
+            'contentHash': 'img-hash-1',
+            'timestampUtc': '2026-12-24T08:00:00Z',
+          },
+        ]);
+        expect(applied, isTrue);
+        expect(downloadedIds, ['entry-42']);
+        expect(writtenImages.length, 1);
+        expect(writtenImages.first.$2, 'image/png');
 
-      // Duplicate image hash is skipped without downloading again
-      final duplicate = await signalR.handleReceiveClipboardUpdate([
-        {
-          'kind': 'image',
-          'entryId': 'entry-42',
-          'mimeType': 'image/png',
-          'byteLength': pngBytes.length,
-          'contentHash': 'IMG-HASH-1',
-          'timestampUtc': '2026-12-24T08:00:01Z',
-        },
-      ]);
-      expect(duplicate, isFalse);
-      expect(downloadedIds.length, 1);
+        // Duplicate image hash is skipped without downloading again
+        final duplicate = await signalR.handleReceiveClipboardUpdate([
+          {
+            'kind': 'image',
+            'entryId': 'entry-42',
+            'mimeType': 'image/png',
+            'byteLength': pngBytes.length,
+            'contentHash': 'IMG-HASH-1',
+            'timestampUtc': '2026-12-24T08:00:01Z',
+          },
+        ]);
+        expect(duplicate, isFalse);
+        expect(downloadedIds.length, 1);
 
-      // Oversized image (> 10 MiB) is skipped without downloading
-      final oversized = await signalR.handleReceiveClipboardUpdate([
-        {
-          'kind': 'image',
-          'entryId': 'entry-huge',
-          'mimeType': 'image/png',
-          'byteLength': kMaxClipboardImageBytes + 1,
-          'contentHash': 'img-hash-huge',
-          'timestampUtc': '2026-12-24T08:00:02Z',
-        },
-      ]);
-      expect(oversized, isFalse);
-      expect(downloadedIds.length, 1);
+        // Oversized image (> 10 MiB) is skipped without downloading
+        final oversized = await signalR.handleReceiveClipboardUpdate([
+          {
+            'kind': 'image',
+            'entryId': 'entry-huge',
+            'mimeType': 'image/png',
+            'byteLength': kMaxClipboardImageBytes + 1,
+            'contentHash': 'img-hash-huge',
+            'timestampUtc': '2026-12-24T08:00:02Z',
+          },
+        ]);
+        expect(oversized, isFalse);
+        expect(downloadedIds.length, 1);
 
-      // Unsupported MIME is skipped without downloading
-      final unsupported = await signalR.handleReceiveClipboardUpdate([
-        {
-          'kind': 'image',
-          'entryId': 'entry-svg',
-          'mimeType': 'image/svg+xml',
-          'byteLength': 128,
-          'contentHash': 'img-hash-svg',
-          'timestampUtc': '2026-12-24T08:00:03Z',
-        },
-      ]);
-      expect(unsupported, isFalse);
-      expect(downloadedIds.length, 1);
-    });
+        // Unsupported MIME is skipped without downloading
+        final unsupported = await signalR.handleReceiveClipboardUpdate([
+          {
+            'kind': 'image',
+            'entryId': 'entry-svg',
+            'mimeType': 'image/svg+xml',
+            'byteLength': 128,
+            'contentHash': 'img-hash-svg',
+            'timestampUtc': '2026-12-24T08:00:03Z',
+          },
+        ]);
+        expect(unsupported, isFalse);
+        expect(downloadedIds.length, 1);
+      },
+    );
   });
 
   group('CommandClient image and history clipboard endpoints', () {
     final samplePng = Uint8List.fromList([
-      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-      0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+      0x00,
+      0x00,
+      0x00,
+      0x0D,
+      0x49,
+      0x48,
+      0x44,
+      0x52,
+      0x00,
+      0x00,
+      0x00,
+      0x01,
+      0x00,
+      0x00,
+      0x00,
+      0x01,
+      0x08,
+      0x02,
+      0x00,
+      0x00,
+      0x00,
+      0x90,
+      0x77,
+      0x53,
       0xDE,
     ]);
 
-    test('getClipboardImage parses PNG bytes and dimension headers, and handles 204', () async {
-      var callCount = 0;
-      final dio = Dio();
-      dio.httpClientAdapter = _FakeHttpClientAdapter((options) {
-        callCount++;
-        expect(options.method, 'GET');
-        expect(options.path, '/api/v1/clipboard/image');
-        if (callCount == 1) {
-          return ResponseBody.fromBytes(
-            samplePng,
-            200,
-            headers: {
-              Headers.contentTypeHeader: ['image/png'],
-              'x-clipboard-width': ['320'],
-              'x-clipboard-height': ['240'],
-              'x-clipboard-hash': ['abc123'],
-            },
-          );
-        }
-        return ResponseBody.fromBytes(const [], 204);
-      });
-
-      final client = CommandClient(baseUrl: 'https://pc.local', dio: dio);
-      final img = await client.getClipboardImage();
-      expect(img, isNotNull);
-      expect(img!.bytes, samplePng);
-      expect(img.mimeType, 'image/png');
-      expect(img.width, 320);
-      expect(img.height, 240);
-      expect(img.contentHash, 'abc123');
-
-      final empty = await client.getClipboardImage();
-      expect(empty, isNull);
-    });
-
-    test('setClipboardImage posts binary payload and maps 413 and 415', () async {
-      final dio = Dio();
-      dio.httpClientAdapter = _FakeHttpClientAdapter((options) {
-        expect(options.method, 'POST');
-        expect(options.path, '/api/v1/clipboard/image');
-        expect(options.contentType, 'image/png');
-        return _jsonResponse(200, {
-          'success': true,
-          'byteLength': samplePng.length,
-          'mimeType': 'image/png',
-          'width': 1,
-          'height': 1,
-          'entryId': 'entry-1',
+    test(
+      'getClipboardImage parses PNG bytes and dimension headers, and handles 204',
+      () async {
+        var callCount = 0;
+        final dio = Dio();
+        dio.httpClientAdapter = _FakeHttpClientAdapter((options) {
+          callCount++;
+          expect(options.method, 'GET');
+          expect(options.path, '/api/v1/clipboard/image');
+          if (callCount == 1) {
+            return ResponseBody.fromBytes(
+              samplePng,
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['image/png'],
+                'x-clipboard-width': ['320'],
+                'x-clipboard-height': ['240'],
+                'x-clipboard-hash': ['abc123'],
+              },
+            );
+          }
+          return ResponseBody.fromBytes(const [], 204);
         });
-      });
 
-      final client = CommandClient(baseUrl: 'https://pc.local', dio: dio);
-      final result = await client.setClipboardImage(
-        samplePng,
-        mimeType: 'image/png',
-      );
-      expect(result.success, isTrue);
-      expect(result.entryId, 'entry-1');
-      expect(result.byteLength, samplePng.length);
+        final client = CommandClient(baseUrl: 'https://pc.local', dio: dio);
+        final img = await client.getClipboardImage();
+        expect(img, isNotNull);
+        expect(img!.bytes, samplePng);
+        expect(img.mimeType, 'image/png');
+        expect(img.width, 320);
+        expect(img.height, 240);
+        expect(img.contentHash, 'abc123');
 
-      // 413 Too Large
-      final dio413 = Dio();
-      dio413.httpClientAdapter = _FakeHttpClientAdapter(
-        (_) => _jsonResponse(413, {
-          'error': 'CLIPBOARD_IMAGE_TOO_LARGE',
-          'maxBytes': kMaxClipboardImageBytes,
-        }),
-      );
-      await expectLater(
-        CommandClient(baseUrl: 'https://pc.local', dio: dio413)
-            .setClipboardImage(samplePng, mimeType: 'image/png'),
-        throwsA(isA<ClipboardTooLargeException>()),
-      );
+        final empty = await client.getClipboardImage();
+        expect(empty, isNull);
+      },
+    );
 
-      // 415 Unsupported Media Type
-      final dio415 = Dio();
-      dio415.httpClientAdapter = _FakeHttpClientAdapter(
-        (_) => _jsonResponse(415, {'error': 'UNSUPPORTED_IMAGE_MIME_TYPE'}),
-      );
-      await expectLater(
-        CommandClient(baseUrl: 'https://pc.local', dio: dio415)
-            .setClipboardImage(samplePng, mimeType: 'image/png'),
-        throwsA(isA<ClipboardUnsupportedMediaTypeException>()),
-      );
-
-      // Client-side guard rejects unsupported MIME before network call
-      await expectLater(
-        client.setClipboardImage(samplePng, mimeType: 'image/gif'),
-        throwsA(isA<ClipboardUnsupportedMediaTypeException>()),
-      );
-    });
-
-    test('history list, image fetch, restore, and clear endpoints work', () async {
-      final dio = Dio();
-      final adapter = _FakeHttpClientAdapter((options) {
-        if (options.method == 'GET' && options.path == '/api/v1/clipboard/history') {
-          return _jsonResponse(200, {
-            'entries': [
-              {
-                'id': 'img-1',
-                'kind': 'image',
-                'byteLength': samplePng.length,
-                'contentHash': 'hash-img-1',
-                'capturedAtUtc': '2026-12-24T10:00:00Z',
-                'mimeType': 'image/png',
-                'width': 1,
-                'height': 1,
-              },
-              {
-                'id': 'txt-1',
-                'kind': 'text',
-                'byteLength': 5,
-                'contentHash': 'hash-txt-1',
-                'capturedAtUtc': '2026-12-24T09:59:00Z',
-                'textPreview': 'Hello',
-                'text': 'Hello',
-              },
-            ],
-            'maxEntries': 20,
-            'totalImageBytes': samplePng.length,
-            'maxImageBytes': 50 * 1024 * 1024,
-          });
-        }
-        if (options.method == 'GET' &&
-            options.path == '/api/v1/clipboard/history/img-1/image') {
-          return ResponseBody.fromBytes(
-            samplePng,
-            200,
-            headers: {
-              Headers.contentTypeHeader: ['image/png'],
-            },
-          );
-        }
-        if (options.method == 'POST' &&
-            options.path == '/api/v1/clipboard/history/txt-1/restore') {
+    test(
+      'setClipboardImage posts binary payload and maps 413 and 415',
+      () async {
+        final dio = Dio();
+        dio.httpClientAdapter = _FakeHttpClientAdapter((options) {
+          expect(options.method, 'POST');
+          expect(options.path, '/api/v1/clipboard/image');
+          expect(options.contentType, 'image/png');
           return _jsonResponse(200, {
             'success': true,
-            'id': 'txt-1',
-            'kind': 'text',
+            'byteLength': samplePng.length,
+            'mimeType': 'image/png',
+            'width': 1,
+            'height': 1,
+            'entryId': 'entry-1',
           });
-        }
-        if (options.method == 'DELETE' &&
-            options.path == '/api/v1/clipboard/history') {
-          return ResponseBody.fromBytes(const [], 204);
-        }
-        return _jsonResponse(404, {'error': 'NOT_FOUND'});
-      });
-      dio.httpClientAdapter = adapter;
+        });
 
-      final client = CommandClient(baseUrl: 'https://pc.local', dio: dio);
-      final history = await client.getClipboardHistory();
-      expect(history.entries.length, 2);
-      expect(history.entries.first.isImage, isTrue);
-      expect(history.entries.last.isImage, isFalse);
+        final client = CommandClient(baseUrl: 'https://pc.local', dio: dio);
+        final result = await client.setClipboardImage(
+          samplePng,
+          mimeType: 'image/png',
+        );
+        expect(result.success, isTrue);
+        expect(result.entryId, 'entry-1');
+        expect(result.byteLength, samplePng.length);
 
-      final thumb = await client.getClipboardHistoryImage('img-1');
-      expect(thumb, isNotNull);
-      expect(thumb, samplePng);
+        // 413 Too Large
+        final dio413 = Dio();
+        dio413.httpClientAdapter = _FakeHttpClientAdapter(
+          (_) => _jsonResponse(413, {
+            'error': 'CLIPBOARD_IMAGE_TOO_LARGE',
+            'maxBytes': kMaxClipboardImageBytes,
+          }),
+        );
+        await expectLater(
+          CommandClient(
+            baseUrl: 'https://pc.local',
+            dio: dio413,
+          ).setClipboardImage(samplePng, mimeType: 'image/png'),
+          throwsA(isA<ClipboardTooLargeException>()),
+        );
 
-      final restored = await client.restoreClipboardHistoryEntry('txt-1');
-      expect(restored.success, isTrue);
-      expect(restored.id, 'txt-1');
+        // 415 Unsupported Media Type
+        final dio415 = Dio();
+        dio415.httpClientAdapter = _FakeHttpClientAdapter(
+          (_) => _jsonResponse(415, {'error': 'UNSUPPORTED_IMAGE_MIME_TYPE'}),
+        );
+        await expectLater(
+          CommandClient(
+            baseUrl: 'https://pc.local',
+            dio: dio415,
+          ).setClipboardImage(samplePng, mimeType: 'image/png'),
+          throwsA(isA<ClipboardUnsupportedMediaTypeException>()),
+        );
 
-      await client.clearClipboardHistory();
-      expect(
-        adapter.requests.any(
-          (r) => r.method == 'DELETE' && r.path == '/api/v1/clipboard/history',
-        ),
-        isTrue,
-      );
-    });
+        // Client-side guard rejects unsupported MIME before network call
+        await expectLater(
+          client.setClipboardImage(samplePng, mimeType: 'image/gif'),
+          throwsA(isA<ClipboardUnsupportedMediaTypeException>()),
+        );
+      },
+    );
+
+    test(
+      'history list, image fetch, restore, and clear endpoints work',
+      () async {
+        final dio = Dio();
+        final adapter = _FakeHttpClientAdapter((options) {
+          if (options.method == 'GET' &&
+              options.path == '/api/v1/clipboard/history') {
+            return _jsonResponse(200, {
+              'entries': [
+                {
+                  'id': 'img-1',
+                  'kind': 'image',
+                  'byteLength': samplePng.length,
+                  'contentHash': 'hash-img-1',
+                  'capturedAtUtc': '2026-12-24T10:00:00Z',
+                  'mimeType': 'image/png',
+                  'width': 1,
+                  'height': 1,
+                },
+                {
+                  'id': 'txt-1',
+                  'kind': 'text',
+                  'byteLength': 5,
+                  'contentHash': 'hash-txt-1',
+                  'capturedAtUtc': '2026-12-24T09:59:00Z',
+                  'textPreview': 'Hello',
+                  'text': 'Hello',
+                },
+              ],
+              'maxEntries': 20,
+              'totalImageBytes': samplePng.length,
+              'maxImageBytes': 50 * 1024 * 1024,
+            });
+          }
+          if (options.method == 'GET' &&
+              options.path == '/api/v1/clipboard/history/img-1/image') {
+            return ResponseBody.fromBytes(
+              samplePng,
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['image/png'],
+              },
+            );
+          }
+          if (options.method == 'POST' &&
+              options.path == '/api/v1/clipboard/history/txt-1/restore') {
+            return _jsonResponse(200, {
+              'success': true,
+              'id': 'txt-1',
+              'kind': 'text',
+            });
+          }
+          if (options.method == 'DELETE' &&
+              options.path == '/api/v1/clipboard/history') {
+            return ResponseBody.fromBytes(const [], 204);
+          }
+          return _jsonResponse(404, {'error': 'NOT_FOUND'});
+        });
+        dio.httpClientAdapter = adapter;
+
+        final client = CommandClient(baseUrl: 'https://pc.local', dio: dio);
+        final history = await client.getClipboardHistory();
+        expect(history.entries.length, 2);
+        expect(history.entries.first.isImage, isTrue);
+        expect(history.entries.last.isImage, isFalse);
+
+        final thumb = await client.getClipboardHistoryImage('img-1');
+        expect(thumb, isNotNull);
+        expect(thumb, samplePng);
+
+        final restored = await client.restoreClipboardHistoryEntry('txt-1');
+        expect(restored.success, isTrue);
+        expect(restored.id, 'txt-1');
+
+        await client.clearClipboardHistory();
+        expect(
+          adapter.requests.any(
+            (r) =>
+                r.method == 'DELETE' && r.path == '/api/v1/clipboard/history',
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 
   group('BackgroundActionExecutor image clipboard send', () {
@@ -949,7 +1092,9 @@ void main() {
         clipboardImageMimeType: 'image/png',
       );
       expect(okRes.ok, isTrue);
-      verify(() => client.setClipboardImage(bytes, mimeType: 'image/png')).called(1);
+      verify(
+        () => client.setClipboardImage(bytes, mimeType: 'image/png'),
+      ).called(1);
 
       final oversized = Uint8List(kMaxClipboardImageBytes + 1);
       final tooLargeRes = await executor.execute(
@@ -971,7 +1116,9 @@ void main() {
       ClipboardMediaChannel.instance.readOverride = null;
       ClipboardMediaChannel.instance.writeOverride = null;
 
-      when(() => client.startRemoteInputSession(deviceId: any(named: 'deviceId'))).thenAnswer(
+      when(
+        () => client.startRemoteInputSession(deviceId: any(named: 'deviceId')),
+      ).thenAnswer(
         (_) async => const RemoteControlSessionInfo(
           sessionId: 'sess-1',
           deviceId: 'dev-1',
@@ -979,8 +1126,9 @@ void main() {
           isActive: true,
         ),
       );
-      when(() => client.endRemoteInputSession(deviceId: any(named: 'deviceId')))
-          .thenAnswer((_) async {});
+      when(
+        () => client.endRemoteInputSession(deviceId: any(named: 'deviceId')),
+      ).thenAnswer((_) async {});
     });
 
     tearDown(() {
@@ -988,20 +1136,23 @@ void main() {
       ClipboardMediaChannel.instance.writeOverride = null;
     });
 
-    testWidgets('sends clipboard image and shows 10 MiB message on 413', (tester) async {
+    testWidgets('sends clipboard image and shows 10 MiB message on 413', (
+      tester,
+    ) async {
       final imgBytes = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4]);
       ClipboardMediaChannel.instance.readOverride = () async =>
           ClipboardMediaData(bytes: imgBytes, mimeType: 'image/png');
 
       when(
         () => client.setClipboardImage(imgBytes, mimeType: 'image/png'),
-      ).thenThrow(const ClipboardTooLargeException('too large', maxBytes: kMaxClipboardImageBytes));
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: TrackpadPage(client: client),
+      ).thenThrow(
+        const ClipboardTooLargeException(
+          'too large',
+          maxBytes: kMaxClipboardImageBytes,
         ),
       );
+
+      await tester.pumpWidget(MaterialApp(home: TrackpadPage(client: client)));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
@@ -1010,77 +1161,87 @@ void main() {
       await tester.tap(find.byKey(const Key('trackpad-send-clipboard-button')));
       await tester.pumpAndSettle();
 
-      verify(() => client.setClipboardImage(imgBytes, mimeType: 'image/png')).called(1);
+      verify(
+        () => client.setClipboardImage(imgBytes, mimeType: 'image/png'),
+      ).called(1);
       expect(find.text('A imagem excede o limite de 10 MiB.'), findsOneWidget);
     });
 
-    testWidgets('opens ClipboardHistorySheet, renders entries, and restores on PC', (tester) async {
-      // Valid 1x1 transparent PNG
-      final valid1x1Png = base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-      );
+    testWidgets(
+      'opens ClipboardHistorySheet, renders entries, and restores on PC',
+      (tester) async {
+        // Valid 1x1 transparent PNG
+        final valid1x1Png = base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+        );
 
-      when(() => client.getClipboardHistory()).thenAnswer(
-        (_) async => ClipboardHistorySnapshot(
-          entries: [
-            ClipboardHistoryEntry(
-              id: 'h-img-1',
-              kind: 'image',
-              byteLength: valid1x1Png.length,
-              contentHash: 'hash-img',
-              timestampUtc: DateTime.utc(2026, 12, 24, 12, 0, 0),
-              mimeType: 'image/png',
-              width: 1,
-              height: 1,
-            ),
-            ClipboardHistoryEntry(
-              id: 'h-txt-1',
-              kind: 'text',
-              byteLength: 12,
-              contentHash: 'hash-txt',
-              timestampUtc: DateTime.utc(2026, 12, 24, 11, 59, 0),
-              textPreview: 'History item text',
-              text: 'History item text',
-            ),
-          ],
-          maxEntries: 20,
-          totalImageBytes: valid1x1Png.length,
-          maxImageBytes: 50 * 1024 * 1024,
-        ),
-      );
-      when(() => client.getClipboardHistoryImage('h-img-1')).thenAnswer(
-        (_) async => valid1x1Png,
-      );
-      when(() => client.restoreClipboardHistoryEntry('h-txt-1')).thenAnswer(
-        (_) async => const ClipboardHistoryRestoreResult(
-          success: true,
-          id: 'h-txt-1',
-          kind: 'text',
-          byteLength: 12,
-        ),
-      );
+        when(() => client.getClipboardHistory()).thenAnswer(
+          (_) async => ClipboardHistorySnapshot(
+            entries: [
+              ClipboardHistoryEntry(
+                id: 'h-img-1',
+                kind: 'image',
+                byteLength: valid1x1Png.length,
+                contentHash: 'hash-img',
+                timestampUtc: DateTime.utc(2026, 12, 24, 12, 0, 0),
+                mimeType: 'image/png',
+                width: 1,
+                height: 1,
+              ),
+              ClipboardHistoryEntry(
+                id: 'h-txt-1',
+                kind: 'text',
+                byteLength: 12,
+                contentHash: 'hash-txt',
+                timestampUtc: DateTime.utc(2026, 12, 24, 11, 59, 0),
+                textPreview: 'History item text',
+                text: 'History item text',
+              ),
+            ],
+            maxEntries: 20,
+            totalImageBytes: valid1x1Png.length,
+            maxImageBytes: 50 * 1024 * 1024,
+          ),
+        );
+        when(
+          () => client.getClipboardHistoryImage('h-img-1'),
+        ).thenAnswer((_) async => valid1x1Png);
+        when(() => client.restoreClipboardHistoryEntry('h-txt-1')).thenAnswer(
+          (_) async => const ClipboardHistoryRestoreResult(
+            success: true,
+            id: 'h-txt-1',
+            kind: 'text',
+            byteLength: 12,
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: TrackpadPage(client: client),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          MaterialApp(home: TrackpadPage(client: client)),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('trackpad-clipboard-history-button')));
-      await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('trackpad-clipboard-history-button')),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('clipboard-history-sheet')), findsOneWidget);
-      expect(find.text('History item text'), findsOneWidget);
-      expect(find.text('Imagem na área de transferência'), findsOneWidget);
+        expect(
+          find.byKey(const Key('clipboard-history-sheet')),
+          findsOneWidget,
+        );
+        expect(find.text('History item text'), findsOneWidget);
+        expect(find.text('Imagem na área de transferência'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('clipboard-history-restore-h-txt-1')));
-      await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('clipboard-history-restore-h-txt-1')),
+        );
+        await tester.pumpAndSettle();
 
-      verify(() => client.restoreClipboardHistoryEntry('h-txt-1')).called(1);
-    });
+        verify(() => client.restoreClipboardHistoryEntry('h-txt-1')).called(1);
+      },
+    );
   });
 }

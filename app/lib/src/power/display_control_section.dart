@@ -73,10 +73,7 @@ class DisplayControlSection extends StatelessWidget {
           ),
           TextButton(
             onPressed: onRetryLoad,
-            child: Text(
-              tr('Recarregar'),
-              style: const TextStyle(fontSize: 12),
-            ),
+            child: Text(tr('Recarregar'), style: const TextStyle(fontSize: 12)),
           ),
         ],
       );
@@ -104,7 +101,9 @@ class DisplayControlSection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                tr('Modo somente leitura: este dispositivo não tem permissão para alterar brilho ou projeção.'),
+                tr(
+                  'Modo somente leitura: este dispositivo não tem permissão para alterar brilho ou projeção.',
+                ),
                 style: TextStyle(color: cmd.warning, fontSize: 12),
               ),
             ),
@@ -160,10 +159,11 @@ class DisplayControlSection extends StatelessWidget {
             )
           else
             ...current.displays.map((monitor) {
-              final value = (localBrightnessOverrides[monitor.monitorId] ??
-                      monitor.brightness ??
-                      0)
-                  .clamp(0, 100);
+              final value =
+                  (localBrightnessOverrides[monitor.monitorId] ??
+                          monitor.brightness ??
+                          0)
+                      .clamp(0, 100);
               final sliderEnabled =
                   current.canModify && monitor.supportsBrightness;
               final methodTag = switch (monitor.controlMethod) {
@@ -230,11 +230,12 @@ class DisplayControlSection extends StatelessWidget {
                       ],
                     ),
                     LabeledSlider(
-                      sliderKey: ValueKey('display-slider-${monitor.monitorId}'),
-                      label: tr(
-                        'Brilho de {monitor}',
-                        {'monitor': monitor.friendlyName},
+                      sliderKey: ValueKey(
+                        'display-slider-${monitor.monitorId}',
                       ),
+                      label: tr('Brilho de {monitor}', {
+                        'monitor': monitor.friendlyName,
+                      }),
                       value: value.toDouble(),
                       min: 0,
                       max: 100,
@@ -243,15 +244,15 @@ class DisplayControlSection extends StatelessWidget {
                       semanticFormatterCallback: (v) => '${v.round()}%',
                       onChanged: sliderEnabled
                           ? (v) => onBrightnessChanged(
-                                monitor.monitorId,
-                                v.round().clamp(0, 100),
-                              )
+                              monitor.monitorId,
+                              v.round().clamp(0, 100),
+                            )
                           : null,
                       onChangeEnd: sliderEnabled
                           ? (v) => onBrightnessChangeEnd(
-                                monitor.monitorId,
-                                v.round().clamp(0, 100),
-                              )
+                              monitor.monitorId,
+                              v.round().clamp(0, 100),
+                            )
                           : null,
                     ),
                     if (!monitor.supportsBrightness)
@@ -270,7 +271,8 @@ class DisplayControlSection extends StatelessWidget {
       );
     }
 
-    final activeModeBadge = current != null &&
+    final activeModeBadge =
+        current != null &&
             !current.isOldBackend &&
             current.projectionMode != 'unknown'
         ? modeLabel(current.projectionMode)

@@ -59,10 +59,7 @@ class DisplayClient {
     try {
       final response = await _transport.dio.post(
         '/api/v1/display/mode',
-        data: {
-          'mode': mode,
-          if (requestId != null) 'requestId': requestId,
-        },
+        data: {'mode': mode, if (requestId != null) 'requestId': requestId},
       );
       return DisplayControlResult.fromJson(
         Map<String, dynamic>.from(response.data as Map),

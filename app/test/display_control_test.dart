@@ -133,10 +133,7 @@ void main() {
           handler.reject(
             DioException(
               requestOptions: options,
-              response: Response(
-                requestOptions: options,
-                statusCode: 404,
-              ),
+              response: Response(requestOptions: options, statusCode: 404),
               type: DioExceptionType.badResponse,
             ),
           );
@@ -149,24 +146,28 @@ void main() {
     expect(state.canModify, isFalse);
   });
 
-  testWidgets('PowerControlCard shows loading state while fetching display state', (
-    tester,
-  ) async {
-    final completer = Completer<DisplayControlState>();
-    final client = _FakeDisplayCommandClient(
-      displayState: const DisplayControlState(),
-      pendingDisplayState: completer,
-    );
+  testWidgets(
+    'PowerControlCard shows loading state while fetching display state',
+    (tester) async {
+      final completer = Completer<DisplayControlState>();
+      final client = _FakeDisplayCommandClient(
+        displayState: const DisplayControlState(),
+        pendingDisplayState: completer,
+      );
 
-    await tester.pumpWidget(_wrap(PowerControlCard(client: client)));
-    await tester.pump();
+      await tester.pumpWidget(_wrap(PowerControlCard(client: client)));
+      await tester.pump();
 
-    expect(find.byKey(const ValueKey('display-control-section')), findsOneWidget);
-    expect(find.text('Consultando monitores conectados...'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('display-control-section')),
+        findsOneWidget,
+      );
+      expect(find.text('Consultando monitores conectados...'), findsOneWidget);
 
-    completer.complete(const DisplayControlState(projectionMode: 'extend'));
-    await tester.pumpAndSettle();
-  });
+      completer.complete(const DisplayControlState(projectionMode: 'extend'));
+      await tester.pumpAndSettle();
+    },
+  );
 
   testWidgets('PowerControlCard shows update hint when connected to old host', (
     tester,
@@ -213,11 +214,20 @@ void main() {
       await tester.pumpAndSettle();
 
       // Four projection mode buttons present and active badge matches
-      expect(find.byKey(const ValueKey('display-mode-internal')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('display-mode-internal')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('display-mode-clone')), findsOneWidget);
       expect(find.byKey(const ValueKey('display-mode-extend')), findsOneWidget);
-      expect(find.byKey(const ValueKey('display-mode-external')), findsOneWidget);
-      expect(find.byKey(const ValueKey('display-active-mode-badge')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('display-mode-external')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('display-active-mode-badge')),
+        findsOneWidget,
+      );
 
       // Supported slider enabled, unsupported slider disabled with explanation
       final wmiSlider = tester.widget<Slider>(
@@ -233,7 +243,9 @@ void main() {
       expect(find.text('Monitor sem suporte DDC/CI.'), findsOneWidget);
 
       // Tap external projection mode
-      await tester.ensureVisible(find.byKey(const ValueKey('display-mode-external')));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('display-mode-external')),
+      );
       await tester.tap(find.byKey(const ValueKey('display-mode-external')));
       await tester.pumpAndSettle();
       expect(client.modeWrites, ['external']);
@@ -355,52 +367,49 @@ void main() {
     },
   );
 
-  testWidgets('WindowsButtonRenderer highlights active setDisplayMode via SignalR', (
-    tester,
-  ) async {
-    final signalR = SignalRService();
-    signalR.displayState.value = const DisplayControlState(
-      projectionMode: 'external',
-    );
-    getIt.registerSingleton<SignalRService>(signalR);
+  testWidgets(
+    'WindowsButtonRenderer highlights active setDisplayMode via SignalR',
+    (tester) async {
+      final signalR = SignalRService();
+      signalR.displayState.value = const DisplayControlState(
+        projectionMode: 'external',
+      );
+      getIt.registerSingleton<SignalRService>(signalR);
 
-    final button = DeckButton(
-      id: 'btn-tv',
-      row: 0,
-      column: 0,
-      action: DeckAction(
-        type: 'windows',
-        parameters: const {
-          'operation': 'setDisplayMode',
-          'displayMode': 'external',
-        },
-      ),
-    );
+      final button = DeckButton(
+        id: 'btn-tv',
+        row: 0,
+        column: 0,
+        action: DeckAction(
+          type: 'windows',
+          parameters: const {
+            'operation': 'setDisplayMode',
+            'displayMode': 'external',
+          },
+        ),
+      );
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 120,
-            height: 120,
-            child: Watch(
-              (_) => const WindowsButtonRenderer().build(
-                ButtonLook(
-                  button: button,
-                  onTap: () {},
-                  onLongPress: () {},
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 120,
+              height: 120,
+              child: Watch(
+                (_) => const WindowsButtonRenderer().build(
+                  ButtonLook(button: button, onTap: () {}, onLongPress: () {}),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Segunda tela'), findsOneWidget);
-    expect(find.byIcon(Icons.tv), findsOneWidget);
-    final tile = tester.widget<DeckTile>(find.byType(DeckTile));
-    expect(tile.active, isTrue);
-  });
+      expect(find.text('Segunda tela'), findsOneWidget);
+      expect(find.byIcon(Icons.tv), findsOneWidget);
+      final tile = tester.widget<DeckTile>(find.byType(DeckTile));
+      expect(tile.active, isTrue);
+    },
+  );
 }

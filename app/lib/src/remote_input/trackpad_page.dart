@@ -315,8 +315,12 @@ class _TrackpadPageState extends State<TrackpadPage>
     } catch (_) {
       _showClipboardSnackBar(
         sendingImage
-            ? tr('Não foi possível enviar a imagem para o PC. Confira a conexão.')
-            : tr('Não foi possível enviar o texto para o PC. Confira a conexão.'),
+            ? tr(
+                'Não foi possível enviar a imagem para o PC. Confira a conexão.',
+              )
+            : tr(
+                'Não foi possível enviar o texto para o PC. Confira a conexão.',
+              ),
       );
     } finally {
       if (mounted) setState(() => _clipboardBusy = false);
@@ -372,7 +376,9 @@ class _TrackpadPageState extends State<TrackpadPage>
       );
     } catch (_) {
       _showClipboardSnackBar(
-        tr('Não foi possível ler a área de transferência do PC. Confira a conexão.'),
+        tr(
+          'Não foi possível ler a área de transferência do PC. Confira a conexão.',
+        ),
       );
     } finally {
       if (mounted) setState(() => _clipboardBusy = false);
@@ -451,81 +457,110 @@ class _TrackpadPageState extends State<TrackpadPage>
                     _sessionCoordinator.selectDisplay(display.id);
                   },
                 ),
-          body: SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final sideKeyboard = showKeyboardPanel &&
-                    (constraints.maxWidth >= 600 || constraints.maxHeight < 300);
-                final trackpad = Column(
-                  children: [
-                    if (_sessionCoordinator.shouldShowStatusBanner)
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.32),
-                        child: SingleChildScrollView(
-                          child: TrackpadErrorBanner(
-                            status: _sessionCoordinator.status,
-                            statusMessage: _sessionCoordinator.statusMessage,
-                            visible: _sessionCoordinator.shouldShowStatusBanner,
-                            onReconnect: () => unawaited(_sessionCoordinator.startSession()),
+                body: SafeArea(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final sideKeyboard =
+                          showKeyboardPanel &&
+                          (constraints.maxWidth >= 600 ||
+                              constraints.maxHeight < 300);
+                      final trackpad = Column(
+                        children: [
+                          if (_sessionCoordinator.shouldShowStatusBanner)
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: constraints.maxHeight * 0.32,
+                              ),
+                              child: SingleChildScrollView(
+                                child: TrackpadErrorBanner(
+                                  status: _sessionCoordinator.status,
+                                  statusMessage:
+                                      _sessionCoordinator.statusMessage,
+                                  visible: _sessionCoordinator
+                                      .shouldShowStatusBanner,
+                                  onReconnect: () => unawaited(
+                                    _sessionCoordinator.startSession(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Expanded(
+                            child: TrackpadSurface(
+                              streamController: _streamController,
+                              gestureController: _gestureController,
+                              viewportController: _viewportController,
+                              streamEnabled: streamEnabled,
+                              targetId: _sessionCoordinator.activePc?.id,
+                              canMarkRendered: () =>
+                                  mounted &&
+                                  _sessionCoordinator.streamEnabled &&
+                                  (_route?.isCurrent ?? true),
+                              onPointerScroll:
+                                  _sessionCoordinator.sendMouseScroll,
+                              onMouseClick: (button, {action = 'click'}) =>
+                                  unawaited(
+                                    _sessionCoordinator.sendMouseClick(
+                                      button,
+                                      action: action,
+                                    ),
+                                  ),
+                            ),
                           ),
-                        ),
-                      ),
-                    Expanded(
-                      child: TrackpadSurface(
-                        streamController: _streamController,
-                        gestureController: _gestureController,
-                        viewportController: _viewportController,
-                        streamEnabled: streamEnabled,
-                        targetId: _sessionCoordinator.activePc?.id,
-                        canMarkRendered: () =>
-                            mounted &&
-                            _sessionCoordinator.streamEnabled &&
-                            (_route?.isCurrent ?? true),
-                        onPointerScroll: _sessionCoordinator.sendMouseScroll,
-                        onMouseClick: (button, {action = 'click'}) => unawaited(
-                          _sessionCoordinator.sendMouseClick(button, action: action),
-                        ),
-                      ),
-                    ),
-                    if (!sideKeyboard && showKeyboardPanel)
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.45),
-                        child: SingleChildScrollView(child: _buildKeyboardPanel()),
-                      ),
-                    if (constraints.maxHeight >= 100)
-                      TrackpadBottomActions(
-                        showKeyboardPanel: showKeyboardPanel,
-                        isDragLocked: _gestureController.isDragLocked,
-                        directTouchMode: directTouchMode,
-                        onLeftClick: _gestureController.handleLeftButtonTap,
-                        onToggleDragLock: () => unawaited(_gestureController.toggleDragLock()),
-                        onMiddleClick: () => unawaited(_sessionCoordinator.sendMouseClick('middle')),
-                        onRightClick: () => unawaited(_sessionCoordinator.sendMouseClick('right')),
-                        onToggleKeyboard: _keyboardController.togglePanel,
-                        onScroll: _sessionCoordinator.sendMouseScroll,
-                      ),
-                  ],
-                );
-                if (!sideKeyboard) return trackpad;
+                          if (!sideKeyboard && showKeyboardPanel)
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: constraints.maxHeight * 0.45,
+                              ),
+                              child: SingleChildScrollView(
+                                child: _buildKeyboardPanel(),
+                              ),
+                            ),
+                          if (constraints.maxHeight >= 100)
+                            TrackpadBottomActions(
+                              showKeyboardPanel: showKeyboardPanel,
+                              isDragLocked: _gestureController.isDragLocked,
+                              directTouchMode: directTouchMode,
+                              onLeftClick:
+                                  _gestureController.handleLeftButtonTap,
+                              onToggleDragLock: () => unawaited(
+                                _gestureController.toggleDragLock(),
+                              ),
+                              onMiddleClick: () => unawaited(
+                                _sessionCoordinator.sendMouseClick('middle'),
+                              ),
+                              onRightClick: () => unawaited(
+                                _sessionCoordinator.sendMouseClick('right'),
+                              ),
+                              onToggleKeyboard: _keyboardController.togglePanel,
+                              onScroll: _sessionCoordinator.sendMouseScroll,
+                            ),
+                        ],
+                      );
+                      if (!sideKeyboard) return trackpad;
 
-                return Row(
-                  children: [
-                    Expanded(child: trackpad),
-                    SizedBox(
-                      width: (constraints.maxWidth * 0.42).clamp(0.0, 360.0),
-                      child: SingleChildScrollView(
-                        child: _buildKeyboardPanel(wrapShortcuts: constraints.maxHeight >= 360),
-                      ),
-                    ),
-                  ],
-                );
-              },
+                      return Row(
+                        children: [
+                          Expanded(child: trackpad),
+                          SizedBox(
+                            width: (constraints.maxWidth * 0.42).clamp(
+                              0.0,
+                              360.0,
+                            ),
+                            child: SingleChildScrollView(
+                              child: _buildKeyboardPanel(
+                                wrapShortcuts: constraints.maxHeight >= 360,
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
-    ),
-  );
+        );
       },
     );
   }

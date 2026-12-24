@@ -15,7 +15,9 @@ String? normalizeAllowedClipboardImageMimeType(String? rawMimeType) {
   if (normalized == 'image/jpg') {
     normalized = 'image/jpeg';
   }
-  return kAllowedClipboardImageMimeTypes.contains(normalized) ? normalized : null;
+  return kAllowedClipboardImageMimeTypes.contains(normalized)
+      ? normalized
+      : null;
 }
 
 class ClipboardPayload {
@@ -31,8 +33,10 @@ class ClipboardPayload {
 
   factory ClipboardPayload.fromJson(Map<String, dynamic> json) {
     final text = json['text'] as String?;
-    final hasText = (json['hasText'] as bool?) ?? (text != null && text.isNotEmpty);
-    final byteLength = (json['byteLength'] as num?)?.toInt() ??
+    final hasText =
+        (json['hasText'] as bool?) ?? (text != null && text.isNotEmpty);
+    final byteLength =
+        (json['byteLength'] as num?)?.toInt() ??
         (text != null ? utf8.encode(text).length : 0);
     return ClipboardPayload(
       hasText: hasText && text != null && text.isNotEmpty,
@@ -176,13 +180,16 @@ class ClipboardHistorySnapshot {
     final rawEntries = json['entries'] as List<dynamic>? ?? const [];
     final entries = rawEntries
         .whereType<Map>()
-        .map((e) => ClipboardHistoryEntry.fromJson(Map<String, dynamic>.from(e)))
+        .map(
+          (e) => ClipboardHistoryEntry.fromJson(Map<String, dynamic>.from(e)),
+        )
         .toList();
     return ClipboardHistorySnapshot(
       entries: entries,
       maxEntries: (json['maxEntries'] as num?)?.toInt() ?? 20,
       totalImageBytes: (json['totalImageBytes'] as num?)?.toInt() ?? 0,
-      maxImageBytes: (json['maxImageBytes'] as num?)?.toInt() ?? (50 * 1024 * 1024),
+      maxImageBytes:
+          (json['maxImageBytes'] as num?)?.toInt() ?? (50 * 1024 * 1024),
     );
   }
 }
@@ -220,7 +227,10 @@ abstract class ClipboardException implements Exception {
 
 class ClipboardTooLargeException extends ClipboardException {
   final int maxBytes;
-  const ClipboardTooLargeException(super.message, {this.maxBytes = kMaxClipboardUtf8Bytes});
+  const ClipboardTooLargeException(
+    super.message, {
+    this.maxBytes = kMaxClipboardUtf8Bytes,
+  });
 }
 
 class ClipboardInvalidUrlException extends ClipboardException {

@@ -206,7 +206,11 @@ class AppearanceSettingsPage extends StatelessWidget {
               runSpacing: 8,
               children: [
                 ChoiceChip(
-                  label: Text(tr('Do tema ({style})', {'style': s.preset.tileStyle.label})),
+                  label: Text(
+                    tr('Do tema ({style})', {
+                      'style': s.preset.tileStyle.label,
+                    }),
+                  ),
                   selected: s.tileStyle == null,
                   onSelected: (_) => _set(s.copyWith(tileStyle: () => null)),
                 ),
@@ -261,7 +265,8 @@ class _DeckPreview extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 label,
-                style: Theme.of(context).textTheme.labelSmall ??
+                style:
+                    Theme.of(context).textTheme.labelSmall ??
                     const TextStyle(fontSize: 12),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

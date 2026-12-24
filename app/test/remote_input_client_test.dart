@@ -13,57 +13,61 @@ void main() {
       lastRequest = null;
     });
 
-    test('startRemoteInputSession sends POST to /api/v1/input/session/start', () async {
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            lastRequest = options;
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 200,
-                data: {
-                  'sessionId': 'session-abc',
-                  'deviceId': 'mobile-dev',
-                  'timeoutSeconds': 60,
-                  'isActive': true,
-                },
-              ),
-            );
-          },
-        ),
-      );
+    test(
+      'startRemoteInputSession sends POST to /api/v1/input/session/start',
+      () async {
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              lastRequest = options;
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'sessionId': 'session-abc',
+                    'deviceId': 'mobile-dev',
+                    'timeoutSeconds': 60,
+                    'isActive': true,
+                  },
+                ),
+              );
+            },
+          ),
+        );
 
-      final session = await client.startRemoteInputSession(deviceId: 'mobile-dev');
+        final session = await client.startRemoteInputSession(
+          deviceId: 'mobile-dev',
+        );
 
-      expect(lastRequest!.path, '/api/v1/input/session/start');
-      expect(lastRequest!.method, 'POST');
-      expect(lastRequest!.headers['X-Device-Id'], 'mobile-dev');
-      expect(session.sessionId, 'session-abc');
-      expect(session.deviceId, 'mobile-dev');
-    });
+        expect(lastRequest!.path, '/api/v1/input/session/start');
+        expect(lastRequest!.method, 'POST');
+        expect(lastRequest!.headers['X-Device-Id'], 'mobile-dev');
+        expect(session.sessionId, 'session-abc');
+        expect(session.deviceId, 'mobile-dev');
+      },
+    );
 
-    test('endRemoteInputSession sends POST to /api/v1/input/session/end', () async {
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            lastRequest = options;
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 204,
-                data: null,
-              ),
-            );
-          },
-        ),
-      );
+    test(
+      'endRemoteInputSession sends POST to /api/v1/input/session/end',
+      () async {
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              lastRequest = options;
+              handler.resolve(
+                Response(requestOptions: options, statusCode: 204, data: null),
+              );
+            },
+          ),
+        );
 
-      await client.endRemoteInputSession();
+        await client.endRemoteInputSession();
 
-      expect(lastRequest!.path, '/api/v1/input/session/end');
-      expect(lastRequest!.method, 'POST');
-    });
+        expect(lastRequest!.path, '/api/v1/input/session/end');
+        expect(lastRequest!.method, 'POST');
+      },
+    );
 
     test('getRemoteInputSession sends GET to /api/v1/input/session', () async {
       dio.interceptors.add(
@@ -98,12 +102,7 @@ void main() {
         InterceptorsWrapper(
           onRequest: (options, handler) {
             lastRequest = options;
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 204,
-              ),
-            );
+            handler.resolve(Response(requestOptions: options, statusCode: 204));
           },
         ),
       );
@@ -114,59 +113,54 @@ void main() {
       expect(lastRequest!.data, {'dx': 15.5, 'dy': -7.2});
     });
 
-    test('sendMouseClick sends button and action to /api/v1/input/click', () async {
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            lastRequest = options;
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 204,
-              ),
-            );
-          },
-        ),
-      );
+    test(
+      'sendMouseClick sends button and action to /api/v1/input/click',
+      () async {
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              lastRequest = options;
+              handler.resolve(
+                Response(requestOptions: options, statusCode: 204),
+              );
+            },
+          ),
+        );
 
-      await client.sendMouseClick('right', action: 'down');
+        await client.sendMouseClick('right', action: 'down');
 
-      expect(lastRequest!.path, '/api/v1/input/click');
-      expect(lastRequest!.data, {'button': 'right', 'action': 'down'});
-    });
+        expect(lastRequest!.path, '/api/v1/input/click');
+        expect(lastRequest!.data, {'button': 'right', 'action': 'down'});
+      },
+    );
 
-    test('sendMouseScroll sends deltaX and deltaY to /api/v1/input/scroll', () async {
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            lastRequest = options;
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 204,
-              ),
-            );
-          },
-        ),
-      );
+    test(
+      'sendMouseScroll sends deltaX and deltaY to /api/v1/input/scroll',
+      () async {
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              lastRequest = options;
+              handler.resolve(
+                Response(requestOptions: options, statusCode: 204),
+              );
+            },
+          ),
+        );
 
-      await client.sendMouseScroll(0, -120);
+        await client.sendMouseScroll(0, -120);
 
-      expect(lastRequest!.path, '/api/v1/input/scroll');
-      expect(lastRequest!.data, {'deltaX': 0, 'deltaY': -120});
-    });
+        expect(lastRequest!.path, '/api/v1/input/scroll');
+        expect(lastRequest!.data, {'deltaX': 0, 'deltaY': -120});
+      },
+    );
 
     test('sendKeyInput sends key to /api/v1/input/key', () async {
       dio.interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) {
             lastRequest = options;
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 204,
-              ),
-            );
+            handler.resolve(Response(requestOptions: options, statusCode: 204));
           },
         ),
       );
@@ -182,12 +176,7 @@ void main() {
         InterceptorsWrapper(
           onRequest: (options, handler) {
             lastRequest = options;
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 204,
-              ),
-            );
+            handler.resolve(Response(requestOptions: options, statusCode: 204));
           },
         ),
       );
@@ -200,7 +189,11 @@ void main() {
   });
 
   group('CommandClient Exception Mapping', () {
-    void setupErrorResponse(Dio dio, int statusCode, Map<String, dynamic> body) {
+    void setupErrorResponse(
+      Dio dio,
+      int statusCode,
+      Map<String, dynamic> body,
+    ) {
       dio.interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) {
@@ -226,7 +219,13 @@ void main() {
 
       expect(
         () => client.startRemoteInputSession(),
-        throwsA(isA<RemoteInputLockedException>().having((e) => e.message, 'message', 'SESSION_LOCKED')),
+        throwsA(
+          isA<RemoteInputLockedException>().having(
+            (e) => e.message,
+            'message',
+            'SESSION_LOCKED',
+          ),
+        ),
       );
     });
 
@@ -237,7 +236,13 @@ void main() {
 
       expect(
         () => client.sendMouseMove(1, 1),
-        throwsA(isA<RemoteInputForbiddenException>().having((e) => e.message, 'message', 'INSUFFICIENT_DEVICE_ROLE')),
+        throwsA(
+          isA<RemoteInputForbiddenException>().having(
+            (e) => e.message,
+            'message',
+            'INSUFFICIENT_DEVICE_ROLE',
+          ),
+        ),
       );
     });
 
@@ -259,19 +264,25 @@ void main() {
       );
     });
 
-    test('HTTP 409 with NO_ACTIVE_SESSION throws RemoteInputSessionExpiredException', () async {
-      final dio = Dio();
-      final client = CommandClient(baseUrl: 'https://test.deck', dio: dio);
-      setupErrorResponse(dio, 409, {'error': 'NO_ACTIVE_SESSION'});
+    test(
+      'HTTP 409 with NO_ACTIVE_SESSION throws RemoteInputSessionExpiredException',
+      () async {
+        final dio = Dio();
+        final client = CommandClient(baseUrl: 'https://test.deck', dio: dio);
+        setupErrorResponse(dio, 409, {'error': 'NO_ACTIVE_SESSION'});
 
-      expect(
-        () => client.sendMouseClick('left'),
-        throwsA(
-          isA<RemoteInputSessionExpiredException>()
-              .having((e) => e.message, 'message', 'NO_ACTIVE_SESSION'),
-        ),
-      );
-    });
+        expect(
+          () => client.sendMouseClick('left'),
+          throwsA(
+            isA<RemoteInputSessionExpiredException>().having(
+              (e) => e.message,
+              'message',
+              'NO_ACTIVE_SESSION',
+            ),
+          ),
+        );
+      },
+    );
 
     test('HTTP 413 throws RemoteInputTextTooLargeException', () async {
       final dio = Dio();
@@ -280,7 +291,13 @@ void main() {
 
       expect(
         () => client.sendTextInput('very long text'),
-        throwsA(isA<RemoteInputTextTooLargeException>().having((e) => e.message, 'message', 'TEXT_EXCEEDS_500_CHARS_LIMIT')),
+        throwsA(
+          isA<RemoteInputTextTooLargeException>().having(
+            (e) => e.message,
+            'message',
+            'TEXT_EXCEEDS_500_CHARS_LIMIT',
+          ),
+        ),
       );
     });
 
@@ -291,7 +308,13 @@ void main() {
 
       expect(
         () => client.sendKeyInput('Enter'),
-        throwsA(isA<RemoteInputRateLimitException>().having((e) => e.message, 'message', 'RATE_LIMIT_EXCEEDED')),
+        throwsA(
+          isA<RemoteInputRateLimitException>().having(
+            (e) => e.message,
+            'message',
+            'RATE_LIMIT_EXCEEDED',
+          ),
+        ),
       );
     });
 
@@ -300,10 +323,7 @@ void main() {
       final client = CommandClient(baseUrl: 'https://test.deck', dio: dio);
       setupErrorResponse(dio, 500, {'error': 'INTERNAL_ERROR'});
 
-      expect(
-        () => client.sendMouseMove(0, 0),
-        throwsA(isA<DioException>()),
-      );
+      expect(() => client.sendMouseMove(0, 0), throwsA(isA<DioException>()));
     });
   });
 }

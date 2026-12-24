@@ -40,16 +40,16 @@ class _DeckGridButtonState extends State<DeckGridButton> {
   late ButtonLook _look;
 
   ButtonLook _makeLook() => ButtonLook(
-        button: widget.button,
-        onTap: _handleTap,
-        onLongPress: widget.onLongPress,
-        onDoubleTap: widget.onDoubleTap,
-        onHoldStart: widget.onHoldStart,
-        onHoldEnd: widget.onHoldEnd,
-        onLongPressHint: widget.onLongPressHint,
-        onDoubleTapHint: widget.onDoubleTapHint,
-        failed: widget.failed,
-      );
+    button: widget.button,
+    onTap: _handleTap,
+    onLongPress: widget.onLongPress,
+    onDoubleTap: widget.onDoubleTap,
+    onHoldStart: widget.onHoldStart,
+    onHoldEnd: widget.onHoldEnd,
+    onLongPressHint: widget.onLongPressHint,
+    onDoubleTapHint: widget.onDoubleTapHint,
+    failed: widget.failed,
+  );
 
   @override
   void initState() {
@@ -91,8 +91,9 @@ class _DeckGridButtonState extends State<DeckGridButton> {
       final sr = Injector.get<SignalRService>();
       if (widget.button.toggle) {
         // Dois estados: inverte na hora; o PC confirma pelo ReceiveButtonToggles.
-        final cur = Map<String, dynamic>.from(sr.stateOf('ReceiveButtonToggles'))
-          ..remove('_receivedAt');
+        final cur = Map<String, dynamic>.from(
+          sr.stateOf('ReceiveButtonToggles'),
+        )..remove('_receivedAt');
         if (cur[widget.button.id] == true) {
           cur.remove(widget.button.id);
         } else {

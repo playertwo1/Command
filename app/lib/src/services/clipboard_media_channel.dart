@@ -8,10 +8,7 @@ class ClipboardMediaData {
   final Uint8List bytes;
   final String mimeType;
 
-  const ClipboardMediaData({
-    required this.bytes,
-    required this.mimeType,
-  });
+  const ClipboardMediaData({required this.bytes, required this.mimeType});
 }
 
 /// Bridge to Android's `command/clipboard_media` MethodChannel for reading
@@ -20,7 +17,9 @@ class ClipboardMediaChannel {
   ClipboardMediaChannel._();
 
   static final ClipboardMediaChannel instance = ClipboardMediaChannel._();
-  static const MethodChannel _channel = MethodChannel('command/clipboard_media');
+  static const MethodChannel _channel = MethodChannel(
+    'command/clipboard_media',
+  );
 
   @visibleForTesting
   Future<ClipboardMediaData?> Function()? readOverride;
@@ -94,13 +93,10 @@ class ClipboardMediaChannel {
     }
 
     try {
-      final result = await _channel.invokeMethod<bool>(
-        'writeClipboardImage',
-        {
-          'bytes': bytes,
-          'mimeType': normalizedMime,
-        },
-      );
+      final result = await _channel.invokeMethod<bool>('writeClipboardImage', {
+        'bytes': bytes,
+        'mimeType': normalizedMime,
+      });
       return result == true;
     } on PlatformException {
       return false;

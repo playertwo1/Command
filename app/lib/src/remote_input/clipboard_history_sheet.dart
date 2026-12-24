@@ -16,10 +16,8 @@ Future<void> showClipboardHistorySheet({
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => ClipboardHistorySheet(
-      client: client,
-      onFeedback: onFeedback,
-    ),
+    builder: (_) =>
+        ClipboardHistorySheet(client: client, onFeedback: onFeedback),
   );
 }
 
@@ -94,7 +92,9 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = tr('Permissão expirada. Confira o pareamento com o PC.');
+        _errorMessage = tr(
+          'Permissão expirada. Confira o pareamento com o PC.',
+        );
       });
     } catch (_) {
       if (!mounted) return;
@@ -176,12 +176,9 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
     setState(() => _busyEntryId = entry.id);
     try {
       if (entry.isImage) {
-        final bytes =
-            _imageCache[entry.id] ?? await _fetchThumbnail(entry.id);
+        final bytes = _imageCache[entry.id] ?? await _fetchThumbnail(entry.id);
         if (bytes == null || bytes.isEmpty) {
-          _emitFeedback(
-            tr('Não foi possível baixar a imagem do histórico.'),
-          );
+          _emitFeedback(tr('Não foi possível baixar a imagem do histórico.'));
           return;
         }
         final ok = await ClipboardMediaChannel.instance.writeClipboardImage(
@@ -308,11 +305,7 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
         border: Border.all(color: cmd.border),
       ),
       alignment: Alignment.center,
-      child: Icon(
-        Icons.image_outlined,
-        color: scheme.primary,
-        size: 24,
-      ),
+      child: Icon(Icons.image_outlined, color: scheme.primary, size: 24),
     );
   }
 
@@ -338,8 +331,8 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
     final titleText = entry.isImage
         ? tr('Imagem na área de transferência')
         : (entry.textPreview?.trim().isNotEmpty == true
-            ? entry.textPreview!.trim()
-            : (entry.text?.trim() ?? ''));
+              ? entry.textPreview!.trim()
+              : (entry.text?.trim() ?? ''));
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -399,10 +392,7 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
                           subtitleParts.join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: mutedColor,
-                            fontSize: 12,
-                          ),
+                          style: TextStyle(color: mutedColor, fontSize: 12),
                         ),
                       ],
                     ),
@@ -415,8 +405,9 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
                 children: [
                   OutlinedButton.icon(
                     key: Key('clipboard-history-copy-${entry.id}'),
-                    onPressed:
-                        isBusy ? null : () => unawaited(_copyEntryLocally(entry)),
+                    onPressed: isBusy
+                        ? null
+                        : () => unawaited(_copyEntryLocally(entry)),
                     icon: const Icon(Icons.content_copy_rounded, size: 16),
                     label: Text(
                       tr('Copiar aqui'),
@@ -426,8 +417,9 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
                   const SizedBox(width: 8),
                   FilledButton.tonalIcon(
                     key: Key('clipboard-history-restore-${entry.id}'),
-                    onPressed:
-                        isBusy ? null : () => unawaited(_restoreEntryOnPc(entry)),
+                    onPressed: isBusy
+                        ? null
+                        : () => unawaited(_restoreEntryOnPc(entry)),
                     icon: const Icon(Icons.desktop_windows_outlined, size: 16),
                     label: Text(
                       tr('Restaurar no PC'),
@@ -493,7 +485,9 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
                         key: const Key('clipboard-history-refresh-button'),
                         icon: const Icon(Icons.refresh_rounded, size: 20),
                         tooltip: tr('Atualizar histórico'),
-                        onPressed: _loading ? null : () => unawaited(_loadHistory()),
+                        onPressed: _loading
+                            ? null
+                            : () => unawaited(_loadHistory()),
                       ),
                       AccessibleIconButton(
                         key: const Key('clipboard-history-clear-button'),
@@ -573,11 +567,8 @@ class _ClipboardHistorySheetState extends State<ClipboardHistorySheet> {
                     child: ListView.builder(
                       shrinkWrap: true,
                       itemCount: entries.length,
-                      itemBuilder: (context, index) => _buildEntryCard(
-                        entries[index],
-                        scheme,
-                        cmd,
-                      ),
+                      itemBuilder: (context, index) =>
+                          _buildEntryCard(entries[index], scheme, cmd),
                     ),
                   ),
               ],
