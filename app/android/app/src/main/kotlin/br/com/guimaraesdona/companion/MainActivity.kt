@@ -34,6 +34,7 @@ class MainActivity : FlutterFragmentActivity() {
         const val HARDWARE_VOLUME_CHANNEL = "command/hardware_volume"
         const val NOTIFICATION_MIRROR_CHANNEL = "command/notification_mirror"
         const val CALL_AUDIO_CHANNEL = "command/call_audio"
+        const val CLIPBOARD_MEDIA_CHANNEL = "command/clipboard_media"
     }
 
     private sealed class PendingShare {
@@ -57,6 +58,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pcAudioPlayerPlugin: PcAudioPlayerPlugin? = null
     private var notificationMirrorChannel: MethodChannel? = null
     private var callAudioChannel: MethodChannel? = null
+    private var clipboardMediaChannel: MethodChannel? = null
     private var pendingShortcutUri: String? = null
     private var picker: MethodChannel.Result? = null
     private var pendingPhoneStatePermissionResult: MethodChannel.Result? = null
@@ -138,6 +140,72 @@ class MainActivity : FlutterFragmentActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             CALL_AUDIO_CHANNEL,
         )
+        clipboardMediaChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            CLIPBOARD_MEDIA_CHANNEL,
+        )
+        clipboardMediaChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "readClipboardImage" -> {
+                    worker.execute {
+                        when (val read = ClipboardMediaHelper.readClipboardImage(this)) {
+                            is ClipboardMediaHelper.ReadImageResult.None ->
+                                runOnUiThread { result.success(null) }
+                            is ClipboardMediaHelper.ReadImageResult.Success ->
+                                runOnUiThread {
+                                    result.success(
+                                        mapOf(
+                                            "bytes" to read.bytes,
+                                            "mimeType" to read.mimeType,
+                                        ),
+                                    )
+                                }
+                            is ClipboardMediaHelper.ReadImageResult.Error ->
+                                runOnUiThread { result.error(read.code, read.message, null) }
+                        }
+                    }
+                }
+                "writeClipboardImage" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    val mimeType = call.argument<String>("mimeType") ?: "image/png"
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.error("MISSING_IMAGE", "Image bytes must not be empty.", null)
+                    } else if (bytes.size > ClipboardMediaHelper.MAX_IMAGE_BYTES) {
+                        result.error(
+                            ClipboardMediaHelper.ERROR_TOO_LARGE,
+                            "Clipboard image exceeds 10 MiB limit.",
+                            null,
+                        )
+                    } else if (ClipboardMediaHelper.normalizeAllowedMimeType(mimeType) == null) {
+                        result.error(
+                            ClipboardMediaHelper.ERROR_UNSUPPORTED_MIME,
+                            "Unsupported clipboard image MIME type.",
+                            null,
+                        )
+                    } else {
+                        worker.execute {
+                            try {
+                                val written = ClipboardMediaHelper.writeClipboardImage(
+                                    applicationContext,
+                                    bytes,
+                                    mimeType,
+                                )
+                                runOnUiThread { result.success(written) }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    result.error(
+                                        "CLIPBOARD_IMAGE_WRITE_FAILED",
+                                        e.message ?: "Failed to write clipboard image.",
+                                        null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         callAudioChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "isPermissionGranted" -> {
@@ -558,6 +626,7 @@ class MainActivity : FlutterFragmentActivity() {
         hardwareVolumeChannel?.setMethodCallHandler(null)
         notificationMirrorChannel?.setMethodCallHandler(null)
         callAudioChannel?.setMethodCallHandler(null)
+        clipboardMediaChannel?.setMethodCallHandler(null)
         worker.execute {
             descriptors.keys.toList().forEach(::closeDescriptor)
         }

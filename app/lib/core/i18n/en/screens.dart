@@ -1366,4 +1366,51 @@ const Map<String, String> enScreens = {
   'Repetir lista': 'Repeat list',
   'Repetir faixa': 'Repeat track',
   'Repetição desativada': 'Repeat off',
+
+  // Clipboard image sync & volatile history
+  'Formato de imagem da área de transferência não suportado.':
+      'Unsupported clipboard image format.',
+  'A imagem excede o limite de 10 MiB.': 'Image exceeds the 10 MiB limit.',
+  'Imagem enviada para o PC ({size} KiB).': 'Image sent to PC ({size} KiB).',
+  'Não foi possível enviar a imagem para o PC. Confira a conexão.':
+      'Could not send image to the PC. Check your connection.',
+  'Imagem do PC copiada para este dispositivo.':
+      'PC image copied to this device.',
+  'Não foi possível copiar a imagem neste dispositivo.':
+      'Could not copy the image to this device.',
+  'A área de transferência do PC não contém texto nem imagem.':
+      'The PC clipboard has no text or image.',
+  'A área de transferência do PC excede o limite permitido.':
+      'The PC clipboard exceeds the allowed limit.',
+  'Histórico da área de transferência': 'Clipboard history',
+  'Não foi possível carregar o histórico da área de transferência.':
+      'Could not load clipboard history.',
+  'Histórico da área de transferência limpo.': 'Clipboard history cleared.',
+  'Não foi possível limpar o histórico da área de transferência.':
+      'Could not clear clipboard history.',
+  'Não foi possível baixar a imagem do histórico.':
+      'Could not download the history image.',
+  'Imagem copiada para este dispositivo.': 'Image copied to this device.',
+  'Item de histórico sem conteúdo de texto.':
+      'History item has no text content.',
+  'Texto copiado para este dispositivo.': 'Text copied to this device.',
+  'Não foi possível copiar o item para este dispositivo.':
+      'Could not copy item to this device.',
+  'Item restaurado na área de transferência do PC.':
+      'Item restored to the PC clipboard.',
+  'Não foi possível restaurar o item na área de transferência do PC.':
+      'Could not restore item to the PC clipboard.',
+  'Miniatura da imagem copiada': 'Copied image thumbnail',
+  'Carregando miniatura da imagem': 'Loading image thumbnail',
+  'Imagem na área de transferência': 'Clipboard image',
+  'Copiar item do histórico para este dispositivo':
+      'Copy history item to this device',
+  'Copiar aqui': 'Copy here',
+  'Restaurar no PC': 'Restore on PC',
+  'Atualizar histórico': 'Refresh history',
+  'Armazenado apenas em memória no PC (até 20 itens; senhas são ignoradas).':
+      'Stored in PC memory only (up to 20 items; passwords are skipped).',
+  'Carregando histórico da área de transferência': 'Loading clipboard history',
+  'Nenhum item no histórico recente. Copie texto ou imagem no PC para começar.':
+      'No recent history items. Copy text or an image on your PC to get started.',
 };

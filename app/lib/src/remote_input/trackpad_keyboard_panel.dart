@@ -338,6 +338,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
   final bool wrapShortcuts;
   final VoidCallback? onSendClipboard;
   final VoidCallback? onPullClipboard;
+  final VoidCallback? onOpenClipboardHistory;
   final bool clipboardEnabled;
 
   const TrackpadKeyboardPanel({
@@ -346,6 +347,7 @@ class TrackpadKeyboardPanel extends StatelessWidget {
     this.wrapShortcuts = false,
     this.onSendClipboard,
     this.onPullClipboard,
+    this.onOpenClipboardHistory,
     this.clipboardEnabled = true,
   });
 
@@ -474,60 +476,82 @@ class TrackpadKeyboardPanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (onSendClipboard != null || onPullClipboard != null) ...[
+          if (onSendClipboard != null ||
+              onPullClipboard != null ||
+              onOpenClipboardHistory != null) ...[
             Row(
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const Key('trackpad-send-clipboard-button'),
-                    style: OutlinedButton.styleFrom(
+                if (onSendClipboard != null)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('trackpad-send-clipboard-button'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: scheme.onSurface,
+                        side: BorderSide(color: cmd.border),
+                        backgroundColor: cmd.elevated,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      icon: Icon(
+                        Icons.upload_rounded,
+                        size: 16,
+                        color: ensureMinContrast(scheme.primary, cmd.elevated),
+                      ),
+                      label: Text(
+                        tr('Enviar área de transferência'),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                      onPressed: clipboardEnabled ? onSendClipboard : null,
+                    ),
+                  ),
+                if (onSendClipboard != null && onPullClipboard != null)
+                  const SizedBox(width: 8),
+                if (onPullClipboard != null)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('trackpad-pull-clipboard-button'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: scheme.onSurface,
+                        side: BorderSide(color: cmd.border),
+                        backgroundColor: cmd.elevated,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      icon: Icon(
+                        Icons.download_rounded,
+                        size: 16,
+                        color: ensureMinContrast(cmd.success, cmd.elevated),
+                      ),
+                      label: Text(
+                        tr('Trazer do PC'),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                      onPressed: clipboardEnabled ? onPullClipboard : null,
+                    ),
+                  ),
+                if (onOpenClipboardHistory != null) ...[
+                  const SizedBox(width: 8),
+                  IconButton.outlined(
+                    key: const Key('trackpad-clipboard-history-button'),
+                    style: IconButton.styleFrom(
                       foregroundColor: scheme.onSurface,
                       side: BorderSide(color: cmd.border),
                       backgroundColor: cmd.elevated,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
                     ),
-                    icon: Icon(
-                      Icons.upload_rounded,
-                      size: 16,
-                      color: ensureMinContrast(scheme.primary, cmd.elevated),
-                    ),
-                    label: Text(
-                      tr('Enviar área de transferência'),
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                    onPressed: clipboardEnabled ? onSendClipboard : null,
+                    tooltip: tr('Histórico da área de transferência'),
+                    icon: const Icon(Icons.history_rounded, size: 18),
+                    onPressed: clipboardEnabled ? onOpenClipboardHistory : null,
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const Key('trackpad-pull-clipboard-button'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: scheme.onSurface,
-                      side: BorderSide(color: cmd.border),
-                      backgroundColor: cmd.elevated,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    icon: Icon(
-                      Icons.download_rounded,
-                      size: 16,
-                      color: ensureMinContrast(cmd.success, cmd.elevated),
-                    ),
-                    label: Text(
-                      tr('Trazer do PC'),
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                    onPressed: clipboardEnabled ? onPullClipboard : null,
-                  ),
-                ),
+                ],
               ],
             ),
             const SizedBox(height: 10),

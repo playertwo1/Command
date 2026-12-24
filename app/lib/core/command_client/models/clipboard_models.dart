@@ -1,6 +1,22 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 const int kMaxClipboardUtf8Bytes = 64 * 1024;
+const int kMaxClipboardImageBytes = 10 * 1024 * 1024;
+const Set<String> kAllowedClipboardImageMimeTypes = {
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+};
+
+String? normalizeAllowedClipboardImageMimeType(String? rawMimeType) {
+  if (rawMimeType == null || rawMimeType.trim().isEmpty) return null;
+  var normalized = rawMimeType.split(';').first.trim().toLowerCase();
+  if (normalized == 'image/jpg') {
+    normalized = 'image/jpeg';
+  }
+  return kAllowedClipboardImageMimeTypes.contains(normalized) ? normalized : null;
+}
 
 class ClipboardPayload {
   final bool hasText;
@@ -46,6 +62,154 @@ class ClipboardWriteResult {
   }
 }
 
+class ClipboardImagePayload {
+  final Uint8List bytes;
+  final String mimeType;
+  final int? width;
+  final int? height;
+  final String? contentHash;
+
+  const ClipboardImagePayload({
+    required this.bytes,
+    required this.mimeType,
+    this.width,
+    this.height,
+    this.contentHash,
+  });
+
+  int get byteLength => bytes.length;
+}
+
+class ClipboardImageWriteResult {
+  final bool success;
+  final String entryId;
+  final String mimeType;
+  final int width;
+  final int height;
+  final int byteLength;
+  final String contentHash;
+
+  const ClipboardImageWriteResult({
+    required this.success,
+    required this.entryId,
+    required this.mimeType,
+    required this.width,
+    required this.height,
+    required this.byteLength,
+    required this.contentHash,
+  });
+
+  factory ClipboardImageWriteResult.fromJson(Map<String, dynamic> json) {
+    return ClipboardImageWriteResult(
+      success: (json['success'] as bool?) ?? true,
+      entryId: (json['entryId'] ?? '').toString(),
+      mimeType: (json['mimeType'] ?? 'image/png').toString(),
+      width: (json['width'] as num?)?.toInt() ?? 0,
+      height: (json['height'] as num?)?.toInt() ?? 0,
+      byteLength: (json['byteLength'] as num?)?.toInt() ?? 0,
+      contentHash: (json['contentHash'] ?? '').toString(),
+    );
+  }
+}
+
+class ClipboardHistoryEntry {
+  final String id;
+  final String kind;
+  final String? textPreview;
+  final String? text;
+  final String? mimeType;
+  final int? width;
+  final int? height;
+  final int byteLength;
+  final String contentHash;
+  final DateTime timestampUtc;
+
+  const ClipboardHistoryEntry({
+    required this.id,
+    required this.kind,
+    this.textPreview,
+    this.text,
+    this.mimeType,
+    this.width,
+    this.height,
+    required this.byteLength,
+    required this.contentHash,
+    required this.timestampUtc,
+  });
+
+  bool get isImage => kind.toLowerCase() == 'image';
+
+  factory ClipboardHistoryEntry.fromJson(Map<String, dynamic> json) {
+    final rawTs = json['timestampUtc'];
+    final parsedTs = rawTs is String
+        ? (DateTime.tryParse(rawTs)?.toUtc() ?? DateTime.now().toUtc())
+        : DateTime.now().toUtc();
+    return ClipboardHistoryEntry(
+      id: (json['id'] ?? '').toString(),
+      kind: (json['kind'] ?? 'text').toString(),
+      textPreview: json['textPreview'] as String?,
+      text: json['text'] as String?,
+      mimeType: json['mimeType'] as String?,
+      width: (json['width'] as num?)?.toInt(),
+      height: (json['height'] as num?)?.toInt(),
+      byteLength: (json['byteLength'] as num?)?.toInt() ?? 0,
+      contentHash: (json['contentHash'] ?? '').toString(),
+      timestampUtc: parsedTs,
+    );
+  }
+}
+
+class ClipboardHistorySnapshot {
+  final List<ClipboardHistoryEntry> entries;
+  final int maxEntries;
+  final int totalImageBytes;
+  final int maxImageBytes;
+
+  const ClipboardHistorySnapshot({
+    required this.entries,
+    required this.maxEntries,
+    required this.totalImageBytes,
+    required this.maxImageBytes,
+  });
+
+  factory ClipboardHistorySnapshot.fromJson(Map<String, dynamic> json) {
+    final rawEntries = json['entries'] as List<dynamic>? ?? const [];
+    final entries = rawEntries
+        .whereType<Map>()
+        .map((e) => ClipboardHistoryEntry.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    return ClipboardHistorySnapshot(
+      entries: entries,
+      maxEntries: (json['maxEntries'] as num?)?.toInt() ?? 20,
+      totalImageBytes: (json['totalImageBytes'] as num?)?.toInt() ?? 0,
+      maxImageBytes: (json['maxImageBytes'] as num?)?.toInt() ?? (50 * 1024 * 1024),
+    );
+  }
+}
+
+class ClipboardHistoryRestoreResult {
+  final bool success;
+  final String id;
+  final String kind;
+  final int byteLength;
+
+  const ClipboardHistoryRestoreResult({
+    required this.success,
+    required this.id,
+    required this.kind,
+    required this.byteLength,
+  });
+
+  factory ClipboardHistoryRestoreResult.fromJson(Map<String, dynamic> json) {
+    return ClipboardHistoryRestoreResult(
+      success: (json['success'] as bool?) ?? true,
+      id: (json['id'] ?? '').toString(),
+      kind: (json['kind'] ?? 'text').toString(),
+      byteLength: (json['byteLength'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 abstract class ClipboardException implements Exception {
   final String message;
   const ClipboardException(this.message);
@@ -61,6 +225,10 @@ class ClipboardTooLargeException extends ClipboardException {
 
 class ClipboardInvalidUrlException extends ClipboardException {
   const ClipboardInvalidUrlException(super.message);
+}
+
+class ClipboardUnsupportedMediaTypeException extends ClipboardException {
+  const ClipboardUnsupportedMediaTypeException(super.message);
 }
 
 class ClipboardUnauthorizedException extends ClipboardException {

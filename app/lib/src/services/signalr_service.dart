@@ -213,6 +213,19 @@ class SignalRService {
       _clipboardSyncBridge.clipboardWriter;
   set clipboardWriter(Future<void> Function(String text)? value) =>
       _clipboardSyncBridge.clipboardWriter = value;
+  Future<Uint8List?> Function(ClipboardUpdatePayload payload)?
+      get clipboardImageDownloader =>
+          _clipboardSyncBridge.clipboardImageDownloader;
+  set clipboardImageDownloader(
+    Future<Uint8List?> Function(ClipboardUpdatePayload payload)? value,
+  ) =>
+      _clipboardSyncBridge.clipboardImageDownloader = value;
+  Future<bool> Function(Uint8List bytes, String mimeType)?
+      get clipboardImageWriter => _clipboardSyncBridge.clipboardImageWriter;
+  set clipboardImageWriter(
+    Future<bool> Function(Uint8List bytes, String mimeType)? value,
+  ) =>
+      _clipboardSyncBridge.clipboardImageWriter = value;
   Future<bool> loadAutoClipboardSyncPreference() => _clipboardSyncBridge.loadPreference();
   Future<void> setAutoClipboardSyncEnabled(bool enabled) =>
       _clipboardSyncBridge.setEnabled(enabled);

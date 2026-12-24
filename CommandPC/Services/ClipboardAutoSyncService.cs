@@ -114,19 +114,24 @@ namespace Command.Services
                 return false;
             }
 
+            var outbound = string.Equals(payload.Kind, ClipboardKinds.Image, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrEmpty(payload.Text)
+                ? payload with { Text = string.Empty }
+                : payload;
+
             try
             {
                 await _hubContext.Clients
                     .Group(DeckHub.ClipboardAutoSyncGroupName)
-                    .SendAsync(DeckHub.ClipboardUpdateEvent, payload, cancellationToken)
+                    .SendAsync(DeckHub.ClipboardUpdateEvent, outbound, cancellationToken)
                     .ConfigureAwait(false);
                 return true;
             }
 #pragma warning disable CA1031 // Best-effort SignalR broadcast; never log clipboard text content
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "ClipboardAutoSyncService: falha ao transmitir {EventName} ({ByteLength} bytes).",
-                    DeckHub.ClipboardUpdateEvent, payload.ByteLength);
+                _logger.LogWarning(ex, "ClipboardAutoSyncService: falha ao transmitir {EventName} ({Kind}, {ByteLength} bytes).",
+                    DeckHub.ClipboardUpdateEvent, outbound.Kind, outbound.ByteLength);
                 return false;
             }
 #pragma warning restore CA1031
