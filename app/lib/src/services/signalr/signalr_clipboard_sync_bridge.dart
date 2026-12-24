@@ -24,7 +24,9 @@ class ClipboardUpdatePayload {
   factory ClipboardUpdatePayload.fromJson(Map<String, dynamic> json) {
     final text = (json['text'] ?? json['Text'] ?? '').toString();
     final utf8Bytes = utf8.encode(text);
-    final rawByteLength = parseJsonInt(json['byteLength'] ?? json['ByteLength']);
+    final rawByteLength = parseJsonInt(
+      json['byteLength'] ?? json['ByteLength'],
+    );
     final rawHash = (json['contentHash'] ?? json['ContentHash'] ?? '')
         .toString()
         .trim()
@@ -51,8 +53,7 @@ class ClipboardUpdatePayload {
 /// payload validation, deduplication, and clipboard writes.
 class SignalRClipboardSyncBridge {
   /// Chave de persistência do toggle opt-in de sincronização automática PC -> celular.
-  static const String autoClipboardSyncPrefsKey =
-      'clipboard_auto_sync_enabled';
+  static const String autoClipboardSyncPrefsKey = 'clipboard_auto_sync_enabled';
 
   SignalRClipboardSyncBridge({
     required Signal<bool> autoClipboardSyncEnabled,

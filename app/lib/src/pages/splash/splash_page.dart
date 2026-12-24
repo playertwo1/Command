@@ -70,7 +70,9 @@ class SplashPageState extends State<SplashPage> {
           certificatePin: currentPc.controlCertificatePin,
         ),
       );
-      unawaited(Injector.get<PcConnections>().restore()); // 2º PC não atrasa a abertura.
+      unawaited(
+        Injector.get<PcConnections>().restore(),
+      ); // 2º PC não atrasa a abertura.
 
       if (!mounted) return; // o widget pode ter sido descartado durante o await
       Navigator.of(context).pushReplacementNamed('/home');

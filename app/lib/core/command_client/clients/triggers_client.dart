@@ -6,27 +6,51 @@ class TriggersClient {
 
   TriggersClient(this._transport);
 
-  Future<List<DeckTriggerData>> getTriggers() async {
-    final response = await _transport.dio.get('/api/triggers');
-    return (response.data as List)
-        .map((e) => DeckTriggerData.fromJson(e as Map<String, dynamic>))
+  Future<List<DeckTrigger>> list() async {
+    final res = await _transport.dio.get('/api/triggers');
+    final data = res.data;
+    final raw = data is Map ? data['triggers'] : data;
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => DeckTrigger.fromJson(Map<String, dynamic>.from(e)))
         .toList();
   }
 
-  Future<DeckTriggerData> saveTrigger(DeckTriggerData trigger) async {
-    final response = await _transport.dio.post(
+  Future<DeckTrigger> create(DeckTrigger trigger) async {
+    final res = await _transport.dio.post(
       '/api/triggers',
       data: trigger.toJson(),
     );
-    return DeckTriggerData.fromJson(response.data as Map<String, dynamic>);
+    return DeckTrigger.fromJson(Map<String, dynamic>.from(res.data as Map));
   }
 
-  Future<void> deleteTrigger(String id) async {
-    await _transport.dio.delete('/api/triggers/$id');
+  Future<DeckTrigger> update(String id, DeckTrigger trigger) async {
+    final res = await _transport.dio.put(
+      '/api/triggers/${Uri.encodeComponent(id)}',
+      data: trigger.toJson(),
+    );
+    return DeckTrigger.fromJson(Map<String, dynamic>.from(res.data as Map));
   }
 
-  Future<TriggerTestResult> testTrigger(String id) async {
-    final response = await _transport.dio.post('/api/triggers/$id/test');
-    return TriggerTestResult.fromJson(response.data as Map<String, dynamic>);
+  Future<DeckTrigger> setEnabled(String id, bool enabled) async {
+    final res = await _transport.dio.patch(
+      '/api/triggers/${Uri.encodeComponent(id)}/enabled',
+      data: {'enabled': enabled},
+    );
+    return DeckTrigger.fromJson(Map<String, dynamic>.from(res.data as Map));
+  }
+
+  Future<TriggerExecutionResult> test(String id) async {
+    final res = await _transport.dio.post(
+      '/api/triggers/${Uri.encodeComponent(id)}/test',
+    );
+    return TriggerExecutionResult.fromJson(
+      Map<String, dynamic>.from(res.data as Map),
+    );
+  }
+
+  Future<void> delete(String id) async {
+    await _transport.dio.delete('/api/triggers/${Uri.encodeComponent(id)}');
   }
 }

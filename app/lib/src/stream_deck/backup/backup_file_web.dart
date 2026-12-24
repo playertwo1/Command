@@ -46,9 +46,9 @@ Future<List<int>?> pickBackupFile() {
       return;
     }
     file.arrayBuffer().toDart.then(
-          (buffer) => completer.complete(buffer.toDart.asUint8List()),
-          onError: (_) => completer.complete(null),
-        );
+      (buffer) => completer.complete(buffer.toDart.asUint8List()),
+      onError: (_) => completer.complete(null),
+    );
   }.toJS;
   // Cancelar não dispara change em todo navegador: o futuro fica pendente, sem custo.
   input.click();

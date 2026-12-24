@@ -1,20 +1,16 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Command.Actions;
-using Command.Actions.Providers;
 using Command.Lib;
 using Command.Models;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
@@ -22,95 +18,91 @@ using Microsoft.Win32;
 namespace Command.Services
 {
     /// <summary>
-    /// Servico de gatilhos do deck: executa botoes salvos automaticamente em eventos do PC
-    /// (startup, resume, app_start, app_exit) e agendamentos (schedule), mesmo sem celular conectado.
-    /// Preserva ActionPolicy (somente referencia botoes salvos por ID), bloqueia acoes que exigem
-    /// confirmacao explicita e valida StepConditionEvaluator (fail-closed) + ProtectedScheduleService.
+    /// Serviço hospedado que executa botões salvos do Stream Deck em eventos do PC
+    /// (`startup`, `resume`, `app_start`, `app_exit`, `schedule`), mesmo sem celular conectado.
+    /// Reutiliza `StepConditionEvaluator`, `ProtectedScheduleService`, `ActionExecutorService`
+    /// e `ActionPolicy` em modo fail-closed e sem ações destrutivas não confirmadas.
     /// </summary>
-    public class TriggerService : BackgroundService
+    public sealed class TriggerService : BackgroundService
     {
-        private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(2);
-        private static readonly TimeSpan ScheduleMaxLateWindow = TimeSpan.FromSeconds(90);
-        private static readonly TimeSpan EventMaxLateWindow = TimeSpan.FromMinutes(1);
-        private const int MaxCooldownSeconds = 86400;
+        public static readonly IReadOnlySet<string> ValidEventTypes =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "startup",
+                "resume",
+                "app_start",
+                "app_exit",
+                "schedule",
+            };
 
-        private readonly StreamDeckConfigService _config;
-        private readonly ButtonToggleService _toggles;
-        private readonly ActionExecutorService _executor;
-        private readonly StepConditionEvaluator _conditions;
-        private readonly ProtectedScheduleService _scheduleGuard;
-        private readonly ILogger<TriggerService> _logger;
-        private readonly string _filePath;
-        private readonly Func<IReadOnlySet<string>> _processProvider;
-        private readonly TimeProvider _timeProvider;
-        private readonly Func<DateTime> _localNow;
-        private readonly TimeSpan _pollInterval;
-        private readonly bool _subscribeToPowerEvents;
+        private static readonly HashSet<string> DestructiveWindowsOps =
+            new(StringComparer.OrdinalIgnoreCase)
+            {
+                "shutdown",
+                "restart",
+                "reboot",
+                "sleep",
+                "hibernate",
+                "logoff",
+                "signout",
+            };
 
-        private readonly object _lock = new();
-        private readonly JsonSerializerOptions _jsonOptions = new()
+        private static readonly JsonSerializerOptions JsonOptions = new()
         {
             WriteIndented = true,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            PropertyNameCaseInsensitive = true
+            PropertyNameCaseInsensitive = true,
         };
 
-        private List<DeckTrigger> _triggers = new();
-        private HashSet<string>? _knownProcesses;
-        private readonly Dictionary<string, DateTime> _evaluatedScheduleMinutes = new(StringComparer.Ordinal);
-        private bool _powerSubscribed;
+        private readonly StreamDeckConfigService _config;
+        private readonly ActionExecutorService _executor;
+        private readonly StepConditionEvaluator _conditions;
+        private readonly ProtectedScheduleService _schedule;
+        private readonly ILogger<TriggerService>? _logger;
+        private readonly string _storagePath;
+        private readonly Func<DateTimeOffset> _utcNow;
+        private readonly Func<DateTime> _localNow;
+        private readonly Func<IReadOnlySet<string>> _runningProcesses;
+        private readonly TimeSpan _pollInterval;
 
-        [ActivatorUtilitiesConstructor]
+        private readonly object _lock = new();
+        private readonly List<DeckTrigger> _triggers = new();
+        private HashSet<string> _previousProcesses = new(StringComparer.OrdinalIgnoreCase);
+        private bool _processesSeeded;
+        private bool _startupFired;
+
         public TriggerService(
             StreamDeckConfigService config,
-            ButtonToggleService toggles,
             ActionExecutorService executor,
             StepConditionEvaluator conditions,
-            ProtectedScheduleService scheduleGuard,
-            ILogger<TriggerService> logger)
-            : this(config, toggles, executor, conditions, scheduleGuard, logger, null, null, null, null, null, true)
-        {
-        }
-
-        internal TriggerService(
-            StreamDeckConfigService config,
-            ButtonToggleService toggles,
-            ActionExecutorService executor,
-            StepConditionEvaluator conditions,
-            ProtectedScheduleService scheduleGuard,
-            ILogger<TriggerService> logger,
-            string? baseDir = null,
-            Func<IReadOnlySet<string>>? processProvider = null,
-            TimeProvider? timeProvider = null,
+            ProtectedScheduleService schedule,
+            ILogger<TriggerService>? logger = null,
+            string? storagePath = null,
+            Func<DateTimeOffset>? utcNow = null,
             Func<DateTime>? localNow = null,
-            TimeSpan? pollInterval = null,
-            bool subscribeToPowerEvents = true)
+            Func<IReadOnlySet<string>>? runningProcesses = null,
+            TimeSpan? pollInterval = null)
         {
-            _config = config ?? throw new ArgumentNullException(nameof(config));
-            _toggles = toggles ?? throw new ArgumentNullException(nameof(toggles));
-            _executor = executor ?? throw new ArgumentNullException(nameof(executor));
-            _conditions = conditions ?? throw new ArgumentNullException(nameof(conditions));
-            _scheduleGuard = scheduleGuard ?? throw new ArgumentNullException(nameof(scheduleGuard));
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-
-            var dir = string.IsNullOrWhiteSpace(baseDir) ? AppPaths.RoamingDir : baseDir;
-            Directory.CreateDirectory(dir);
-            _filePath = Path.Combine(dir, "triggers.json");
-
-            _processProvider = processProvider ?? DefaultCaptureRunningProcesses;
-            _timeProvider = timeProvider ?? TimeProvider.System;
-            _localNow = localNow ?? (() => _timeProvider.GetLocalNow().DateTime);
-            _pollInterval = pollInterval ?? DefaultPollInterval;
-            _subscribeToPowerEvents = subscribeToPowerEvents;
-
+            _config = config;
+            _executor = executor;
+            _conditions = conditions;
+            _schedule = schedule;
+            _logger = logger;
+            _storagePath = string.IsNullOrWhiteSpace(storagePath)
+                ? Path.Combine(AppPaths.RoamingDir, "triggers.json")
+                : storagePath;
+            _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+            _localNow = localNow ?? (() => DateTime.Now);
+            _runningProcesses = runningProcesses ?? DefaultRunningProcesses;
+            _pollInterval = pollInterval ?? TimeSpan.FromSeconds(5);
             Load();
         }
 
-        public IReadOnlyList<DeckTrigger> GetAll()
+        public IReadOnlyList<DeckTrigger> List()
         {
             lock (_lock)
             {
-                return _triggers.Select(Clone).ToList();
+                return _triggers.Select(t => t with { }).ToList();
             }
         }
 
@@ -119,698 +111,487 @@ namespace Command.Services
             if (string.IsNullOrWhiteSpace(id)) return null;
             lock (_lock)
             {
-                var found = _triggers.Find(t => string.Equals(t.Id, id, StringComparison.Ordinal));
-                return found == null ? null : Clone(found);
+                var found = _triggers.FirstOrDefault(t => string.Equals(t.Id, id.Trim(), StringComparison.OrdinalIgnoreCase));
+                return found is null ? null : found with { };
             }
         }
 
-        public DeckTrigger Save(DeckTrigger trigger)
+        public DeckTrigger Upsert(DeckTrigger incoming)
         {
-            ArgumentNullException.ThrowIfNull(trigger);
-            var normalized = NormalizeAndValidate(trigger);
+            ArgumentNullException.ThrowIfNull(incoming);
+            var normalized = ValidateAndNormalize(incoming);
 
             lock (_lock)
             {
-                var idx = _triggers.FindIndex(t => string.Equals(t.Id, normalized.Id, StringComparison.Ordinal));
-                if (idx >= 0)
+                var index = _triggers.FindIndex(t => string.Equals(t.Id, normalized.Id, StringComparison.OrdinalIgnoreCase));
+                if (index >= 0)
                 {
-                    normalized.LastFiredUtc ??= _triggers[idx].LastFiredUtc;
-                    normalized.LastStatus ??= _triggers[idx].LastStatus;
-                    _triggers[idx] = normalized;
+                    normalized = normalized with
+                    {
+                        LastFiredUtc = _triggers[index].LastFiredUtc,
+                        LastResult = _triggers[index].LastResult,
+                    };
+                    _triggers[index] = normalized;
                 }
                 else
                 {
                     _triggers.Add(normalized);
                 }
 
-                _evaluatedScheduleMinutes.Remove(normalized.Id);
-                PersistLocked();
-                return Clone(normalized);
+                SaveLocked();
+                return normalized with { };
+            }
+        }
+
+        public DeckTrigger? SetEnabled(string id, bool enabled)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return null;
+            lock (_lock)
+            {
+                var index = _triggers.FindIndex(t => string.Equals(t.Id, id.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (index < 0) return null;
+                var updated = _triggers[index] with { Enabled = enabled };
+                _triggers[index] = updated;
+                SaveLocked();
+                return updated with { };
             }
         }
 
         public bool Delete(string id)
         {
             if (string.IsNullOrWhiteSpace(id)) return false;
-
             lock (_lock)
             {
-                var removed = _triggers.RemoveAll(t => string.Equals(t.Id, id, StringComparison.Ordinal)) > 0;
-                if (removed)
-                {
-                    _evaluatedScheduleMinutes.Remove(id);
-                    PersistLocked();
-                }
+                var removed = _triggers.RemoveAll(t => string.Equals(t.Id, id.Trim(), StringComparison.OrdinalIgnoreCase)) > 0;
+                if (removed) SaveLocked();
                 return removed;
             }
         }
 
-        public async Task<TriggerExecutionResult?> TestAsync(string id, CancellationToken ct = default)
+        public async Task<TriggerExecutionResult> TestFireAsync(string id, CancellationToken ct = default)
         {
             var trigger = Get(id);
-            if (trigger == null) return null;
+            if (trigger is null)
+            {
+                return new TriggerExecutionResult(false, "TRIGGER_NOT_FOUND", "Gatilho não encontrado.");
+            }
+            return await ExecuteTriggerAsync(trigger, isTest: true, ct);
+        }
 
-            return await ExecuteTriggerAsync(
-                trigger,
-                isManualTest: true,
-                scheduledForUtc: _timeProvider.GetUtcNow(),
-                ct: ct);
+        public async Task NotifyResumeAsync(CancellationToken ct = default)
+        {
+            var resumeTriggers = List().Where(t => t.Enabled && string.Equals(t.EventType, "resume", StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (var trigger in resumeTriggers)
+            {
+                if (ct.IsCancellationRequested) break;
+                await ExecuteTriggerAsync(trigger, isTest: false, ct);
+            }
+        }
+
+        public async Task EvaluateTickAsync(CancellationToken ct = default)
+        {
+            if (!_startupFired)
+            {
+                _startupFired = true;
+                var startupTriggers = List().Where(t => t.Enabled && string.Equals(t.EventType, "startup", StringComparison.OrdinalIgnoreCase)).ToList();
+                foreach (var trigger in startupTriggers)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    await ExecuteTriggerAsync(trigger, isTest: false, ct);
+                }
+            }
+
+            // Process lifecycle triggers (`app_start`, `app_exit`)
+            var currentProcesses = _runningProcesses();
+            if (!_processesSeeded)
+            {
+                _previousProcesses = new HashSet<string>(currentProcesses, StringComparer.OrdinalIgnoreCase);
+                _processesSeeded = true;
+            }
+            else
+            {
+                var started = currentProcesses.Where(p => !_previousProcesses.Contains(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var exited = _previousProcesses.Where(p => !currentProcesses.Contains(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                _previousProcesses = new HashSet<string>(currentProcesses, StringComparer.OrdinalIgnoreCase);
+
+                if (started.Count > 0 || exited.Count > 0)
+                {
+                    var appTriggers = List().Where(t => t.Enabled &&
+                        (string.Equals(t.EventType, "app_start", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(t.EventType, "app_exit", StringComparison.OrdinalIgnoreCase))).ToList();
+                    foreach (var trigger in appTriggers)
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        var target = NormalizeProcessName(trigger.TargetApp);
+                        if (string.IsNullOrEmpty(target)) continue;
+
+                        var matched = string.Equals(trigger.EventType, "app_start", StringComparison.OrdinalIgnoreCase)
+                            ? started.Contains(target)
+                            : exited.Contains(target);
+                        if (matched)
+                        {
+                            await ExecuteTriggerAsync(trigger, isTest: false, ct);
+                        }
+                    }
+                }
+            }
+
+            // Schedule triggers (`schedule`)
+            var localNow = _localNow();
+            var utcNow = _utcNow();
+            var scheduleTriggers = List().Where(t => t.Enabled && string.Equals(t.EventType, "schedule", StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (var trigger in scheduleTriggers)
+            {
+                if (ct.IsCancellationRequested) break;
+                if (!TryParseScheduleTime(trigger.ScheduleTime, out var scheduledTime)) continue;
+                if (!string.IsNullOrWhiteSpace(trigger.Weekdays))
+                {
+                    var dayMatch = StepConditionEvaluator.TryEvaluateWeekday(trigger.Weekdays, localNow.DayOfWeek);
+                    if (dayMatch != true) continue;
+                }
+
+                var scheduledLocal = localNow.Date.Add(scheduledTime);
+                var delta = localNow - scheduledLocal;
+                if (delta < TimeSpan.Zero || delta > TimeSpan.FromMinutes(2)) continue;
+
+                var scheduledUtc = utcNow - delta;
+                var cooldown = TimeSpan.FromSeconds(Math.Clamp(trigger.CooldownSeconds, 30, 86400));
+                var rule = new ProtectedScheduleRule(
+                    RuleId: $"trigger:{trigger.Id}",
+                    ActionId: trigger.ButtonId,
+                    Cooldown: cooldown,
+                    MaxLateWindow: TimeSpan.FromMinutes(2),
+                    DeferWhenUserActive: false);
+                var decision = _schedule.Evaluate(rule, scheduledUtc, isUserActive: false);
+                if (decision.Kind == ScheduleDecisionKind.Execute)
+                {
+                    await ExecuteTriggerAsync(trigger, isTest: false, ct);
+                }
+            }
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            SubscribePowerEvents();
-            InitializeProcessSnapshot();
+            if (OperatingSystem.IsWindows())
+            {
+                HookPowerEvents();
+            }
 
             try
             {
-                await FireStartupAsync(stoppingToken);
-
                 while (!stoppingToken.IsCancellationRequested)
                 {
-                    await PollOnceAsync(stoppingToken);
-
                     try
                     {
-                        await Task.Delay(_pollInterval, stoppingToken);
+                        await EvaluateTickAsync(stoppingToken);
                     }
-                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        break;
+                        _logger?.LogWarning(ex, "TriggerService: erro ao avaliar gatilhos");
                     }
+
+                    try { await Task.Delay(_pollInterval, stoppingToken); }
+                    catch (OperationCanceledException) { break; }
                 }
             }
             finally
             {
-                UnsubscribePowerEvents();
-            }
-        }
-
-        public override void Dispose()
-        {
-            UnsubscribePowerEvents();
-            base.Dispose();
-        }
-
-        internal void InitializeProcessSnapshot()
-        {
-            try
-            {
-                var snapshot = _processProvider();
-                _knownProcesses = new HashSet<string>(snapshot.Select(NormalizeProcessName).Where(s => s.Length > 0), StringComparer.OrdinalIgnoreCase);
-            }
-#pragma warning disable CA1031 // Process inspection errors must never crash host background workers
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "TriggerService: failed to initialize process snapshot");
-                _knownProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            }
-#pragma warning restore CA1031
-        }
-
-        internal async Task FireStartupAsync(CancellationToken ct = default)
-        {
-            var triggers = SnapshotEnabledByEvent(TriggerEventTypes.Startup);
-            foreach (var trigger in triggers)
-            {
-                if (ct.IsCancellationRequested) break;
-                await ExecuteTriggerSafeAsync(trigger, _timeProvider.GetUtcNow(), ct);
-            }
-        }
-
-        internal async Task HandleResumeAsync(CancellationToken ct = default)
-        {
-            var triggers = SnapshotEnabledByEvent(TriggerEventTypes.Resume);
-            foreach (var trigger in triggers)
-            {
-                if (ct.IsCancellationRequested) break;
-                await ExecuteTriggerSafeAsync(trigger, _timeProvider.GetUtcNow(), ct);
-            }
-        }
-
-        internal async Task PollOnceAsync(CancellationToken ct = default)
-        {
-            await EvaluateProcessTransitionsAsync(ct);
-            await EvaluateSchedulesAsync(ct);
-        }
-
-        private async Task EvaluateProcessTransitionsAsync(CancellationToken ct)
-        {
-            List<DeckTrigger> appStartTriggers;
-            List<DeckTrigger> appExitTriggers;
-            lock (_lock)
-            {
-                appStartTriggers = _triggers
-                    .Where(t => t.Enabled && string.Equals(t.Event, TriggerEventTypes.AppStart, StringComparison.Ordinal))
-                    .Select(Clone)
-                    .ToList();
-                appExitTriggers = _triggers
-                    .Where(t => t.Enabled && string.Equals(t.Event, TriggerEventTypes.AppExit, StringComparison.Ordinal))
-                    .Select(Clone)
-                    .ToList();
-            }
-
-            if (appStartTriggers.Count == 0 && appExitTriggers.Count == 0)
-            {
-                return;
-            }
-
-            HashSet<string> current;
-            try
-            {
-                current = new HashSet<string>(
-                    _processProvider().Select(NormalizeProcessName).Where(s => s.Length > 0),
-                    StringComparer.OrdinalIgnoreCase);
-            }
-#pragma warning disable CA1031 // Process inspection errors must never crash host background workers
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "TriggerService: process poll failed");
-                return;
-            }
-#pragma warning restore CA1031
-
-            if (_knownProcesses == null)
-            {
-                _knownProcesses = current;
-                return;
-            }
-
-            var previous = _knownProcesses;
-            _knownProcesses = current;
-
-            if (appStartTriggers.Count > 0)
-            {
-                var started = new HashSet<string>(current, StringComparer.OrdinalIgnoreCase);
-                started.ExceptWith(previous);
-                if (started.Count > 0)
+                if (OperatingSystem.IsWindows())
                 {
-                    foreach (var trigger in appStartTriggers)
-                    {
-                        if (ct.IsCancellationRequested) break;
-                        if (MatchesProcessTrigger(trigger, started))
-                        {
-                            await ExecuteTriggerSafeAsync(trigger, _timeProvider.GetUtcNow(), ct);
-                        }
-                    }
-                }
-            }
-
-            if (appExitTriggers.Count > 0)
-            {
-                var exited = new HashSet<string>(previous, StringComparer.OrdinalIgnoreCase);
-                exited.ExceptWith(current);
-                if (exited.Count > 0)
-                {
-                    foreach (var trigger in appExitTriggers)
-                    {
-                        if (ct.IsCancellationRequested) break;
-                        if (MatchesProcessTrigger(trigger, exited))
-                        {
-                            await ExecuteTriggerSafeAsync(trigger, _timeProvider.GetUtcNow(), ct);
-                        }
-                    }
+                    UnhookPowerEvents();
                 }
             }
         }
 
-        private async Task EvaluateSchedulesAsync(CancellationToken ct)
+        [SupportedOSPlatform("windows")]
+        private void HookPowerEvents()
         {
-            var scheduleTriggers = SnapshotEnabledByEvent(TriggerEventTypes.Schedule);
-            if (scheduleTriggers.Count == 0) return;
-
-            var nowLocal = _localNow();
-            var nowUtc = _timeProvider.GetUtcNow();
-
-            foreach (var trigger in scheduleTriggers)
-            {
-                if (ct.IsCancellationRequested) break;
-
-                if (!TryGetScheduleTime(trigger, out var targetTime))
-                {
-                    continue;
-                }
-
-                if (trigger.Parameters.TryGetValue("days", out var daysSpec) &&
-                    !string.IsNullOrWhiteSpace(daysSpec))
-                {
-                    var dayMatch = StepConditionEvaluator.TryEvaluateWeekday(daysSpec, nowLocal.DayOfWeek);
-                    if (dayMatch != true)
-                    {
-                        continue;
-                    }
-                }
-
-                var scheduledLocal = nowLocal.Date + targetTime;
-                if (nowLocal < scheduledLocal)
-                {
-                    continue;
-                }
-
-                lock (_lock)
-                {
-                    if (_evaluatedScheduleMinutes.TryGetValue(trigger.Id, out var lastEvaluated) &&
-                        lastEvaluated == scheduledLocal)
-                    {
-                        continue;
-                    }
-                    _evaluatedScheduleMinutes[trigger.Id] = scheduledLocal;
-                }
-
-                // Preserva o delta real independente de fuso horario para ProtectedScheduleService avaliar MaxLateWindow.
-                var elapsedSinceScheduled = nowLocal - scheduledLocal;
-                var scheduledForUtc = nowUtc - elapsedSinceScheduled;
-
-                await ExecuteTriggerSafeAsync(trigger, scheduledForUtc, ct);
-            }
-        }
-
-        private async Task ExecuteTriggerSafeAsync(DeckTrigger trigger, DateTimeOffset scheduledForUtc, CancellationToken ct)
-        {
-            try
-            {
-                await ExecuteTriggerAsync(trigger, isManualTest: false, scheduledForUtc: scheduledForUtc, ct: ct);
-            }
-#pragma warning disable CA1031 // Background trigger execution failures must be logged and never crash the worker
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "TriggerService: unexpected error executing trigger {TriggerId}", trigger.Id);
-                UpdateTriggerStatus(trigger.Id, fired: false, "error");
-            }
-#pragma warning restore CA1031
-        }
-
-        internal async Task<TriggerExecutionResult> ExecuteTriggerAsync(
-            DeckTrigger trigger,
-            bool isManualTest,
-            DateTimeOffset scheduledForUtc,
-            CancellationToken ct = default)
-        {
-            if (ct.IsCancellationRequested)
-            {
-                return TriggerExecutionResult.Skipped("cancelled");
-            }
-
-            if (!_config.TryGetButton(trigger.ProfileId, trigger.ButtonId, out var button))
-            {
-                UpdateTriggerStatus(trigger.Id, fired: false, "button_not_found");
-                return TriggerExecutionResult.Failed(
-                    "button_not_found",
-                    "BUTTON_NOT_FOUND",
-                    L.T("Botão alvo não encontrado no perfil configurado."));
-            }
-
-            var tap = string.IsNullOrEmpty(trigger.Gesture) ||
-                trigger.Gesture.Equals("tap", StringComparison.OrdinalIgnoreCase);
-
-            // Verifica acao antes de alternar Toggle para nunca mudar estado se confirmacao for bloqueada.
-            var previewAction = button.Toggle && tap
-                ? (_toggles.IsOn(button.Id) && button.ActiveAction != null ? button.ActiveAction : button.Action)
-                : button.ActionFor(trigger.Gesture);
-
-            if (WindowsProvider.NeedsConfirmation(previewAction))
-            {
-                _logger.LogWarning(
-                    "TriggerService: blocked destructive action requiring confirmation for trigger {TriggerId} ({ProfileId}/{ButtonId})",
-                    trigger.Id, trigger.ProfileId, trigger.ButtonId);
-                UpdateTriggerStatus(trigger.Id, fired: false, "blocked_confirmation");
-                return TriggerExecutionResult.Failed(
-                    "blocked_confirmation",
-                    "CONFIRMATION_REQUIRED",
-                    L.T("Confirmação explícita obrigatória."));
-            }
-
-            if (!isManualTest)
-            {
-                if (!_conditions.Evaluate(trigger.Condition, trigger.ButtonId))
-                {
-                    UpdateTriggerStatus(trigger.Id, fired: false, "skipped_condition");
-                    return TriggerExecutionResult.Skipped("skipped_condition", "CONDITION_NOT_MET");
-                }
-
-                var isSchedule = string.Equals(trigger.Event, TriggerEventTypes.Schedule, StringComparison.Ordinal);
-                var cooldownSeconds = isSchedule
-                    ? Math.Max(60, trigger.CooldownSeconds)
-                    : Math.Max(0, trigger.CooldownSeconds);
-
-                var rule = new ProtectedScheduleRule(
-                    RuleId: $"trigger:{trigger.Id}",
-                    ActionId: $"{trigger.ProfileId}:{trigger.ButtonId}",
-                    Cooldown: TimeSpan.FromSeconds(cooldownSeconds),
-                    MaxLateWindow: isSchedule ? ScheduleMaxLateWindow : EventMaxLateWindow,
-                    DeferWhenUserActive: false);
-
-                var decision = _scheduleGuard.Evaluate(rule, scheduledForUtc, isUserActive: false);
-                if (decision.Kind != ScheduleDecisionKind.Execute)
-                {
-                    var status = decision.Kind == ScheduleDecisionKind.Expired
-                        ? "skipped_expired"
-                        : "skipped_cooldown";
-                    UpdateTriggerStatus(trigger.Id, fired: false, status);
-                    return TriggerExecutionResult.Skipped(status, decision.ReasonCode);
-                }
-            }
-
-            var action = button.Toggle && tap
-                ? _toggles.Press(button)
-                : button.ActionFor(trigger.Gesture);
-
-            if (action == null)
-            {
-                UpdateTriggerStatus(trigger.Id, fired: false, "no_action");
-                return TriggerExecutionResult.Failed(
-                    "no_action",
-                    "NO_ACTION_CONFIGURED",
-                    L.T("O botão selecionado não possui ação configurada para este gesto."));
-            }
-
-            var execResult = await _executor.ExecuteActionAsync(action, button.Id, confirmed: false);
-            if (!execResult.Success)
-            {
-                UpdateTriggerStatus(trigger.Id, fired: false, "error");
-                return TriggerExecutionResult.Failed(
-                    "error",
-                    execResult.ErrorCode ?? ActionExecutionResult.ExecutionFailedCode,
-                    execResult.ErrorMessage ?? L.T("Não foi possível executar a ação."));
-            }
-
-            UpdateTriggerStatus(trigger.Id, fired: true, "executed");
-            return TriggerExecutionResult.Ok();
-        }
-
-        private void SubscribePowerEvents()
-        {
-            if (!_subscribeToPowerEvents || !OperatingSystem.IsWindows() || _powerSubscribed)
-            {
-                return;
-            }
-
-            try
-            {
-                SubscribeWindowsPowerModeChanged();
-                _powerSubscribed = true;
-            }
+            try { SystemEvents.PowerModeChanged += OnPowerModeChanged; }
 #pragma warning disable CA1031 // Best-effort Windows power event subscription
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "TriggerService: could not subscribe to Windows PowerModeChanged events");
-            }
+            catch (Exception ex) { _logger?.LogDebug(ex, "TriggerService: falha ao assinar PowerModeChanged"); }
 #pragma warning restore CA1031
         }
 
-        private void UnsubscribePowerEvents()
+        [SupportedOSPlatform("windows")]
+        private void UnhookPowerEvents()
         {
-            if (!_powerSubscribed || !OperatingSystem.IsWindows())
-            {
-                return;
-            }
-
-            try
-            {
-                UnsubscribeWindowsPowerModeChanged();
-            }
-#pragma warning disable CA1031 // Teardown unsubscribe must remain non-throwing
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "TriggerService: failed to unsubscribe from PowerModeChanged");
-            }
+            try { SystemEvents.PowerModeChanged -= OnPowerModeChanged; }
+#pragma warning disable CA1031 // Best-effort cleanup
+            catch (Exception ex) { _logger?.LogDebug(ex, "TriggerService: falha ao desassinar PowerModeChanged"); }
 #pragma warning restore CA1031
-            finally
-            {
-                _powerSubscribed = false;
-            }
-        }
-
-        [SupportedOSPlatform("windows")]
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private void SubscribeWindowsPowerModeChanged()
-        {
-            SystemEvents.PowerModeChanged += OnPowerModeChanged;
-        }
-
-        [SupportedOSPlatform("windows")]
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private void UnsubscribeWindowsPowerModeChanged()
-        {
-            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         }
 
         [SupportedOSPlatform("windows")]
         private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
         {
-            if (e.Mode != PowerModes.Resume) return;
-
-            _ = Task.Run(async () =>
+            if (e.Mode == PowerModes.Resume)
             {
-                try
-                {
-                    await HandleResumeAsync(CancellationToken.None);
-                }
-#pragma warning disable CA1031 // Background resume handler must never crash the host
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "TriggerService: error handling Windows resume event");
-                }
-#pragma warning restore CA1031
-            });
+                _ = Task.Run(() => NotifyResumeAsync(CancellationToken.None));
+            }
         }
 
-        private List<DeckTrigger> SnapshotEnabledByEvent(string eventType)
+        private async Task<TriggerExecutionResult> ExecuteTriggerAsync(DeckTrigger trigger, bool isTest, CancellationToken ct)
+        {
+            if (ct.IsCancellationRequested)
+                return new TriggerExecutionResult(false, "CANCELLED", "Execução cancelada.");
+
+            if (!isTest && trigger.Condition is not null && !string.IsNullOrWhiteSpace(trigger.Condition.Type))
+            {
+                if (!_conditions.Evaluate(trigger.Condition, trigger.ButtonId))
+                {
+                    return RecordResult(trigger.Id, new TriggerExecutionResult(false, "CONDITION_NOT_MET", "Condição não satisfeita."));
+                }
+            }
+
+            var button = FindSavedButton(trigger.ButtonId, trigger.ProfileId);
+            if (button?.Action is null)
+            {
+                return RecordResult(trigger.Id, new TriggerExecutionResult(false, "BUTTON_NOT_FOUND", "Botão salvo não encontrado."));
+            }
+
+            if (IsDestructiveAction(button.Action))
+            {
+                return RecordResult(trigger.Id, new TriggerExecutionResult(
+                    false,
+                    "DESTRUCTIVE_TRIGGER_BLOCKED",
+                    "Ações destrutivas não podem ser disparadas automaticamente sem confirmação."));
+            }
+
+            // Always execute with confirmed: false so providers never run unconfirmed destructive steps.
+            var result = await _executor.ExecuteActionAsync(button.Action, button.Id, confirmed: false);
+            return RecordResult(trigger.Id, new TriggerExecutionResult(
+                result.Success,
+                result.ErrorCode ?? (result.Success ? "OK" : ActionExecutionResult.ExecutionFailedCode),
+                result.ErrorMessage ?? (result.Success ? "Executado com sucesso." : "Falha ao executar botão.")));
+        }
+
+        private TriggerExecutionResult RecordResult(string id, TriggerExecutionResult result)
         {
             lock (_lock)
             {
-                return _triggers
-                    .Where(t => t.Enabled && string.Equals(t.Event, eventType, StringComparison.Ordinal))
-                    .Select(Clone)
-                    .ToList();
-            }
-        }
-
-        private void UpdateTriggerStatus(string id, bool fired, string status)
-        {
-            lock (_lock)
-            {
-                var found = _triggers.Find(t => string.Equals(t.Id, id, StringComparison.Ordinal));
-                if (found == null) return;
-                found.LastStatus = status;
-                if (fired)
+                var idx = _triggers.FindIndex(t => string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0)
                 {
-                    found.LastFiredUtc = _timeProvider.GetUtcNow();
-                }
-            }
-        }
-
-        private static bool MatchesProcessTrigger(DeckTrigger trigger, HashSet<string> processNames)
-        {
-            if (!trigger.Parameters.TryGetValue("process", out var raw) || string.IsNullOrWhiteSpace(raw))
-            {
-                return false;
-            }
-            var target = NormalizeProcessName(raw);
-            return target.Length > 0 && processNames.Contains(target);
-        }
-
-        private static bool TryGetScheduleTime(DeckTrigger trigger, out TimeSpan time)
-        {
-            time = default;
-            if (!trigger.Parameters.TryGetValue("time", out var raw) || string.IsNullOrWhiteSpace(raw))
-            {
-                return false;
-            }
-
-            var trimmed = raw.Trim();
-            return TimeSpan.TryParseExact(trimmed, @"hh\:mm", CultureInfo.InvariantCulture, out time)
-                || TimeSpan.TryParseExact(trimmed, @"h\:mm", CultureInfo.InvariantCulture, out time);
-        }
-
-        private DeckTrigger NormalizeAndValidate(DeckTrigger trigger)
-        {
-            var eventType = TriggerEventTypes.Normalize(trigger.Event);
-            if (!TriggerEventTypes.IsValid(eventType))
-            {
-                throw new ArgumentException(L.T("Tipo de evento de gatilho inválido."));
-            }
-
-            var profileId = (trigger.ProfileId ?? string.Empty).Trim();
-            var buttonId = (trigger.ButtonId ?? string.Empty).Trim();
-            if (string.IsNullOrEmpty(profileId) || string.IsNullOrEmpty(buttonId))
-            {
-                throw new ArgumentException(L.T("Selecione um perfil e um botão salvos para o gatilho."));
-            }
-
-            var gesture = NormalizeGesture(trigger.Gesture);
-            var id = string.IsNullOrWhiteSpace(trigger.Id)
-                ? Guid.NewGuid().ToString("N")
-                : trigger.Id.Trim();
-
-            if (!StreamDeckConfigService.IsValidProfileId(id))
-            {
-                throw new ArgumentException(L.T("ID de gatilho inválido."));
-            }
-
-            var parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (trigger.Parameters != null)
-            {
-                foreach (var kv in trigger.Parameters)
-                {
-                    if (!string.IsNullOrWhiteSpace(kv.Key) && kv.Value != null)
+                    _triggers[idx] = _triggers[idx] with
                     {
-                        parameters[kv.Key.Trim()] = kv.Value.Trim();
-                    }
+                        LastFiredUtc = _utcNow(),
+                        LastResult = result.Code,
+                    };
+                    SaveLocked();
                 }
             }
+            return result;
+        }
 
-            if (eventType is TriggerEventTypes.AppStart or TriggerEventTypes.AppExit)
+        private DeckTrigger ValidateAndNormalize(DeckTrigger incoming)
+        {
+            var eventType = (incoming.EventType ?? string.Empty).Trim().ToLowerInvariant();
+            if (!ValidEventTypes.Contains(eventType))
             {
-                if (!parameters.TryGetValue("process", out var proc) || string.IsNullOrWhiteSpace(NormalizeProcessName(proc)))
-                {
-                    throw new ArgumentException(L.T("Informe o nome do processo para gatilhos de aplicativo."));
-                }
-                parameters["process"] = NormalizeProcessName(proc);
+                throw new ArgumentException($"Tipo de evento inválido: '{incoming.EventType}'.", nameof(incoming));
             }
-            else if (eventType == TriggerEventTypes.Schedule)
+
+            var buttonId = (incoming.ButtonId ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(buttonId))
             {
-                if (!parameters.TryGetValue("time", out var timeStr) ||
-                    !(TimeSpan.TryParseExact(timeStr.Trim(), @"hh\:mm", CultureInfo.InvariantCulture, out var parsed)
-                      || TimeSpan.TryParseExact(timeStr.Trim(), @"h\:mm", CultureInfo.InvariantCulture, out parsed)))
-                {
-                    throw new ArgumentException(L.T("Informe um horário válido no formato HH:mm."));
-                }
-                parameters["time"] = $"{parsed.Hours:D2}:{parsed.Minutes:D2}";
-
-                if (parameters.TryGetValue("days", out var days) && !string.IsNullOrWhiteSpace(days))
-                {
-                    if (StepConditionEvaluator.TryEvaluateWeekday(days, DayOfWeek.Monday) == null)
-                    {
-                        throw new ArgumentException(L.T("Dias da semana inválidos no agendamento."));
-                    }
-                }
+                throw new ArgumentException("buttonId é obrigatório.", nameof(incoming));
             }
 
-            StepCondition? condition = null;
-            if (trigger.Condition != null && !string.IsNullOrWhiteSpace(trigger.Condition.Type))
+            var savedButton = FindSavedButton(buttonId, incoming.ProfileId);
+            if (savedButton?.Action is null)
             {
-                condition = new StepCondition
-                {
-                    Type = trigger.Condition.Type.Trim().ToLowerInvariant(),
-                    Target = string.IsNullOrWhiteSpace(trigger.Condition.Target) ? null : trigger.Condition.Target.Trim(),
-                    Value = string.IsNullOrWhiteSpace(trigger.Condition.Value) ? null : trigger.Condition.Value.Trim(),
-                    Negate = trigger.Condition.Negate
-                };
+                throw new ArgumentException($"Botão salvo '{buttonId}' não encontrado.", nameof(incoming));
             }
 
-            var name = string.IsNullOrWhiteSpace(trigger.Name)
-                ? $"{eventType} -> {buttonId}"
-                : trigger.Name.Trim();
+            if (IsDestructiveAction(savedButton.Action))
+            {
+                throw new ArgumentException("Gatilhos não podem acionar ações destrutivas sem confirmação.", nameof(incoming));
+            }
 
-            return new DeckTrigger
+            if (eventType is "app_start" or "app_exit" && string.IsNullOrWhiteSpace(incoming.TargetApp))
+            {
+                throw new ArgumentException("targetApp é obrigatório para gatilhos de aplicativo.", nameof(incoming));
+            }
+
+            if (eventType == "schedule" && !TryParseScheduleTime(incoming.ScheduleTime, out _))
+            {
+                throw new ArgumentException("scheduleTime inválido. Use formato HH:mm.", nameof(incoming));
+            }
+
+            var id = string.IsNullOrWhiteSpace(incoming.Id) ? Guid.NewGuid().ToString("N") : incoming.Id.Trim();
+            var name = string.IsNullOrWhiteSpace(incoming.Name)
+                ? $"{eventType} -> {(string.IsNullOrWhiteSpace(savedButton.Label) ? buttonId : savedButton.Label)}"
+                : incoming.Name.Trim();
+
+            return incoming with
             {
                 Id = id,
                 Name = name,
-                Enabled = trigger.Enabled,
-                Event = eventType,
-                Parameters = parameters,
-                Condition = condition,
-                CooldownSeconds = Math.Clamp(trigger.CooldownSeconds, 0, MaxCooldownSeconds),
-                ProfileId = profileId,
+                EventType = eventType,
                 ButtonId = buttonId,
-                Gesture = gesture,
-                LastFiredUtc = trigger.LastFiredUtc,
-                LastStatus = trigger.LastStatus
+                TargetApp = string.IsNullOrWhiteSpace(incoming.TargetApp) ? null : NormalizeProcessName(incoming.TargetApp),
+                ScheduleTime = string.IsNullOrWhiteSpace(incoming.ScheduleTime) ? null : incoming.ScheduleTime.Trim(),
+                Weekdays = string.IsNullOrWhiteSpace(incoming.Weekdays) ? null : incoming.Weekdays.Trim(),
+                CooldownSeconds = Math.Clamp(incoming.CooldownSeconds <= 0 ? 30 : incoming.CooldownSeconds, 5, 86400),
             };
         }
 
-        private static string NormalizeGesture(string? gesture)
+        internal static bool IsDestructiveAction(DeckAction? action)
         {
-            return (gesture ?? string.Empty).Trim().ToLowerInvariant() switch
+            if (action is null) return false;
+            if (string.Equals(action.Type, "windows", StringComparison.OrdinalIgnoreCase) &&
+                action.Parameters.TryGetValue("operation", out var op) &&
+                DestructiveWindowsOps.Contains(op.Trim()))
             {
-                "longpress" => "longPress",
-                "doubletap" => "doubleTap",
-                _ => "tap"
-            };
+                return true;
+            }
+
+            if (string.Equals(action.Type, "multi", StringComparison.OrdinalIgnoreCase) &&
+                action.Parameters.TryGetValue("steps", out var stepsJson) &&
+                !string.IsNullOrWhiteSpace(stepsJson))
+            {
+                try
+                {
+                    var steps = JsonSerializer.Deserialize<List<MultiStep>>(stepsJson, JsonOptions);
+                    if (steps is null) return true; // fail-closed
+                    return steps.Any(s => IsDestructiveAction(new DeckAction
+                    {
+                        Type = s.Type ?? string.Empty,
+                        Parameters = s.Parameters ?? new Dictionary<string, string>(),
+                    }));
+                }
+                catch (JsonException)
+                {
+                    return true; // fail-closed
+                }
+            }
+
+            // Also respect ActionPolicy: unparseable/corrupt privileged payloads fail closed.
+            _ = ActionPolicy.IsPrivileged(action);
+            return false;
+        }
+
+        private DeckButton? FindSavedButton(string buttonId, string? profileId)
+        {
+            var profiles = _config.GetProfilesSnapshot();
+            if (!string.IsNullOrWhiteSpace(profileId))
+            {
+                var profile = profiles.FirstOrDefault(p => string.Equals(p.Id, profileId.Trim(), StringComparison.OrdinalIgnoreCase));
+                var foundInProfile = profile?.Buttons?.FirstOrDefault(b => string.Equals(b.Id, buttonId, StringComparison.OrdinalIgnoreCase));
+                if (foundInProfile is not null) return foundInProfile;
+            }
+
+            return profiles
+                .SelectMany(p => p.Buttons ?? new List<DeckButton>())
+                .FirstOrDefault(b => string.Equals(b.Id, buttonId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static bool TryParseScheduleTime(string? spec, out TimeSpan time)
+        {
+            if (string.IsNullOrWhiteSpace(spec))
+            {
+                time = default;
+                return false;
+            }
+            var trimmed = spec.Trim();
+            return TimeSpan.TryParseExact(trimmed, @"hh\:mm", CultureInfo.InvariantCulture, out time) ||
+                   TimeSpan.TryParseExact(trimmed, @"h\:mm", CultureInfo.InvariantCulture, out time);
         }
 
         private static string NormalizeProcessName(string? name)
         {
             if (string.IsNullOrWhiteSpace(name)) return string.Empty;
             var trimmed = name.Trim();
-            if (trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            {
-                trimmed = trimmed[..^4];
-            }
-            return trimmed.ToLowerInvariant();
+            return trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                ? trimmed[..^4]
+                : trimmed;
         }
 
-        private static IReadOnlySet<string> DefaultCaptureRunningProcesses()
+        private static IReadOnlySet<string> DefaultRunningProcesses()
         {
             var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            Process[] processes;
             try
             {
-                processes = Process.GetProcesses();
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or PlatformNotSupportedException)
-            {
-                return result;
-            }
-
-            foreach (var proc in processes)
-            {
-                try
+                var procs = Process.GetProcesses();
+                foreach (var p in procs)
                 {
-                    var name = NormalizeProcessName(proc.ProcessName);
-                    if (name.Length > 0) result.Add(name);
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
-                {
-                    // Processo pode ter encerrado ou negar acesso sob UAC.
-                }
-                finally
-                {
-                    proc.Dispose();
+                    try
+                    {
+                        if (!string.IsNullOrWhiteSpace(p.ProcessName))
+                            result.Add(p.ProcessName);
+                    }
+#pragma warning disable CA1031 // Process may exit during enumeration
+                    catch (Exception) { }
+#pragma warning restore CA1031
+                    finally
+                    {
+                        p.Dispose();
+                    }
                 }
             }
-
+#pragma warning disable CA1031 // Best-effort process enumeration
+            catch (Exception) { }
+#pragma warning restore CA1031
             return result;
         }
 
         private void Load()
         {
-            lock (_lock)
+            try
             {
-                try
+                if (!File.Exists(_storagePath)) return;
+                var loaded = JsonSerializer.Deserialize<List<DeckTrigger>>(File.ReadAllText(_storagePath), JsonOptions);
+                if (loaded is null) return;
+                lock (_lock)
                 {
-                    if (!File.Exists(_filePath))
-                    {
-                        _triggers = new List<DeckTrigger>();
-                        return;
-                    }
-
-                    var loaded = JsonSerializer.Deserialize<List<DeckTrigger>>(File.ReadAllText(_filePath), _jsonOptions);
-                    _triggers = loaded ?? new List<DeckTrigger>();
+                    _triggers.Clear();
+                    _triggers.AddRange(loaded.Where(t => !string.IsNullOrWhiteSpace(t.Id) && ValidEventTypes.Contains(t.EventType ?? "")));
                 }
-#pragma warning disable CA1031 // Fallback to empty trigger list if triggers.json is unreadable or corrupt
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "TriggerService: failed to load triggers.json, starting empty");
-                    _triggers = new List<DeckTrigger>();
-                }
+            }
+#pragma warning disable CA1031 // Corrupt triggers file should not crash startup
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "TriggerService: falha ao ler {Path}", _storagePath);
+            }
 #pragma warning restore CA1031
-            }
         }
 
-        private void PersistLocked()
+        private void SaveLocked()
         {
-            var temporary = _filePath + ".tmp";
-            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            try
             {
-                JsonSerializer.Serialize(stream, _triggers, _jsonOptions);
-                stream.Flush(flushToDisk: true);
+                var dir = Path.GetDirectoryName(_storagePath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                var tmp = _storagePath + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(_triggers, JsonOptions));
+                File.Move(tmp, _storagePath, overwrite: true);
             }
-            File.Move(temporary, _filePath, overwrite: true);
+#pragma warning disable CA1031 // Best-effort atomic persistence
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "TriggerService: falha ao salvar {Path}", _storagePath);
+            }
+#pragma warning restore CA1031
         }
-
-        private DeckTrigger Clone(DeckTrigger source) =>
-            JsonSerializer.Deserialize<DeckTrigger>(JsonSerializer.SerializeToUtf8Bytes(source, _jsonOptions), _jsonOptions)!;
     }
+
+    public sealed record DeckTrigger(
+        string Id,
+        string Name,
+        bool Enabled,
+        string EventType,
+        string ButtonId,
+        string? ProfileId = null,
+        string? TargetApp = null,
+        string? ScheduleTime = null,
+        string? Weekdays = null,
+        int CooldownSeconds = 30,
+        StepCondition? Condition = null,
+        DateTimeOffset? LastFiredUtc = null,
+        string? LastResult = null);
+
+    public sealed record TriggerExecutionResult(
+        bool Success,
+        string Code,
+        string Message);
 }

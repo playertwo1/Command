@@ -28,14 +28,14 @@ namespace Command.Tests
             string appLabel = "WhatsApp",
             string title = "Alice",
             string text = "Oi, tudo bem?") => new()
-        {
-            NotificationKey = key,
-            PackageName = packageName,
-            AppLabel = appLabel,
-            Title = title,
-            Text = text,
-            Timestamp = timestamp,
-        };
+            {
+                NotificationKey = key,
+                PackageName = packageName,
+                AppLabel = appLabel,
+                Title = title,
+                Text = text,
+                Timestamp = timestamp,
+            };
 
         [Fact]
         public void Ingest_DisplaysValidNotification_AndSanitizesAndTruncates()

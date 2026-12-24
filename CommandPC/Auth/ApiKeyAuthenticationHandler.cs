@@ -25,6 +25,9 @@ namespace Command.Auth
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
+            if (Command.Services.ActionPolicy.IsUsbBridgeRequest(Context))
+                return Task.FromResult(AuthenticateResult.Fail("API Key authentication is not allowed on the USB bridge port"));
+
             if (!Request.IsHttps && !IsLoopbackRequest())
                 return Task.FromResult(AuthenticateResult.Fail("HTTPS required for non-loopback requests"));
 

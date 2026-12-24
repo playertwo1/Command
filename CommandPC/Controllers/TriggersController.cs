@@ -1,10 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Command.Actions;
-using Command.Lib;
-using Command.Models;
+using Command.Auth;
 using Command.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,8 +10,8 @@ namespace Command.Controllers
 {
     [ApiController]
     [Route("api/triggers")]
-    [Authorize(AuthenticationSchemes = "PairedDevice,ApiKey")]
-    public class TriggersController : ControllerBase
+    [Authorize]
+    public sealed class TriggersController : ControllerBase
     {
         private readonly TriggerService _triggers;
 
@@ -23,32 +20,20 @@ namespace Command.Controllers
             _triggers = triggers;
         }
 
-        private bool CanEdit =>
-            User?.FindFirst("device_id") == null ||
-            string.Equals(
-                User.FindFirst("device_role")?.Value,
-                "FullControl",
-                StringComparison.OrdinalIgnoreCase);
-
-        private ObjectResult ViewerForbidden() =>
-            StatusCode(403, new { error = L.T("Dispositivos de visualização não podem editar o Deck.") });
-
         [HttpGet]
-        public ActionResult<IReadOnlyList<DeckTrigger>> GetTriggers()
-        {
-            return Ok(_triggers.GetAll());
-        }
+        public IActionResult List() => Ok(new { triggers = _triggers.List() });
 
         [HttpPost]
-        public ActionResult<DeckTrigger> SaveTrigger([FromBody] DeckTrigger? trigger)
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public IActionResult Create([FromBody] DeckTrigger? body)
         {
-            if (!CanEdit) return ViewerForbidden();
-            if (trigger == null) return BadRequest(new { error = L.T("Gatilho inválido.") });
+            if (body is null)
+                return BadRequest(new { error = "Corpo da requisição obrigatório." });
 
             try
             {
-                var saved = _triggers.Save(trigger);
-                return Ok(saved);
+                var created = _triggers.Upsert(body with { Id = string.Empty });
+                return Created($"/api/triggers/{created.Id}", created);
             }
             catch (ArgumentException ex)
             {
@@ -56,57 +41,61 @@ namespace Command.Controllers
             }
         }
 
-        [HttpDelete("{id}")]
-        public ActionResult DeleteTrigger(string id)
+        [HttpPut("{id}")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public IActionResult Update(string id, [FromBody] DeckTrigger? body)
         {
-            if (!CanEdit) return ViewerForbidden();
-            if (string.IsNullOrWhiteSpace(id)) return BadRequest(new { error = L.T("ID de gatilho inválido.") });
+            if (body is null)
+                return BadRequest(new { error = "Corpo da requisição obrigatório." });
 
-            if (!_triggers.Delete(id))
+            try
             {
-                return NotFound(new { error = L.T("Gatilho não encontrado.") });
+                var updated = _triggers.Upsert(body with { Id = id });
+                return Ok(updated);
             }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
 
-            return NoContent();
+        [HttpPatch("{id}/enabled")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public IActionResult SetEnabled(string id, [FromBody] SetTriggerEnabledRequest? body)
+        {
+            if (body is null)
+                return BadRequest(new { error = "Corpo da requisição obrigatório." });
+
+            var updated = _triggers.SetEnabled(id, body.Enabled);
+            if (updated is null)
+                return NotFound(new { error = "Gatilho não encontrado." });
+            return Ok(updated);
         }
 
         [HttpPost("{id}/test")]
-        public async Task<ActionResult<TriggerExecutionResult>> TestTrigger(string id, CancellationToken ct)
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public async Task<IActionResult> Test(string id, CancellationToken ct)
         {
-            if (!CanEdit) return ViewerForbidden();
-            if (string.IsNullOrWhiteSpace(id)) return BadRequest(new { error = L.T("ID de gatilho inválido.") });
-
-            var result = await _triggers.TestAsync(id, ct);
-            if (result == null)
-            {
-                return NotFound(new
-                {
-                    errorCode = "TRIGGER_NOT_FOUND",
-                    error = L.T("Gatilho não encontrado.")
-                });
-            }
-
-            if (result.Success)
-            {
-                return Ok(result);
-            }
-
-            var statusCode = result.ErrorCode switch
-            {
-                "BUTTON_NOT_FOUND" => 404,
-                "CONFIRMATION_REQUIRED" => 409,
-                "NO_ACTION_CONFIGURED" or ActionExecutionResult.UnknownActionCode or ActionExecutionResult.InvalidParametersCode => 400,
-                _ => 500
-            };
-
-            return StatusCode(statusCode, new
-            {
-                executed = result.Executed,
-                success = result.Success,
-                status = result.Status,
-                errorCode = result.ErrorCode ?? ActionExecutionResult.ExecutionFailedCode,
-                error = result.ErrorMessage ?? L.T("Não foi possível executar a ação.")
-            });
+            var result = await _triggers.TestFireAsync(id, ct);
+            if (result.Code == "TRIGGER_NOT_FOUND")
+                return NotFound(result);
+            if (!result.Success)
+                return UnprocessableEntity(result);
+            return Ok(result);
         }
+
+        [HttpDelete("{id}")]
+        [Authorize(Policy = AuthPolicies.FullControl)]
+        public IActionResult Delete(string id)
+        {
+            if (!_triggers.Delete(id))
+                return NotFound(new { error = "Gatilho não encontrado." });
+            return NoContent();
+        }
+    }
+
+    public sealed class SetTriggerEnabledRequest
+    {
+        public bool Enabled { get; set; }
     }
 }

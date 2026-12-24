@@ -4,8 +4,9 @@ import 'home_controller.dart';
 import 'mixer_page.dart';
 
 /// Tela única de áudio: saídas e entradas juntas.
-/// Deitado (largura > 600) = lado a lado; em pé = um scroll contínuo
-/// (seção Saídas e logo abaixo Entradas), aproveitando o espaço.
+/// Deitado com altura suficiente (largura > 600 e altura >= 520) = lado a lado;
+/// em pé ou paisagem compacta = um scroll contínuo (banner, Tocando agora,
+/// Saídas e logo abaixo Entradas), aproveitando o espaço sem overflow.
 class AudioPage extends StatelessWidget {
   final HomeController controller;
   final bool isFullscreen;
@@ -55,8 +56,10 @@ class AudioPage extends StatelessWidget {
                 icon: Icons.error_outline,
                 iconSize: 18,
                 margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 borderRadius: 12,
                 liveRegion: true,
                 announcement: commandErr,
@@ -71,32 +74,31 @@ class AudioPage extends StatelessWidget {
                   ),
                   onPressed: controller.clearCommandError,
                 ),
-                child: Text(
-                  commandErr,
-                  style: const TextStyle(fontSize: 12),
-                ),
+                child: Text(commandErr, style: const TextStyle(fontSize: 12)),
               ),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, c) {
-                  final wide = c.maxWidth > 600; // deitado/tablet
+                  final useSplitLayout = c.maxWidth > 600 && c.maxHeight >= 520;
+                  final isCompactHeight = c.maxHeight < 520;
                   final callBanner =
                       (callAudioState != null && callAudioState.active)
-                          ? _activeCallBanner(
-                              context,
-                              callAudioState,
-                              isUpdatingCallAudio,
-                            )
-                          : null;
+                      ? _activeCallBanner(
+                          context,
+                          callAudioState,
+                          isUpdatingCallAudio,
+                        )
+                      : null;
                   final nowPlaying = activeSession != null
                       ? _nowPlayingSection(
                           context,
                           mediaSessions.values.toList(),
                           activeSession,
+                          compact: isCompactHeight,
                         )
                       : null;
 
-                  if (wide) {
+                  if (useSplitLayout) {
                     // Lado a lado, cada coluna com seu próprio scroll/refresh.
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -161,21 +163,25 @@ class AudioPage extends StatelessWidget {
                         if (outputs.isEmpty)
                           _empty('Nenhuma saída encontrada.')
                         else
-                          ...outputs.map((e) => MixerDeviceCard(
-                                item: e,
-                                controller: controller,
-                                isInput: false,
-                              )),
+                          ...outputs.map(
+                            (e) => MixerDeviceCard(
+                              item: e,
+                              controller: controller,
+                              isInput: false,
+                            ),
+                          ),
                         const SizedBox(height: 8),
                         _header('Entradas', Icons.mic),
                         if (inputs.isEmpty)
                           _empty('Nenhuma entrada encontrada.')
                         else
-                          ...inputs.map((e) => MixerDeviceCard(
-                                item: e,
-                                controller: controller,
-                                isInput: true,
-                              )),
+                          ...inputs.map(
+                            (e) => MixerDeviceCard(
+                              item: e,
+                              controller: controller,
+                              isInput: true,
+                            ),
+                          ),
                       ],
                     ),
                   );
@@ -191,8 +197,9 @@ class AudioPage extends StatelessWidget {
   Widget _nowPlayingSection(
     BuildContext context,
     List<MediaSession> sessions,
-    MediaSession activeSession,
-  ) {
+    MediaSession activeSession, {
+    bool compact = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -234,6 +241,7 @@ class AudioPage extends StatelessWidget {
         ),
         MediaControlWidget(
           session: activeSession,
+          compact: compact,
           onCommand: (command) async {
             final id = activeSession.id;
             if (id == null) return;
@@ -456,25 +464,20 @@ class AudioPage extends StatelessWidget {
 
   String _describeCallAudioSummary(CallAudioPolicyState state) {
     if (state.pausedMediaCount > 0 && state.mutedOutputCount > 0) {
-      return tr(
-        '{media} mídia(s) pausada(s) e {outputs} saída(s) mutada(s).',
-        {
-          'media': state.pausedMediaCount.toString(),
-          'outputs': state.mutedOutputCount.toString(),
-        },
-      );
+      return tr('{media} mídia(s) pausada(s) e {outputs} saída(s) mutada(s).', {
+        'media': state.pausedMediaCount.toString(),
+        'outputs': state.mutedOutputCount.toString(),
+      });
     }
     if (state.pausedMediaCount > 0) {
-      return tr(
-        '{media} mídia(s) pausada(s) durante a ligação.',
-        {'media': state.pausedMediaCount.toString()},
-      );
+      return tr('{media} mídia(s) pausada(s) durante a ligação.', {
+        'media': state.pausedMediaCount.toString(),
+      });
     }
     if (state.mutedOutputCount > 0) {
-      return tr(
-        '{outputs} saída(s) de áudio mutada(s) durante a ligação.',
-        {'outputs': state.mutedOutputCount.toString()},
-      );
+      return tr('{outputs} saída(s) de áudio mutada(s) durante a ligação.', {
+        'outputs': state.mutedOutputCount.toString(),
+      });
     }
     return tr('O áudio será restaurado automaticamente ao encerrar a ligação.');
   }
@@ -490,23 +493,25 @@ class AudioPage extends StatelessWidget {
   }
 
   Widget _header(String title, IconData icon) {
-    return Builder(builder: (context) {
-      final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-      return AccessibleSectionHeader.section(
-        title: tr(title),
-        headingLevel: 2,
-        uppercase: true,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-        leading: Icon(icon, size: 18, color: muted),
-        leadingSpacing: 8,
-        titleStyle: TextStyle(
-          fontWeight: FontWeight.bold,
-          color: muted,
-          fontSize: 12,
-          letterSpacing: 0.5,
-        ),
-      );
-    });
+    return Builder(
+      builder: (context) {
+        final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+        return AccessibleSectionHeader.section(
+          title: tr(title),
+          headingLevel: 2,
+          uppercase: true,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+          leading: Icon(icon, size: 18, color: muted),
+          leadingSpacing: 8,
+          titleStyle: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: muted,
+            fontSize: 12,
+            letterSpacing: 0.5,
+          ),
+        );
+      },
+    );
   }
 
   Widget _empty(String msg) {
@@ -514,9 +519,12 @@ class AudioPage extends StatelessWidget {
       builder: (context) => Padding(
         padding: const EdgeInsets.all(24),
         child: Center(
-          child: Text(tr(msg),
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          child: Text(
+            tr(msg),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
         ),
       ),
     );

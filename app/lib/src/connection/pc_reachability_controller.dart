@@ -9,19 +9,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:signals_flutter/signals_flutter.dart';
 
 /// Reactive reachability state for any paired [SavedPc].
-enum PcReachabilityStatus {
-  online,
-  offline,
-  revoked,
-  checking,
-  waking,
-}
+enum PcReachabilityStatus { online, offline, revoked, checking, waking }
 
 class _ProbeCacheEntry {
-  const _ProbeCacheEntry({
-    required this.online,
-    required this.checkedAt,
-  });
+  const _ProbeCacheEntry({required this.online, required this.checkedAt});
 
   final bool online;
   final DateTime checkedAt;
@@ -197,10 +188,7 @@ class PcReachabilityController {
     if (_suspended || generation != _probeGeneration) return;
 
     final nextCache = Map<String, _ProbeCacheEntry>.from(_probeCache.value);
-    nextCache[pc.id] = _ProbeCacheEntry(
-      online: online,
-      checkedAt: _clock(),
-    );
+    nextCache[pc.id] = _ProbeCacheEntry(online: online, checkedAt: _clock());
     _probeCache.value = nextCache;
 
     final nextInFlight = Set<String>.from(_inFlightProbes.value)..remove(pc.id);
@@ -211,7 +199,7 @@ class PcReachabilityController {
     if (pc.hasPinnedControl) {
       return _fallbackService.probeAddress(
         pc.ip,
-        pc.controlPort,
+        pc.effectiveControlPort,
         bearerToken: pc.controlCredential,
         certificatePin: pc.controlCertificatePin,
         timeout: _probeTimeout,
@@ -242,8 +230,7 @@ class PcReachabilityController {
     final generation = (_wakeGenerations[pc.id] ?? 0) + 1;
     _wakeGenerations[pc.id] = generation;
 
-    bool isCancelled() =>
-        _suspended || _wakeGenerations[pc.id] != generation;
+    bool isCancelled() => _suspended || _wakeGenerations[pc.id] != generation;
 
     Future<bool> probeTarget() async {
       if (isCancelled()) return false;
@@ -289,10 +276,7 @@ class PcReachabilityController {
 
       if (result.status == WakeVerificationStatus.confirmed) {
         final nextCache = Map<String, _ProbeCacheEntry>.from(_probeCache.value);
-        nextCache[pc.id] = _ProbeCacheEntry(
-          online: true,
-          checkedAt: _clock(),
-        );
+        nextCache[pc.id] = _ProbeCacheEntry(online: true, checkedAt: _clock());
         _probeCache.value = nextCache;
       }
 

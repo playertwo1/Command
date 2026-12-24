@@ -3,25 +3,25 @@ import 'dart:typed_data';
 
 import 'package:command/core/core.dart';
 import 'package:command/src/config/config_settings_sections.dart';
-import 'package:command/src/config/triggers_page.dart';
+import 'package:command/src/stream_deck/triggers/triggers_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _FakeHttpAdapter implements HttpClientAdapter {
-  final List<DeckTriggerData> triggers;
+  final List<DeckTrigger> triggers;
   final List<DeckProfile> profiles;
   final List<String> requests = [];
-  TriggerTestResult nextTestResult = const TriggerTestResult(
-    executed: true,
+  TriggerExecutionResult nextTestResult = const TriggerExecutionResult(
     success: true,
-    status: 'executed',
+    code: 'OK',
+    message: 'Executado com sucesso.',
   );
 
   _FakeHttpAdapter({
-    List<DeckTriggerData>? triggers,
+    List<DeckTrigger>? triggers,
     List<DeckProfile>? profiles,
-  })  : triggers = List<DeckTriggerData>.from(triggers ?? const []),
-        profiles = List<DeckProfile>.from(profiles ?? const []);
+  }) : triggers = List<DeckTrigger>.from(triggers ?? const []),
+       profiles = List<DeckProfile>.from(profiles ?? const []);
 
   @override
   Future<ResponseBody> fetch(
@@ -32,7 +32,9 @@ class _FakeHttpAdapter implements HttpClientAdapter {
     requests.add('${options.method} ${options.path}');
 
     if (options.method == 'GET' && options.path == '/api/triggers') {
-      return _jsonResponse(triggers.map((t) => t.toJson()).toList());
+      return _jsonResponse({
+        'triggers': triggers.map((t) => t.toJson()).toList(),
+      });
     }
 
     if (options.method == 'GET' &&
@@ -42,20 +44,44 @@ class _FakeHttpAdapter implements HttpClientAdapter {
 
     if (options.method == 'POST' && options.path == '/api/triggers') {
       final raw = Map<String, dynamic>.from(options.data as Map);
-      final incoming = DeckTriggerData.fromJson(raw);
-      final saved = incoming.id.isEmpty
-          ? incoming.copyWith(id: 'trig-${triggers.length + 1}')
-          : incoming;
-      final idx = triggers.indexWhere((t) => t.id == saved.id);
-      if (idx >= 0) {
-        triggers[idx] = saved;
-      } else {
-        triggers.add(saved);
-      }
-      return _jsonResponse(saved.toJson());
+      final incoming = DeckTrigger.fromJson(raw);
+      final saved = incoming.copyWith(id: 'trig-${triggers.length + 1}');
+      triggers.add(saved);
+      return _jsonResponse(saved.toJson(), statusCode: 201);
     }
 
-    if (options.method == 'DELETE' && options.path.startsWith('/api/triggers/')) {
+    if (options.method == 'PUT' && options.path.startsWith('/api/triggers/')) {
+      final id = options.path.substring('/api/triggers/'.length);
+      final raw = Map<String, dynamic>.from(options.data as Map);
+      final updated = DeckTrigger.fromJson(raw).copyWith(id: id);
+      final idx = triggers.indexWhere((t) => t.id == id);
+      if (idx >= 0) {
+        triggers[idx] = updated;
+      } else {
+        triggers.add(updated);
+      }
+      return _jsonResponse(updated.toJson());
+    }
+
+    if (options.method == 'PATCH' &&
+        options.path.startsWith('/api/triggers/') &&
+        options.path.endsWith('/enabled')) {
+      final id = options.path.substring(
+        '/api/triggers/'.length,
+        options.path.length - '/enabled'.length,
+      );
+      final raw = Map<String, dynamic>.from(options.data as Map);
+      final idx = triggers.indexWhere((t) => t.id == id);
+      if (idx < 0) {
+        return _jsonResponse({'error': 'Not found'}, statusCode: 404);
+      }
+      final updated = triggers[idx].copyWith(enabled: raw['enabled'] == true);
+      triggers[idx] = updated;
+      return _jsonResponse(updated.toJson());
+    }
+
+    if (options.method == 'DELETE' &&
+        options.path.startsWith('/api/triggers/')) {
       final id = options.path.substring('/api/triggers/'.length);
       triggers.removeWhere((t) => t.id == id);
       return ResponseBody.fromString('', 204);
@@ -65,19 +91,13 @@ class _FakeHttpAdapter implements HttpClientAdapter {
         options.path.startsWith('/api/triggers/') &&
         options.path.endsWith('/test')) {
       return _jsonResponse({
-        'executed': nextTestResult.executed,
         'success': nextTestResult.success,
-        'status': nextTestResult.status,
-        if (nextTestResult.errorCode != null)
-          'errorCode': nextTestResult.errorCode,
-        if (nextTestResult.errorMessage != null)
-          'errorMessage': nextTestResult.errorMessage,
+        'code': nextTestResult.code,
+        'message': nextTestResult.message,
       });
     }
 
-    return ResponseBody.fromString('{"error":"Not found"}', 404, headers: {
-      Headers.contentTypeHeader: [Headers.jsonContentType],
-    });
+    return _jsonResponse({'error': 'Not found'}, statusCode: 404);
   }
 
   ResponseBody _jsonResponse(Object payload, {int statusCode = 200}) {
@@ -101,163 +121,150 @@ CommandClient _createClient(_FakeHttpAdapter adapter) {
 }
 
 List<DeckProfile> _sampleProfiles() => [
-      DeckProfile(
-        id: 'prof-1',
-        name: 'Stream',
-        buttons: [
-          DeckButton(
-            id: 'btn-1',
-            row: 0,
-            column: 0,
-            label: 'Intro Scene',
-            action: DeckAction(type: 'obs', parameters: {'operation': 'scene'}),
-          ),
-          DeckButton(
-            id: 'btn-2',
-            row: 0,
-            column: 1,
-            label: 'Mute Mic',
-            action: DeckAction(type: 'mixer', parameters: {'target': 'mic'}),
-          ),
-        ],
+  DeckProfile(
+    id: 'prof-1',
+    name: 'Stream',
+    buttons: [
+      DeckButton(
+        id: 'btn-1',
+        row: 0,
+        column: 0,
+        label: 'Intro Scene',
+        action: DeckAction(type: 'obs', parameters: {'operation': 'scene'}),
       ),
-    ];
-
-Widget _wrapApp(Widget child) {
-  return MaterialApp(
-    theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
-    home: child,
-  );
-}
+      DeckButton(
+        id: 'btn-2',
+        row: 0,
+        column: 1,
+        label: 'Mute Mic',
+        action: DeckAction(type: 'mixer', parameters: {'target': 'mic'}),
+      ),
+    ],
+  ),
+];
 
 void main() {
-  test('TriggersClient serializes CRUD and test requests', () async {
-    final adapter = _FakeHttpAdapter(profiles: _sampleProfiles());
-    final client = _createClient(adapter);
+  group('TriggersClient', () {
+    test('lists, creates, toggles, tests, and deletes triggers', () async {
+      final adapter = _FakeHttpAdapter(profiles: _sampleProfiles());
+      final client = _createClient(adapter);
 
-    expect(await client.getTriggers(), isEmpty);
+      expect(await client.triggers.list(), isEmpty);
 
-    final created = await client.saveTrigger(
-      const DeckTriggerData(
-        name: 'OBS Launch',
-        event: 'app_start',
-        parameters: {'process': 'obs64'},
-        condition: TriggerConditionData(
-          type: 'weekday',
-          value: 'mon,tue,wed,thu,fri',
-        ),
-        cooldownSeconds: 30,
-        profileId: 'prof-1',
-        buttonId: 'btn-1',
-      ),
-    );
-    expect(created.id, 'trig-1');
-    expect(created.name, 'OBS Launch');
-    expect(created.condition?.type, 'weekday');
-
-    final list = await client.getTriggers();
-    expect(list, hasLength(1));
-
-    final testResult = await client.testTrigger(created.id);
-    expect(testResult.success, isTrue);
-    expect(testResult.executed, isTrue);
-
-    await client.deleteTrigger(created.id);
-    expect(await client.getTriggers(), isEmpty);
-  });
-
-  testWidgets('TriggersPage lists, toggles, creates, tests, and deletes triggers',
-      (tester) async {
-    final adapter = _FakeHttpAdapter(
-      profiles: _sampleProfiles(),
-      triggers: const [
-        DeckTriggerData(
-          id: 't1',
-          name: 'Morning Deck',
+      final saved = await client.triggers.create(
+        const DeckTrigger(
+          id: '',
+          name: 'OBS Start',
           enabled: true,
-          event: 'schedule',
-          parameters: {'time': '08:30'},
-          profileId: 'prof-1',
+          eventType: 'app_start',
           buttonId: 'btn-1',
+          profileId: 'prof-1',
+          targetApp: 'obs64',
+          cooldownSeconds: 30,
         ),
-      ],
-    );
-    final client = _createClient(adapter);
+      );
+      expect(saved.id, 'trig-1');
+      expect(saved.targetApp, 'obs64');
 
-    await tester.pumpWidget(_wrapApp(TriggersPage(client: client)));
-    await tester.pumpAndSettle();
+      final disabled = await client.triggers.setEnabled('trig-1', false);
+      expect(disabled.enabled, isFalse);
 
-    expect(find.text('Morning Deck'), findsOneWidget);
-    expect(find.textContaining('Stream / Intro Scene'), findsOneWidget);
+      final testResult = await client.triggers.test('trig-1');
+      expect(testResult.success, isTrue);
+      expect(testResult.code, 'OK');
 
-    // Toggle enabled state
-    await tester.tap(find.byKey(const Key('trigger_switch_t1')));
-    await tester.pumpAndSettle();
-    expect(adapter.triggers.first.enabled, isFalse);
-
-    // Test trigger
-    await tester.tap(find.byKey(const Key('trigger_test_t1')));
-    await tester.pumpAndSettle();
-    expect(adapter.requests, contains('POST /api/triggers/t1/test'));
-
-    // Create a new trigger via dialog
-    await tester.tap(find.byKey(const Key('btn_new_trigger')));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(
-      find.byKey(const Key('trigger_field_name')),
-      'OBS Auto',
-    );
-    await tester.enterText(
-      find.byKey(const Key('trigger_field_process')),
-      'obs64.exe',
-    );
-    await tester.tap(find.byKey(const Key('btn_save_trigger')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('OBS Auto'), findsOneWidget);
-    expect(adapter.triggers, hasLength(2));
-
-    // Delete initial trigger
-    await tester.tap(find.byKey(const Key('trigger_delete_t1')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('btn_confirm_delete_trigger')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Morning Deck'), findsNothing);
-    expect(adapter.triggers, hasLength(1));
+      await client.triggers.delete('trig-1');
+      expect(await client.triggers.list(), isEmpty);
+    });
   });
 
-  testWidgets('ConfigSettingsSections navigates to TriggersPage',
-      (tester) async {
-    final adapter = _FakeHttpAdapter(profiles: _sampleProfiles());
-    final client = _createClient(adapter);
+  group('TriggersPage', () {
+    testWidgets('renders triggers, toggles enabled, tests, and creates', (
+      tester,
+    ) async {
+      final adapter = _FakeHttpAdapter(
+        profiles: _sampleProfiles(),
+        triggers: const [
+          DeckTrigger(
+            id: 'trig-1',
+            name: 'Morning Lights',
+            enabled: true,
+            eventType: 'schedule',
+            buttonId: 'btn-1',
+            profileId: 'prof-1',
+            scheduleTime: '08:30',
+          ),
+        ],
+      );
+      final client = _createClient(adapter);
 
-    await tester.pumpWidget(
-      _wrapApp(
-        Scaffold(
-          body: SingleChildScrollView(
-            child: ConfigSettingsSections(
-              onOpenEncryptedBackup: () {},
-              onOpenLocalBackups: () {},
-              autoOpenSharedUrls: false,
-              onAutoOpenSharedUrlsChanged: (_) {},
-              client: client,
-              guardService: null,
-              currentDeviceId: null,
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: TriggersPage(client: client),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Morning Lights'), findsOneWidget);
+      expect(find.textContaining('08:30'), findsOneWidget);
+      expect(find.textContaining('Intro Scene'), findsOneWidget);
+
+      // Toggle enabled switch.
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+      expect(adapter.triggers.first.enabled, isFalse);
+
+      // Test trigger.
+      await tester.tap(find.byIcon(Icons.play_arrow));
+      await tester.pumpAndSettle();
+      expect(adapter.requests, contains('POST /api/triggers/trig-1/test'));
+
+      // Create new trigger via dialog.
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'On Startup');
+      await tester.tap(find.byType(FilledButton).last);
+      await tester.pumpAndSettle();
+
+      expect(adapter.triggers.length, 2);
+      expect(adapter.triggers.last.name, 'On Startup');
+      expect(adapter.triggers.last.buttonId, 'btn-1');
+    });
+
+    testWidgets('ConfigSettingsSections opens TriggersPage from settings tile', (
+      tester,
+    ) async {
+      final adapter = _FakeHttpAdapter(profiles: _sampleProfiles());
+      final client = _createClient(adapter);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ConfigSettingsSections(
+                onOpenEncryptedBackup: () {},
+                onOpenLocalBackups: () {},
+                autoOpenSharedUrls: false,
+                onAutoOpenSharedUrlsChanged: (_) {},
+                client: client,
+                guardService: null,
+                currentDeviceId: 'dev-1',
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final tile = find.byKey(const Key('config_triggers_tile'));
-    expect(tile, findsOneWidget);
-    await tester.ensureVisible(tile);
-    await tester.tap(tile);
-    await tester.pumpAndSettle();
+      final tile = find.byKey(const Key('config_triggers_tile'));
+      expect(tile, findsOneWidget);
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
 
-    expect(find.byType(TriggersPage), findsOneWidget);
+      expect(find.byType(TriggersPage), findsOneWidget);
+    });
   });
 }

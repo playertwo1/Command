@@ -68,195 +68,189 @@ class _FakeStarterTemplatesClient extends CommandClient {
       rows: match.rows,
       columns: match.columns,
       buttons: [
-        DeckButton(
-          id: 'btn-$templateId',
-          row: 0,
-          column: 0,
-          label: match.name,
-        ),
+        DeckButton(id: 'btn-$templateId', row: 0, column: 0, label: match.name),
       ],
     );
   }
 }
 
 List<StarterTemplateSummary> _allEightTemplatesLegacyOrder() => const [
-      StarterTemplateSummary(
-        id: 'obs-studio',
-        name: 'OBS Studio',
-        description:
-            'Transmissão, gravação, câmera virtual, replay buffer e captura de cena nativos do OBS.',
-        category: 'Apps',
-        icon: 'videocam',
-        rows: 3,
-        columns: 4,
-        buttonCount: 12,
-        autoSwitchApps: ['obs64', 'obs32'],
-        requiredIntegration: 'obs',
-        previewButtons: [
-          StarterTemplateButtonPreview(
-            label: 'Transmitir',
-            iconName: 'videocam',
-            backgroundColor: '#DC2626',
-          ),
-          StarterTemplateButtonPreview(
-            label: 'Gravar',
-            iconName: 'movie',
-            backgroundColor: '#B91C1C',
-          ),
-          StarterTemplateButtonPreview(
-            label: 'Câmera Virtual',
-            iconName: 'camera',
-            backgroundColor: '#2563EB',
-          ),
-          StarterTemplateButtonPreview(
-            label: 'Replay Buffer',
-            iconName: 'bolt',
-            backgroundColor: '#7C3AED',
-          ),
-          StarterTemplateButtonPreview(
-            label: 'Capturar Cena',
-            iconName: 'screenshot',
-            backgroundColor: '#0F766E',
-          ),
-          StarterTemplateButtonPreview(
-            label: 'Mudo Mic',
-            iconName: 'mic_off',
-            backgroundColor: '#991B1B',
-          ),
-        ],
+  StarterTemplateSummary(
+    id: 'obs-studio',
+    name: 'OBS Studio',
+    description:
+        'Transmissão, gravação, câmera virtual, replay buffer e captura de cena nativos do OBS.',
+    category: 'Apps',
+    icon: 'videocam',
+    rows: 3,
+    columns: 4,
+    buttonCount: 12,
+    autoSwitchApps: ['obs64', 'obs32'],
+    requiredIntegration: 'obs',
+    previewButtons: [
+      StarterTemplateButtonPreview(
+        label: 'Transmitir',
+        iconName: 'videocam',
+        backgroundColor: '#DC2626',
       ),
-      StarterTemplateSummary(
-        id: 'discord',
-        name: 'Discord',
-        description: 'Microfone, ensurdecer e volume via Discord RPC.',
-        category: 'Apps',
-        icon: 'headset_mic',
-        rows: 3,
-        columns: 4,
-        buttonCount: 11,
-        autoSwitchApps: ['Discord'],
-        requiredIntegration: 'discord',
-        previewButtons: [
-          StarterTemplateButtonPreview(
-            label: 'Mutar Mic',
-            iconName: 'mic_off',
-            backgroundColor: '#5865F2',
-          ),
-        ],
+      StarterTemplateButtonPreview(
+        label: 'Gravar',
+        iconName: 'movie',
+        backgroundColor: '#B91C1C',
       ),
-      StarterTemplateSummary(
-        id: 'spotify',
-        name: 'Spotify',
-        description: 'Reprodução, curtir, aleatório e volume pelo Spotify.',
-        category: 'Apps',
-        icon: 'music_note',
-        rows: 3,
-        columns: 4,
-        buttonCount: 10,
-        autoSwitchApps: ['Spotify'],
-        requiredIntegration: 'spotify',
-        previewButtons: [
-          StarterTemplateButtonPreview(
-            label: 'Curtir',
-            iconName: 'favorite',
-            backgroundColor: '#15803D',
-          ),
-        ],
+      StarterTemplateButtonPreview(
+        label: 'Câmera Virtual',
+        iconName: 'camera',
+        backgroundColor: '#2563EB',
       ),
-      StarterTemplateSummary(
-        id: 'vs-code',
-        name: 'VS Code',
-        description: 'Paleta de comandos, depuração e Pomodoro.',
-        category: 'Apps',
-        icon: 'code',
-        rows: 3,
-        columns: 4,
-        buttonCount: 12,
-        autoSwitchApps: ['Code'],
-        previewButtons: [
-          StarterTemplateButtonPreview(
-            label: 'Paleta',
-            iconName: 'code',
-            backgroundColor: '#007ACC',
-          ),
-        ],
+      StarterTemplateButtonPreview(
+        label: 'Replay Buffer',
+        iconName: 'bolt',
+        backgroundColor: '#7C3AED',
       ),
-      StarterTemplateSummary(
-        id: 'media-audio',
-        name: 'Mídia e Áudio',
-        description: 'Controles de reprodução, volume, microfone e faixa atual.',
-        category: 'Mídia',
-        icon: 'music_note',
-        rows: 3,
-        columns: 4,
-        buttonCount: 10,
-        previewButtons: [
-          StarterTemplateButtonPreview(
-            label: 'Play / Pause',
-            iconName: 'play',
-            backgroundColor: '#2563EB',
-          ),
-          StarterTemplateButtonPreview(
-            label: 'Vol +',
-            iconName: 'volume_up',
-            backgroundColor: '#0D9488',
-          ),
-        ],
+      StarterTemplateButtonPreview(
+        label: 'Capturar Cena',
+        iconName: 'screenshot',
+        backgroundColor: '#0F766E',
       ),
-      StarterTemplateSummary(
-        id: 'productivity',
-        name: 'Atalhos de Produtividade',
-        description:
-            'Atalhos seguros de teclado, Pomodoro, cronômetro e relógio.',
-        category: 'Utilidades',
-        icon: 'keyboard',
-        rows: 3,
-        columns: 4,
-        buttonCount: 12,
-        previewButtons: [
-          StarterTemplateButtonPreview(
-            label: 'Pomodoro',
-            iconName: 'timer',
-            backgroundColor: '#9333EA',
-          ),
-        ],
+      StarterTemplateButtonPreview(
+        label: 'Mudo Mic',
+        iconName: 'mic_off',
+        backgroundColor: '#991B1B',
       ),
-      StarterTemplateSummary(
-        id: 'streaming',
-        name: 'Controles de Live',
-        description: 'Mudo, transmissão e gravação no OBS, mídia e contador.',
-        category: 'Streaming',
-        icon: 'videocam',
-        rows: 3,
-        columns: 4,
-        buttonCount: 11,
-        requiredIntegration: 'obs',
-        previewButtons: [
-          StarterTemplateButtonPreview(
-            label: 'Contador',
-            iconName: 'flag',
-            backgroundColor: '#9333EA',
-          ),
-        ],
+    ],
+  ),
+  StarterTemplateSummary(
+    id: 'discord',
+    name: 'Discord',
+    description: 'Microfone, ensurdecer e volume via Discord RPC.',
+    category: 'Apps',
+    icon: 'headset_mic',
+    rows: 3,
+    columns: 4,
+    buttonCount: 11,
+    autoSwitchApps: ['Discord'],
+    requiredIntegration: 'discord',
+    previewButtons: [
+      StarterTemplateButtonPreview(
+        label: 'Mutar Mic',
+        iconName: 'mic_off',
+        backgroundColor: '#5865F2',
       ),
-      StarterTemplateSummary(
-        id: 'system-monitor',
-        name: 'Monitor do Sistema',
-        description: 'CPU, memória, GPU, rede, temperatura e áudio.',
-        category: 'Sistema',
-        icon: 'memory',
-        rows: 3,
-        columns: 4,
-        buttonCount: 11,
-        previewButtons: [
-          StarterTemplateButtonPreview(
-            label: 'CPU',
-            iconName: 'memory',
-            backgroundColor: '#1E293B',
-          ),
-        ],
+    ],
+  ),
+  StarterTemplateSummary(
+    id: 'spotify',
+    name: 'Spotify',
+    description: 'Reprodução, curtir, aleatório e volume pelo Spotify.',
+    category: 'Apps',
+    icon: 'music_note',
+    rows: 3,
+    columns: 4,
+    buttonCount: 10,
+    autoSwitchApps: ['Spotify'],
+    requiredIntegration: 'spotify',
+    previewButtons: [
+      StarterTemplateButtonPreview(
+        label: 'Curtir',
+        iconName: 'favorite',
+        backgroundColor: '#15803D',
       ),
-    ];
+    ],
+  ),
+  StarterTemplateSummary(
+    id: 'vs-code',
+    name: 'VS Code',
+    description: 'Paleta de comandos, depuração e Pomodoro.',
+    category: 'Apps',
+    icon: 'code',
+    rows: 3,
+    columns: 4,
+    buttonCount: 12,
+    autoSwitchApps: ['Code'],
+    previewButtons: [
+      StarterTemplateButtonPreview(
+        label: 'Paleta',
+        iconName: 'code',
+        backgroundColor: '#007ACC',
+      ),
+    ],
+  ),
+  StarterTemplateSummary(
+    id: 'media-audio',
+    name: 'Mídia e Áudio',
+    description: 'Controles de reprodução, volume, microfone e faixa atual.',
+    category: 'Mídia',
+    icon: 'music_note',
+    rows: 3,
+    columns: 4,
+    buttonCount: 10,
+    previewButtons: [
+      StarterTemplateButtonPreview(
+        label: 'Play / Pause',
+        iconName: 'play',
+        backgroundColor: '#2563EB',
+      ),
+      StarterTemplateButtonPreview(
+        label: 'Vol +',
+        iconName: 'volume_up',
+        backgroundColor: '#0D9488',
+      ),
+    ],
+  ),
+  StarterTemplateSummary(
+    id: 'productivity',
+    name: 'Atalhos de Produtividade',
+    description: 'Atalhos seguros de teclado, Pomodoro, cronômetro e relógio.',
+    category: 'Utilidades',
+    icon: 'keyboard',
+    rows: 3,
+    columns: 4,
+    buttonCount: 12,
+    previewButtons: [
+      StarterTemplateButtonPreview(
+        label: 'Pomodoro',
+        iconName: 'timer',
+        backgroundColor: '#9333EA',
+      ),
+    ],
+  ),
+  StarterTemplateSummary(
+    id: 'streaming',
+    name: 'Controles de Live',
+    description: 'Mudo, transmissão e gravação no OBS, mídia e contador.',
+    category: 'Streaming',
+    icon: 'videocam',
+    rows: 3,
+    columns: 4,
+    buttonCount: 11,
+    requiredIntegration: 'obs',
+    previewButtons: [
+      StarterTemplateButtonPreview(
+        label: 'Contador',
+        iconName: 'flag',
+        backgroundColor: '#9333EA',
+      ),
+    ],
+  ),
+  StarterTemplateSummary(
+    id: 'system-monitor',
+    name: 'Monitor do Sistema',
+    description: 'CPU, memória, GPU, rede, temperatura e áudio.',
+    category: 'Sistema',
+    icon: 'memory',
+    rows: 3,
+    columns: 4,
+    buttonCount: 11,
+    previewButtons: [
+      StarterTemplateButtonPreview(
+        label: 'CPU',
+        iconName: 'memory',
+        backgroundColor: '#1E293B',
+      ),
+    ],
+  ),
+];
 
 Future<void> _pumpDialog(
   WidgetTester tester, {
@@ -313,8 +307,9 @@ void main() {
       expect(find.text('Requer integração'), findsOneWidget);
 
       final readyHeaderY = tester.getTopLeft(find.text('Prontos para usar')).dy;
-      final integrationHeaderY =
-          tester.getTopLeft(find.text('Requer integração')).dy;
+      final integrationHeaderY = tester
+          .getTopLeft(find.text('Requer integração'))
+          .dy;
       expect(readyHeaderY, lessThan(integrationHeaderY));
 
       // All zero-setup templates appear above integration-dependent templates.
@@ -331,8 +326,9 @@ void main() {
       expect(obsY, greaterThan(integrationHeaderY));
 
       // Docked preview panel is visible on 390x844 without scrolling.
-      final dockedPreview =
-          find.byKey(const Key('starter-templates-docked-preview'));
+      final dockedPreview = find.byKey(
+        const Key('starter-templates-docked-preview'),
+      );
       expect(dockedPreview, findsOneWidget);
       final previewRect = tester.getRect(dockedPreview);
       expect(previewRect.bottom, lessThanOrEqualTo(844));
@@ -394,7 +390,10 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      expect(client._fakeIntegrations.getIntegrationsCalls, greaterThanOrEqualTo(2));
+      expect(
+        client._fakeIntegrations.getIntegrationsCalls,
+        greaterThanOrEqualTo(2),
+      );
       expect(find.text('Configurar OBS WebSocket'), findsNothing);
       expect(find.text('Configurar: OBS WebSocket'), findsNothing);
     },
@@ -494,10 +493,11 @@ void main() {
       await tester.tap(find.text('Aplicar modelo'));
       await tester.pumpAndSettle();
 
-      expect(
-        client.appliedTemplateIds,
-        ['media-audio', 'productivity', 'productivity'],
-      );
+      expect(client.appliedTemplateIds, [
+        'media-audio',
+        'productivity',
+        'productivity',
+      ]);
       expect(find.byType(StarterTemplatesDialog), findsNothing);
     },
   );

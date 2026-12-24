@@ -1,199 +1,110 @@
-import 'json_parse_helpers.dart';
-
-/// Condição opcional de estado avaliada antes de disparar um gatilho do deck.
-class TriggerConditionData {
-  final String type;
-  final String? target;
-  final String? value;
-  final bool negate;
-
-  const TriggerConditionData({
-    required this.type,
-    this.target,
-    this.value,
-    this.negate = false,
-  });
-
-  factory TriggerConditionData.fromJson(Map<String, dynamic> json) {
-    return TriggerConditionData(
-      type: (json['type'] ?? json['Type'] ?? '').toString(),
-      target: (json['target'] ?? json['Target'])?.toString(),
-      value: (json['value'] ?? json['Value'])?.toString(),
-      negate: json['negate'] == true || json['Negate'] == true,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'type': type,
-      if (target != null && target!.trim().isNotEmpty) 'target': target!.trim(),
-      if (value != null && value!.trim().isNotEmpty) 'value': value!.trim(),
-      'negate': negate,
-    };
-  }
-
-  TriggerConditionData copyWith({
-    String? type,
-    String? target,
-    String? value,
-    bool? negate,
-  }) {
-    return TriggerConditionData(
-      type: type ?? this.type,
-      target: target ?? this.target,
-      value: value ?? this.value,
-      negate: negate ?? this.negate,
-    );
-  }
-}
-
-/// Definição de um gatilho do deck que executa um botão salvo em eventos ou horários.
-class DeckTriggerData {
+/// Models for automated Stream Deck button triggers (`/api/triggers`).
+class DeckTrigger {
   final String id;
   final String name;
   final bool enabled;
-  final String event;
-  final Map<String, String> parameters;
-  final TriggerConditionData? condition;
-  final int cooldownSeconds;
-  final String profileId;
+  final String eventType;
   final String buttonId;
-  final String gesture;
-  final DateTime? lastFiredUtc;
-  final String? lastStatus;
+  final String? profileId;
+  final String? targetApp;
+  final String? scheduleTime;
+  final String? weekdays;
+  final int cooldownSeconds;
+  final String? lastFiredUtc;
+  final String? lastResult;
 
-  const DeckTriggerData({
-    this.id = '',
+  const DeckTrigger({
+    required this.id,
     required this.name,
-    this.enabled = true,
-    required this.event,
-    this.parameters = const {},
-    this.condition,
-    this.cooldownSeconds = 0,
-    required this.profileId,
+    required this.enabled,
+    required this.eventType,
     required this.buttonId,
-    this.gesture = 'tap',
+    this.profileId,
+    this.targetApp,
+    this.scheduleTime,
+    this.weekdays,
+    this.cooldownSeconds = 30,
     this.lastFiredUtc,
-    this.lastStatus,
+    this.lastResult,
   });
 
-  factory DeckTriggerData.fromJson(Map<String, dynamic> json) {
-    final rawParams = json['parameters'] ?? json['Parameters'];
-    final params = <String, String>{};
-    if (rawParams is Map) {
-      for (final entry in rawParams.entries) {
-        if (entry.value != null) {
-          params[entry.key.toString()] = entry.value.toString();
-        }
-      }
-    }
-
-    final rawCondition = json['condition'] ?? json['Condition'];
-    TriggerConditionData? condition;
-    if (rawCondition is Map<String, dynamic>) {
-      final parsed = TriggerConditionData.fromJson(rawCondition);
-      if (parsed.type.trim().isNotEmpty) {
-        condition = parsed;
-      }
-    }
-
-    final rawLastFired = json['lastFiredUtc'] ?? json['LastFiredUtc'];
-    DateTime? lastFired;
-    if (rawLastFired is String && rawLastFired.isNotEmpty) {
-      lastFired = DateTime.tryParse(rawLastFired);
-    }
-
-    return DeckTriggerData(
-      id: (json['id'] ?? json['Id'] ?? '').toString(),
-      name: (json['name'] ?? json['Name'] ?? '').toString(),
-      enabled: json['enabled'] != false && json['Enabled'] != false,
-      event: (json['event'] ?? json['Event'] ?? 'startup').toString(),
-      parameters: params,
-      condition: condition,
-      cooldownSeconds: parseJsonInt(
-        json['cooldownSeconds'] ?? json['CooldownSeconds'],
-      ),
-      profileId: (json['profileId'] ?? json['ProfileId'] ?? '').toString(),
-      buttonId: (json['buttonId'] ?? json['ButtonId'] ?? '').toString(),
-      gesture: (json['gesture'] ?? json['Gesture'] ?? 'tap').toString(),
-      lastFiredUtc: lastFired,
-      lastStatus: (json['lastStatus'] ?? json['LastStatus'])?.toString(),
+  factory DeckTrigger.fromJson(Map<String, dynamic> json) {
+    return DeckTrigger(
+      id: (json['id'] as String?) ?? '',
+      name: (json['name'] as String?) ?? '',
+      enabled: (json['enabled'] as bool?) ?? true,
+      eventType: (json['eventType'] as String?) ?? 'startup',
+      buttonId: (json['buttonId'] as String?) ?? '',
+      profileId: json['profileId'] as String?,
+      targetApp: json['targetApp'] as String?,
+      scheduleTime: json['scheduleTime'] as String?,
+      weekdays: json['weekdays'] as String?,
+      cooldownSeconds: (json['cooldownSeconds'] as num?)?.toInt() ?? 30,
+      lastFiredUtc: json['lastFiredUtc'] as String?,
+      lastResult: json['lastResult'] as String?,
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return {
-      if (id.isNotEmpty) 'id': id,
-      'name': name,
-      'enabled': enabled,
-      'event': event,
-      'parameters': parameters,
-      if (condition != null && condition!.type.trim().isNotEmpty)
-        'condition': condition!.toJson(),
-      'cooldownSeconds': cooldownSeconds,
-      'profileId': profileId,
-      'buttonId': buttonId,
-      'gesture': gesture,
-    };
-  }
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'enabled': enabled,
+    'eventType': eventType,
+    'buttonId': buttonId,
+    if (profileId != null) 'profileId': profileId,
+    if (targetApp != null) 'targetApp': targetApp,
+    if (scheduleTime != null) 'scheduleTime': scheduleTime,
+    if (weekdays != null) 'weekdays': weekdays,
+    'cooldownSeconds': cooldownSeconds,
+  };
 
-  DeckTriggerData copyWith({
+  DeckTrigger copyWith({
     String? id,
     String? name,
     bool? enabled,
-    String? event,
-    Map<String, String>? parameters,
-    TriggerConditionData? condition,
-    bool clearCondition = false,
-    int? cooldownSeconds,
-    String? profileId,
+    String? eventType,
     String? buttonId,
-    String? gesture,
-    DateTime? lastFiredUtc,
-    String? lastStatus,
+    String? profileId,
+    String? targetApp,
+    String? scheduleTime,
+    String? weekdays,
+    int? cooldownSeconds,
+    String? lastFiredUtc,
+    String? lastResult,
   }) {
-    return DeckTriggerData(
+    return DeckTrigger(
       id: id ?? this.id,
       name: name ?? this.name,
       enabled: enabled ?? this.enabled,
-      event: event ?? this.event,
-      parameters: parameters ?? this.parameters,
-      condition: clearCondition ? null : (condition ?? this.condition),
-      cooldownSeconds: cooldownSeconds ?? this.cooldownSeconds,
-      profileId: profileId ?? this.profileId,
+      eventType: eventType ?? this.eventType,
       buttonId: buttonId ?? this.buttonId,
-      gesture: gesture ?? this.gesture,
+      profileId: profileId ?? this.profileId,
+      targetApp: targetApp ?? this.targetApp,
+      scheduleTime: scheduleTime ?? this.scheduleTime,
+      weekdays: weekdays ?? this.weekdays,
+      cooldownSeconds: cooldownSeconds ?? this.cooldownSeconds,
       lastFiredUtc: lastFiredUtc ?? this.lastFiredUtc,
-      lastStatus: lastStatus ?? this.lastStatus,
+      lastResult: lastResult ?? this.lastResult,
     );
   }
 }
 
-/// Resultado de um teste imediato de gatilho via `POST /api/triggers/{id}/test`.
-class TriggerTestResult {
-  final bool executed;
+class TriggerExecutionResult {
   final bool success;
-  final String status;
-  final String? errorCode;
-  final String? errorMessage;
+  final String code;
+  final String message;
 
-  const TriggerTestResult({
-    required this.executed,
+  const TriggerExecutionResult({
     required this.success,
-    required this.status,
-    this.errorCode,
-    this.errorMessage,
+    required this.code,
+    required this.message,
   });
 
-  factory TriggerTestResult.fromJson(Map<String, dynamic> json) {
-    return TriggerTestResult(
-      executed: json['executed'] == true || json['Executed'] == true,
-      success: json['success'] == true || json['Success'] == true,
-      status: (json['status'] ?? json['Status'] ?? '').toString(),
-      errorCode: (json['errorCode'] ?? json['ErrorCode'])?.toString(),
-      errorMessage:
-          (json['errorMessage'] ?? json['ErrorMessage'] ?? json['error'])
-              ?.toString(),
+  factory TriggerExecutionResult.fromJson(Map<String, dynamic> json) {
+    return TriggerExecutionResult(
+      success: (json['success'] as bool?) ?? false,
+      code: (json['code'] as String?) ?? '',
+      message: (json['message'] as String?) ?? '',
     );
   }
 }

@@ -84,6 +84,7 @@ void main() {
           isConnectedOverride: () => connected,
           invokeOverride: (method, args) async {
             invocations.add((method, List<Object>.from(args)));
+            return null;
           },
         );
 

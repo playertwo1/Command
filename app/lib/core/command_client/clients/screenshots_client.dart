@@ -34,9 +34,7 @@ class ScreenshotsClient {
   }) async {
     final response = await _transport.dio.get<List<int>>(
       '/api/screenshots/$screenshotId',
-      queryParameters: {
-        if (deviceId != null) 'deviceId': deviceId,
-      },
+      queryParameters: {if (deviceId != null) 'deviceId': deviceId},
       options: Options(responseType: ResponseType.bytes),
     );
     return Uint8List.fromList(response.data!);

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:command/core/core.dart';
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../connection/pc_client_config.dart';
@@ -12,6 +11,7 @@ import '../desktop_stream/desktop_stream_controller.dart';
 import '../power/wake_info_provisioner.dart';
 import '../services/health_alert_service.dart';
 import '../services/signalr_service.dart';
+import '../transfers/async_sha256.dart';
 import 'friendly_pc_error.dart';
 import 'local_quick_command_bar.dart';
 
@@ -182,7 +182,9 @@ class PcOverviewController extends ChangeNotifier {
     try {
       return Injector.get<SignalRService>();
     } catch (e) {
-      debugPrint('[PcOverviewController] SignalRService unavailable in Injector: $e');
+      debugPrint(
+        '[PcOverviewController] SignalRService unavailable in Injector: $e',
+      );
       return null;
     }
   }
@@ -192,7 +194,9 @@ class PcOverviewController extends ChangeNotifier {
     try {
       return Injector.get<CommandClient>();
     } catch (e) {
-      debugPrint('[PcOverviewController] CommandClient unavailable in Injector: $e');
+      debugPrint(
+        '[PcOverviewController] CommandClient unavailable in Injector: $e',
+      );
       return null;
     }
   }
@@ -217,7 +221,9 @@ class PcOverviewController extends ChangeNotifier {
     try {
       connections = Injector.get<PcConnections>();
     } catch (e) {
-      debugPrint('[PcOverviewController] PcConnections unavailable in Injector: $e');
+      debugPrint(
+        '[PcOverviewController] PcConnections unavailable in Injector: $e',
+      );
     }
     return connections?.secondaryPc ??
         _savedPcs.where((pc) => pc.id != _currentPc?.id).firstOrNull;
@@ -227,7 +233,9 @@ class PcOverviewController extends ChangeNotifier {
     try {
       return Injector.get<PcConnections>().secondary;
     } catch (e) {
-      debugPrint('[PcOverviewController] PcConnections secondary unavailable: $e');
+      debugPrint(
+        '[PcOverviewController] PcConnections secondary unavailable: $e',
+      );
       return null;
     }
   }
@@ -239,7 +247,9 @@ class PcOverviewController extends ChangeNotifier {
     try {
       secondary = Injector.get<PcConnections>().secondaryPc;
     } catch (e) {
-      debugPrint('[PcOverviewController] PcConnections secondaryPc unavailable: $e');
+      debugPrint(
+        '[PcOverviewController] PcConnections secondaryPc unavailable: $e',
+      );
     }
     secondary ??= _savedPcs.where((pc) => pc.id != _currentPc?.id).firstOrNull;
     if (secondary != null && !pcs.any((pc) => pc.id == secondary!.id)) {
@@ -398,10 +408,7 @@ class PcOverviewController extends ChangeNotifier {
           certificatePin: activePc.controlCertificatePin,
         );
       } else {
-        await sr.updateUrl(
-          activePc.baseUrl,
-          apiKey: activePc.apiKey,
-        );
+        await sr.updateUrl(activePc.baseUrl, apiKey: activePc.apiKey);
       }
     }
     await loadAppsAndJobs();
@@ -414,8 +421,9 @@ class PcOverviewController extends ChangeNotifier {
       var targetIp = activePc.ip;
       if (!kIsWeb && !sr.isRevoked.value && !sr.isCertMismatch.value) {
         try {
-          final resolvedIp =
-              await _fallbackService.resolveWorkingAddress(activePc);
+          final resolvedIp = await _fallbackService.resolveWorkingAddress(
+            activePc,
+          );
           if (resolvedIp != null && resolvedIp.isNotEmpty) {
             targetIp = resolvedIp;
           }
@@ -438,10 +446,7 @@ class PcOverviewController extends ChangeNotifier {
           certificatePin: updatedPc.controlCertificatePin,
         );
       } else {
-        await sr.updateUrl(
-          updatedPc.baseUrl,
-          apiKey: updatedPc.apiKey,
-        );
+        await sr.updateUrl(updatedPc.baseUrl, apiKey: updatedPc.apiKey);
       }
       await loadPc();
     }
@@ -491,7 +496,9 @@ class PcOverviewController extends ChangeNotifier {
         await Injector.get<PcConnections>().onFocusChanged(previous);
       } catch (e) {
         // Widget tests may run without PcConnections binding.
-        debugPrint('[PcOverviewController] PcConnections.onFocusChanged skipped: $e');
+        debugPrint(
+          '[PcOverviewController] PcConnections.onFocusChanged skipped: $e',
+        );
       }
       await loadAppsAndJobs();
       return true;
@@ -535,7 +542,9 @@ class PcOverviewController extends ChangeNotifier {
           final jobs = await c.getJobs();
           return (pc: pc, jobs: jobs, available: true);
         } catch (e) {
-          debugPrint('[PcOverviewController] Failed to fetch jobs for ${pc.id}: $e');
+          debugPrint(
+            '[PcOverviewController] Failed to fetch jobs for ${pc.id}: $e',
+          );
           return (pc: pc, jobs: const <CommandJob>[], available: false);
         }
       }),
@@ -574,7 +583,9 @@ class PcOverviewController extends ChangeNotifier {
         await clearActivityFor(pc);
         cleared.add(pc.id);
       } catch (e) {
-        debugPrint('[PcOverviewController] Failed to clear jobs for ${pc.id}: $e');
+        debugPrint(
+          '[PcOverviewController] Failed to clear jobs for ${pc.id}: $e',
+        );
         failed.add(pc.id);
       }
     }
@@ -704,10 +715,7 @@ class PcOverviewController extends ChangeNotifier {
         displayId: effectiveDisplayId,
       );
 
-      final bytes = await c.getScreenshotBytes(
-        info.id,
-        deviceId: targetPc?.id,
-      );
+      final bytes = await c.getScreenshotBytes(info.id, deviceId: targetPc?.id);
 
       if (!_disposed) {
         _lastScreenshot = info;
@@ -736,10 +744,7 @@ class PcOverviewController extends ChangeNotifier {
     if (c == null) {
       throw StateError(tr('Nenhum PC conectado está selecionado.'));
     }
-    final result = await c.executePowerAction(
-      action: 'lock',
-      confirmed: true,
-    );
+    final result = await c.executePowerAction(action: 'lock', confirmed: true);
     if (!result.success) {
       throw StateError(result.errorMessage ?? result.status);
     }
@@ -784,7 +789,9 @@ class PcOverviewController extends ChangeNotifier {
     if (c == null || _pendingDownloads.contains(file.fileName)) return null;
 
     final cancelToken = CancelToken();
-    DateTime lastSampleAt = DateTime.now();
+    final startTime = DateTime.now();
+    DateTime lastSampleAt = startTime;
+    DateTime lastNotifyAt = startTime;
     int lastSampleBytes = 0;
     double? rollingBps;
 
@@ -816,16 +823,23 @@ class PcOverviewController extends ChangeNotifier {
             lastSampleAt = now;
             lastSampleBytes = received;
           }
-          _downloadProgress[file.fileName] = DownloadProgressInfo(
-            receivedBytes: received,
-            totalBytes: total > 0 ? total : file.sizeBytes,
-            bytesPerSecond: rollingBps,
-          );
-          _notify();
+          final effectiveTotal = total > 0 ? total : file.sizeBytes;
+          final isComplete = effectiveTotal > 0 && received >= effectiveTotal;
+          final notifyElapsedMs = now.difference(lastNotifyAt).inMilliseconds;
+          if (isComplete || notifyElapsedMs >= 100) {
+            lastNotifyAt = now;
+            _downloadProgress[file.fileName] = DownloadProgressInfo(
+              receivedBytes: received,
+              totalBytes: effectiveTotal,
+              bytesPerSecond: rollingBps,
+            );
+            _notify();
+          }
         },
       );
 
-      final calculatedHash = sha256.convert(downloadData.bytes).toString();
+      final calculatedHash = await computeSha256Hex(downloadData.bytes);
+      if (_disposed) return null;
       final expectedHash = downloadData.checksumSha256;
 
       final isValid =

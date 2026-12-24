@@ -21,8 +21,8 @@ class DesktopWindow {
     return DesktopWindow(
       handle: parseJsonInt(json['handle'] ?? json['Handle']),
       title: (json['title'] ?? json['Title'] ?? '').toString(),
-      processName:
-          (json['processName'] ?? json['ProcessName'] ?? '').toString(),
+      processName: (json['processName'] ?? json['ProcessName'] ?? '')
+          .toString(),
       processId: parseJsonInt(json['processId'] ?? json['ProcessId']),
       isFocused: json['isFocused'] == true || json['IsFocused'] == true,
       isMinimized: json['isMinimized'] == true || json['IsMinimized'] == true,

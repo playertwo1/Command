@@ -124,7 +124,7 @@ namespace Command.Services
                     // BatteryFlag & 128 = NoSystemBattery
                     bool hasBattery = (status.BatteryFlag & 128) == 0 && status.BatteryLifePercent != 255;
                     int? batteryPercent = hasBattery ? (int?)status.BatteryLifePercent : null;
-                    
+
                     bool? isCharging = null;
                     if (hasBattery)
                     {

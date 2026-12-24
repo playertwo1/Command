@@ -136,19 +136,21 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
             .getNetworkDiagnostics(timeout: timeout)
             .timeout(timeout)
             .then((value) {
-          fetchedNetwork = value;
-        }).catchError((Object _) {
-          networkFailed = true;
-        }),
+              fetchedNetwork = value;
+            })
+            .catchError((Object _) {
+              networkFailed = true;
+            }),
       if (widget.initialPcServerLogs == null)
         client
             .getServerLogs(limit: 200, sanitize: true, timeout: timeout)
             .timeout(timeout)
             .then((value) {
-          fetchedLogs = value;
-        }).catchError((Object _) {
-          logsFailed = true;
-        }),
+              fetchedLogs = value;
+            })
+            .catchError((Object _) {
+              logsFailed = true;
+            }),
     ]);
 
     if (!mounted) return;
@@ -166,8 +168,9 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
       if ((networkFailed || logsFailed) &&
           fetchedNetwork == null &&
           fetchedLogs == null) {
-        _pcDiagnosticsUnavailableReason =
-            tr('Bridge inacessível ou tempo esgotado');
+        _pcDiagnosticsUnavailableReason = tr(
+          'Bridge inacessível ou tempo esgotado',
+        );
       } else {
         _pcDiagnosticsUnavailableReason = null;
       }
@@ -201,17 +204,13 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
 
     return Material(
       color: theme.scaffoldBackgroundColor,
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(20),
-      ),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       clipBehavior: Clip.antiAlias,
       child: Container(
         height: MediaQuery.of(context).size.height * 0.85,
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(20),
-          ),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           border: Border.all(
             color: theme.colorScheme.primary.withValues(alpha: 0.3),
             width: 1,
@@ -242,10 +241,7 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                       ButtonSegment(
                         value: true,
                         label: Text('Markdown (.md)'),
-                        icon: Icon(
-                          Icons.description_outlined,
-                          size: 16,
-                        ),
+                        icon: Icon(Icons.description_outlined, size: 16),
                       ),
                       ButtonSegment(
                         value: false,
@@ -273,9 +269,7 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                 ),
               ),
               subtitle: Text(
-                tr(
-                  'Mascara IP de rede local e omite identificadores privados',
-                ),
+                tr('Mascara IP de rede local e omite identificadores privados'),
                 style: TextStyle(
                   fontSize: 12,
                   color: theme.colorScheme.onSurfaceVariant,
@@ -326,7 +320,9 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
                           color: theme.colorScheme.primary,
-                          semanticsLabel: tr('Coletando diagnóstico e logs do PC…'),
+                          semanticsLabel: tr(
+                            'Coletando diagnóstico e logs do PC…',
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -348,8 +344,9 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
               child: Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.4),
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.4,
+                  ),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: theme.colorScheme.outlineVariant.withValues(
@@ -379,9 +376,7 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                     icon: const Icon(Icons.copy, size: 16),
                     label: Text(tr('Copiar')),
                     onPressed: () {
-                      Clipboard.setData(
-                        ClipboardData(text: reportText),
-                      );
+                      Clipboard.setData(ClipboardData(text: reportText));
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
@@ -412,10 +407,10 @@ class _ExportHealthReportSheetState extends State<ExportHealthReportSheet> {
                       await SharePlus.instance.share(
                         ShareParams(
                           text: reportText,
-                          subject: tr(
-                            'Command Diagnostico - {name} ({ext})',
-                            {'name': widget.pc?.name ?? 'PC', 'ext': ext},
-                          ),
+                          subject: tr('Command Diagnostico - {name} ({ext})', {
+                            'name': widget.pc?.name ?? 'PC',
+                            'ext': ext,
+                          }),
                         ),
                       );
                     },

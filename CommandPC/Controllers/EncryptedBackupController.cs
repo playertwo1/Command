@@ -56,7 +56,7 @@ namespace Command.Controllers
                 return BadRequest("Payload and Envelope are required.");
             }
 
-            var isLocal = ActionPolicy.IsLocal(HttpContext?.Connection?.RemoteIpAddress);
+            var isLocal = ActionPolicy.IsLocal(HttpContext);
             var preview = _backupService.PreviewRestoreEncrypted(
                 request.Envelope,
                 request.Passphrase,
@@ -73,7 +73,7 @@ namespace Command.Controllers
                 return BadRequest("Payload and Envelope are required.");
             }
 
-            var isLocal = ActionPolicy.IsLocal(HttpContext?.Connection?.RemoteIpAddress);
+            var isLocal = ActionPolicy.IsLocal(HttpContext);
             var result = _backupService.RestoreEncrypted(
                 request.Envelope,
                 request.Passphrase,

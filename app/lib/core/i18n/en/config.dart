@@ -334,8 +334,7 @@ const Map<String, String> enConfig = {
   'Desvincular': 'Unlink',
   'Desvincular conta': 'Unlink account',
   'Conta desvinculada.': 'Account unlinked.',
-  'Baixe o Command para Windows: {url}':
-      'Download Command for Windows: {url}',
+  'Baixe o Command para Windows: {url}': 'Download Command for Windows: {url}',
   'Não foi possível abrir o navegador.': 'Could not open the browser.',
   'Link copiado.': 'Link copied.',
   'Bem-vindo ao Command': 'Welcome to Command',
@@ -373,7 +372,8 @@ const Map<String, String> enConfig = {
       'The PC didn\'t respond. Check that Command is open on it and both are on the same network.',
   'Este aparelho não tem permissão para isso neste PC.':
       'This device isn\'t allowed to do that on this PC.',
-  'O PC recusou o pedido (HTTP {status}).': 'The PC refused the request (HTTP {status}).',
+  'O PC recusou o pedido (HTTP {status}).':
+      'The PC refused the request (HTTP {status}).',
   'Tentar novamente': 'Try again',
   'Refazer pareamento': 'Pair again',
   'O PC não respondeu. Confira se o Command está aberto nele.':
@@ -401,8 +401,7 @@ const Map<String, String> enConfig = {
   'Atualizando status…': 'Refreshing status…',
   'Status e lista de aplicativos atualizados.':
       'Status and app list refreshed.',
-  'Carregando espelhamento de notificações…':
-      'Loading notification mirroring…',
+  'Carregando espelhamento de notificações…': 'Loading notification mirroring…',
   'Verificando permissão e aplicativos instalados.':
       'Checking permission and installed apps.',
   'Não foi possível carregar os aplicativos': 'Could not load apps',
@@ -509,7 +508,8 @@ const Map<String, String> enConfig = {
   'O Command lê apenas o estado da ligação (tocando, atendida ou encerrada) para pausar ou mutar o áudio do PC. Números de telefone, contatos, registros de chamadas e áudio nunca são lidos nem enviados.':
       'Command reads only call state (ringing, answered, or ended) to pause or mute PC audio. Phone numbers, contacts, call logs, and call audio are never read or transmitted.',
   'Permissão de estado do telefone concedida': 'Phone state permission granted',
-  'Permissão de estado do telefone necessária': 'Phone state permission required',
+  'Permissão de estado do telefone necessária':
+      'Phone state permission required',
   'O Android permite que o Command detecte quando uma ligação começa ou termina.':
       'Android allows Command to detect when a phone call starts or ends.',
   'Conceda a permissão de telefone para detectar o início e o fim de ligações celulares.':
@@ -567,56 +567,6 @@ const Map<String, String> enConfig = {
       'Turn on the option above to edit these rules.',
   'Atualize o Command no PC para editar estas regras.':
       'Update Command on your PC to edit these rules.',
-  // Deck triggers
-  'Gatilhos do Deck': 'Deck Triggers',
   'Executar botões salvos automaticamente em eventos e horários':
       'Run saved buttons automatically on events and schedules',
-  'Atualizar gatilhos': 'Refresh triggers',
-  'Novo gatilho': 'New trigger',
-  'Editar gatilho': 'Edit trigger',
-  'Excluir gatilho': 'Delete trigger',
-  'Testar gatilho': 'Test trigger',
-  'Gatilho executado com sucesso.': 'Trigger executed successfully.',
-  'Não foi possível executar o gatilho.': 'Could not execute trigger.',
-  'Deseja excluir este gatilho? O botão salvo no Deck não será removido.':
-      'Delete this trigger? The saved Deck button will not be removed.',
-  'Gatilho excluído.': 'Trigger deleted.',
-  'Gatilho salvo.': 'Trigger saved.',
-  'Nenhum gatilho configurado': 'No triggers configured',
-  'Crie gatilhos para executar botões salvos automaticamente ao abrir apps, acordar o PC ou em horários definidos.':
-      'Create triggers to run saved buttons automatically when apps open, on PC wake, or on a schedule.',
-  'Ao iniciar o Command': 'On Command startup',
-  'Ao sair da suspensão': 'On PC resume',
-  'Ao abrir aplicativo': 'When app starts',
-  'Ao fechar aplicativo': 'When app exits',
-  'Agendamento': 'Schedule',
-  'Botão alvo': 'Target button',
-  'Condição': 'Condition',
-  'Nome do gatilho': 'Trigger name',
-  'Informe um nome para o gatilho.': 'Enter a name for the trigger.',
-  'Evento': 'Event',
-  'Informe o nome do processo.': 'Enter the process name.',
-  'Horário (HH:mm)': 'Time (HH:mm)',
-  'Informe um horário válido no formato HH:mm.':
-      'Enter a valid time in HH:mm format.',
-  'Dias da semana (opcional)': 'Weekdays (optional)',
-  'Nenhum perfil disponível no PC.': 'No profiles available on the PC.',
-  'Este perfil não possui botões salvos.':
-      'This profile has no saved buttons.',
-  'Gesto': 'Gesture',
-  'Toque': 'Tap',
-  'Intervalo mínimo (segundos)': 'Cooldown (seconds)',
-  'Sem condição': 'No condition',
-  'OBS transmitindo': 'OBS streaming',
-  'OBS gravando': 'OBS recording',
-  'Discord mutado': 'Discord muted',
-  'Discord ensurdecido': 'Discord deafened',
-  'Botão alternador ligado': 'Toggle button on',
-  'Aplicativo em foco': 'App focused',
-  'Aplicativo em execução': 'App running',
-  'Horário entre': 'Time between',
-  'Dia da semana': 'Weekday',
-  'Alvo da condição': 'Condition target',
-  'Valor da condição': 'Condition value',
-  'Gatilho ativo': 'Trigger enabled',
 };
