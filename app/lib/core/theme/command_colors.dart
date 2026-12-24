@@ -225,11 +225,7 @@ class CommandColors extends ThemeExtension<CommandColors> {
     return token;
   }
 
-  static Color _guardOnScrimToken(
-    Color seed,
-    Color scrim,
-    Color mediaCanvas,
-  ) {
+  static Color _guardOnScrimToken(Color seed, Color scrim, Color mediaCanvas) {
     final worstScrim = Color.alphaBlend(scrim, Colors.white);
     var token = ensureMinContrast(
       seed.withValues(alpha: 1.0),

@@ -1,7 +1,6 @@
 import 'package:command/core/core.dart';
 import 'package:command/src/security/security_center_card.dart';
 import 'package:command/src/stream_deck/actions/action_picker.dart';
-import 'package:command/src/stream_deck/actions/action_schema.dart';
 import 'package:command/src/stream_deck/actions/action_type_picker_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

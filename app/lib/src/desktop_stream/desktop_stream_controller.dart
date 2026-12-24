@@ -186,8 +186,8 @@ class DesktopStreamController extends ChangeNotifier {
       _audioChannelHandlerRegistered = true;
       _audioChannel.setMethodCallHandler((call) async {
         final active = _activeAudioController;
-        if (active == null || active._isDisposed) return null;
-        return active.handleAudioMethodCall(call);
+        if (active == null || active._isDisposed) return;
+        await active.handleAudioMethodCall(call);
       });
     }
   }

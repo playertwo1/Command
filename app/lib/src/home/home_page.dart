@@ -657,7 +657,9 @@ class _HomeChromeLayout extends StatelessWidget {
                         child: LayoutBuilder(
                           builder: (context, constraints) {
                             return SingleChildScrollView(
-                              key: const ValueKey('home_navigation_rail_scroll'),
+                              key: const ValueKey(
+                                'home_navigation_rail_scroll',
+                              ),
                               child: ConstrainedBox(
                                 constraints: BoxConstraints(
                                   minHeight: constraints.maxHeight,

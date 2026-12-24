@@ -47,7 +47,9 @@ class ActionCatalog {
       unawaited(
         client
             .getScriptsPolicy()
-            .then((enabled) => scriptsEnabled.value = enabled)
+            .then<void>((enabled) {
+              scriptsEnabled.value = enabled;
+            })
             .catchError((_) {}),
       );
       for (final s in list) {

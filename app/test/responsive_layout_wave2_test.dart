@@ -116,10 +116,7 @@ void main() {
 
         final titleSize = tester.getSize(find.text('Gerenciador de Arquivos'));
         expect(titleSize.width, greaterThanOrEqualTo(140.0));
-        expect(
-          find.byKey(const ValueKey('rfm_overflow_menu')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('rfm_overflow_menu')), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey('change_root_button')));
         await tester.pumpAndSettle();
@@ -234,7 +231,9 @@ void main() {
               ),
             ],
           );
-          when(() => client.getActionSchema()).thenAnswer((_) async => const []);
+          when(
+            () => client.getActionSchema(),
+          ).thenAnswer((_) async => const []);
           GetIt.I.registerSingleton<CommandClient>(client);
 
           final controller = StreamDeckController(client: client);

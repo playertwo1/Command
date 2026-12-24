@@ -203,7 +203,7 @@ class StatusMetricCard extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: progress,
                     minHeight: 5,
-                    semanticsLabel: label,
+                    semanticsLabel: title,
                     backgroundColor: cmd.elevated,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       _progressColor(progress, status),

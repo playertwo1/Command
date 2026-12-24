@@ -598,7 +598,10 @@ void main() {
 
         // Headings expose header semantics via AccessibleSectionHeader.
         expect(
-          tester.getSemantics(find.text('Perfis e pastas')).flagsCollection.isHeader,
+          tester
+              .getSemantics(find.text('Perfis e pastas'))
+              .flagsCollection
+              .isHeader,
           isTrue,
         );
         expect(

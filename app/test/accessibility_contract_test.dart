@@ -174,7 +174,10 @@ void main() {
         }
         i++;
       }
-      final snippet = source.substring(start, (i + 1).clamp(start, source.length));
+      final snippet = source.substring(
+        start,
+        (i + 1).clamp(start, source.length),
+      );
       if (!hasNonEmptySemanticsLabel.hasMatch(snippet) &&
           hasStrokeWidth.hasMatch(snippet)) {
         final line = '\n'.allMatches(source.substring(0, start)).length + 1;
