@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:command/core/core.dart';
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../connection/pc_client_config.dart';
@@ -12,6 +11,7 @@ import '../desktop_stream/desktop_stream_controller.dart';
 import '../power/wake_info_provisioner.dart';
 import '../services/health_alert_service.dart';
 import '../services/signalr_service.dart';
+import '../transfers/async_sha256.dart';
 import 'friendly_pc_error.dart';
 import 'local_quick_command_bar.dart';
 
@@ -789,7 +789,9 @@ class PcOverviewController extends ChangeNotifier {
     if (c == null || _pendingDownloads.contains(file.fileName)) return null;
 
     final cancelToken = CancelToken();
-    DateTime lastSampleAt = DateTime.now();
+    final startTime = DateTime.now();
+    DateTime lastSampleAt = startTime;
+    DateTime lastNotifyAt = startTime;
     int lastSampleBytes = 0;
     double? rollingBps;
 
@@ -821,16 +823,23 @@ class PcOverviewController extends ChangeNotifier {
             lastSampleAt = now;
             lastSampleBytes = received;
           }
-          _downloadProgress[file.fileName] = DownloadProgressInfo(
-            receivedBytes: received,
-            totalBytes: total > 0 ? total : file.sizeBytes,
-            bytesPerSecond: rollingBps,
-          );
-          _notify();
+          final effectiveTotal = total > 0 ? total : file.sizeBytes;
+          final isComplete = effectiveTotal > 0 && received >= effectiveTotal;
+          final notifyElapsedMs = now.difference(lastNotifyAt).inMilliseconds;
+          if (isComplete || notifyElapsedMs >= 100) {
+            lastNotifyAt = now;
+            _downloadProgress[file.fileName] = DownloadProgressInfo(
+              receivedBytes: received,
+              totalBytes: effectiveTotal,
+              bytesPerSecond: rollingBps,
+            );
+            _notify();
+          }
         },
       );
 
-      final calculatedHash = sha256.convert(downloadData.bytes).toString();
+      final calculatedHash = await computeSha256Hex(downloadData.bytes);
+      if (_disposed) return null;
       final expectedHash = downloadData.checksumSha256;
 
       final isValid =
