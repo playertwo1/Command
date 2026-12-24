@@ -26,6 +26,9 @@ namespace Command
         private ToolStripMenuItem _ringPhoneItem = null!;
         private ToolStripMenuItem _pauseNotificationsItem = null!;
         private ToolStripMenuItem _allowScriptsItem = null!;
+        private ToolStripMenuItem _usbToggleItem = null!;
+        private ToolStripMenuItem _usbStatusItem = null!;
+        private Services.IUsbBridgeService? _usbBridgeSubscribed;
 
         public frmPrincipal()
         {
@@ -93,6 +96,7 @@ namespace Command
 
             Services.ConnectedDeviceRegistry.Shared.StateChanged += OnConnectedDevicesChanged;
             UpdatePhoneStatusUi();
+            AttachUsbBridgeService();
         }
 
         private void OnConnectedDevicesChanged()
@@ -433,6 +437,27 @@ namespace Command
             };
             _firewallItem.Click += (_, _) => AllowFirewall();
 
+            var usbMenu = new ToolStripMenuItem(L.Ui("Modo USB (ADB)"));
+            _usbToggleItem = new ToolStripMenuItem(L.Ui("Ativar ponte USB (porta {port})", ("port", Lib.PairingInfo.UsbControlPort)))
+            {
+                Checked = false,
+            };
+            _usbToggleItem.Click += (_, _) => _ = ToggleUsbBridgeAsync();
+
+            _usbStatusItem = new ToolStripMenuItem(L.Ui("USB: desativado"))
+            {
+                Enabled = false,
+            };
+
+            var selectAdbItem = new ToolStripMenuItem(L.Ui("Selecionar adb.exe…"));
+            selectAdbItem.Click += (_, _) => _ = SelectCustomAdbPathAsync();
+
+            usbMenu.DropDownItems.Add(_usbToggleItem);
+            usbMenu.DropDownItems.Add(_usbStatusItem);
+            usbMenu.DropDownItems.Add(new ToolStripSeparator());
+            usbMenu.DropDownItems.Add(selectAdbItem);
+            usbMenu.DropDownOpening += (_, _) => AttachUsbBridgeService();
+
             var diagnosticsItem = new ToolStripMenuItem(L.Ui("Diagnóstico de rede…"));
             diagnosticsItem.Click += (_, _) => ShowNetworkDiagnosticsDialog();
 
@@ -478,6 +503,7 @@ namespace Command
             menu.Items.Add(_allowScriptsItem);
             menu.Items.Add(_autoStartItem);
             menu.Items.Add(_firewallItem);
+            menu.Items.Add(usbMenu);
             menu.Items.Add(diagnosticsItem);
             menu.Items.Add(logsItem);
             menu.Items.Add(migrateItem);
@@ -489,6 +515,131 @@ namespace Command
 
             ntiTray.ContextMenuStrip = menu;
             ntiTray.DoubleClick += (_, _) => OpenWebUi();
+        }
+
+        private void AttachUsbBridgeService()
+        {
+            if (IsDisposed) return;
+
+            var service = Program.HostServices?.GetService(typeof(Services.IUsbBridgeService)) as Services.IUsbBridgeService;
+            if (service == null) return;
+
+            if (!ReferenceEquals(_usbBridgeSubscribed, service))
+            {
+                if (_usbBridgeSubscribed != null)
+                {
+                    _usbBridgeSubscribed.StateChanged -= OnUsbBridgeStateChanged;
+                }
+
+                _usbBridgeSubscribed = service;
+                _usbBridgeSubscribed.StateChanged += OnUsbBridgeStateChanged;
+            }
+
+            UpdateUsbBridgeUi(service.GetStatus());
+        }
+
+        private void OnUsbBridgeStateChanged(Services.UsbBridgeStatus status)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try
+            {
+                BeginInvoke(() => UpdateUsbBridgeUi(status));
+            }
+#pragma warning disable CA1031 // Best-effort WinForms tray marshal; form may be disposing
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Tray: falha ao atualizar status USB na UI");
+            }
+#pragma warning restore CA1031
+        }
+
+        private void UpdateUsbBridgeUi(Services.UsbBridgeStatus status)
+        {
+            if (IsDisposed || _usbToggleItem == null || _usbStatusItem == null) return;
+
+            _usbToggleItem.Checked = status.Enabled;
+            _usbStatusItem.Text = FormatUsbStatusText(status);
+        }
+
+        internal static string FormatUsbStatusText(Services.UsbBridgeStatus status) =>
+            Services.UsbBridgeService.FormatStatusText(status);
+
+        private async System.Threading.Tasks.Task ToggleUsbBridgeAsync()
+        {
+            AttachUsbBridgeService();
+            var service = _usbBridgeSubscribed;
+            if (service == null)
+            {
+                ntiTray.ShowBalloonTip(4000, "Command",
+                    L.Ui("Serviço USB ainda está inicializando. Tente novamente em instantes."), ToolTipIcon.Warning);
+                return;
+            }
+
+            var targetEnabled = !service.GetStatus().Enabled;
+            try
+            {
+                var next = await service.SetEnabledAsync(targetEnabled);
+                if (IsDisposed) return;
+                UpdateUsbBridgeUi(next);
+
+                if (targetEnabled && !next.AdbAvailable)
+                {
+                    MessageBox.Show(
+                        L.Ui("O modo USB está ativo, mas o adb.exe não foi encontrado.\n\n1. Ative a Depuração USB nas Opções do desenvolvedor do Android.\n2. Instale o Android Platform-Tools (adb.exe) no PC ou escolha o executável em \"Selecionar adb.exe…\".\n\nO Command não baixa o adb.exe automaticamente."),
+                        "Command — USB (ADB)",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
+                else if (!targetEnabled)
+                {
+                    ntiTray.ShowBalloonTip(3000, "Command",
+                        L.Ui("Ponte USB desativada e encaminhamento ADB removido."), ToolTipIcon.Info);
+                }
+            }
+#pragma warning disable CA1031 // Best-effort tray click boundary for USB toggle
+            catch (Exception ex)
+            {
+                Lib.Log.Warning(ex, "Tray: falha ao alternar modo USB");
+            }
+#pragma warning restore CA1031
+        }
+
+        private async System.Threading.Tasks.Task SelectCustomAdbPathAsync()
+        {
+            AttachUsbBridgeService();
+            var service = _usbBridgeSubscribed;
+            if (service == null)
+            {
+                ntiTray.ShowBalloonTip(4000, "Command",
+                    L.Ui("Serviço USB ainda está inicializando. Tente novamente em instantes."), ToolTipIcon.Warning);
+                return;
+            }
+
+            using var dialog = new OpenFileDialog
+            {
+                Title = L.Ui("Selecionar executável do ADB (adb.exe)"),
+                Filter = "ADB (adb.exe)|adb.exe",
+                CheckFileExists = true,
+                Multiselect = false,
+            };
+
+            if (dialog.ShowDialog() != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+                return;
+
+            try
+            {
+                var next = await service.SetCustomAdbPathAsync(dialog.FileName);
+                if (!IsDisposed)
+                {
+                    UpdateUsbBridgeUi(next);
+                }
+            }
+#pragma warning disable CA1031 // Best-effort tray click boundary for selecting adb.exe
+            catch (Exception ex)
+            {
+                Lib.Log.Warning(ex, "Tray: falha ao configurar caminho do adb.exe");
+            }
+#pragma warning restore CA1031
         }
 
         private async System.Threading.Tasks.Task SendFileToPhoneAsync()
@@ -759,6 +910,11 @@ namespace Command
             Services.ConnectedDeviceRegistry.Shared.StateChanged -= OnConnectedDevicesChanged;
             Services.NotificationMirrorService.Shared.PauseChanged -= OnNotificationMirrorPauseChanged;
             Services.SecurityPolicyService.Shared.ScriptsEnabledChanged -= OnScriptsPolicyChanged;
+            if (_usbBridgeSubscribed != null)
+            {
+                _usbBridgeSubscribed.StateChanged -= OnUsbBridgeStateChanged;
+                _usbBridgeSubscribed = null;
+            }
             // Remove o ícone para não deixar "fantasma" na bandeja.
             ntiTray.Visible = false;
             _updateCts.Cancel();

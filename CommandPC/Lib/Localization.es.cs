@@ -166,6 +166,20 @@ namespace Command.Lib
             ["Permitir execução de scripts"] = "Permitir ejecución de scripts",
             ["Permitir que dispositivos pareados executem scripts (.ps1, .py, .bat, .cmd) neste PC?\n\nScripts executam comandos locais com as permissões da sua conta do Windows. Ative apenas se você confia nos dispositivos pareados."] =
                 "¿Permitir que los dispositivos emparejados ejecuten scripts (.ps1, .py, .bat, .cmd) en este PC?\n\nLos scripts ejecutan comandos locales con los permisos de tu cuenta de Windows. Actívalo solo si confías en tus dispositivos emparejados.",
+            ["Modo USB (ADB)"] = "Modo USB (ADB)",
+            ["Ativar ponte USB (porta {port})"] = "Activar puente USB (puerto {port})",
+            ["Selecionar adb.exe…"] = "Seleccionar adb.exe…",
+            ["USB: desativado"] = "USB: desactivado",
+            ["USB: adb.exe não encontrado"] = "USB: adb.exe no encontrado",
+            ["USB: aguardando celular…"] = "USB: esperando teléfono…",
+            ["USB: autorize a depuração USB no celular"] = "USB: autoriza la depuración USB en el teléfono",
+            ["USB: conectado ({count} dispositivo(s))"] = "USB: conectado ({count} dispositivo(s))",
+            ["USB: erro no ADB"] = "USB: error de ADB",
+            ["O modo USB está ativo, mas o adb.exe não foi encontrado.\n\n1. Ative a Depuração USB nas Opções do desenvolvedor do Android.\n2. Instale o Android Platform-Tools (adb.exe) no PC ou escolha o executável em \"Selecionar adb.exe…\".\n\nO Command não baixa o adb.exe automaticamente."] =
+                "El modo USB está activado, pero no se encontró adb.exe.\n\n1. Activa la Depuración USB en las Opciones de desarrollador de Android.\n2. Instala Android Platform-Tools (adb.exe) en este PC o selecciónalo en \"Seleccionar adb.exe…\".\n\nCommand no descarga adb.exe automáticamente.",
+            ["Ponte USB desativada e encaminhamento ADB removido."] = "Puente USB desactivado y reenvío ADB eliminado.",
+            ["Selecionar executável do ADB (adb.exe)"] = "Seleccionar ejecutable de ADB (adb.exe)",
+            ["Serviço USB ainda está inicializando. Tente novamente em instantes."] = "El servicio USB aún se está iniciando. Inténtalo de nuevo en un momento.",
         };
     }
 }

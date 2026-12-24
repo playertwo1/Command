@@ -162,6 +162,9 @@ namespace Command.Controllers
 
         private bool IsLoopbackCaller()
         {
+            if (ActionPolicy.IsUsbBridgeRequest(HttpContext)) return false;
+            if (User?.FindFirst("device_id") != null) return false;
+
             var ip = HttpContext?.Connection?.RemoteIpAddress;
             if (ip is null)
             {
