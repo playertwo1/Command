@@ -38,6 +38,7 @@ class CommandClient {
   late final NotificationsClient notifications = NotificationsClient(transport);
   late final CallAudioClient callAudio = CallAudioClient(transport);
   late final VariablesClient variables = VariablesClient(transport);
+  late final WindowsClient windows = WindowsClient(transport);
 
   CommandClient({required this.baseUrl, Dio? dio})
       : transport = CommandHttpTransport(baseUrl: baseUrl, dio: dio);
@@ -378,4 +379,17 @@ class CommandClient {
         initialValue: initialValue,
       );
   Future<void> deleteVariable(String name) => variables.deleteVariable(name);
+
+  // ---- Windows ----
+  Future<List<DesktopWindow>> getWindows() => windows.getWindows();
+  Future<WindowActionResult> performWindowAction({
+    required int handle,
+    required String action,
+    bool confirmed = false,
+  }) =>
+      windows.performWindowAction(
+        handle: handle,
+        action: action,
+        confirmed: confirmed,
+      );
 }

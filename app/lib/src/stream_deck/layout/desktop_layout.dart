@@ -80,10 +80,16 @@ class _SteamDeckDesktopLayoutState extends State<SteamDeckDesktopLayout> {
                       final profile = profiles[index];
                       final isSelected = profile.id == currentProfile?.id;
                       final canDelete = widget.controller.canDeleteProfile(profile);
+                      final scheme = Theme.of(context).colorScheme;
                       return ListTile(
                         selected: isSelected,
+                        selectedColor: CommandColors.onTintedPrimary(
+                          scheme,
+                          surfaceColor: scheme.surfaceContainer,
+                          tintAlpha: 0.2,
+                        ),
                         selectedTileColor:
-                            Theme.of(context).primaryColor.withValues(alpha: 0.2),
+                            scheme.primary.withValues(alpha: 0.2),
                         leading: profile.isFolder
                             ? const Icon(Icons.folder_outlined, size: 18)
                             : null,
