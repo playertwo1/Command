@@ -278,7 +278,7 @@ namespace Command.Controllers
             });
         }
 
-        private bool IsLocalRequest => ActionPolicy.IsLocal(HttpContext.Connection.RemoteIpAddress);
+        private bool IsLocalRequest => ActionPolicy.IsLocal(HttpContext);
 
         private ObjectResult PrivilegedOnlyOnPc(string? label) => StatusCode(403, new
         {

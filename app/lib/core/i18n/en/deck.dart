@@ -73,7 +73,14 @@ const Map<String, String> enDeck = {
   'Criar': 'Create',
   'Excluir perfil?': 'Delete profile?',
   'Excluir "{name}"? Não dá para desfazer.': 'Delete "{name}"? This can\'t be undone.',
+  'Excluir "{name}"? Você poderá desfazer esta ação.':
+      'Delete "{name}"? You can undo this action.',
+  'Perfil "{name}" excluído.': 'Profile "{name}" deleted.',
   'Excluir': 'Delete',
+  'Refazer': 'Redo',
+  'Botão copiado.': 'Button copied.',
+  'Botão recortado.': 'Button cut.',
+  'Botão colado.': 'Button pasted.',
 
   // Perfil
   'Nome': 'Name',
@@ -363,6 +370,8 @@ const Map<String, String> enDeck = {
   'Adicionar botão': 'Add button',
   'Executar ação de toque duplo': 'Run double-tap action',
   'Executar ação de toque longo': 'Run long-press action',
+  'Segure para manter pressionado ou toque para alternar':
+      'Hold to keep pressed, or tap to toggle',
   'Opções do botão': 'Button options',
   'Importando backup para o PC...': 'Importing backup to the PC...',
   'Importando botões seguros para o PC...':

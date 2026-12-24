@@ -963,4 +963,60 @@ Widget build(BuildContext context) {
       );
     },
   );
+
+  List<String> findMissingAccessibleSurfaceInteractivityCallbacks(
+    String source,
+  ) {
+    final getterMatch = RegExp(
+      r'bool\s+get\s+_isInteractive\s*=>([\s\S]*?);',
+    ).firstMatch(source);
+    if (getterMatch == null) {
+      return const ['AccessibleSurface is missing bool get _isInteractive'];
+    }
+    final body = getterMatch.group(1)!;
+    const requiredCallbacks = [
+      'onTap',
+      'onTapDown',
+      'onTapUp',
+      'onTapCancel',
+      'onLongPress',
+      'onDoubleTap',
+      'onHoldStart',
+      'onHoldEnd',
+    ];
+    final violations = <String>[];
+    for (final callback in requiredCallbacks) {
+      final pattern = RegExp('\\bwidget\\.$callback\\s*!=\\s*null\\b');
+      if (!pattern.hasMatch(body)) {
+        violations.add(
+          '_AccessibleSurfaceState._isInteractive is missing widget.$callback != null',
+        );
+      }
+    }
+    return violations;
+  }
+
+  test(
+    'AccessibleSurface._isInteractive includes tap, tap-down/up/cancel, long-press, double-tap, and hold callbacks',
+    () {
+      final source = File('lib/core/ui/accessible_surface.dart')
+          .readAsStringSync();
+      final violations = findMissingAccessibleSurfaceInteractivityCallbacks(
+        source,
+      );
+      expect(violations, isEmpty, reason: violations.join('\n'));
+
+      const regressedFixture = '''
+class _AccessibleSurfaceState {
+  bool get _isInteractive =>
+      widget.onTap != null ||
+      widget.onLongPress != null ||
+      widget.onDoubleTap != null;
+}
+''';
+      final regressedViolations =
+          findMissingAccessibleSurfaceInteractivityCallbacks(regressedFixture);
+      expect(regressedViolations, hasLength(5));
+    },
+  );
 }
