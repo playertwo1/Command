@@ -560,6 +560,16 @@ namespace Command.Lib
             ["Formato inválido. O código de perfil deve começar com CMD1:."] = "Invalid format. The profile code must start with CMD1:.",
             ["O código do perfil está incompleto ou corrompido. Copie ou escaneie novamente."] = "The profile code is incomplete or corrupted. Copy or scan it again.",
             ["O perfil compartilhado excede o limite máximo suportado."] = "The shared profile exceeds the maximum supported size.",
+
+            // ---- Ponte USB e Enviar para ----
+            ["Ponte USB (ADB, porta 4789)"] = "USB Bridge (ADB, port 4789)",
+            ["Ponte USB (ADB) ativada na porta 4789."] = "USB Bridge (ADB) enabled on port 4789.",
+            ["Ponte USB (ADB) desativada."] = "USB Bridge (ADB) disabled.",
+            ["Atalho \"Enviar para\" do Windows"] = "Windows \"Send to\" shortcut",
+            ["Não foi possível atualizar o atalho Enviar para."] = "Could not update the Send to shortcut.",
+            ["Enviar arquivos para o celular"] = "Send files to phone",
+            ["{count} arquivos enviados para o celular."] = "{count} files sent to the phone.",
+            ["Não foi possível enviar os arquivos para o celular."] = "Could not send the files to the phone.",
         };
     }
 }

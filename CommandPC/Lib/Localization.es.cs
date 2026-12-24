@@ -181,6 +181,16 @@ namespace Command.Lib
                 "¿Permitir que los botones de Command ejecuten scripts (.ps1, .py, .bat, .cmd) en este PC?\n\nActívalo solo si confías en tus perfiles y dispositivos emparejados.",
             ["Execução de scripts ativada neste PC."] = "Ejecución de scripts activada en este PC.",
             ["Execução de scripts desativada neste PC."] = "Ejecución de scripts desactivada en este PC.",
+
+            // ---- Ponte USB e Enviar para ----
+            ["Ponte USB (ADB, porta 4789)"] = "Puente USB (ADB, puerto 4789)",
+            ["Ponte USB (ADB) ativada na porta 4789."] = "Puente USB (ADB) activado en el puerto 4789.",
+            ["Ponte USB (ADB) desativada."] = "Puente USB (ADB) desactivado.",
+            ["Atalho \"Enviar para\" do Windows"] = "Acceso directo \"Enviar a\" de Windows",
+            ["Não foi possível atualizar o atalho Enviar para."] = "No se pudo actualizar el acceso directo Enviar a.",
+            ["Enviar arquivos para o celular"] = "Enviar archivos al teléfono",
+            ["{count} arquivos enviados para o celular."] = "{count} archivos enviados al teléfono.",
+            ["Não foi possível enviar os arquivos para o celular."] = "No se pudieron enviar los archivos al teléfono.",
         };
     }
 }
