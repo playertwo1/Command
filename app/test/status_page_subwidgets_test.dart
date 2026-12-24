@@ -70,32 +70,33 @@ void main() {
   });
 
   group('Extracted StatusPage Sub-Widgets', () {
-    testWidgets('StatusHealthAlertsBanner renders alerts and triggers dismiss', (
-      tester,
-    ) async {
-      String? dismissedId;
-      await tester.pumpWidget(
-        _wrap(
-          StatusHealthAlertsBanner(
-            alerts: [
-              HealthAlert(
-                id: 'cpu',
-                title: 'CPU Crítica',
-                message: '95%',
-                severity: AlertSeverity.critical,
-              ),
-            ],
-            onDismiss: (id) => dismissedId = id,
+    testWidgets(
+      'StatusHealthAlertsBanner renders alerts and triggers dismiss',
+      (tester) async {
+        String? dismissedId;
+        await tester.pumpWidget(
+          _wrap(
+            StatusHealthAlertsBanner(
+              alerts: [
+                HealthAlert(
+                  id: 'cpu',
+                  title: 'CPU Crítica',
+                  message: '95%',
+                  severity: AlertSeverity.critical,
+                ),
+              ],
+              onDismiss: (id) => dismissedId = id,
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('CPU Crítica'), findsOneWidget);
-      expect(find.text('95%'), findsOneWidget);
+        expect(find.text('CPU Crítica'), findsOneWidget);
+        expect(find.text('95%'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.close));
-      expect(dismissedId, 'cpu');
-    });
+        await tester.tap(find.byIcon(Icons.close));
+        expect(dismissedId, 'cpu');
+      },
+    );
 
     testWidgets('StatusMetricCard renders value, subvalue, and temp badge', (
       tester,
@@ -233,9 +234,7 @@ void main() {
     ) async {
       var refreshed = false;
       const procs = TopProcessesData(
-        byMemory: [
-          TopProcessItem(pid: 100, name: 'chrome', memoryMb: 1200.0),
-        ],
+        byMemory: [TopProcessItem(pid: 100, name: 'chrome', memoryMb: 1200.0)],
         byCpu: [
           TopProcessItem(
             pid: 200,
@@ -276,9 +275,7 @@ void main() {
         const longName =
             'extremely_long_process_name_that_should_truncate_with_ellipsis_without_overflow.exe';
         const procs = TopProcessesData(
-          byMemory: [
-            TopProcessItem(pid: 101, name: longName, memoryMb: 512.0),
-          ],
+          byMemory: [TopProcessItem(pid: 101, name: longName, memoryMb: 512.0)],
           byCpu: [
             TopProcessItem(
               pid: 202,
@@ -450,7 +447,10 @@ void main() {
 
         final omittedText = tester.widget<SelectableText>(previewFinder).data!;
         expect(omittedText, isNot(contains('High latency warning on bridge')));
-        expect(omittedText, contains('Logs do servidor omitidos pelo usuário.'));
+        expect(
+          omittedText,
+          contains('Logs do servidor omitidos pelo usuário.'),
+        );
       },
     );
 

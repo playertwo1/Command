@@ -127,60 +127,63 @@ void main() {
       );
     });
 
-    test('rejects self swap, out-of-bounds, self-overlap, and neighbor collision', () {
-      final wide = btn('wide', 0, 0, cs: 2);
-      final rightEdge = btn('edge', 0, 2);
-      expect(
-        canSwapButtons(
-          buttons: [wide, rightEdge],
-          dragged: wide,
-          target: rightEdge,
-          maxRows: 3,
-          maxColumns: 3,
-        ),
-        isFalse,
-      );
+    test(
+      'rejects self swap, out-of-bounds, self-overlap, and neighbor collision',
+      () {
+        final wide = btn('wide', 0, 0, cs: 2);
+        final rightEdge = btn('edge', 0, 2);
+        expect(
+          canSwapButtons(
+            buttons: [wide, rightEdge],
+            dragged: wide,
+            target: rightEdge,
+            maxRows: 3,
+            maxColumns: 3,
+          ),
+          isFalse,
+        );
 
-      // Self-overlap: 1x1 at (0,0) swapped with 2x1 at (0,1)
-      final small = btn('s', 0, 0);
-      final adjacentWide = btn('w', 0, 1, cs: 2);
-      expect(
-        canSwapButtons(
-          buttons: [small, adjacentWide],
-          dragged: small,
-          target: adjacentWide,
-          maxRows: 3,
-          maxColumns: 4,
-        ),
-        isFalse,
-      );
+        // Self-overlap: 1x1 at (0,0) swapped with 2x1 at (0,1)
+        final small = btn('s', 0, 0);
+        final adjacentWide = btn('w', 0, 1, cs: 2);
+        expect(
+          canSwapButtons(
+            buttons: [small, adjacentWide],
+            dragged: small,
+            target: adjacentWide,
+            maxRows: 3,
+            maxColumns: 4,
+          ),
+          isFalse,
+        );
 
-      // Neighbor collision: wide (2x1) at (0,0) swapped with (1,0) when blocker is at (1,1)
-      final target = btn('t', 1, 0);
-      final blocker = btn('blk', 1, 1);
-      expect(
-        canSwapButtons(
-          buttons: [wide, target, blocker],
-          dragged: wide,
-          target: target,
-          maxRows: 3,
-          maxColumns: 3,
-        ),
-        isFalse,
-      );
+        // Neighbor collision: wide (2x1) at (0,0) swapped with (1,0) when blocker is at (1,1)
+        final target = btn('t', 1, 0);
+        final blocker = btn('blk', 1, 1);
+        expect(
+          canSwapButtons(
+            buttons: [wide, target, blocker],
+            dragged: wide,
+            target: target,
+            maxRows: 3,
+            maxColumns: 3,
+          ),
+          isFalse,
+        );
 
-      // Self swap
-      expect(
-        canSwapButtons(
-          buttons: [small],
-          dragged: small,
-          target: small,
-          maxRows: 3,
-          maxColumns: 3,
-        ),
-        isFalse,
-      );
-    });
+        // Self swap
+        expect(
+          canSwapButtons(
+            buttons: [small],
+            dragged: small,
+            target: small,
+            maxRows: 3,
+            maxColumns: 3,
+          ),
+          isFalse,
+        );
+      },
+    );
   });
 
   testWidgets(
@@ -192,43 +195,46 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 0.8;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      final client = _FakeDeckClient([
-        DeckProfile(
-          id: 'main',
-          revision: 'r1',
-          name: 'Principal',
-          rows: 2,
-          columns: 2,
-          useCustomGrid: true,
-          buttons: [DeckButton(id: 'b1', row: 0, column: 0, label: 'Abrir')],
-        ),
-        DeckProfile(
-          id: 'media',
-          revision: 'r2',
-          name: 'Mídia',
-          isFolder: true,
-          rows: 2,
-          columns: 2,
-          useCustomGrid: true,
-        ),
-        DeckProfile(
-          id: 'games',
-          revision: 'r3',
-          name: 'Jogos',
-          rows: 2,
-          columns: 2,
-          useCustomGrid: true,
-        ),
-      ])
-        ..schema = [
-          {
-            'type': 'open_profile',
-            'title': 'Abrir pasta',
-            'category': 'Deck',
-            'editor': 'open_profile',
-            'fields': const [],
-          },
-        ];
+      final client =
+          _FakeDeckClient([
+              DeckProfile(
+                id: 'main',
+                revision: 'r1',
+                name: 'Principal',
+                rows: 2,
+                columns: 2,
+                useCustomGrid: true,
+                buttons: [
+                  DeckButton(id: 'b1', row: 0, column: 0, label: 'Abrir'),
+                ],
+              ),
+              DeckProfile(
+                id: 'media',
+                revision: 'r2',
+                name: 'Mídia',
+                isFolder: true,
+                rows: 2,
+                columns: 2,
+                useCustomGrid: true,
+              ),
+              DeckProfile(
+                id: 'games',
+                revision: 'r3',
+                name: 'Jogos',
+                rows: 2,
+                columns: 2,
+                useCustomGrid: true,
+              ),
+            ])
+            ..schema = [
+              {
+                'type': 'open_profile',
+                'title': 'Abrir pasta',
+                'category': 'Deck',
+                'editor': 'open_profile',
+                'fields': const [],
+              },
+            ];
       _setupServices(client);
       addTearDown(GetIt.I.reset);
 
@@ -310,9 +316,7 @@ void main() {
           rows: 2,
           columns: 2,
           useCustomGrid: true,
-          buttons: [
-            DeckButton(id: 'play', row: 0, column: 0, label: 'Play'),
-          ],
+          buttons: [DeckButton(id: 'play', row: 0, column: 0, label: 'Play')],
         ),
         DeckProfile(
           id: 'games',
@@ -321,9 +325,7 @@ void main() {
           rows: 2,
           columns: 2,
           useCustomGrid: true,
-          buttons: [
-            DeckButton(id: 'steam', row: 0, column: 0, label: 'Steam'),
-          ],
+          buttons: [DeckButton(id: 'steam', row: 0, column: 0, label: 'Steam')],
         ),
       ]);
       _setupServices(client);
@@ -365,9 +367,31 @@ void main() {
     'mobile profile manager creates folders, deletes with confirmation, protects last profile, and reorders',
     (tester) async {
       final client = _FakeDeckClient([
-        DeckProfile(id: 'p1', revision: 'r1', name: 'Principal', rows: 2, columns: 2, useCustomGrid: true),
-        DeckProfile(id: 'p2', revision: 'r2', name: 'Jogos', rows: 2, columns: 2, useCustomGrid: true),
-        DeckProfile(id: 'f1', revision: 'r3', name: 'Mídia', isFolder: true, rows: 2, columns: 2, useCustomGrid: true),
+        DeckProfile(
+          id: 'p1',
+          revision: 'r1',
+          name: 'Principal',
+          rows: 2,
+          columns: 2,
+          useCustomGrid: true,
+        ),
+        DeckProfile(
+          id: 'p2',
+          revision: 'r2',
+          name: 'Jogos',
+          rows: 2,
+          columns: 2,
+          useCustomGrid: true,
+        ),
+        DeckProfile(
+          id: 'f1',
+          revision: 'r3',
+          name: 'Mídia',
+          isFolder: true,
+          rows: 2,
+          columns: 2,
+          useCustomGrid: true,
+        ),
       ]);
       _setupServices(client);
       addTearDown(GetIt.I.reset);
@@ -413,7 +437,10 @@ void main() {
         matching: find.byType(ListTile),
       );
       await tester.tap(
-        find.descendant(of: jogosTile, matching: find.byIcon(Icons.delete_outline)),
+        find.descendant(
+          of: jogosTile,
+          matching: find.byIcon(Icons.delete_outline),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Excluir perfil?'), findsOneWidget);
@@ -448,7 +475,13 @@ void main() {
           buttons: [
             DeckButton(id: 'a', row: 0, column: 0, label: 'BtnA'),
             DeckButton(id: 'b', row: 0, column: 1, label: 'BtnB'),
-            DeckButton(id: 'wide', row: 1, column: 0, columnSpan: 2, label: 'Wide'),
+            DeckButton(
+              id: 'wide',
+              row: 1,
+              column: 0,
+              columnSpan: 2,
+              label: 'Wide',
+            ),
             DeckButton(id: 'edge', row: 1, column: 2, label: 'Edge'),
           ],
         ),
@@ -468,7 +501,9 @@ void main() {
 
       // 1. Incompatible swap: drag 'Wide' (2x1 at 1,0) over 'Edge' (1x1 at 1,2) in 3-col grid
       final wideHandle = find.descendant(
-        of: find.ancestor(of: find.text('Wide'), matching: find.byType(Stack)).first,
+        of: find
+            .ancestor(of: find.text('Wide'), matching: find.byType(Stack))
+            .first,
         matching: find.byIcon(Icons.drag_indicator),
       );
       final edgeCenter = tester.getCenter(find.text('Edge'));
@@ -483,7 +518,9 @@ void main() {
 
       // 2. Compatible swap: drag 'BtnA' (1x1 at 0,0) onto 'BtnB' (1x1 at 0,1)
       final aHandle = find.descendant(
-        of: find.ancestor(of: find.text('BtnA'), matching: find.byType(Stack)).first,
+        of: find
+            .ancestor(of: find.text('BtnA'), matching: find.byType(Stack))
+            .first,
         matching: find.byIcon(Icons.drag_indicator),
       );
       final bCenter = tester.getCenter(find.text('BtnB'));

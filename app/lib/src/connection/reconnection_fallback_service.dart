@@ -24,9 +24,9 @@ class ReconnectionFallbackService {
     MdnsDiscoveryService? discoveryService,
     http.Client? httpClient,
     http.Client Function(PinnedTlsConfig config)? pinnedClientFactory,
-  })  : _discoveryService = discoveryService ?? MdnsDiscoveryService(),
-        _customHttpClient = httpClient,
-        _pinnedClientFactory = pinnedClientFactory;
+  }) : _discoveryService = discoveryService ?? MdnsDiscoveryService(),
+       _customHttpClient = httpClient,
+       _pinnedClientFactory = pinnedClientFactory;
 
   /// Identifica se um determinado IP pertence à rede Tailscale (CGNAT 100.64.0.0/10).
   static bool isTailscaleIp(String ip) {
@@ -53,7 +53,10 @@ class ReconnectionFallbackService {
   }
 
   /// Gera a lista deduplicada de candidatos ordenados por prioridade para [pc].
-  Future<List<String>> getCandidates(SavedPc pc, {List<DiscoveredCommandDevice>? discoveredDevices}) async {
+  Future<List<String>> getCandidates(
+    SavedPc pc, {
+    List<DiscoveredCommandDevice>? discoveredDevices,
+  }) async {
     final candidates = <String>[];
 
     void addCandidate(String? ip) {
@@ -66,7 +69,8 @@ class ReconnectionFallbackService {
 
     // 1. LAN mDNS descoberto com correspondência de certificado
     if (!kIsWeb && pc.controlCertificatePin != null) {
-      final discovered = discoveredDevices ??
+      final discovered =
+          discoveredDevices ??
           await _discoveryService.discoverDevices(
             timeout: const Duration(milliseconds: 1500),
           );
@@ -332,15 +336,14 @@ class ReconnectionFallbackService {
     String? bearerToken,
     String? certificatePin,
     Duration timeout = const Duration(milliseconds: 1200),
-  }) =>
-      _probeAddressInternal(
-        ip,
-        port,
-        apiKey: apiKey,
-        bearerToken: bearerToken,
-        certificatePin: certificatePin,
-        timeout: timeout,
-      );
+  }) => _probeAddressInternal(
+    ip,
+    port,
+    apiKey: apiKey,
+    bearerToken: bearerToken,
+    certificatePin: certificatePin,
+    timeout: timeout,
+  );
 
   Future<bool> _probeAddressInternal(
     String ip,
@@ -353,8 +356,11 @@ class ReconnectionFallbackService {
   }) async {
     http.Client? ephemeralClient;
     try {
-      final cleanIp = ip.replaceAll(RegExp(r'^https?://'), '').replaceAll('/', '');
-      final isPinned = certificatePin != null && certificatePin.trim().isNotEmpty;
+      final cleanIp = ip
+          .replaceAll(RegExp(r'^https?://'), '')
+          .replaceAll('/', '');
+      final isPinned =
+          certificatePin != null && certificatePin.trim().isNotEmpty;
       final scheme = isPinned ? 'https' : 'http';
       final uri = Uri.parse('$scheme://$cleanIp:$port/api/ping');
       final request = http.Request('GET', uri);
@@ -395,7 +401,8 @@ class ReconnectionFallbackService {
       }
 
       final streamedResponse = await client.send(request).timeout(timeout);
-      return streamedResponse.statusCode >= 200 && streamedResponse.statusCode < 300;
+      return streamedResponse.statusCode >= 200 &&
+          streamedResponse.statusCode < 300;
     } catch (_) {
       return false;
     } finally {

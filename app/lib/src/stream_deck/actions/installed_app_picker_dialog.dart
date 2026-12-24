@@ -51,7 +51,9 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
     if (!mounted) return;
     setState(() {
       _favorites.addAll(prefs.getStringList(_favoritesKey) ?? const []);
-      _recents = List<String>.from(prefs.getStringList(_recentsKey) ?? const []);
+      _recents = List<String>.from(
+        prefs.getStringList(_recentsKey) ?? const [],
+      );
       _ready = true;
     });
   }
@@ -178,29 +180,32 @@ class _InstalledAppPickerDialogState extends State<InstalledAppPickerDialog> {
           child: Text(t('Limpar recentes')),
         ),
       ],
-      itemBuilder: (
-        itemContext,
-        app, {
-        required isCursorSelected,
-        required itemKey,
-        required onSelect,
-      }) {
-        final favorite = _favorites.contains(app.value);
-        return ListTile(
-          key: itemKey,
-          selected: isCursorSelected,
-          leading: InstalledAppIcon(iconBase64: app.iconBase64),
-          title: Text(app.label),
-          trailing: IconButton(
-            tooltip: t(
-              favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos',
-            ),
-            icon: Icon(favorite ? Icons.star : Icons.star_border),
-            onPressed: () => unawaited(_toggleFavorite(app)),
-          ),
-          onTap: onSelect,
-        );
-      },
+      itemBuilder:
+          (
+            itemContext,
+            app, {
+            required isCursorSelected,
+            required itemKey,
+            required onSelect,
+          }) {
+            final favorite = _favorites.contains(app.value);
+            return ListTile(
+              key: itemKey,
+              selected: isCursorSelected,
+              leading: InstalledAppIcon(iconBase64: app.iconBase64),
+              title: Text(app.label),
+              trailing: IconButton(
+                tooltip: t(
+                  favorite
+                      ? 'Remover dos favoritos'
+                      : 'Adicionar aos favoritos',
+                ),
+                icon: Icon(favorite ? Icons.star : Icons.star_border),
+                onPressed: () => unawaited(_toggleFavorite(app)),
+              ),
+              onTap: onSelect,
+            );
+          },
     );
   }
 }

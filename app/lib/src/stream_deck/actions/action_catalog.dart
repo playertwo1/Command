@@ -36,7 +36,10 @@ class ActionCatalog {
   Future<void> _fetch() async {
     try {
       final raw = await Injector.get<CommandClient>().getActionSchema();
-      final list = raw.map(ActionSchema.fromJson).where((s) => s.type.isNotEmpty).toList();
+      final list = raw
+          .map(ActionSchema.fromJson)
+          .where((s) => s.type.isNotEmpty)
+          .toList();
       if (list.isEmpty) return;
       schemas.value = list;
 
@@ -49,9 +52,12 @@ class ActionCatalog {
         // O PC manda o estado ao conectar, antes de o handler existir: busca uma vez.
         if (signalR.stateOf(s.stateEvent!).isEmpty) {
           unawaited(
-            client.getActionState(s.type).then((state) {
-              if (state != null) signalR.seedState(s.stateEvent!, state);
-            }).catchError((_) {}),
+            client
+                .getActionState(s.type)
+                .then((state) {
+                  if (state != null) signalR.seedState(s.stateEvent!, state);
+                })
+                .catchError((_) {}),
           );
         }
       }

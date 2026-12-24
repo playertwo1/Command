@@ -8,17 +8,15 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/mobile_notification_service.dart';
 
 class SharePushActionResult {
-  const SharePushActionResult({
-    required this.success,
-    required this.message,
-  });
+  const SharePushActionResult({required this.success, required this.message});
 
   final bool success;
   final String message;
 }
 
 typedef UrlLauncherFn = Future<bool> Function(Uri uri);
-typedef FileShareFn = Future<void> Function(Uint8List bytes, String fileName, String subject);
+typedef FileShareFn =
+    Future<void> Function(Uint8List bytes, String fileName, String subject);
 typedef ClipboardCopyFn = Future<void> Function(String text);
 
 /// Trata toques e ações de notificações de share push (PC -> celular):
@@ -34,13 +32,14 @@ class SharePushHandler {
     UrlLauncherFn? launchUrlFn,
     FileShareFn? shareFileFn,
     ClipboardCopyFn? copyTextFn,
-  })  : _clientProvider = clientProvider,
-        _notificationService =
-            notificationService ?? MobileNotificationService.instance,
-        _launchUrlFn = launchUrlFn ??
-            ((uri) => launchUrl(uri, mode: LaunchMode.externalApplication)),
-        _shareFileFn = shareFileFn ?? _defaultShareFile,
-        _copyTextFn = copyTextFn ?? _defaultCopyText;
+  }) : _clientProvider = clientProvider,
+       _notificationService =
+           notificationService ?? MobileNotificationService.instance,
+       _launchUrlFn =
+           launchUrlFn ??
+           ((uri) => launchUrl(uri, mode: LaunchMode.externalApplication)),
+       _shareFileFn = shareFileFn ?? _defaultShareFile,
+       _copyTextFn = copyTextFn ?? _defaultCopyText;
 
   final CommandClient Function() _clientProvider;
   final MobileNotificationService _notificationService;
@@ -94,8 +93,9 @@ class SharePushHandler {
     required String payloadUri,
     String? actionId,
   }) async {
-    final pushId =
-        MobileNotificationService.parseSharePushIdFromPayload(payloadUri);
+    final pushId = MobileNotificationService.parseSharePushIdFromPayload(
+      payloadUri,
+    );
     if (pushId == null) {
       return SharePushActionResult(
         success: false,
@@ -205,12 +205,16 @@ class SharePushHandler {
 
       return SharePushActionResult(
         success: true,
-        message: tr('{name} baixado e verificado com sucesso.', {'name': data.fileName}),
+        message: tr('{name} baixado e verificado com sucesso.', {
+          'name': data.fileName,
+        }),
       );
     } catch (_) {
       return SharePushActionResult(
         success: false,
-        message: tr('Não foi possível baixar o arquivo do PC. O link pode ter expirado.'),
+        message: tr(
+          'Não foi possível baixar o arquivo do PC. O link pode ter expirado.',
+        ),
       );
     }
   }

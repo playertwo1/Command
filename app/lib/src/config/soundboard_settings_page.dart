@@ -48,7 +48,8 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
           _cableDeviceId = (cfg['cableDeviceId'] as String?)?.isEmpty ?? true
               ? null
               : cfg['cableDeviceId'] as String?;
-          _monitorDeviceId = (cfg['monitorDeviceId'] as String?)?.isEmpty ?? true
+          _monitorDeviceId =
+              (cfg['monitorDeviceId'] as String?)?.isEmpty ?? true
               ? null
               : cfg['monitorDeviceId'] as String?;
           _monitorEnabled = cfg['monitorEnabled'] == true;
@@ -112,7 +113,8 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
         _deviceDropdown(
           label: tr('Saída "cabo" (vai pro Discord/OBS)'),
           helper: tr(
-              'Ex.: "CABLE Input" (VB-Cable). Vazio = dispositivo padrão do Windows.'),
+            'Ex.: "CABLE Input" (VB-Cable). Vazio = dispositivo padrão do Windows.',
+          ),
           value: _cableDeviceId,
           allowNull: true,
           onChanged: (v) => setState(() => _cableDeviceId = v),
@@ -172,12 +174,18 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
     final items = <DropdownMenuItem<String?>>[
       if (allowNull)
         DropdownMenuItem<String?>(
-            value: null, child: Text(tr('Dispositivo padrão do Windows'))),
-      ..._devices.map((d) => DropdownMenuItem<String?>(
-            value: d['id'],
-            child: Text(d['name'] ?? d['id'] ?? '',
-                overflow: TextOverflow.ellipsis),
-          )),
+          value: null,
+          child: Text(tr('Dispositivo padrão do Windows')),
+        ),
+      ..._devices.map(
+        (d) => DropdownMenuItem<String?>(
+          value: d['id'],
+          child: Text(
+            d['name'] ?? d['id'] ?? '',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
     ];
     return LabeledDropdownFormField<String?>(
       labelText: label,
@@ -198,18 +206,27 @@ class _SoundboardSettingsPageState extends State<SoundboardSettingsPage> {
       title: tr('Como levar o som pro Discord / live'),
       steps: [
         tr('Instale o VB-Cable (grátis) e reinicie o PC.'),
-        tr('Aqui, escolha a saída "cabo" = "CABLE Input (VB-Audio Virtual Cable)".'),
-        tr('No Discord: Configurações de Voz → Dispositivo de entrada = "CABLE Output".'),
-        tr('No OBS: adicione uma "Captura de Entrada de Áudio" do "CABLE Output".'),
+        tr(
+          'Aqui, escolha a saída "cabo" = "CABLE Input (VB-Audio Virtual Cable)".',
+        ),
+        tr(
+          'No Discord: Configurações de Voz → Dispositivo de entrada = "CABLE Output".',
+        ),
+        tr(
+          'No OBS: adicione uma "Captura de Entrada de Áudio" do "CABLE Output".',
+        ),
       ],
       trailing: [
         const SizedBox(height: 8),
         Text(
-          tr('Quer sua voz + os sons juntos no Discord? Use o Voicemeeter pra mixar mic + soundboard '
-              'numa saída virtual só. Na live/OBS mic e cabo entram como fontes separadas.'),
+          tr(
+            'Quer sua voz + os sons juntos no Discord? Use o Voicemeeter pra mixar mic + soundboard '
+            'numa saída virtual só. Na live/OBS mic e cabo entram como fontes separadas.',
+          ),
           style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant),
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );

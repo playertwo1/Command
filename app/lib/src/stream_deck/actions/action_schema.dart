@@ -32,28 +32,28 @@ class ActionSchema {
   });
 
   factory ActionSchema.fromJson(Map<String, dynamic> j) => ActionSchema(
-        type: j['type'] as String? ?? '',
-        title: j['title'] as String? ?? (j['type'] as String? ?? ''),
-        icon: j['icon'] as String? ?? 'extension',
-        category: j['category'] as String? ?? 'Utilidades',
-        description: j['description'] as String?,
-        privileged: j['privileged'] == true,
-        stateful: j['stateful'] == true,
-        editor: j['editor'] as String?,
-        settings: j['settings'] as String?,
-        stateEvent: j['stateEvent'] as String?,
-        fields: (j['fields'] as List? ?? const [])
-            .map((f) => ActionField.fromJson(Map<String, dynamic>.from(f as Map)))
-            .toList(),
-      );
+    type: j['type'] as String? ?? '',
+    title: j['title'] as String? ?? (j['type'] as String? ?? ''),
+    icon: j['icon'] as String? ?? 'extension',
+    category: j['category'] as String? ?? 'Utilidades',
+    description: j['description'] as String?,
+    privileged: j['privileged'] == true,
+    stateful: j['stateful'] == true,
+    editor: j['editor'] as String?,
+    settings: j['settings'] as String?,
+    stateEvent: j['stateEvent'] as String?,
+    fields: (j['fields'] as List? ?? const [])
+        .map((f) => ActionField.fromJson(Map<String, dynamic>.from(f as Map)))
+        .toList(),
+  );
 
   IconData get iconData => actionIcon(icon);
 
   /// Valores iniciais de um botão novo deste tipo.
   Map<String, String> defaults() => {
-        for (final f in fields)
-          if (f.defaultValue != null) f.key: f.defaultValue!,
-      };
+    for (final f in fields)
+      if (f.defaultValue != null) f.key: f.defaultValue!,
+  };
 }
 
 class ActionField {
@@ -90,30 +90,29 @@ class ActionField {
   });
 
   factory ActionField.fromJson(Map<String, dynamic> j) => ActionField(
-        key: j['key'] as String? ?? '',
-        label: j['label'] as String? ?? '',
-        kind: j['kind'] as String? ?? 'text',
-        defaultValue: j['default'] as String?,
-        help: j['help'] as String?,
-        hint: j['hint'] as String?,
-        required: j['required'] == true,
-        options: (j['options'] as List? ?? const [])
-            .map((o) => FieldOption.fromJson(o))
-            .toList(),
-        optionsSource: j['optionsSource'] as String?,
-        allowCustom: j['allowCustom'] == true,
-        min: (j['min'] as num?)?.toDouble(),
-        max: (j['max'] as num?)?.toDouble(),
-        unit: j['unit'] as String?,
-        visibleWhen: (j['visibleWhen'] as Map? ?? const {}).map(
-          (k, v) => MapEntry(
-              k as String, (v as List).map((e) => '$e').toList()),
-        ),
-      );
+    key: j['key'] as String? ?? '',
+    label: j['label'] as String? ?? '',
+    kind: j['kind'] as String? ?? 'text',
+    defaultValue: j['default'] as String?,
+    help: j['help'] as String?,
+    hint: j['hint'] as String?,
+    required: j['required'] == true,
+    options: (j['options'] as List? ?? const [])
+        .map((o) => FieldOption.fromJson(o))
+        .toList(),
+    optionsSource: j['optionsSource'] as String?,
+    allowCustom: j['allowCustom'] == true,
+    min: (j['min'] as num?)?.toDouble(),
+    max: (j['max'] as num?)?.toDouble(),
+    unit: j['unit'] as String?,
+    visibleWhen: (j['visibleWhen'] as Map? ?? const {}).map(
+      (k, v) => MapEntry(k as String, (v as List).map((e) => '$e').toList()),
+    ),
+  );
 
   /// O campo aparece com os valores atuais do formulário?
-  bool isVisible(Map<String, String> values) => visibleWhen.entries.every(
-      (e) => e.value.contains(values[e.key] ?? ''));
+  bool isVisible(Map<String, String> values) =>
+      visibleWhen.entries.every((e) => e.value.contains(values[e.key] ?? ''));
 }
 
 class FieldOption {
@@ -151,7 +150,13 @@ const fallbackActionCatalog = <ActionSchema>[
     category: 'Sistema',
     description: 'Abre um aplicativo da lista autorizada do PC.',
     fields: [
-      ActionField(key: 'appId', label: 'Aplicativo', kind: 'select', optionsSource: '/api/apps', required: true),
+      ActionField(
+        key: 'appId',
+        label: 'Aplicativo',
+        kind: 'select',
+        optionsSource: '/api/apps',
+        required: true,
+      ),
     ],
   ),
   ActionSchema(
@@ -163,11 +168,12 @@ const fallbackActionCatalog = <ActionSchema>[
     privileged: true,
     fields: [
       ActionField(
-          key: 'keys',
-          label: 'Teclas',
-          hint: '^C',
-          help: '^ = Ctrl, + = Shift, % = Alt, # = Win, {ENTER}, {F5}…',
-          required: true),
+        key: 'keys',
+        label: 'Teclas',
+        hint: '^C',
+        help: '^ = Ctrl, + = Shift, % = Alt, # = Win, {ENTER}, {F5}…',
+        required: true,
+      ),
     ],
   ),
   ActionSchema(
@@ -204,10 +210,11 @@ const fallbackActionCatalog = <ActionSchema>[
     privileged: true,
     fields: [
       ActionField(
-          key: 'path',
-          label: 'Caminho',
-          hint: r'C:\Windows\System32\notepad.exe',
-          required: true),
+        key: 'path',
+        label: 'Caminho',
+        hint: r'C:\Windows\System32\notepad.exe',
+        required: true,
+      ),
     ],
   ),
   ActionSchema(
@@ -233,26 +240,29 @@ const fallbackActionCatalog = <ActionSchema>[
     ],
   ),
   ActionSchema(
-      type: 'mixer',
-      title: 'Volume e mudo',
-      icon: 'volume_up',
-      category: 'Mídia',
-      stateful: true,
-      editor: 'mixer'),
+    type: 'mixer',
+    title: 'Volume e mudo',
+    icon: 'volume_up',
+    category: 'Mídia',
+    stateful: true,
+    editor: 'mixer',
+  ),
   ActionSchema(
-      type: 'multi',
-      title: 'Multi-ação',
-      icon: 'playlist_play',
-      category: 'Utilidades',
-      editor: 'multi'),
+    type: 'multi',
+    title: 'Multi-ação',
+    icon: 'playlist_play',
+    category: 'Utilidades',
+    editor: 'multi',
+  ),
   ActionSchema(
-      type: 'discord',
-      title: 'Discord',
-      icon: 'headset_mic',
-      category: 'Streaming',
-      stateful: true,
-      editor: 'discord',
-      settings: 'discord'),
+    type: 'discord',
+    title: 'Discord',
+    icon: 'headset_mic',
+    category: 'Streaming',
+    stateful: true,
+    editor: 'discord',
+    settings: 'discord',
+  ),
   ActionSchema(
     type: 'obs',
     title: 'OBS Studio',
@@ -284,7 +294,7 @@ const fallbackActionCatalog = <ActionSchema>[
         optionsSource: '/api/obs/scenes',
         required: true,
         visibleWhen: {
-          'operation': ['setScene']
+          'operation': ['setScene'],
         },
       ),
       ActionField(
@@ -294,35 +304,39 @@ const fallbackActionCatalog = <ActionSchema>[
         optionsSource: '/api/obs/audio-inputs',
         required: true,
         visibleWhen: {
-          'operation': ['toggleInputMute']
+          'operation': ['toggleInputMute'],
         },
       ),
     ],
   ),
   ActionSchema(
-      type: 'soundboard',
-      title: 'Soundboard',
-      icon: 'campaign',
-      category: 'Streaming',
-      editor: 'soundboard'),
+    type: 'soundboard',
+    title: 'Soundboard',
+    icon: 'campaign',
+    category: 'Streaming',
+    editor: 'soundboard',
+  ),
   ActionSchema(
-      type: 'tuya',
-      title: 'Casa inteligente (Tuya)',
-      icon: 'lightbulb',
-      category: 'Casa',
-      stateful: true,
-      editor: 'tuya',
-      settings: 'tuya'),
+    type: 'tuya',
+    title: 'Casa inteligente (Tuya)',
+    icon: 'lightbulb',
+    category: 'Casa',
+    stateful: true,
+    editor: 'tuya',
+    settings: 'tuya',
+  ),
   ActionSchema(
-      type: 'open_profile',
-      title: 'Abrir perfil',
-      icon: 'folder',
-      category: 'Navegação',
-      editor: 'open_profile'),
+    type: 'open_profile',
+    title: 'Abrir perfil',
+    icon: 'folder',
+    category: 'Navegação',
+    editor: 'open_profile',
+  ),
   ActionSchema(
-      type: 'back',
-      title: 'Voltar',
-      icon: 'arrow_back',
-      category: 'Navegação',
-      description: 'Volta ao perfil anterior.'),
+    type: 'back',
+    title: 'Voltar',
+    icon: 'arrow_back',
+    category: 'Navegação',
+    description: 'Volta ao perfil anterior.',
+  ),
 ];

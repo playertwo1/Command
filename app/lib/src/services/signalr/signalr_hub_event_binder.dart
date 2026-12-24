@@ -29,7 +29,8 @@ class SignalRHubEventBinder {
     required void Function(List<Object?>? arguments) onReceiveSharePush,
     required Future<bool> Function(List<Object?>? arguments)
     onReceiveClipboardUpdate,
-    Future<void> Function(List<Object?>? arguments)? onReceiveNotificationAction,
+    Future<void> Function(List<Object?>? arguments)?
+    onReceiveNotificationAction,
     int Function()? nowMs,
     Logger? logger,
   }) : _onReceiveSystemStats = onReceiveSystemStats,
@@ -102,8 +103,7 @@ class SignalRHubEventBinder {
           final now = _nowMs();
           final prevEntry = current[deviceId];
           final prevTs = prevEntry is Map ? prevEntry['timestamp'] : null;
-          final timestamp =
-              (prevTs is int && now <= prevTs) ? prevTs + 1 : now;
+          final timestamp = (prevTs is int && now <= prevTs) ? prevTs + 1 : now;
           current[deviceId] = {
             'type': type,
             'data': data,

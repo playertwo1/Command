@@ -30,7 +30,9 @@ class ScreenCoordinateMapper {
       final marker = bytes[offset + 1];
 
       // Marcadores sem payload de comprimento: SOI (0xD8), EOI (0xD9), RST (0xD0-0xD7)
-      if (marker == 0xD8 || marker == 0xD9 || (marker >= 0xD0 && marker <= 0xD7)) {
+      if (marker == 0xD8 ||
+          marker == 0xD9 ||
+          (marker >= 0xD0 && marker <= 0xD7)) {
         offset += 2;
         continue;
       }
@@ -68,7 +70,9 @@ class ScreenCoordinateMapper {
     required double imageAspectRatio,
     Matrix4? viewportTransform,
   }) {
-    if (containerSize.width <= 0 || containerSize.height <= 0 || imageAspectRatio <= 0) {
+    if (containerSize.width <= 0 ||
+        containerSize.height <= 0 ||
+        imageAspectRatio <= 0) {
       return null;
     }
 

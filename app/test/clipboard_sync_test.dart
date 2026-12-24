@@ -49,8 +49,14 @@ void main() {
 
   group('extractValidWebUrl', () {
     test('accepts http and https URLs', () {
-      expect(extractValidWebUrl('https://example.com/path?a=1'), 'https://example.com/path?a=1');
-      expect(extractValidWebUrl('  http://localhost:8080/status  '), 'http://localhost:8080/status');
+      expect(
+        extractValidWebUrl('https://example.com/path?a=1'),
+        'https://example.com/path?a=1',
+      );
+      expect(
+        extractValidWebUrl('  http://localhost:8080/status  '),
+        'http://localhost:8080/status',
+      );
     });
 
     test('rejects disallowed schemes and plain text', () {
@@ -88,7 +94,11 @@ void main() {
     test('getClipboardText handles non-error empty clipboard', () async {
       final dio = Dio();
       dio.httpClientAdapter = _FakeHttpClientAdapter(
-        (_) => _jsonResponse(200, {'hasText': false, 'text': null, 'byteLength': 0}),
+        (_) => _jsonResponse(200, {
+          'hasText': false,
+          'text': null,
+          'byteLength': 0,
+        }),
       );
 
       final client = CommandClient(baseUrl: 'https://pc.local', dio: dio);
@@ -103,10 +113,7 @@ void main() {
       final adapter = _FakeHttpClientAdapter((options) {
         expect(options.method, 'POST');
         expect(options.path, '/api/v1/clipboard');
-        expect(options.data, {
-          'text': 'https://example.com',
-          'openUrl': true,
-        });
+        expect(options.data, {'text': 'https://example.com', 'openUrl': true});
         return _jsonResponse(200, {
           'success': true,
           'byteLength': 19,
@@ -116,7 +123,10 @@ void main() {
       dio.httpClientAdapter = adapter;
 
       final client = CommandClient(baseUrl: 'https://pc.local', dio: dio);
-      final res = await client.setClipboardText('https://example.com', openUrl: true);
+      final res = await client.setClipboardText(
+        'https://example.com',
+        openUrl: true,
+      );
       expect(res.success, isTrue);
       expect(res.openedUrl, isTrue);
       expect(res.byteLength, 19);
@@ -144,42 +154,68 @@ void main() {
 
   group('ShareTextSheet', () {
     late _MockCommandClient client;
-    const pc = SavedPc(id: 'pc-1', name: 'Desktop Alpha', ip: '192.168.1.10', port: '4787');
+    const pc = SavedPc(
+      id: 'pc-1',
+      name: 'Desktop Alpha',
+      ip: '192.168.1.10',
+      port: '4787',
+    );
 
     setUp(() {
       client = _MockCommandClient();
     });
 
-    testWidgets('plain text > 500 chars shows Copy to PC clipboard without Open on PC', (tester) async {
-      final longText = 'A' * 1200;
-      when(() => client.setClipboardText(longText, openUrl: false)).thenAnswer(
-        (_) async => ClipboardWriteResult(success: true, byteLength: longText.length),
-      );
+    testWidgets(
+      'plain text > 500 chars shows Copy to PC clipboard without Open on PC',
+      (tester) async {
+        final longText = 'A' * 1200;
+        when(
+          () => client.setClipboardText(longText, openUrl: false),
+        ).thenAnswer(
+          (_) async =>
+              ClipboardWriteResult(success: true, byteLength: longText.length),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ShareTextSheet(text: longText, client: client, targetPc: pc),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ShareTextSheet(
+                text: longText,
+                client: client,
+                targetPc: pc,
+              ),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Destino: Desktop Alpha'), findsOneWidget);
-      expect(find.byKey(const Key('share-text-open-on-pc')), findsNothing);
-      expect(find.byKey(const Key('share-text-copy-to-pc')), findsOneWidget);
+        expect(find.text('Destino: Desktop Alpha'), findsOneWidget);
+        expect(find.byKey(const Key('share-text-open-on-pc')), findsNothing);
+        expect(find.byKey(const Key('share-text-copy-to-pc')), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('share-text-copy-to-pc')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('share-text-copy-to-pc')));
+        await tester.pumpAndSettle();
 
-      verify(() => client.setClipboardText(longText, openUrl: false)).called(1);
-      expect(find.text('Texto copiado para a área de transferência do PC!'), findsOneWidget);
-    });
+        verify(
+          () => client.setClipboardText(longText, openUrl: false),
+        ).called(1);
+        expect(
+          find.text('Texto copiado para a área de transferência do PC!'),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('valid https URL shows Open on PC and Copy to PC clipboard', (tester) async {
+    testWidgets('valid https URL shows Open on PC and Copy to PC clipboard', (
+      tester,
+    ) async {
       const url = 'https://github.com/playertwo1/Command';
       when(() => client.setClipboardText(url, openUrl: true)).thenAnswer(
-        (_) async => const ClipboardWriteResult(success: true, byteLength: 37, openedUrl: true),
+        (_) async => const ClipboardWriteResult(
+          success: true,
+          byteLength: 37,
+          openedUrl: true,
+        ),
       );
 
       await tester.pumpWidget(
@@ -205,12 +241,16 @@ void main() {
 
       verify(() => client.setClipboardText(url, openUrl: true)).called(1);
       expect(
-        find.text('Link aberto no navegador do PC e copiado para a área de transferência!'),
+        find.text(
+          'Link aberto no navegador do PC e copiado para a área de transferência!',
+        ),
         findsOneWidget,
       );
     });
 
-    testWidgets('disables buttons when text exceeds 64 KiB UTF-8', (tester) async {
+    testWidgets('disables buttons when text exceeds 64 KiB UTF-8', (
+      tester,
+    ) async {
       final hugeText = 'x' * (kMaxClipboardUtf8Bytes + 10);
 
       await tester.pumpWidget(
@@ -241,16 +281,18 @@ void main() {
 
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.getData') {
-          return mockDeviceClipboard == null ? null : <String, dynamic>{'text': mockDeviceClipboard};
-        }
-        if (call.method == 'Clipboard.setData') {
-          final args = call.arguments as Map<dynamic, dynamic>;
-          mockDeviceClipboard = args['text'] as String?;
-          return null;
-        }
-        return null;
-      });
+            if (call.method == 'Clipboard.getData') {
+              return mockDeviceClipboard == null
+                  ? null
+                  : <String, dynamic>{'text': mockDeviceClipboard};
+            }
+            if (call.method == 'Clipboard.setData') {
+              final args = call.arguments as Map<dynamic, dynamic>;
+              mockDeviceClipboard = args['text'] as String?;
+              return null;
+            }
+            return null;
+          });
     });
 
     tearDown(() {
@@ -258,7 +300,9 @@ void main() {
           .setMockMethodCallHandler(SystemChannels.platform, null);
     });
 
-    testWidgets('ActionsPage sends and pulls clipboard text > 500 chars', (tester) async {
+    testWidgets('ActionsPage sends and pulls clipboard text > 500 chars', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -272,8 +316,11 @@ void main() {
       final longSnippet = 'Snippet ' * 100; // 800 chars > 500
       mockDeviceClipboard = longSnippet;
 
-      when(() => client.setClipboardText(longSnippet, openUrl: false)).thenAnswer(
-        (_) async => ClipboardWriteResult(success: true, byteLength: longSnippet.length),
+      when(
+        () => client.setClipboardText(longSnippet, openUrl: false),
+      ).thenAnswer(
+        (_) async =>
+            ClipboardWriteResult(success: true, byteLength: longSnippet.length),
       );
       when(() => client.getClipboardText()).thenAnswer(
         (_) async => const ClipboardPayload(
@@ -305,9 +352,13 @@ void main() {
       await tester.tap(find.byKey(const Key('home-send-clipboard-button')));
       await tester.pumpAndSettle();
 
-      verify(() => client.setClipboardText(longSnippet, openUrl: false)).called(1);
+      verify(
+        () => client.setClipboardText(longSnippet, openUrl: false),
+      ).called(1);
       expect(
-        find.text('Área de transferência enviada para o PC (${longSnippet.length} caracteres).'),
+        find.text(
+          'Área de transferência enviada para o PC (${longSnippet.length} caracteres).',
+        ),
         findsOneWidget,
       );
 
@@ -318,47 +369,56 @@ void main() {
       expect(mockDeviceClipboard, 'https://example.com/from-pc');
     });
 
-    testWidgets('ActionsPage reports non-error empty state when PC clipboard has no text', (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400);
-      tester.view.devicePixelRatio = 2.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
+    testWidgets(
+      'ActionsPage reports non-error empty state when PC clipboard has no text',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
 
-      final signalR = SignalRService();
-      signalR.connectionStatus.value = 'Connected';
+        final signalR = SignalRService();
+        signalR.connectionStatus.value = 'Connected';
 
-      when(() => client.getClipboardText()).thenAnswer(
-        (_) async => const ClipboardPayload(hasText: false, text: null, byteLength: 0),
-      );
+        when(() => client.getClipboardText()).thenAnswer(
+          (_) async =>
+              const ClipboardPayload(hasText: false, text: null, byteLength: 0),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ActionsPage(
-            isFullscreen: false,
-            onToggleFullscreen: () {},
-            signalRService: signalR,
-            client: client,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ActionsPage(
+              isFullscreen: false,
+              onToggleFullscreen: () {},
+              signalRService: signalR,
+              client: client,
+            ),
           ),
-        ),
-      );
-      await tester.pump();
+        );
+        await tester.pump();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('home-pull-clipboard-button')),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pump();
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('home-pull-clipboard-button')),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pump();
 
-      await tester.tap(find.byKey(const Key('home-pull-clipboard-button')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('home-pull-clipboard-button')));
+        await tester.pumpAndSettle();
 
-      expect(find.text('A área de transferência do PC não contém texto.'), findsOneWidget);
-    });
+        expect(
+          find.text('A área de transferência do PC não contém texto.'),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('ActionsPage shows clear message when no PC is paired', (tester) async {
+    testWidgets('ActionsPage shows clear message when no PC is paired', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -391,60 +451,78 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.'),
+        find.text(
+          'Nenhum PC pareado. Pareie um PC para sincronizar a área de transferência.',
+        ),
         findsOneWidget,
       );
     });
 
-    testWidgets('TrackpadPage sends >500 char clipboard and pulls PC clipboard', (tester) async {
-      final longSnippet = 'Trackpad clipboard ' * 40; // 760 chars > 500
-      mockDeviceClipboard = longSnippet;
+    testWidgets(
+      'TrackpadPage sends >500 char clipboard and pulls PC clipboard',
+      (tester) async {
+        final longSnippet = 'Trackpad clipboard ' * 40; // 760 chars > 500
+        mockDeviceClipboard = longSnippet;
 
-      when(() => client.startRemoteInputSession(deviceId: any(named: 'deviceId'))).thenAnswer(
-        (_) async => const RemoteControlSessionInfo(
-          sessionId: 'sess-1',
-          deviceId: 'dev-1',
-          timeoutSeconds: 60,
-          isActive: true,
-        ),
-      );
-      when(() => client.endRemoteInputSession(deviceId: any(named: 'deviceId')))
-          .thenAnswer((_) async {});
-      when(() => client.setClipboardText(longSnippet, openUrl: false)).thenAnswer(
-        (_) async => ClipboardWriteResult(success: true, byteLength: longSnippet.length),
-      );
-      when(() => client.getClipboardText()).thenAnswer(
-        (_) async => const ClipboardPayload(
-          hasText: true,
-          text: 'Copied on Windows',
-          byteLength: 17,
-        ),
-      );
+        when(
+          () =>
+              client.startRemoteInputSession(deviceId: any(named: 'deviceId')),
+        ).thenAnswer(
+          (_) async => const RemoteControlSessionInfo(
+            sessionId: 'sess-1',
+            deviceId: 'dev-1',
+            timeoutSeconds: 60,
+            isActive: true,
+          ),
+        );
+        when(
+          () => client.endRemoteInputSession(deviceId: any(named: 'deviceId')),
+        ).thenAnswer((_) async {});
+        when(
+          () => client.setClipboardText(longSnippet, openUrl: false),
+        ).thenAnswer(
+          (_) async => ClipboardWriteResult(
+            success: true,
+            byteLength: longSnippet.length,
+          ),
+        );
+        when(() => client.getClipboardText()).thenAnswer(
+          (_) async => const ClipboardPayload(
+            hasText: true,
+            text: 'Copied on Windows',
+            byteLength: 17,
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: TrackpadPage(client: client),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          MaterialApp(home: TrackpadPage(client: client)),
+        );
+        await tester.pumpAndSettle();
 
-      // Open keyboard panel
-      await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
-      await tester.pumpAndSettle();
+        // Open keyboard panel
+        await tester.tap(find.byKey(const Key('toggle-keyboard-button')));
+        await tester.pumpAndSettle();
 
-      // Send clipboard (> 500 chars)
-      await tester.tap(find.byKey(const Key('trackpad-send-clipboard-button')));
-      await tester.pumpAndSettle();
+        // Send clipboard (> 500 chars)
+        await tester.tap(
+          find.byKey(const Key('trackpad-send-clipboard-button')),
+        );
+        await tester.pumpAndSettle();
 
-      verify(() => client.setClipboardText(longSnippet, openUrl: false)).called(1);
+        verify(
+          () => client.setClipboardText(longSnippet, openUrl: false),
+        ).called(1);
 
-      // Pull PC clipboard
-      await tester.tap(find.byKey(const Key('trackpad-pull-clipboard-button')));
-      await tester.pumpAndSettle();
+        // Pull PC clipboard
+        await tester.tap(
+          find.byKey(const Key('trackpad-pull-clipboard-button')),
+        );
+        await tester.pumpAndSettle();
 
-      verify(() => client.getClipboardText()).called(1);
-      expect(mockDeviceClipboard, 'Copied on Windows');
-    });
+        verify(() => client.getClipboardText()).called(1);
+        expect(mockDeviceClipboard, 'Copied on Windows');
+      },
+    );
 
     testWidgets(
       'ActionsPage auto clipboard sync switch persists across restarts and gates ReceiveClipboardUpdate',
@@ -569,14 +647,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
 
-        final afterDisable = await restartedSignalR.handleReceiveClipboardUpdate([
-          {
-            'text': 'should-be-blocked-after-disable',
-            'byteLength': 31,
-            'contentHash': 'hash-2',
-            'timestampUtc': '2026-12-22T08:00:02Z',
-          },
-        ]);
+        final afterDisable = await restartedSignalR
+            .handleReceiveClipboardUpdate([
+              {
+                'text': 'should-be-blocked-after-disable',
+                'byteLength': 31,
+                'contentHash': 'hash-2',
+                'timestampUtc': '2026-12-22T08:00:02Z',
+              },
+            ]);
         expect(afterDisable, isFalse);
         expect(mockDeviceClipboard, 'https://command.dev/copied-on-pc');
 
@@ -592,59 +671,62 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('deduplicates consecutive identical hashes and rejects oversized payloads', () async {
-      final written = <String>[];
-      final signalR = SignalRService()
-        ..clipboardWriter = (text) async => written.add(text);
+    test(
+      'deduplicates consecutive identical hashes and rejects oversized payloads',
+      () async {
+        final written = <String>[];
+        final signalR = SignalRService()
+          ..clipboardWriter = (text) async => written.add(text);
 
-      await signalR.setAutoClipboardSyncEnabled(true);
+        await signalR.setAutoClipboardSyncEnabled(true);
 
-      final first = await signalR.handleReceiveClipboardUpdate([
-        {
-          'text': 'hello from PC',
-          'byteLength': 13,
-          'contentHash': 'abc123',
-          'timestampUtc': '2026-12-22T08:00:00Z',
-        },
-      ]);
-      expect(first, isTrue);
-      expect(written, ['hello from PC']);
+        final first = await signalR.handleReceiveClipboardUpdate([
+          {
+            'text': 'hello from PC',
+            'byteLength': 13,
+            'contentHash': 'abc123',
+            'timestampUtc': '2026-12-22T08:00:00Z',
+          },
+        ]);
+        expect(first, isTrue);
+        expect(written, ['hello from PC']);
 
-      // Consecutive duplicate hash is skipped
-      final duplicate = await signalR.handleReceiveClipboardUpdate([
-        {
-          'text': 'hello from PC',
-          'byteLength': 13,
-          'contentHash': 'ABC123',
-          'timestampUtc': '2026-12-22T08:00:01Z',
-        },
-      ]);
-      expect(duplicate, isFalse);
-      expect(written, ['hello from PC']);
+        // Consecutive duplicate hash is skipped
+        final duplicate = await signalR.handleReceiveClipboardUpdate([
+          {
+            'text': 'hello from PC',
+            'byteLength': 13,
+            'contentHash': 'ABC123',
+            'timestampUtc': '2026-12-22T08:00:01Z',
+          },
+        ]);
+        expect(duplicate, isFalse);
+        expect(written, ['hello from PC']);
 
-      // Oversized payload (> 64 KiB) is silently skipped
-      final oversized = await signalR.handleReceiveClipboardUpdate([
-        {
-          'text': 'x' * (kMaxClipboardUtf8Bytes + 1),
-          'byteLength': kMaxClipboardUtf8Bytes + 1,
-          'contentHash': 'oversized-hash',
-          'timestampUtc': '2026-12-22T08:00:02Z',
-        },
-      ]);
-      expect(oversized, isFalse);
-      expect(written, ['hello from PC']);
+        // Oversized payload (> 64 KiB) is silently skipped
+        final oversized = await signalR.handleReceiveClipboardUpdate([
+          {
+            'text': 'x' * (kMaxClipboardUtf8Bytes + 1),
+            'byteLength': kMaxClipboardUtf8Bytes + 1,
+            'contentHash': 'oversized-hash',
+            'timestampUtc': '2026-12-22T08:00:02Z',
+          },
+        ]);
+        expect(oversized, isFalse);
+        expect(written, ['hello from PC']);
 
-      // Different payload is applied
-      final second = await signalR.handleReceiveClipboardUpdate([
-        {
-          'text': 'second copy',
-          'byteLength': 11,
-          'contentHash': 'def456',
-          'timestampUtc': '2026-12-22T08:00:03Z',
-        },
-      ]);
-      expect(second, isTrue);
-      expect(written, ['hello from PC', 'second copy']);
-    });
+        // Different payload is applied
+        final second = await signalR.handleReceiveClipboardUpdate([
+          {
+            'text': 'second copy',
+            'byteLength': 11,
+            'contentHash': 'def456',
+            'timestampUtc': '2026-12-22T08:00:03Z',
+          },
+        ]);
+        expect(second, isTrue);
+        expect(written, ['hello from PC', 'second copy']);
+      },
+    );
   });
 }

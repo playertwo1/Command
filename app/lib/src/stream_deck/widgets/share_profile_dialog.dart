@@ -20,14 +20,11 @@ class ShareProfileDialog extends StatefulWidget {
     BuildContext context, {
     required StreamDeckController controller,
     required DeckProfile profile,
-  }) =>
-      showDialog<void>(
-        context: context,
-        builder: (_) => ShareProfileDialog(
-          controller: controller,
-          profile: profile,
-        ),
-      );
+  }) => showDialog<void>(
+    context: context,
+    builder: (_) =>
+        ShareProfileDialog(controller: controller, profile: profile),
+  );
 
   @override
   State<ShareProfileDialog> createState() => _ShareProfileDialogState();
@@ -45,14 +42,16 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
   }
 
   Future<void> _load() async {
-    final result = await widget.controller.encodeSharedProfile(widget.profile.id);
+    final result = await widget.controller.encodeSharedProfile(
+      widget.profile.id,
+    );
     if (!mounted) return;
     setState(() {
       _loading = false;
       _encoded = result;
       _error = result == null
           ? (widget.controller.actionFailure.value ??
-              tr('Não foi possível gerar o código de compartilhamento.'))
+                tr('Não foi possível gerar o código de compartilhamento.'))
           : null;
     });
   }
@@ -63,7 +62,9 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(tr('Código copiado para a área de transferência.'))),
+      SnackBar(
+        content: Text(tr('Código copiado para a área de transferência.')),
+      ),
     );
   }
 
@@ -87,54 +88,59 @@ class _ShareProfileDialogState extends State<ShareProfileDialog> {
                 ),
               )
             : _error != null
-                ? Text(_error!)
-                : SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          widget.profile.name,
-                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                        const SizedBox(height: 8),
-                        if (qrBytes != null) ...[
-                          Center(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: AccessibleImage.memory(
-                                qrBytes,
-                                semanticLabel: tr('QR code do perfil'),
-                                width: 200,
-                                height: 200,
-                                fit: BoxFit.contain,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        if (_encoded!.strippedSecrets)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Text(
-                              tr('Segredos e credenciais foram removidos automaticamente.'),
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                  ),
-                            ),
-                          ),
-                        SelectableText(
-                          _encoded!.code,
-                          maxLines: 4,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                fontFamily: 'JetBrains Mono',
-                              ),
-                        ),
-                      ],
+            ? Text(_error!)
+            : SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      widget.profile.name,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                    if (qrBytes != null) ...[
+                      Center(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: AccessibleImage.memory(
+                            qrBytes,
+                            semanticLabel: tr('QR code do perfil'),
+                            width: 200,
+                            height: 200,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (_encoded!.strippedSecrets)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          tr(
+                            'Segredos e credenciais foram removidos automaticamente.',
+                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
+                    SelectableText(
+                      _encoded!.code,
+                      maxLines: 4,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontFamily: 'JetBrains Mono',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
       ),
       actions: [
         TextButton(
@@ -161,11 +167,10 @@ class ImportSharedProfileDialog extends StatefulWidget {
   static Future<DeckProfile?> show(
     BuildContext context, {
     required StreamDeckController controller,
-  }) =>
-      showDialog<DeckProfile?>(
-        context: context,
-        builder: (_) => ImportSharedProfileDialog(controller: controller),
-      );
+  }) => showDialog<DeckProfile?>(
+    context: context,
+    builder: (_) => ImportSharedProfileDialog(controller: controller),
+  );
 
   @override
   State<ImportSharedProfileDialog> createState() =>
@@ -201,7 +206,8 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
       if (result != null) {
         _nameController.text = result.name;
       } else {
-        _error = widget.controller.actionFailure.value ??
+        _error =
+            widget.controller.actionFailure.value ??
             tr('Código de compartilhamento inválido.');
       }
     });
@@ -224,7 +230,8 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
     } else {
       setState(() {
         _busy = false;
-        _error = widget.controller.actionFailure.value ??
+        _error =
+            widget.controller.actionFailure.value ??
             tr('Não foi possível importar o perfil.');
       });
     }
@@ -260,10 +267,7 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(color: scheme.error),
-                  ),
+                  child: Text(_error!, style: TextStyle(color: scheme.error)),
                 ),
               if (_preview != null) ...[
                 TextField(
@@ -285,10 +289,12 @@ class _ImportSharedProfileDialogState extends State<ImportSharedProfileDialog> {
                 if (_preview!.containsPrivilegedActions) ...[
                   const SizedBox(height: 8),
                   Text(
-                    tr('Este perfil contém ações privilegiadas que exigem aprovação no PC.'),
+                    tr(
+                      'Este perfil contém ações privilegiadas que exigem aprovação no PC.',
+                    ),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: CommandColors.of(context).warning,
-                        ),
+                      color: CommandColors.of(context).warning,
+                    ),
                   ),
                 ],
               ],

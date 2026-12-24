@@ -116,7 +116,9 @@ class PowerControlCardState extends State<PowerControlCard> {
       SnackBar(
         content: Text(
           message,
-          style: TextStyle(color: isSuccess ? colors.onSuccess : colors.onDanger),
+          style: TextStyle(
+            color: isSuccess ? colors.onSuccess : colors.onDanger,
+          ),
         ),
         backgroundColor: isSuccess ? colors.success : colors.danger,
       ),
@@ -174,11 +176,16 @@ class PowerControlCardState extends State<PowerControlCard> {
 
     setState(() => _isProcessing = true);
     try {
-      final result = await client.executePowerAction(action: action, confirmed: true);
+      final result = await client.executePowerAction(
+        action: action,
+        confirmed: true,
+      );
       _showFeedback(
         result.success
             ? successMessage(result)
-            : tr('Falha: {status}', {'status': result.errorMessage ?? result.status}),
+            : tr('Falha: {status}', {
+                'status': result.errorMessage ?? result.status,
+              }),
         isSuccess: result.success,
       );
     } catch (e) {
@@ -201,8 +208,9 @@ class PowerControlCardState extends State<PowerControlCard> {
 
     await _executePowerCommand(
       action: action,
-      successMessage: (_) =>
-          tr('Ação "{actionName}" executada com sucesso!', {'actionName': actionName}),
+      successMessage: (_) => tr('Ação "{actionName}" executada com sucesso!', {
+        'actionName': actionName,
+      }),
       errorMessage: (e) =>
           tr('Erro ao executar ação: {error}', {'error': friendlyPcError(e)}),
     );
@@ -221,8 +229,9 @@ class PowerControlCardState extends State<PowerControlCard> {
       action: 'display_off',
       successMessage: (result) =>
           result.message ?? tr('Comando para desligar a tela enviado.'),
-      errorMessage: (e) =>
-          tr('Não foi possível desligar a tela: {error}', {'error': friendlyPcError(e)}),
+      errorMessage: (e) => tr('Não foi possível desligar a tela: {error}', {
+        'error': friendlyPcError(e),
+      }),
     );
   }
 
@@ -254,10 +263,11 @@ class PowerControlCardState extends State<PowerControlCard> {
       });
       _showFeedback(
         updated.hasError
-            ? (updated.errorMessage ?? tr('Falha ao atualizar política da tampa.'))
+            ? (updated.errorMessage ??
+                  tr('Falha ao atualizar política da tampa.'))
             : updated.keepAwakeOnAc
-                ? tr('Tampa configurada para "Não fazer nada" na tomada.')
-                : tr('Política anterior da tampa restaurada na tomada.'),
+            ? tr('Tampa configurada para "Não fazer nada" na tomada.')
+            : tr('Política anterior da tampa restaurada na tomada.'),
         isSuccess: !updated.hasError,
       );
     } catch (e) {
@@ -296,7 +306,10 @@ class PowerControlCardState extends State<PowerControlCard> {
     );
     if (result == null || !mounted) return;
 
-    await persistWakeOnLanConfig(targetPc: widget.targetPc, config: result.config);
+    await persistWakeOnLanConfig(
+      targetPc: widget.targetPc,
+      config: result.config,
+    );
     if (mounted) setState(() => _localSavedConfig = result.config);
     widget.onWakeConfigSaved?.call(result.config);
     if (result.wakeNow && mounted) await _sendWolAndVerify(result.config);

@@ -33,9 +33,9 @@ class ActionSchemaItem {
     final rawFields = json['fields'];
     final fields = rawFields is List
         ? rawFields
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList()
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
         : const <Map<String, dynamic>>[];
     return ActionSchemaItem(
       type: type,
@@ -112,11 +112,11 @@ class MacroStatus {
   }
 
   Map<String, dynamic> toJson() => {
-        'recording': recording,
-        'keys': keys,
-        'seconds': seconds,
-        'maxSeconds': maxSeconds,
-      };
+    'recording': recording,
+    'keys': keys,
+    'seconds': seconds,
+    'maxSeconds': maxSeconds,
+  };
 }
 
 /// Resultado de `POST /api/macro/stop`.
@@ -124,10 +124,7 @@ class MacroStopResult {
   final String? steps;
   final int count;
 
-  const MacroStopResult({
-    this.steps,
-    this.count = 0,
-  });
+  const MacroStopResult({this.steps, this.count = 0});
 
   factory MacroStopResult.fromJson(Map<String, dynamic> json) {
     return MacroStopResult(
@@ -137,7 +134,7 @@ class MacroStopResult {
   }
 
   Map<String, dynamic> toJson() => {
-        if (steps != null) 'steps': steps,
-        'count': count,
-      };
+    if (steps != null) 'steps': steps,
+    'count': count,
+  };
 }

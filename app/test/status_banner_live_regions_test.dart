@@ -30,7 +30,7 @@ class _FakeSecurityClient extends CommandClient {
   Exception? updateStatusError;
 
   _FakeSecurityClient({this.updateStatusError})
-      : super(baseUrl: 'http://localhost:4787');
+    : super(baseUrl: 'http://localhost:4787');
 
   @override
   Future<UpdateStatusModel> getUpdateStatus() async {
@@ -98,7 +98,9 @@ class _FakeAudioClient extends CommandClient {
   Future<List<MixerEntity>> getInputs() async => [];
 
   @override
-  Future<List<MediaSession>> getMediaSessions({bool includeThumbnails = true}) async => [];
+  Future<List<MediaSession>> getMediaSessions({
+    bool includeThumbnails = true,
+  }) async => [];
 }
 
 List<Map<String, dynamic>> _captureAnnouncements(WidgetTester tester) {
@@ -122,9 +124,9 @@ List<Map<String, dynamic>> _captureAnnouncements(WidgetTester tester) {
 }
 
 Widget _wrap(Widget child) => MaterialApp(
-      theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
-      home: Scaffold(body: child),
-    );
+  theme: buildAppTheme(const ThemeSettings(), Brightness.dark),
+  home: Scaffold(body: child),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -179,10 +181,7 @@ void main() {
 
           expect(
             tester.getSemantics(find.byType(AccessibleStatusRegion)),
-            matchesSemantics(
-              label: 'Desconectado (0)',
-              isLiveRegion: true,
-            ),
+            matchesSemantics(label: 'Desconectado (0)', isLiveRegion: true),
           );
           expect(announcements, isEmpty);
 
@@ -214,37 +213,36 @@ void main() {
   });
 
   group('StatusBanner opt-in liveRegion', () {
-    testWidgets(
-      'omits liveRegion semantics and announcements by default',
-      (tester) async {
-        final handle = tester.ensureSemantics();
-        try {
-          final announcements = _captureAnnouncements(tester);
+    testWidgets('omits liveRegion semantics and announcements by default', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        final announcements = _captureAnnouncements(tester);
 
-          await tester.pumpWidget(
-            _wrap(
-              const StatusBanner(
-                key: Key('static_status_banner'),
-                tone: StatusBannerTone.warning,
-                icon: Icons.lock_outline,
-                announcement: 'Aviso estático',
-                child: Text('Aviso estático'),
-              ),
+        await tester.pumpWidget(
+          _wrap(
+            const StatusBanner(
+              key: Key('static_status_banner'),
+              tone: StatusBannerTone.warning,
+              icon: Icons.lock_outline,
+              announcement: 'Aviso estático',
+              child: Text('Aviso estático'),
             ),
-          );
-          await tester.pump();
+          ),
+        );
+        await tester.pump();
 
-          expect(find.byType(AccessibleStatusRegion), findsNothing);
-          final data = tester
-              .getSemantics(find.byKey(const Key('static_status_banner')))
-              .getSemanticsData();
-          expect(data.flagsCollection.isLiveRegion, isFalse);
-          expect(announcements, isEmpty);
-        } finally {
-          handle.dispose();
-        }
-      },
-    );
+        expect(find.byType(AccessibleStatusRegion), findsNothing);
+        final data = tester
+            .getSemantics(find.byKey(const Key('static_status_banner')))
+            .getSemanticsData();
+        expect(data.flagsCollection.isLiveRegion, isFalse);
+        expect(announcements, isEmpty);
+      } finally {
+        handle.dispose();
+      }
+    });
 
     testWidgets(
       'static ActionPicker read-only notice emits zero unsolicited live announcements',
@@ -470,8 +468,9 @@ void main() {
           GetIt.I.registerSingleton<SignalRService>(signalR);
 
           when(() => client.integrations).thenReturn(integrations);
-          when(() => integrations.getAccountIntegration('homeassistant'))
-              .thenAnswer(
+          when(
+            () => integrations.getAccountIntegration('homeassistant'),
+          ).thenAnswer(
             (_) async => const AccountIntegrationStatus(
               configured: true,
               connected: false,
@@ -567,11 +566,17 @@ void main() {
           controller.commandError.value = 'Falha ao ajustar volume.';
           await tester.pump();
 
-          final errorFinder = find.byKey(const Key('audio_command_error_banner'));
+          final errorFinder = find.byKey(
+            const Key('audio_command_error_banner'),
+          );
           expect(errorFinder, findsOneWidget);
           expect(tester.widget(errorFinder), isA<StatusBanner>());
           expect(
-            tester.getSemantics(errorFinder).getSemanticsData().flagsCollection.isLiveRegion,
+            tester
+                .getSemantics(errorFinder)
+                .getSemanticsData()
+                .flagsCollection
+                .isLiveRegion,
             isTrue,
           );
           expect(focusNode.hasFocus, isTrue);
@@ -595,15 +600,20 @@ void main() {
           final callFinder = find.byKey(const Key('active_call_audio_banner'));
           expect(callFinder, findsOneWidget);
           expect(
-            tester.getSemantics(callFinder).getSemanticsData().flagsCollection.isLiveRegion,
+            tester
+                .getSemantics(callFinder)
+                .getSemanticsData()
+                .flagsCollection
+                .isLiveRegion,
             isTrue,
           );
           expect(focusNode.hasFocus, isTrue);
           expect(
             announcements.any(
               (a) =>
-                  (a['message'] as String)
-                      .contains('Áudio do PC pausado pela ligação') &&
+                  (a['message'] as String).contains(
+                    'Áudio do PC pausado pela ligação',
+                  ) &&
                   a['assertiveness'] == null,
             ),
             isTrue,
@@ -711,8 +721,9 @@ void main() {
           await tester.tap(find.byKey(const Key('btn_check_system_stability')));
           await tester.pumpAndSettle();
 
-          final errorFinder =
-              find.byKey(const Key('security_center_error_banner'));
+          final errorFinder = find.byKey(
+            const Key('security_center_error_banner'),
+          );
           expect(errorFinder, findsOneWidget);
           expect(tester.widget(errorFinder), isA<StatusBanner>());
           expect(
@@ -739,8 +750,9 @@ void main() {
           await tester.tap(find.byKey(const Key('btn_retry_system_stability')));
           await tester.pumpAndSettle();
 
-          final resultsFinder =
-              find.byKey(const Key('security_center_results_banner'));
+          final resultsFinder = find.byKey(
+            const Key('security_center_results_banner'),
+          );
           expect(resultsFinder, findsOneWidget);
           expect(
             tester
@@ -792,9 +804,12 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final permFinder = find.byKey(const Key('call_audio_permission_card'));
-          final pcUpdateFinder =
-              find.byKey(const Key('call_audio_pc_update_card'));
+          final permFinder = find.byKey(
+            const Key('call_audio_permission_card'),
+          );
+          final pcUpdateFinder = find.byKey(
+            const Key('call_audio_pc_update_card'),
+          );
           expect(permFinder, findsOneWidget);
           expect(pcUpdateFinder, findsOneWidget);
 
@@ -819,15 +834,17 @@ void main() {
           // while conditional PC update card announces on mount.
           expect(
             announcements.where(
-              (a) => (a['message'] as String)
-                  .contains('Permissão de estado do telefone'),
+              (a) => (a['message'] as String).contains(
+                'Permissão de estado do telefone',
+              ),
             ),
             isEmpty,
           );
           expect(
             announcements.any(
-              (a) => (a['message'] as String)
-                  .contains('Atualização do Command no PC necessária'),
+              (a) => (a['message'] as String).contains(
+                'Atualização do Command no PC necessária',
+              ),
             ),
             isTrue,
           );
@@ -841,8 +858,9 @@ void main() {
           expect(
             announcements.any(
               (a) =>
-                  (a['message'] as String)
-                      .contains('Permissão de estado do telefone concedida') &&
+                  (a['message'] as String).contains(
+                    'Permissão de estado do telefone concedida',
+                  ) &&
                   a['assertiveness'] == null,
             ),
             isTrue,
@@ -852,8 +870,9 @@ void main() {
           final headingText = tr('Quando pausar o áudio');
           final headingFinder = find.text(headingText);
           expect(headingFinder, findsOneWidget);
-          final headingData =
-              tester.getSemantics(headingFinder).getSemanticsData();
+          final headingData = tester
+              .getSemantics(headingFinder)
+              .getSemanticsData();
           expect(headingData.flagsCollection.isHeader, isTrue);
           expect(headingData.headingLevel, 2);
           expect(headingData.label, headingText);
@@ -932,8 +951,9 @@ void main() {
           expect(
             announcements.any(
               (a) =>
-                  (a['message'] as String)
-                      .contains('OBS Studio não está conectado') &&
+                  (a['message'] as String).contains(
+                    'OBS Studio não está conectado',
+                  ) &&
                   a['assertiveness'] == null,
             ),
             isTrue,

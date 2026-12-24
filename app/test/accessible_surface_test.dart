@@ -467,10 +467,12 @@ void main() {
         );
         final neonFocus = Focus.of(
           tester.element(
-            find.descendant(
-              of: neonSurface,
-              matching: find.byType(GestureDetector),
-            ).first,
+            find
+                .descendant(
+                  of: neonSurface,
+                  matching: find.byType(GestureDetector),
+                )
+                .first,
           ),
         );
         neonFocus.requestFocus();
@@ -494,7 +496,8 @@ void main() {
           expect(
             find.bySemanticsLabel(name),
             findsWidgets,
-            reason: 'Missing semantic label "$name" for accent color ${choice.color}',
+            reason:
+                'Missing semantic label "$name" for accent color ${choice.color}',
           );
         }
 
@@ -502,14 +505,19 @@ void main() {
         final azulFinder = find.bySemanticsLabel('Azul');
         final azulSemanticsBefore = tester.getSemantics(azulFinder);
         expect(azulSemanticsBefore.flagsCollection.isButton, isTrue);
-        expect(azulSemanticsBefore.flagsCollection.isSelected, Tristate.isFalse);
+        expect(
+          azulSemanticsBefore.flagsCollection.isSelected,
+          Tristate.isFalse,
+        );
 
         final azulFocus = Focus.of(
           tester.element(
-            find.descendant(
-              of: azulFinder,
-              matching: find.byType(GestureDetector),
-            ).first,
+            find
+                .descendant(
+                  of: azulFinder,
+                  matching: find.byType(GestureDetector),
+                )
+                .first,
           ),
         );
         azulFocus.requestFocus();
@@ -556,18 +564,17 @@ void main() {
         final semBefore = tester.getSemantics(pillFinder);
         expect(semBefore.flagsCollection.isButton, isTrue);
         expect(semBefore.flagsCollection.isToggled, Tristate.isFalse);
-        expect(
-          semBefore.label,
-          'Modo: Trackpad. Alternar para Toque Direto',
-        );
+        expect(semBefore.label, 'Modo: Trackpad. Alternar para Toque Direto');
 
         // Focus mode-pill-toggle and press Space to toggle to Direct Touch.
         final pillFocus = Focus.of(
           tester.element(
-            find.descendant(
-              of: pillFinder,
-              matching: find.byType(GestureDetector),
-            ).first,
+            find
+                .descendant(
+                  of: pillFinder,
+                  matching: find.byType(GestureDetector),
+                )
+                .first,
           ),
         );
         pillFocus.requestFocus();
@@ -578,10 +585,7 @@ void main() {
 
         final semAfter = tester.getSemantics(pillFinder);
         expect(semAfter.flagsCollection.isToggled, Tristate.isTrue);
-        expect(
-          semAfter.label,
-          'Modo: Toque Direto. Alternar para Trackpad',
-        );
+        expect(semAfter.label, 'Modo: Toque Direto. Alternar para Trackpad');
 
         // Press Enter to toggle back to Trackpad.
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);

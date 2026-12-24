@@ -13,7 +13,9 @@ const _tinyPngRaw =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const _tinyPngDataUri = 'data:image/png;base64,$_tinyPngRaw';
 final _tinySvgRaw = base64Encode(
-  utf8.encode('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>'),
+  utf8.encode(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>',
+  ),
 );
 
 void main() {
@@ -36,32 +38,38 @@ void main() {
       expect(cache.totalBytes, first!.lengthInBytes);
     });
 
-    test('strips data URI prefix and shares cached Uint8List with raw base64', () {
-      final cache = Base64ImageCache();
+    test(
+      'strips data URI prefix and shares cached Uint8List with raw base64',
+      () {
+        final cache = Base64ImageCache();
 
-      final fromDataUri = cache.decodeBytes(_tinyPngDataUri);
-      final fromRaw = cache.decodeBytes(_tinyPngRaw);
+        final fromDataUri = cache.decodeBytes(_tinyPngDataUri);
+        final fromRaw = cache.decodeBytes(_tinyPngRaw);
 
-      expect(fromDataUri, isNotNull);
-      expect(identical(fromDataUri, fromRaw), isTrue);
-      expect(cache.decodeCount, 1);
-      expect(cache.hitCount, 1);
-      expect(cache.length, 1);
-    });
+        expect(fromDataUri, isNotNull);
+        expect(identical(fromDataUri, fromRaw), isTrue);
+        expect(cache.decodeCount, 1);
+        expect(cache.hitCount, 1);
+        expect(cache.length, 1);
+      },
+    );
 
-    test('returns null for null, empty, and invalid inputs without polluting cache', () {
-      final cache = Base64ImageCache();
+    test(
+      'returns null for null, empty, and invalid inputs without polluting cache',
+      () {
+        final cache = Base64ImageCache();
 
-      expect(cache.decodeBytes(null), isNull);
-      expect(cache.decodeBytes(''), isNull);
-      expect(cache.decodeBytes('data:image/png;base64,'), isNull);
-      expect(cache.decodeBytes('data:image/png;base64_no_comma'), isNull);
-      expect(cache.decodeBytes('%%%not-valid-base64%%%'), isNull);
+        expect(cache.decodeBytes(null), isNull);
+        expect(cache.decodeBytes(''), isNull);
+        expect(cache.decodeBytes('data:image/png;base64,'), isNull);
+        expect(cache.decodeBytes('data:image/png;base64_no_comma'), isNull);
+        expect(cache.decodeBytes('%%%not-valid-base64%%%'), isNull);
 
-      expect(cache.length, 0);
-      expect(cache.totalBytes, 0);
-      expect(cache.hitCount, 0);
-    });
+        expect(cache.length, 0);
+        expect(cache.totalBytes, 0);
+        expect(cache.hitCount, 0);
+      },
+    );
 
     test('evicts least-recently-used entry when maxEntries is exceeded', () {
       final cache = Base64ImageCache(maxEntries: 2, maxBytes: 1024);
@@ -103,203 +111,218 @@ void main() {
       expect(identical(bytesA2, bytesA1), isFalse);
     });
 
-    test('decodes oversized payload without caching or evicting existing entries', () {
-      final cache = Base64ImageCache(maxEntries: 10, maxBytes: 8);
-      final small = base64Encode(Uint8List.fromList([1, 2, 3, 4]));
-      final huge = base64Encode(Uint8List(32));
+    test(
+      'decodes oversized payload without caching or evicting existing entries',
+      () {
+        final cache = Base64ImageCache(maxEntries: 10, maxBytes: 8);
+        final small = base64Encode(Uint8List.fromList([1, 2, 3, 4]));
+        final huge = base64Encode(Uint8List(32));
 
-      final smallBytes = cache.decodeBytes(small)!;
-      final hugeBytes = cache.decodeBytes(huge)!;
+        final smallBytes = cache.decodeBytes(small)!;
+        final hugeBytes = cache.decodeBytes(huge)!;
 
-      expect(hugeBytes.lengthInBytes, 32);
-      expect(cache.length, 1);
-      expect(cache.totalBytes, 4);
-      expect(identical(cache.decodeBytes(small), smallBytes), isTrue);
-    });
+        expect(hugeBytes.lengthInBytes, 32);
+        expect(cache.length, 1);
+        expect(cache.totalBytes, 4);
+        expect(identical(cache.decodeBytes(small), smallBytes), isTrue);
+      },
+    );
   });
 
   group('Widget cache reuse and fallbacks', () {
-    testWidgets('InstalledAppIcon reuses identical MemoryImage bytes across rebuilds', (
-      tester,
-    ) async {
-      final tick = ValueNotifier<int>(0);
-      addTearDown(tick.dispose);
+    testWidgets(
+      'InstalledAppIcon reuses identical MemoryImage bytes across rebuilds',
+      (tester) async {
+        final tick = ValueNotifier<int>(0);
+        addTearDown(tick.dispose);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ValueListenableBuilder<int>(
-            valueListenable: tick,
-            builder: (_, __, ___) => const InstalledAppIcon(iconBase64: _tinyPngDataUri),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ValueListenableBuilder<int>(
+              valueListenable: tick,
+              builder: (_, __, ___) =>
+                  const InstalledAppIcon(iconBase64: _tinyPngDataUri),
+            ),
           ),
-        ),
-      );
+        );
 
-      final image1 = tester.widget<Image>(find.byType(Image)).image as MemoryImage;
-      expect(Base64ImageCache.instance.decodeCount, 1);
+        final image1 =
+            tester.widget<Image>(find.byType(Image)).image as MemoryImage;
+        expect(Base64ImageCache.instance.decodeCount, 1);
 
-      tick.value = 1;
-      await tester.pump();
+        tick.value = 1;
+        await tester.pump();
 
-      final image2 = tester.widget<Image>(find.byType(Image)).image as MemoryImage;
-      expect(identical(image1.bytes, image2.bytes), isTrue);
-      expect(image1 == image2, isTrue);
-      expect(Base64ImageCache.instance.decodeCount, 1);
-    });
+        final image2 =
+            tester.widget<Image>(find.byType(Image)).image as MemoryImage;
+        expect(identical(image1.bytes, image2.bytes), isTrue);
+        expect(image1 == image2, isTrue);
+        expect(Base64ImageCache.instance.decodeCount, 1);
+      },
+    );
 
-    testWidgets('ButtonLook.base64Icon and ButtonLook.cover reuse cached bytes and handle fallbacks', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Column(
-            children: [
-              ButtonLook.base64Icon(_tinyPngRaw),
-              ButtonLook.base64Icon(_tinySvgRaw),
-              ButtonLook.base64Icon('!!!invalid!!!'),
-              SizedBox(
-                width: 100,
-                height: 100,
-                child: Column(children: [ButtonLook.cover(_tinyPngDataUri)]),
-              ),
-              SizedBox(
-                width: 100,
-                height: 100,
-                child: Column(
-                  children: [ButtonLook.cover('!!!invalid!!!', fallback: Icons.album)],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-
-      final images = tester.widgetList<Image>(find.byType(Image)).toList();
-      expect(images, hasLength(2));
-      final iconImg = images[0].image as MemoryImage;
-      final coverImg = images[1].image as MemoryImage;
-      expect(identical(iconImg.bytes, coverImg.bytes), isTrue);
-      expect(find.byType(SvgPicture), findsOneWidget);
-      expect(find.byIcon(Icons.broken_image), findsOneWidget);
-      expect(find.byIcon(Icons.album), findsOneWidget);
-    });
-
-    testWidgets('ImagePreview and MediaControlWidget reuse cached bytes and render fallbacks', (
-      tester,
-    ) async {
-      final session = MediaSession(
-        title: 'Track',
-        artist: 'Artist',
-        thumbnailBase64: _tinyPngDataUri,
-        playbackStatus: 'Playing',
-        canPlayPause: true,
-        canGoNext: true,
-        canGoPrevious: true,
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Column(
+    testWidgets(
+      'ButtonLook.base64Icon and ButtonLook.cover reuse cached bytes and handle fallbacks',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Column(
               children: [
-                ImagePreview(base64: _tinyPngRaw, onRemove: () {}),
-                ImagePreview(base64: '!!!invalid!!!', onRemove: () {}),
-                MediaControlWidget(session: session, onCommand: (_) {}),
+                ButtonLook.base64Icon(_tinyPngRaw),
+                ButtonLook.base64Icon(_tinySvgRaw),
+                ButtonLook.base64Icon('!!!invalid!!!'),
+                SizedBox(
+                  width: 100,
+                  height: 100,
+                  child: Column(children: [ButtonLook.cover(_tinyPngDataUri)]),
+                ),
+                SizedBox(
+                  width: 100,
+                  height: 100,
+                  child: Column(
+                    children: [
+                      ButtonLook.cover('!!!invalid!!!', fallback: Icons.album),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
-        ),
-      );
+        );
 
-      final images = tester.widgetList<Image>(find.byType(Image)).toList();
-      expect(images, hasLength(2));
-      final previewImg = images[0].image as MemoryImage;
-      final albumImg = images[1].image as MemoryImage;
-      expect(identical(previewImg.bytes, albumImg.bytes), isTrue);
-      expect(find.byIcon(Icons.error), findsOneWidget);
-      expect(Base64ImageCache.instance.length, 1);
-      expect(Base64ImageCache.instance.hitCount, 1);
-    });
-  });
+        final images = tester.widgetList<Image>(find.byType(Image)).toList();
+        expect(images, hasLength(2));
+        final iconImg = images[0].image as MemoryImage;
+        final coverImg = images[1].image as MemoryImage;
+        expect(identical(iconImg.bytes, coverImg.bytes), isTrue);
+        expect(find.byType(SvgPicture), findsOneWidget);
+        expect(find.byIcon(Icons.broken_image), findsOneWidget);
+        expect(find.byIcon(Icons.album), findsOneWidget);
+      },
+    );
 
-  group('Rebuild benchmark and regression guard', () {
-    testWidgets('rebuilding icon list does not repeat base64Decode and beats uncached decoding', (
-      tester,
-    ) async {
-      const iconCount = 24;
-      const rebuilds = 20;
+    testWidgets(
+      'ImagePreview and MediaControlWidget reuse cached bytes and render fallbacks',
+      (tester) async {
+        final session = MediaSession(
+          title: 'Track',
+          artist: 'Artist',
+          thumbnailBase64: _tinyPngDataUri,
+          playbackStatus: 'Playing',
+          canPlayPause: true,
+          canGoNext: true,
+          canGoPrevious: true,
+        );
 
-      // Build realistic ~8 KiB base64 payloads per icon.
-      final payloads = List<String>.generate(iconCount, (i) {
-        final raw = Uint8List(6 * 1024);
-        for (var j = 0; j < raw.length; j++) {
-          raw[j] = (i * 31 + j) & 0xFF;
-        }
-        return 'data:image/png;base64,${base64Encode(raw)}';
-      });
-
-      final tick = ValueNotifier<int>(0);
-      addTearDown(tick.dispose);
-
-      // Baseline: measure raw uncached base64Decode cost for the same rebuild count.
-      final uncachedWatch = Stopwatch()..start();
-      var uncachedBytesSum = 0;
-      for (var r = 0; r < rebuilds; r++) {
-        for (final p in payloads) {
-          final clean = p.substring(p.indexOf(',') + 1);
-          uncachedBytesSum += base64Decode(clean).lengthInBytes;
-        }
-      }
-      uncachedWatch.stop();
-      expect(uncachedBytesSum, greaterThan(0));
-
-      // Cached: pump widget list once, then trigger rebuilds.
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ValueListenableBuilder<int>(
-              valueListenable: tick,
-              builder: (_, __, ___) => ListView(
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Column(
                 children: [
-                  for (final p in payloads) InstalledAppIcon(iconBase64: p),
+                  ImagePreview(base64: _tinyPngRaw, onRemove: () {}),
+                  ImagePreview(base64: '!!!invalid!!!', onRemove: () {}),
+                  MediaControlWidget(session: session, onCommand: (_) {}),
                 ],
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      final initialDecodes = Base64ImageCache.instance.decodeCount;
-      expect(initialDecodes, lessThanOrEqualTo(iconCount));
-      expect(initialDecodes, greaterThan(0));
+        final images = tester.widgetList<Image>(find.byType(Image)).toList();
+        expect(images, hasLength(2));
+        final previewImg = images[0].image as MemoryImage;
+        final albumImg = images[1].image as MemoryImage;
+        expect(identical(previewImg.bytes, albumImg.bytes), isTrue);
+        expect(find.byIcon(Icons.error), findsOneWidget);
+        expect(Base64ImageCache.instance.length, 1);
+        expect(Base64ImageCache.instance.hitCount, 1);
+      },
+    );
+  });
 
-      final cachedWatch = Stopwatch()..start();
-      for (var r = 1; r <= rebuilds; r++) {
-        tick.value = r;
-        await tester.pump();
-      }
-      cachedWatch.stop();
+  group('Rebuild benchmark and regression guard', () {
+    testWidgets(
+      'rebuilding icon list does not repeat base64Decode and beats uncached decoding',
+      (tester) async {
+        const iconCount = 24;
+        const rebuilds = 20;
 
-      // Regression guard: rebuilds must not trigger any additional base64Decode calls.
-      expect(Base64ImageCache.instance.decodeCount, initialDecodes);
-      expect(Base64ImageCache.instance.hitCount, greaterThanOrEqualTo(initialDecodes * rebuilds));
+        // Build realistic ~8 KiB base64 payloads per icon.
+        final payloads = List<String>.generate(iconCount, (i) {
+          final raw = Uint8List(6 * 1024);
+          for (var j = 0; j < raw.length; j++) {
+            raw[j] = (i * 31 + j) & 0xFF;
+          }
+          return 'data:image/png;base64,${base64Encode(raw)}';
+        });
 
-      // Also verify cached decode lookup throughput vs uncached base64Decode directly.
-      final cachedLookupWatch = Stopwatch()..start();
-      for (var r = 0; r < rebuilds; r++) {
-        for (final p in payloads) {
-          expect(Base64ImageCache.decode(p), isNotNull);
+        final tick = ValueNotifier<int>(0);
+        addTearDown(tick.dispose);
+
+        // Baseline: measure raw uncached base64Decode cost for the same rebuild count.
+        final uncachedWatch = Stopwatch()..start();
+        var uncachedBytesSum = 0;
+        for (var r = 0; r < rebuilds; r++) {
+          for (final p in payloads) {
+            final clean = p.substring(p.indexOf(',') + 1);
+            uncachedBytesSum += base64Decode(clean).lengthInBytes;
+          }
         }
-      }
-      cachedLookupWatch.stop();
+        uncachedWatch.stop();
+        expect(uncachedBytesSum, greaterThan(0));
 
-      expect(Base64ImageCache.instance.decodeCount, iconCount);
-      expect(
-        cachedLookupWatch.elapsedMicroseconds,
-        lessThan(uncachedWatch.elapsedMicroseconds),
-        reason:
-            'Cached lookup (${cachedLookupWatch.elapsedMicroseconds}us) should be '
-            'faster than uncached base64Decode (${uncachedWatch.elapsedMicroseconds}us)',
-      );
-    });
+        // Cached: pump widget list once, then trigger rebuilds.
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ValueListenableBuilder<int>(
+                valueListenable: tick,
+                builder: (_, __, ___) => ListView(
+                  children: [
+                    for (final p in payloads) InstalledAppIcon(iconBase64: p),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final initialDecodes = Base64ImageCache.instance.decodeCount;
+        expect(initialDecodes, lessThanOrEqualTo(iconCount));
+        expect(initialDecodes, greaterThan(0));
+
+        final cachedWatch = Stopwatch()..start();
+        for (var r = 1; r <= rebuilds; r++) {
+          tick.value = r;
+          await tester.pump();
+        }
+        cachedWatch.stop();
+
+        // Regression guard: rebuilds must not trigger any additional base64Decode calls.
+        expect(Base64ImageCache.instance.decodeCount, initialDecodes);
+        expect(
+          Base64ImageCache.instance.hitCount,
+          greaterThanOrEqualTo(initialDecodes * rebuilds),
+        );
+
+        // Also verify cached decode lookup throughput vs uncached base64Decode directly.
+        final cachedLookupWatch = Stopwatch()..start();
+        for (var r = 0; r < rebuilds; r++) {
+          for (final p in payloads) {
+            expect(Base64ImageCache.decode(p), isNotNull);
+          }
+        }
+        cachedLookupWatch.stop();
+
+        expect(Base64ImageCache.instance.decodeCount, iconCount);
+        expect(
+          cachedLookupWatch.elapsedMicroseconds,
+          lessThan(uncachedWatch.elapsedMicroseconds),
+          reason:
+              'Cached lookup (${cachedLookupWatch.elapsedMicroseconds}us) should be '
+              'faster than uncached base64Decode (${uncachedWatch.elapsedMicroseconds}us)',
+        );
+      },
+    );
   });
 }

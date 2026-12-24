@@ -88,7 +88,8 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
     }
   }
 
-  String _deviceLabel(MixerEntity e) => e.device.title?.trim().isNotEmpty == true
+  String _deviceLabel(MixerEntity e) =>
+      e.device.title?.trim().isNotEmpty == true
       ? e.device.title!.trim()
       : (e.id ?? tr('Dispositivo'));
 
@@ -108,9 +109,14 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
             border: const OutlineInputBorder(),
           ),
           items: [
-            DropdownMenuItem(value: 'app', child: Text(tr('Aplicativo (processo)'))),
             DropdownMenuItem(
-                value: 'device', child: Text(tr('Dispositivo do Windows'))),
+              value: 'app',
+              child: Text(tr('Aplicativo (processo)')),
+            ),
+            DropdownMenuItem(
+              value: 'device',
+              child: Text(tr('Dispositivo do Windows')),
+            ),
           ],
           onChanged: (val) {
             _update(() {
@@ -132,9 +138,13 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
             ),
             items: [
               DropdownMenuItem(
-                  value: 'output', child: Text(tr('Saída (alto-falante/fone)'))),
+                value: 'output',
+                child: Text(tr('Saída (alto-falante/fone)')),
+              ),
               DropdownMenuItem(
-                  value: 'input', child: Text(tr('Entrada (microfone)'))),
+                value: 'input',
+                child: Text(tr('Entrada (microfone)')),
+              ),
             ],
             onChanged: (val) => _update(() {
               _deviceKind = val ?? 'output';
@@ -151,17 +161,23 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
               border: const OutlineInputBorder(),
               helperText: _deviceId == 'default'
                   ? tr('Acompanha a troca de fone/monitor')
-                  : tr('Id fixo: se você trocar de dispositivo, o botão para de valer'),
+                  : tr(
+                      'Id fixo: se você trocar de dispositivo, o botão para de valer',
+                    ),
             ),
             // Um id salvo que não está na lista (dispositivo desconectado) continua
             // selecionável, senão salvar de novo trocaria a configuração sem avisar.
             items: [
               DropdownMenuItem(
-                  value: 'default', child: Text(tr('Padrão do Windows'))),
-              ...devices.map((d) => DropdownMenuItem(
-                    value: d.id,
-                    child: Text(_deviceLabel(d), overflow: TextOverflow.ellipsis),
-                  )),
+                value: 'default',
+                child: Text(tr('Padrão do Windows')),
+              ),
+              ...devices.map(
+                (d) => DropdownMenuItem(
+                  value: d.id,
+                  child: Text(_deviceLabel(d), overflow: TextOverflow.ellipsis),
+                ),
+              ),
               if (!knownIds.contains(_deviceId))
                 DropdownMenuItem(
                   value: _deviceId,
@@ -186,15 +202,24 @@ class _MixerActionEditorState extends State<MixerActionEditor> {
           ),
           items: [
             DropdownMenuItem(
-                value: 'toggleMute', child: Text(tr('Alternar mudo'))),
+              value: 'toggleMute',
+              child: Text(tr('Alternar mudo')),
+            ),
             DropdownMenuItem(value: 'mute', child: Text(tr('Mutar'))),
             DropdownMenuItem(value: 'unmute', child: Text(tr('Desmutar'))),
             if (isDevice) ...[
-              const DropdownMenuItem(value: 'volumeUp', child: Text('Volume +')),
               const DropdownMenuItem(
-                  value: 'volumeDown', child: Text('Volume −')),
+                value: 'volumeUp',
+                child: Text('Volume +'),
+              ),
+              const DropdownMenuItem(
+                value: 'volumeDown',
+                child: Text('Volume −'),
+              ),
               DropdownMenuItem(
-                  value: 'setVolume', child: Text(tr('Definir volume'))),
+                value: 'setVolume',
+                child: Text(tr('Definir volume')),
+              ),
             ],
           ],
           onChanged: (val) => _update(() => _operation = val ?? 'toggleMute'),

@@ -11,19 +11,26 @@ void main() {
   };
 
   final hexColorPattern = RegExp(r'\bColor\s*\(\s*0x[0-9a-fA-F]+');
-  final materialColorPattern = RegExp(r'\bColors\.(?!transparent\b)[a-zA-Z0-9_]+');
+  final materialColorPattern = RegExp(
+    r'\bColors\.(?!transparent\b)[a-zA-Z0-9_]+',
+  );
 
   test('no hardcoded UI color literals outside theme layer and color pickers', () {
     final libDir = Directory('lib');
-    expect(libDir.existsSync(), isTrue, reason: 'Expected test to run from app/');
+    expect(
+      libDir.existsSync(),
+      isTrue,
+      reason: 'Expected test to run from app/',
+    );
 
     final violations = <String>[];
-    final files = libDir
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((file) => file.path.endsWith('.dart'))
-        .toList()
-      ..sort((a, b) => a.path.compareTo(b.path));
+    final files =
+        libDir
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((file) => file.path.endsWith('.dart'))
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
 
     for (final file in files) {
       final normalized = file.path.replaceAll('\\', '/');

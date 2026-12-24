@@ -87,10 +87,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
               CircleAvatar(
                 backgroundColor: colors.scrim,
                 child: AccessibleIconButton(
-                  icon: Icon(
-                    Icons.arrow_back,
-                    color: colors.onScrim,
-                  ),
+                  icon: Icon(Icons.arrow_back, color: colors.onScrim),
                   tooltip: tr('Voltar'),
                   onPressed: onBack,
                 ),
@@ -133,9 +130,7 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: colors.scrim,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: colors.success,
-                          ),
+                          border: Border.all(color: colors.success),
                         ),
                         child: ValueListenableBuilder<int>(
                           valueListenable: controller.fpsListenable,
@@ -163,8 +158,9 @@ class DesktopFullScreenTopBar extends StatelessWidget {
                       toggled: showKeyboardPanel,
                       icon: Icon(
                         Icons.keyboard,
-                        color:
-                            showKeyboardPanel ? primary : colors.onScrimMuted,
+                        color: showKeyboardPanel
+                            ? primary
+                            : colors.onScrimMuted,
                         size: 20,
                       ),
                       tooltip: tr('Alternar Teclado'),
@@ -333,27 +329,17 @@ class DesktopFullScreenStatusBanner extends StatelessWidget {
       right: 16,
       child: AccessibleStatusRegion(
         announcement: message,
-        assertiveness:
-            isError ? Assertiveness.assertive : Assertiveness.polite,
+        assertiveness: isError ? Assertiveness.assertive : Assertiveness.polite,
         child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 8,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: bannerColor.withValues(alpha: 0.2),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: bannerColor.withValues(alpha: 0.5),
-            ),
+            border: Border.all(color: bannerColor.withValues(alpha: 0.5)),
           ),
           child: Row(
             children: [
-              Icon(
-                Icons.lock_outline,
-                size: 18,
-                color: bannerColor,
-              ),
+              Icon(Icons.lock_outline, size: 18, color: bannerColor),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -405,10 +391,7 @@ class DesktopFullScreenModeHint extends StatelessWidget {
           }
           return Center(
             child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 8,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
                 color: colors.scrim,
                 borderRadius: BorderRadius.circular(20),
@@ -431,14 +414,9 @@ class DesktopFullScreenModeHint extends StatelessWidget {
                           ? tr(
                               'Arraste: Mover cursor | 2 dedos: Rolar/Zoom | Toque: Clique',
                             )
-                          : tr(
-                              'Toque: Clique esquerdo | Toque longo: Direito',
-                            ),
+                          : tr('Toque: Clique esquerdo | Toque longo: Direito'),
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.onScrim,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: colors.onScrim, fontSize: 12),
                     ),
                   ),
                 ],
@@ -452,10 +430,7 @@ class DesktopFullScreenModeHint extends StatelessWidget {
 }
 
 class DesktopFullScreenTapRipple extends StatelessWidget {
-  const DesktopFullScreenTapRipple({
-    super.key,
-    required this.position,
-  });
+  const DesktopFullScreenTapRipple({super.key, required this.position});
 
   final Offset position;
 
@@ -472,10 +447,7 @@ class DesktopFullScreenTapRipple extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: primary.withValues(alpha: 0.4),
-            border: Border.all(
-              color: primary,
-              width: 2,
-            ),
+            border: Border.all(color: primary, width: 2),
             boxShadow: [
               BoxShadow(
                 color: primary.withValues(alpha: 0.6),
@@ -505,8 +477,8 @@ class DesktopFullScreenKeyboardDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cmd = CommandTheme.of(context);
-    final sideKeyboard = outerConstraints.maxWidth >= 600 ||
-        outerConstraints.maxHeight < 300;
+    final sideKeyboard =
+        outerConstraints.maxWidth >= 600 || outerConstraints.maxHeight < 300;
 
     if (sideKeyboard) {
       return Row(
@@ -519,9 +491,7 @@ class DesktopFullScreenKeyboardDock extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: cmd.surface,
-                border: Border(
-                  left: BorderSide(color: cmd.border),
-                ),
+                border: Border(left: BorderSide(color: cmd.border)),
               ),
               child: SingleChildScrollView(
                 child: TrackpadKeyboardPanel(
@@ -544,9 +514,7 @@ class DesktopFullScreenKeyboardDock extends StatelessWidget {
             maxHeight: outerConstraints.maxHeight * 0.45,
           ),
           child: SingleChildScrollView(
-            child: TrackpadKeyboardPanel(
-              controller: keyboardController,
-            ),
+            child: TrackpadKeyboardPanel(controller: keyboardController),
           ),
         ),
       ],

@@ -144,46 +144,47 @@ void main() {
     );
   });
 
-  test('ActionPicker treats installed catalog_app as privileged on remote devices', () {
-    expect(
-      ActionPicker.isPrivileged(
-        DeckAction(
-          type: 'catalog_app',
-          parameters: {'appId': 'installed:abc123'},
-        ),
-      ),
-      isTrue,
-    );
-    expect(
-      ActionPicker.isPrivileged(
-        DeckAction(
-          type: 'catalog_app',
-          parameters: {'appId': 'obsidian'},
-        ),
-      ),
-      isFalse,
-    );
-  });
-
-  testWidgets('InstalledAppIcon renders native image and falls back to default icon', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: Row(
-            children: [
-              InstalledAppIcon(iconBase64: _tinyPngBase64),
-              InstalledAppIcon(iconBase64: null),
-              InstalledAppIcon(iconBase64: 'not-valid-base64!!!'),
-            ],
+  test(
+    'ActionPicker treats installed catalog_app as privileged on remote devices',
+    () {
+      expect(
+        ActionPicker.isPrivileged(
+          DeckAction(
+            type: 'catalog_app',
+            parameters: {'appId': 'installed:abc123'},
           ),
         ),
-      ),
-    );
-    expect(find.byType(Image), findsOneWidget);
-    expect(find.byIcon(Icons.apps), findsNWidgets(2));
-  });
+        isTrue,
+      );
+      expect(
+        ActionPicker.isPrivileged(
+          DeckAction(type: 'catalog_app', parameters: {'appId': 'obsidian'}),
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets(
+    'InstalledAppIcon renders native image and falls back to default icon',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Row(
+              children: [
+                InstalledAppIcon(iconBase64: _tinyPngBase64),
+                InstalledAppIcon(iconBase64: null),
+                InstalledAppIcon(iconBase64: 'not-valid-base64!!!'),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byIcon(Icons.apps), findsNWidgets(2));
+    },
+  );
 
   testWidgets(
     'typing disables group bias, arrow keys + Enter pick exact/Store entry, and unfavorite + clear recents persist',
@@ -325,7 +326,10 @@ void main() {
       await tester.tap(find.text('Open picker'));
       await tester.pumpAndSettle();
       expect(find.text('Recentes'), findsOneWidget);
-      expect(find.text('Bloco de Notas Store — Microsoft Store'), findsOneWidget);
+      expect(
+        find.text('Bloco de Notas Store — Microsoft Store'),
+        findsOneWidget,
+      );
       await tester.tap(find.byTooltip('Adicionar aos favoritos').first);
       await tester.pumpAndSettle();
       expect(
@@ -526,9 +530,12 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final client = _StatusClient(200, apps: [
-      {'value': 'installed:a', 'label': 'App A — Win32'},
-    ]);
+    final client = _StatusClient(
+      200,
+      apps: [
+        {'value': 'installed:a', 'label': 'App A — Win32'},
+      ],
+    );
     await pumpForm(tester, client);
     await tester.tap(find.text('Selecionar aplicativo'));
     await tester.pumpAndSettle();
@@ -536,7 +543,10 @@ void main() {
     await tester.tap(find.byTooltip('Atualizar aplicativos'));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text(denied)),
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(denied),
+      ),
       findsOneWidget,
     );
     expect(find.text('Nenhum aplicativo encontrado'), findsNothing);
@@ -546,9 +556,12 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final client = _StatusClient(200, apps: [
-      {'value': 'installed:a', 'label': 'App A — Win32'},
-    ]);
+    final client = _StatusClient(
+      200,
+      apps: [
+        {'value': 'installed:a', 'label': 'App A — Win32'},
+      ],
+    );
     await pumpForm(tester, client);
     await tester.tap(find.text('Selecionar aplicativo'));
     await tester.pumpAndSettle();
@@ -626,11 +639,17 @@ void main() {
         expect(find.byTooltip('Clear search'), findsOneWidget);
         expect(find.byTooltip('Close'), findsNothing);
         expect(find.byTooltip('Fechar'), findsNothing);
-        expect(tester.getSemantics(clearButton).label, contains('Clear search'));
+        expect(
+          tester.getSemantics(clearButton).label,
+          contains('Clear search'),
+        );
 
         await tester.tap(clearButton);
         await tester.pumpAndSettle();
-        expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, isEmpty);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller?.text,
+          isEmpty,
+        );
       } finally {
         handle.dispose();
       }

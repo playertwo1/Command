@@ -7,12 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 /// Static accessibility guardrails modeled on `i18n_coverage_test.dart`.
 /// Fast, deterministic, and independent of network or device state.
 void main() {
-  List<File> libDartFiles() => Directory('lib')
-      .listSync(recursive: true)
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.dart'))
-      .toList()
-    ..sort((a, b) => a.path.compareTo(b.path));
+  List<File> libDartFiles() =>
+      Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
 
   /// Extracts every constructor invocation of [widgetName] (optionally with a
   /// named constructor) from [source], skipping static helpers like `styleFrom`.
@@ -58,22 +59,26 @@ void main() {
   }
 
   final hasNonEmptyTooltip = RegExp(r'\btooltip\s*:\s*(?!null\b|""|\x27\x27)');
-  final hasNonEmptyLabelText =
-      RegExp(r'\blabelText\s*:\s*(?!null\b|""|\x27\x27)');
-  final minTargetDimPattern =
-      RegExp(r'\b(minWidth|minHeight)\s*:\s*([0-9]+(?:\.[0-9]+)?)');
+  final hasNonEmptyLabelText = RegExp(
+    r'\blabelText\s*:\s*(?!null\b|""|\x27\x27)',
+  );
+  final minTargetDimPattern = RegExp(
+    r'\b(minWidth|minHeight)\s*:\s*([0-9]+(?:\.[0-9]+)?)',
+  );
   final emptyBoxConstraintsPattern = RegExp(r'^BoxConstraints\s*\(\s*\)$');
   final shrinkWrapPattern = RegExp(r'\bMaterialTapTargetSize\.shrinkWrap\b');
-  final minimumSizeZeroPattern =
-      RegExp(r'\bminimumSize\s*:\s*(?:const\s+)?Size\.zero\b');
+  final minimumSizeZeroPattern = RegExp(
+    r'\bminimumSize\s*:\s*(?:const\s+)?Size\.zero\b',
+  );
   final minimumSizeLiteralPattern = RegExp(
     r'\bminimumSize\s*:\s*(?:const\s+)?Size\s*\(\s*([0-9]+(?:\.[0-9]+)?)\s*,\s*([0-9]+(?:\.[0-9]+)?)\s*,?\s*\)',
   );
   final minimumSizeSquarePattern = RegExp(
     r'\bminimumSize\s*:\s*(?:const\s+)?Size\.square\s*\(\s*([0-9]+(?:\.[0-9]+)?)\s*,?\s*\)',
   );
-  final hasNonEmptySemanticsLabel =
-      RegExp(r'\bsemanticsLabel\s*:\s*(?!null\b|""|\x27\x27)');
+  final hasNonEmptySemanticsLabel = RegExp(
+    r'\bsemanticsLabel\s*:\s*(?!null\b|""|\x27\x27)',
+  );
   final hasStrokeWidth = RegExp(r'\bstrokeWidth\s*:');
   final bareFullBodyLoaderPattern = RegExp(
     r'\bbody\s*:\s*[^,;]*?\bCenter\s*\(\s*child\s*:\s*(?:const\s+)?CircularProgressIndicator\s*\(\s*\)\s*\)',
@@ -150,7 +155,9 @@ void main() {
     final violations = <String>[];
     for (final call in findWidgetCalls(source, 'TextField')) {
       if (!hasNonEmptyLabelText.hasMatch(call.snippet)) {
-        violations.add('$filePath:${call.line} raw TextField missing labelText');
+        violations.add(
+          '$filePath:${call.line} raw TextField missing labelText',
+        );
       }
     }
     return violations;
@@ -265,24 +272,27 @@ void main() {
     expect(violations, isEmpty, reason: violations.join('\n'));
   });
 
-  test('no fontSize literal in lib/ drops below the 12px operational floor', () {
-    final fontSizePattern = RegExp(r'\bfontSize\s*:\s*([0-9]+(?:\.[0-9]+)?)');
-    final violations = <String>[];
-    for (final file in libDartFiles()) {
-      final lines = file.readAsLinesSync();
-      for (var i = 0; i < lines.length; i++) {
-        for (final match in fontSizePattern.allMatches(lines[i])) {
-          final value = double.tryParse(match.group(1)!);
-          if (value != null && value < 12) {
-            violations.add(
-              '${file.path}:${i + 1}: fontSize ${match.group(1)} < 12',
-            );
+  test(
+    'no fontSize literal in lib/ drops below the 12px operational floor',
+    () {
+      final fontSizePattern = RegExp(r'\bfontSize\s*:\s*([0-9]+(?:\.[0-9]+)?)');
+      final violations = <String>[];
+      for (final file in libDartFiles()) {
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          for (final match in fontSizePattern.allMatches(lines[i])) {
+            final value = double.tryParse(match.group(1)!);
+            if (value != null && value < 12) {
+              violations.add(
+                '${file.path}:${i + 1}: fontSize ${match.group(1)} < 12',
+              );
+            }
           }
         }
       }
-    }
-    expect(violations, isEmpty, reason: violations.join('\n'));
-  });
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    },
+  );
 
   test('every AccentChoice in kAccentChoices has an English translation', () {
     final missing = <String>[];
@@ -292,7 +302,11 @@ void main() {
         missing.add(choice.ptName);
       }
     }
-    expect(missing, isEmpty, reason: 'Missing translations: ${missing.join(', ')}');
+    expect(
+      missing,
+      isEmpty,
+      reason: 'Missing translations: ${missing.join(', ')}',
+    );
   });
 
   /// Returns only the characters at parenthesis depth 1 of a constructor
@@ -360,8 +374,10 @@ void main() {
 
     for (final call in findWidgetCalls(source, 'Semantics')) {
       final args = topLevelArgs(call.snippet);
-      final hasAccessibleSurface =
-          findWidgetCalls(call.snippet, 'AccessibleSurface').isNotEmpty;
+      final hasAccessibleSurface = findWidgetCalls(
+        call.snippet,
+        'AccessibleSurface',
+      ).isNotEmpty;
 
       if (hasButtonTrue.hasMatch(args) &&
           findWidgetCalls(call.snippet, 'Listener').isNotEmpty &&
@@ -391,8 +407,10 @@ void main() {
     return violations;
   }
 
-  test('excluded-interactive detector flags violating fixtures and allows valid patterns', () {
-    const excludeSemanticsInkWellFixture = '''
+  test(
+    'excluded-interactive detector flags violating fixtures and allows valid patterns',
+    () {
+      const excludeSemanticsInkWellFixture = '''
 Widget build() {
   return Semantics(
     label: 'Color',
@@ -406,15 +424,15 @@ Widget build() {
   );
 }
 ''';
-    expect(
-      findExcludedInteractiveViolations(
-        excludeSemanticsInkWellFixture,
-        'fixture.dart',
-      ),
-      isNotEmpty,
-    );
+      expect(
+        findExcludedInteractiveViolations(
+          excludeSemanticsInkWellFixture,
+          'fixture.dart',
+        ),
+        isNotEmpty,
+      );
 
-    const semanticsExcludeWithoutOnTapFixture = '''
+      const semanticsExcludeWithoutOnTapFixture = '''
 Widget build() {
   return Semantics(
     button: true,
@@ -430,15 +448,15 @@ Widget build() {
   );
 }
 ''';
-    expect(
-      findExcludedInteractiveViolations(
-        semanticsExcludeWithoutOnTapFixture,
-        'fixture.dart',
-      ),
-      isNotEmpty,
-    );
+      expect(
+        findExcludedInteractiveViolations(
+          semanticsExcludeWithoutOnTapFixture,
+          'fixture.dart',
+        ),
+        isNotEmpty,
+      );
 
-    const excludeSemanticsGestureDetectorFixture = '''
+      const excludeSemanticsGestureDetectorFixture = '''
 Widget build() {
   return ExcludeSemantics(
     child: GestureDetector(
@@ -448,15 +466,15 @@ Widget build() {
   );
 }
 ''';
-    expect(
-      findExcludedInteractiveViolations(
-        excludeSemanticsGestureDetectorFixture,
-        'fixture.dart',
-      ),
-      isNotEmpty,
-    );
+      expect(
+        findExcludedInteractiveViolations(
+          excludeSemanticsGestureDetectorFixture,
+          'fixture.dart',
+        ),
+        isNotEmpty,
+      );
 
-    const validForwardingSemanticsFixture = '''
+      const validForwardingSemanticsFixture = '''
 Widget build() {
   return Semantics(
     button: true,
@@ -470,30 +488,30 @@ Widget build() {
   );
 }
 ''';
-    expect(
-      findExcludedInteractiveViolations(
-        validForwardingSemanticsFixture,
-        'fixture.dart',
-      ),
-      isEmpty,
-    );
+      expect(
+        findExcludedInteractiveViolations(
+          validForwardingSemanticsFixture,
+          'fixture.dart',
+        ),
+        isEmpty,
+      );
 
-    const decorativeExcludeFixture = '''
+      const decorativeExcludeFixture = '''
 Widget build() {
   return const ExcludeSemantics(
     child: Icon(Icons.check),
   );
 }
 ''';
-    expect(
-      findExcludedInteractiveViolations(
-        decorativeExcludeFixture,
-        'fixture.dart',
-      ),
-      isEmpty,
-    );
+      expect(
+        findExcludedInteractiveViolations(
+          decorativeExcludeFixture,
+          'fixture.dart',
+        ),
+        isEmpty,
+      );
 
-    const semanticsButtonListenerFixture = '''
+      const semanticsButtonListenerFixture = '''
 Widget build() {
   return Semantics(
     button: true,
@@ -506,15 +524,15 @@ Widget build() {
   );
 }
 ''';
-    expect(
-      findExcludedInteractiveViolations(
-        semanticsButtonListenerFixture,
-        'fixture.dart',
-      ),
-      isNotEmpty,
-    );
+      expect(
+        findExcludedInteractiveViolations(
+          semanticsButtonListenerFixture,
+          'fixture.dart',
+        ),
+        isNotEmpty,
+      );
 
-    const semanticsUnexcludedInkWellFixture = '''
+      const semanticsUnexcludedInkWellFixture = '''
 Widget build() {
   return Semantics(
     button: true,
@@ -529,15 +547,15 @@ Widget build() {
   );
 }
 ''';
-    expect(
-      findExcludedInteractiveViolations(
-        semanticsUnexcludedInkWellFixture,
-        'fixture.dart',
-      ),
-      isNotEmpty,
-    );
+      expect(
+        findExcludedInteractiveViolations(
+          semanticsUnexcludedInkWellFixture,
+          'fixture.dart',
+        ),
+        isNotEmpty,
+      );
 
-    const semanticsNonButtonListenerFixture = '''
+      const semanticsNonButtonListenerFixture = '''
 Widget build() {
   return Semantics(
     container: true,
@@ -549,14 +567,15 @@ Widget build() {
   );
 }
 ''';
-    expect(
-      findExcludedInteractiveViolations(
-        semanticsNonButtonListenerFixture,
-        'fixture.dart',
-      ),
-      isEmpty,
-    );
-  });
+      expect(
+        findExcludedInteractiveViolations(
+          semanticsNonButtonListenerFixture,
+          'fixture.dart',
+        ),
+        isEmpty,
+      );
+    },
+  );
 
   test(
     'no file in lib/ outside AccessibleSurface wraps InkWell or GestureDetector in ExcludeSemantics or Semantics(excludeSemantics: true) without onTap',
@@ -628,17 +647,14 @@ Widget build() {
     },
   );
 
-  test(
-    'no file in lib/ outside accessible_surface.dart uses raw InkWell',
-    () {
-      final violations = <String>[];
-      for (final file in libDartFiles()) {
-        final source = file.readAsStringSync();
-        violations.addAll(findRawInkWells(source, file.path));
-      }
-      expect(violations, isEmpty, reason: violations.join('\n'));
-    },
-  );
+  test('no file in lib/ outside accessible_surface.dart uses raw InkWell', () {
+    final violations = <String>[];
+    for (final file in libDartFiles()) {
+      final source = file.readAsStringSync();
+      violations.addAll(findRawInkWells(source, file.path));
+    }
+    expect(violations, isEmpty, reason: violations.join('\n'));
+  });
 
   test(
     'no file in lib/ outside shared UI primitives uses a bare CircularProgressIndicator without semanticsLabel',

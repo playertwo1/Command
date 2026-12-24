@@ -54,12 +54,16 @@ class StreamDeckController {
     if (error is! DioException || error.response?.data is! Map) return null;
     final payload = error.response!.data as Map;
     return payload['errorCode'] == 'APP_NOT_FOUND'
-        ? tr('App não encontrado. Edite o botão para escolher outro aplicativo.')
+        ? tr(
+            'App não encontrado. Edite o botão para escolher outro aplicativo.',
+          )
         : null;
   }
 
   /// Extrai `{ errorCode, error }` de uma resposta HTTP de falha do PC.
-  static ({String? errorCode, String? message})? parseActionError(Object error) {
+  static ({String? errorCode, String? message})? parseActionError(
+    Object error,
+  ) {
     if (error is! DioException || error.response == null) return null;
     final raw = error.response!.data;
     Map<dynamic, dynamic>? payload;
@@ -72,14 +76,18 @@ class StreamDeckController {
       } catch (_) {}
     }
     if (payload == null) return null;
-    final errorCode =
-        payload['errorCode'] is String ? payload['errorCode'] as String : null;
-    final rawMessage =
-        payload['error'] is String ? (payload['error'] as String).trim() : null;
+    final errorCode = payload['errorCode'] is String
+        ? payload['errorCode'] as String
+        : null;
+    final rawMessage = payload['error'] is String
+        ? (payload['error'] as String).trim()
+        : null;
     if (errorCode == 'APP_NOT_FOUND') {
       return (
         errorCode: errorCode,
-        message: tr('App não encontrado. Edite o botão para escolher outro aplicativo.'),
+        message: tr(
+          'App não encontrado. Edite o botão para escolher outro aplicativo.',
+        ),
       );
     }
     if (rawMessage != null && rawMessage.isNotEmpty) {
@@ -139,22 +147,29 @@ class StreamDeckController {
     final current = currentProfile.value;
     if (current != null) {
       // Recarga: pega a versão nova do mesmo perfil.
-      currentProfile.value =
-          list.firstWhere((p) => p.id == current.id, orElse: () => fallback);
+      currentProfile.value = list.firstWhere(
+        (p) => p.id == current.id,
+        orElse: () => fallback,
+      );
       return;
     }
     String? last;
     try {
       last = (await SharedPreferences.getInstance()).getString(_lastProfileKey);
     } catch (_) {}
-    currentProfile.value =
-        topLevel.firstWhere((p) => p.id == last, orElse: () => fallback);
+    currentProfile.value = topLevel.firstWhere(
+      (p) => p.id == last,
+      orElse: () => fallback,
+    );
   }
 
   /// Lembra o perfil visível para abrir nele da próxima vez.
   Future<void> rememberProfile(String id) async {
     try {
-      await (await SharedPreferences.getInstance()).setString(_lastProfileKey, id);
+      await (await SharedPreferences.getInstance()).setString(
+        _lastProfileKey,
+        id,
+      );
     } catch (_) {}
   }
 
@@ -182,8 +197,11 @@ class StreamDeckController {
 
   /// Executa a ação de um gesto ('tap', 'longPress', 'doubleTap'). Devolve false se o
   /// PC não respondeu, para a tela avisar.
-  Future<bool> executeButtonAction(DeckButton button,
-      {String gesture = 'tap', bool confirmed = false}) async {
+  Future<bool> executeButtonAction(
+    DeckButton button, {
+    String gesture = 'tap',
+    bool confirmed = false,
+  }) async {
     // Botão de dois estados vai ao PC mesmo sem ação: o toque alterna o estado lá.
     final toggles = gesture == 'tap' && button.toggle;
     if (button.actionFor(gesture) == null && !toggles) return true;
@@ -191,11 +209,12 @@ class StreamDeckController {
     // O PC executa a ação salva no perfil, pelo id do botão: o celular não escolhe o
     // que roda. Procura o perfil dono do botão (a página atual, ou uma pasta aberta).
     final current = currentProfile.value;
-    final owner = current != null && current.buttons.any((b) => b.id == button.id)
+    final owner =
+        current != null && current.buttons.any((b) => b.id == button.id)
         ? current
         : profiles.value
-            .where((p) => p.buttons.any((b) => b.id == button.id))
-            .firstOrNull;
+              .where((p) => p.buttons.any((b) => b.id == button.id))
+              .firstOrNull;
     if (owner == null) return true;
 
     try {
@@ -204,7 +223,12 @@ class StreamDeckController {
         _failedButtonTimer?.cancel();
         failedButtonId.value = null;
       }
-      await _client.pressButton(owner.id, button.id, gesture: gesture, confirmed: confirmed);
+      await _client.pressButton(
+        owner.id,
+        button.id,
+        gesture: gesture,
+        confirmed: confirmed,
+      );
       return true;
     } catch (e) {
       debugPrint('Error executing action: $e');
@@ -216,7 +240,9 @@ class StreamDeckController {
         }
         final parsed = parseActionError(e);
         actionFailure.value =
-            parsed?.message ?? notFoundAppFeedback(e) ?? tr('Não foi possível executar a ação.');
+            parsed?.message ??
+            notFoundAppFeedback(e) ??
+            tr('Não foi possível executar a ação.');
         _markButtonFailed(button.id);
         return false;
       }
@@ -245,7 +271,8 @@ class StreamDeckController {
       // Update local state first (optimistic)
       final updatedButtons = List<DeckButton>.from(profile.buttons);
       final index = updatedButtons.indexWhere(
-          (b) => b.row == newButton.row && b.column == newButton.column);
+        (b) => b.row == newButton.row && b.column == newButton.column,
+      );
 
       if (index != -1) {
         // If button is "empty/cleared" (id empty), we could remove it or just update it
@@ -376,7 +403,9 @@ class StreamDeckController {
     final response = error is DioException ? error.response : null;
     final data = response?.data;
     if (data is Map && data['error'] is String) return data['error'] as String;
-    return tr('Não foi possível confirmar a alteração. Confira o Deck antes de tentar novamente.');
+    return tr(
+      'Não foi possível confirmar a alteração. Confira o Deck antes de tentar novamente.',
+    );
   }
 
   Future<void> transferButton({
@@ -389,8 +418,12 @@ class StreamDeckController {
   }) async {
     try {
       await _client.transferDeckButton(
-        duplicate: duplicate, source: source, target: target,
-        buttonId: buttonId, row: row, column: column,
+        duplicate: duplicate,
+        source: source,
+        target: target,
+        buttonId: buttonId,
+        row: row,
+        column: column,
       );
     } finally {
       await loadProfiles();
@@ -454,16 +487,21 @@ class StreamDeckController {
     if (button.row == newRow && button.column == newCol) return;
 
     final buttons = List<DeckButton>.from(profile.buttons);
-    final srcIdx = buttons
-        .indexWhere((b) => b.row == button.row && b.column == button.column);
+    final srcIdx = buttons.indexWhere(
+      (b) => b.row == button.row && b.column == button.column,
+    );
     if (srcIdx == -1) return;
-    final targetIdx =
-        buttons.indexWhere((b) => b.row == newRow && b.column == newCol);
+    final targetIdx = buttons.indexWhere(
+      (b) => b.row == newRow && b.column == newCol,
+    );
 
     if (targetIdx != -1 && targetIdx != srcIdx) {
       // Troca: o botão que estava no destino vai para a posição de origem.
-      buttons[targetIdx] =
-          _copyWithPos(buttons[targetIdx], button.row, button.column);
+      buttons[targetIdx] = _copyWithPos(
+        buttons[targetIdx],
+        button.row,
+        button.column,
+      );
     }
     buttons[srcIdx] = _copyWithPos(buttons[srcIdx], newRow, newCol);
 
@@ -474,10 +512,9 @@ class StreamDeckController {
   Future<void> setGridSize(int rows, int columns) async {
     final profile = currentProfile.value;
     if (profile == null) return;
-    await updateProfileFull(profile.copyWith(
-      rows: rows.clamp(1, 10),
-      columns: columns.clamp(1, 10),
-    ));
+    await updateProfileFull(
+      profile.copyWith(rows: rows.clamp(1, 10), columns: columns.clamp(1, 10)),
+    );
   }
 
   Future<DeckProfile?> duplicateProfile(String id) async {

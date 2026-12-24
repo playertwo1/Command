@@ -11,10 +11,7 @@ void configureCommandClientForPc(CommandClient client, SavedPc pc) {
       certificatePin: pc.controlCertificatePin!,
     );
   } else {
-    client.configureUnpinnedHttp(
-      baseUrl: pc.baseUrl,
-      apiKey: pc.apiKey,
-    );
+    client.configureUnpinnedHttp(baseUrl: pc.baseUrl, apiKey: pc.apiKey);
   }
 }
 

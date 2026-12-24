@@ -46,4 +46,3 @@ class ControlPairingPinException implements Exception {
   String toString() =>
       'ControlPairingPinException($kind${message != null ? ': $message' : ''})';
 }
-

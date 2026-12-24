@@ -132,16 +132,18 @@ Future<WakeUiState?> runWakeAndVerify({
 
   if (isCancelled()) return null;
 
-  final probe = wolProbe ?? (client == null
-      ? null
-      : () async {
-          try {
-            await client.ping();
-            return true;
-          } catch (_) {
-            return false;
-          }
-        });
+  final probe =
+      wolProbe ??
+      (client == null
+          ? null
+          : () async {
+              try {
+                await client.ping();
+                return true;
+              } catch (_) {
+                return false;
+              }
+            });
 
   onStateUpdate(
     WakeUiState(

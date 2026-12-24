@@ -45,16 +45,19 @@ class StreamDeckClient {
     required int row,
     required int column,
   }) async {
-    await _transport.dio.post('/api/StreamDeck/buttons/transfer', data: {
-      'operation': duplicate ? 'duplicate' : 'move',
-      'sourceProfileId': source.id,
-      'sourceRevision': source.revision,
-      'targetProfileId': target.id,
-      'targetRevision': target.revision,
-      'buttonId': buttonId,
-      'row': row,
-      'column': column,
-    });
+    await _transport.dio.post(
+      '/api/StreamDeck/buttons/transfer',
+      data: {
+        'operation': duplicate ? 'duplicate' : 'move',
+        'sourceProfileId': source.id,
+        'sourceRevision': source.revision,
+        'targetProfileId': target.id,
+        'targetRevision': target.revision,
+        'buttonId': buttonId,
+        'row': row,
+        'column': column,
+      },
+    );
   }
 
   Future<void> deleteProfile(String id) async {
@@ -62,8 +65,12 @@ class StreamDeckClient {
   }
 
   Future<DeckProfile> duplicateProfile(String id) async {
-    final response = await _transport.dio.post('/api/StreamDeck/profiles/$id/duplicate');
-    return DeckProfile.fromJson(Map<String, dynamic>.from(response.data as Map));
+    final response = await _transport.dio.post(
+      '/api/StreamDeck/profiles/$id/duplicate',
+    );
+    return DeckProfile.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
   Future<SharedProfileCode> encodeSharedProfile(String profileId) async {
@@ -71,7 +78,9 @@ class StreamDeckClient {
       '/api/streamdeck/share/encode',
       data: {'profileId': profileId},
     );
-    return SharedProfileCode.fromJson(Map<String, dynamic>.from(response.data as Map));
+    return SharedProfileCode.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
   Future<SharedProfilePreview> previewSharedProfile(String code) async {
@@ -79,7 +88,9 @@ class StreamDeckClient {
       '/api/streamdeck/share/preview',
       data: {'code': code},
     );
-    return SharedProfilePreview.fromJson(Map<String, dynamic>.from(response.data as Map));
+    return SharedProfilePreview.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
   Future<DeckProfile> importSharedProfile(String code, {String? name}) async {
@@ -90,17 +101,19 @@ class StreamDeckClient {
         if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
       },
     );
-    return DeckProfile.fromJson(Map<String, dynamic>.from(response.data as Map));
+    return DeckProfile.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
-  Future<void> sendKeyEvent(String profileId, String buttonId, String state) async {
+  Future<void> sendKeyEvent(
+    String profileId,
+    String buttonId,
+    String state,
+  ) async {
     await _transport.dio.post(
       '/api/StreamDeck/key',
-      data: {
-        'profileId': profileId,
-        'buttonId': buttonId,
-        'state': state,
-      },
+      data: {'profileId': profileId, 'buttonId': buttonId, 'state': state},
     );
   }
 
@@ -120,11 +133,13 @@ class StreamDeckClient {
 
   /// Dispara uma ação tipada que não executa código arbitrário (mídia, volume, app do catálogo).
   Future<void> executeDeckAction(
-      String type, Map<String, String> parameters) async {
-    await _transport.dio.post('/api/StreamDeck/execute', data: {
-      'type': type,
-      'parameters': parameters,
-    });
+    String type,
+    Map<String, String> parameters,
+  ) async {
+    await _transport.dio.post(
+      '/api/StreamDeck/execute',
+      data: {'type': type, 'parameters': parameters},
+    );
   }
 
   Future<void> pressButton(
@@ -146,8 +161,10 @@ class StreamDeckClient {
 
   /// Exporta backup .command (ZIP); também lê arquivos legados .droiddeck.
   Future<List<int>> exportBackup() async {
-    final response = await _transport.dio.get<List<int>>('/api/backup',
-        options: Options(responseType: ResponseType.bytes));
+    final response = await _transport.dio.get<List<int>>(
+      '/api/backup',
+      options: Options(responseType: ResponseType.bytes),
+    );
     return response.data ?? const [];
   }
 
@@ -215,21 +232,29 @@ class StreamDeckClient {
     if (data is! List) return const [];
     return data
         .whereType<Map>()
-        .map((m) => StarterTemplateSummary.fromJson(Map<String, dynamic>.from(m)))
+        .map(
+          (m) => StarterTemplateSummary.fromJson(Map<String, dynamic>.from(m)),
+        )
         .toList();
   }
 
   /// Aplica um modelo inicial criando um novo perfil populado no CommandPC.
   Future<DeckProfile> applyStarterTemplate(String templateId) async {
-    final response = await _transport.dio.post('/api/templates/$templateId/apply');
-    return DeckProfile.fromJson(Map<String, dynamic>.from(response.data as Map));
+    final response = await _transport.dio.post(
+      '/api/templates/$templateId/apply',
+    );
+    return DeckProfile.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
   /// Catálogo dos tipos de ação (`GET /api/actions/schema`).
   Future<List<ActionSchemaItem>> getActionSchema() async {
     final response = await _transport.dio.get('/api/actions/schema');
     return (response.data as List)
-        .map((e) => ActionSchemaItem.fromJson(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => ActionSchemaItem.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
   }
 
@@ -243,10 +268,7 @@ class StreamDeckClient {
   }
 
   Future<void> executeAction(DeckAction action) async {
-    await _transport.dio.post(
-      '/api/StreamDeck/execute',
-      data: action.toJson(),
-    );
+    await _transport.dio.post('/api/StreamDeck/execute', data: action.toJson());
   }
 
   /// Grade física do deck persistida no PC ({rows, columns}).
@@ -280,13 +302,16 @@ class StreamDeckClient {
 
   Future<MacroStatus> getMacroStatus() async {
     final response = await _transport.dio.get('/api/macro');
-    return MacroStatus.fromJson(Map<String, dynamic>.from(response.data as Map));
+    return MacroStatus.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 
   Future<MacroStopResult> stopMacroRecording() async {
     final response = await _transport.dio.post('/api/macro/stop');
     return MacroStopResult.fromJson(
-        Map<String, dynamic>.from(response.data as Map));
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 }
 

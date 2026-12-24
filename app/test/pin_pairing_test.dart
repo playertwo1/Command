@@ -20,23 +20,22 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
   });
 
-  test('formatControlCertificateCheckCode and normalizeControlCertificateCheckCode', () {
-    final pin = 'a1b2c3d4${List.filled(56, '0').join()}';
-    expect(formatControlCertificateCheckCode(pin), 'A1B2-C3D4');
-    expect(normalizeControlCertificateCheckCode(' a1b2 - c3d4 '), 'A1B2C3D4');
-    expect(
-      buildControlPairingPinExchangePayload(
-        '123 456',
-        hostname: 'Pixel-9',
-        operatingSystem: 'android',
-      ),
-      {
-        'pin': '123456',
-        'deviceName': 'Pixel-9',
-        'platform': 'Android',
-      },
-    );
-  });
+  test(
+    'formatControlCertificateCheckCode and normalizeControlCertificateCheckCode',
+    () {
+      final pin = 'a1b2c3d4${List.filled(56, '0').join()}';
+      expect(formatControlCertificateCheckCode(pin), 'A1B2-C3D4');
+      expect(normalizeControlCertificateCheckCode(' a1b2 - c3d4 '), 'A1B2C3D4');
+      expect(
+        buildControlPairingPinExchangePayload(
+          '123 456',
+          hostname: 'Pixel-9',
+          operatingSystem: 'android',
+        ),
+        {'pin': '123456', 'deviceName': 'Pixel-9', 'platform': 'Android'},
+      );
+    },
+  );
 
   testWidgets(
     'QrScanPage renders actionable camera errorBuilder and switches to PIN fallback in one tap',
@@ -74,7 +73,10 @@ void main() {
       await tester.tap(find.text('open-qr'));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('qr_camera_error_card')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('qr_camera_error_card')),
+        findsOneWidget,
+      );
       expect(find.textContaining('Permissão da câmera negada'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('qr_error_pair_pin_button')));
@@ -201,9 +203,8 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           routes: {
-            '/': (_) => WelcomePage(
-              scanQr: (_) async => QrScanPage.pinFallbackResult,
-            ),
+            '/': (_) =>
+                WelcomePage(scanQr: (_) async => QrScanPage.pinFallbackResult),
             '/home': (_) => const Scaffold(body: Text('home-route')),
           },
         ),
@@ -316,7 +317,9 @@ void main() {
       await tester.tap(find.text('Pesquisar Servidor'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('mdns_pair_pin_192.168.1.95')));
+      await tester.tap(
+        find.byKey(const ValueKey('mdns_pair_pin_192.168.1.95')),
+      );
       await tester.pumpAndSettle();
 
       final hostField = tester.widget<TextField>(
@@ -350,100 +353,101 @@ void main() {
     (tester) async {
       final semantics = tester.ensureSemantics();
       try {
-      var onUpdatedCalled = false;
-      var failPin = true;
+        var onUpdatedCalled = false;
+        var failPin = true;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData.dark(),
-          routes: {
-            '/': (ctx) => Scaffold(
-                  body: Center(
-                    child: ElevatedButton(
-                      onPressed: () {
-                        showPinPairingSheet(
-                          ctx,
-                          discoverDevices: () async => const [
-                            DiscoveredCommandDevice(
-                              name: 'STUDIO-PC',
-                              ip: '192.168.1.77',
-                              port: 4787,
-                            ),
-                          ],
-                          pairingFlow: PairingFlow(
-                            exchangePin: (_) async {
-                              if (failPin) {
-                                throw Exception('PIN inválido');
-                              }
-                              return ControlPairingCredential(
-                                deviceId:
-                                    '33333333-4444-5555-6666-777777777777',
-                                credential:
-                                    'DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD',
-                                apiKey: 'studio-api-key',
-                                certificatePin: List.filled(64, 'c').join(),
-                              );
-                            },
-                            fetchName: (_) async {},
-                            applyConnection: (_, __, {certificatePin}) async {},
-                            isDeckEmpty: () async => false,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            routes: {
+              '/': (ctx) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      showPinPairingSheet(
+                        ctx,
+                        discoverDevices: () async => const [
+                          DiscoveredCommandDevice(
+                            name: 'STUDIO-PC',
+                            ip: '192.168.1.77',
+                            port: 4787,
                           ),
-                          onUpdated: () async {
-                            onUpdatedCalled = true;
+                        ],
+                        pairingFlow: PairingFlow(
+                          exchangePin: (_) async {
+                            if (failPin) {
+                              throw Exception('PIN inválido');
+                            }
+                            return ControlPairingCredential(
+                              deviceId: '33333333-4444-5555-6666-777777777777',
+                              credential:
+                                  'DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD',
+                              apiKey: 'studio-api-key',
+                              certificatePin: List.filled(64, 'c').join(),
+                            );
                           },
-                        );
-                      },
-                      child: const Text('Open PIN'),
-                    ),
+                          fetchName: (_) async {},
+                          applyConnection: (_, __, {certificatePin}) async {},
+                          isDeckEmpty: () async => false,
+                        ),
+                        onUpdated: () async {
+                          onUpdatedCalled = true;
+                        },
+                      );
+                    },
+                    child: const Text('Open PIN'),
                   ),
                 ),
-            '/home': (_) => const Scaffold(body: Text('home-route')),
-          },
-        ),
-      );
+              ),
+              '/home': (_) => const Scaffold(body: Text('home-route')),
+            },
+          ),
+        );
 
-      await tester.tap(find.text('Open PIN'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Open PIN'));
+        await tester.pumpAndSettle();
 
-      // Auto LAN discovery populates chip and tapping fills host IP
-      expect(find.text('STUDIO-PC (192.168.1.77)'), findsOneWidget);
-      await tester.tap(find.text('STUDIO-PC (192.168.1.77)'));
-      await tester.pumpAndSettle();
+        // Auto LAN discovery populates chip and tapping fills host IP
+        expect(find.text('STUDIO-PC (192.168.1.77)'), findsOneWidget);
+        await tester.tap(find.text('STUDIO-PC (192.168.1.77)'));
+        await tester.pumpAndSettle();
 
-      final hostField = tester.widget<TextField>(
-        find.byKey(const ValueKey('pin_sheet_host_field')),
-      );
-      expect(hostField.controller?.text, '192.168.1.77');
+        final hostField = tester.widget<TextField>(
+          find.byKey(const ValueKey('pin_sheet_host_field')),
+        );
+        expect(hostField.controller?.text, '192.168.1.77');
 
-      // Failed PIN shows inline StatusBanner inside the sheet
-      await tester.enterText(
-        find.byKey(const ValueKey('pin_sheet_pin_field')),
-        '111222',
-      );
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('pin_sheet_submit_button')),
-      );
-      await tester.tap(find.byKey(const ValueKey('pin_sheet_submit_button')));
-      await tester.pumpAndSettle();
+        // Failed PIN shows inline StatusBanner inside the sheet
+        await tester.enterText(
+          find.byKey(const ValueKey('pin_sheet_pin_field')),
+          '111222',
+        );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('pin_sheet_submit_button')),
+        );
+        await tester.tap(find.byKey(const ValueKey('pin_sheet_submit_button')));
+        await tester.pumpAndSettle();
 
-      final errorBanner = find.byKey(const ValueKey('pin_sheet_error_banner'));
-      expect(errorBanner, findsOneWidget);
-      expect(
-        tester.getSemantics(errorBanner).flagsCollection.isLiveRegion,
-        isTrue,
-      );
-      expect(onUpdatedCalled, isFalse);
+        final errorBanner = find.byKey(
+          const ValueKey('pin_sheet_error_banner'),
+        );
+        expect(errorBanner, findsOneWidget);
+        expect(
+          tester.getSemantics(errorBanner).flagsCollection.isLiveRegion,
+          isTrue,
+        );
+        expect(onUpdatedCalled, isFalse);
 
-      // Retry with valid PIN awaits onUpdated before navigating
-      failPin = false;
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('pin_sheet_submit_button')),
-      );
-      await tester.tap(find.byKey(const ValueKey('pin_sheet_submit_button')));
-      await tester.pumpAndSettle();
+        // Retry with valid PIN awaits onUpdated before navigating
+        failPin = false;
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('pin_sheet_submit_button')),
+        );
+        await tester.tap(find.byKey(const ValueKey('pin_sheet_submit_button')));
+        await tester.pumpAndSettle();
 
-      expect(onUpdatedCalled, isTrue);
-      expect(find.text('home-route'), findsOneWidget);
+        expect(onUpdatedCalled, isTrue);
+        expect(find.text('home-route'), findsOneWidget);
       } finally {
         semantics.dispose();
       }

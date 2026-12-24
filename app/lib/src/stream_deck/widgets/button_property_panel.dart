@@ -48,7 +48,9 @@ class ButtonPropertyPanel extends StatefulWidget {
 
 class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   final _catalog = ActionCatalog.instance;
-  late final _labelController = TextEditingController(text: widget.button.label);
+  late final _labelController = TextEditingController(
+    text: widget.button.label,
+  );
   late final String _newId = DateTime.now().millisecondsSinceEpoch.toString();
   String? _initialJson;
 
@@ -57,17 +59,24 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
       _initialJson != null && jsonEncode(_compose().toJson()) != _initialJson;
 
   /// Ação de cada gesto. Null = nenhuma.
-  late DeckAction? _tap = widget.button.action?.type == 'none' ? null : widget.button.action;
+  late DeckAction? _tap = widget.button.action?.type == 'none'
+      ? null
+      : widget.button.action;
   late DeckAction? _longPress = widget.button.longPressAction;
   late DeckAction? _doubleTap = widget.button.doubleTapAction;
 
-  late Color _color = parseHexColor(widget.button.backgroundColor) ?? ColorRow.palette.first;
-  late Color _activeColor = parseHexColor(widget.button.activeColor) ?? CommandColors.darkDefault.danger;
+  late Color _color =
+      parseHexColor(widget.button.backgroundColor) ?? ColorRow.palette.first;
+  late Color _activeColor =
+      parseHexColor(widget.button.activeColor) ??
+      CommandColors.darkDefault.danger;
   late String? _icon = widget.button.iconName;
   late String? _iconBase64 = widget.button.iconBase64;
 
   late String? _infoType = widget.button.dynamicType;
-  late Map<String, String> _infoParams = Map.of(widget.button.dynamicParameters ?? const {});
+  late Map<String, String> _infoParams = Map.of(
+    widget.button.dynamicParameters ?? const {},
+  );
   late TwoStateValue _twoState = TwoStateValue.of(widget.button);
   late int _row = widget.button.row;
   late int _column = widget.button.column;
@@ -83,7 +92,8 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   late bool _hideLabel = widget.button.hideLabel;
   late int _radius = widget.button.cornerRadius ?? -1;
   late double _border = (widget.button.borderWidth ?? 0).toDouble();
-  late Color _borderColor = parseHexColor(widget.button.borderColor) ?? kAccentChoices.first.color;
+  late Color _borderColor =
+      parseHexColor(widget.button.borderColor) ?? kAccentChoices.first.color;
   late String _haptic = widget.button.haptic ?? '';
   late bool _holdToPress = widget.button.holdToPress;
   late bool _holdRepeat = widget.button.holdRepeat;
@@ -93,7 +103,8 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
 
   bool get _isMixerSlider => _infoType == 'mixer_slider';
 
-  bool get _showsActive => !_isMixerSlider && (_isStatefulAction || _twoState.toggle);
+  bool get _showsActive =>
+      !_isMixerSlider && (_isStatefulAction || _twoState.toggle);
 
   /// No navegador o painel roda no configurador (localhost); fora dele, no celular.
   bool get _remote => !kIsWeb;
@@ -190,12 +201,16 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
       iconName: _icon,
       iconBase64: _iconBase64,
       dynamicType: _infoType,
-      dynamicParameters: hasInfo && _infoParams.isNotEmpty ? Map.of(_infoParams) : null,
+      dynamicParameters: hasInfo && _infoParams.isNotEmpty
+          ? Map.of(_infoParams)
+          : null,
       action: _isMixerSlider ? null : _tap,
       longPressAction: _isMixerSlider ? null : _longPress,
       doubleTapAction: _isMixerSlider ? null : _doubleTap,
       toggle: !_isMixerSlider && _twoState.toggle,
-      activeAction: !_isMixerSlider && _twoState.toggle ? _twoState.activeAction : null,
+      activeAction: !_isMixerSlider && _twoState.toggle
+          ? _twoState.activeAction
+          : null,
       activeLabel: _showsActive && activeLabel.isNotEmpty ? activeLabel : null,
       activeIconName: _showsActive ? _twoState.activeIcon : null,
       activeIconBase64: _showsActive ? _twoState.activeIconBase64 : null,
@@ -224,13 +239,15 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   }
 
   void _delete() {
-    widget.onSave(DeckButton(
-      id: '',
-      row: _row,
-      column: _column,
-      label: '',
-      backgroundColor: '',
-    ));
+    widget.onSave(
+      DeckButton(
+        id: '',
+        row: _row,
+        column: _column,
+        label: '',
+        backgroundColor: '',
+      ),
+    );
   }
 
   /// Preenche o rótulo com a sugestão da ação, se ele estiver vazio ou no padrão.
@@ -245,26 +262,29 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
   }
 
   void _suggestIcon(String base64) => setState(() {
-        _iconBase64 = base64;
-        _icon = null;
-      });
+    _iconBase64 = base64;
+    _icon = null;
+  });
 
   Future<void> _pickImage() async {
     final image = await pickButtonImage();
     if (image != null) _suggestIcon(image);
   }
 
-  ActionPicker _picker(String label, DeckAction? initial, ValueChanged<DeckAction?> onChanged) =>
-      ActionPicker(
-        label: label,
-        initial: initial,
-        onChanged: onChanged,
-        remote: _remote,
-        profiles: widget.profiles,
-        activeProfileId: widget.activeProfileId,
-        suggestLabel: _suggestLabel,
-        suggestIcon: _suggestIcon,
-      );
+  ActionPicker _picker(
+    String label,
+    DeckAction? initial,
+    ValueChanged<DeckAction?> onChanged,
+  ) => ActionPicker(
+    label: label,
+    initial: initial,
+    onChanged: onChanged,
+    remote: _remote,
+    profiles: widget.profiles,
+    activeProfileId: widget.activeProfileId,
+    suggestLabel: _suggestLabel,
+    suggestIcon: _suggestIcon,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -278,98 +298,106 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
               key: _formKey,
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.button.id.isEmpty ? tr('Novo botão') : tr('Editar botão'),
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 24),
-                  TextField(
-                    controller: _labelController,
-                    decoration: InputDecoration(
-                      labelText: tr('Rótulo'),
-                      border: const OutlineInputBorder(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.button.id.isEmpty
+                          ? tr('Novo botão')
+                          : tr('Editar botão'),
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    initialValue: '${_columnSpan}x$_rowSpan',
-                    decoration: InputDecoration(
-                      labelText: tr('Tamanho na grade'),
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: '1x1', child: Text('1 × 1')),
-                      DropdownMenuItem(value: '2x1', child: Text('2 × 1')),
-                      DropdownMenuItem(value: '1x2', child: Text('1 × 2')),
-                      DropdownMenuItem(value: '2x2', child: Text('2 × 2')),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      final span = value.split('x');
-                      setState(() {
-                        _columnSpan = int.parse(span[0]);
-                        _rowSpan = int.parse(span[1]);
-                      });
-                    },
-                  ),
-                  if (_canShowPositionControls) ...[
-                    const SizedBox(height: 16),
-                    _buildPositionSection(),
-                  ],
-                  const SizedBox(height: 16),
-                  if (!_isMixerSlider) ...[
-                    _picker(tr('Ação'), _tap, (a) => setState(() => _tap = a)),
-                    if (_tap?.type == 'hotkey') ...[
-                      const SizedBox(height: 8),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(tr('Manter pressionado enquanto segura')),
-                        subtitle: Text(tr('Ideal para push-to-talk e jogos')),
-                        value: _holdToPress,
-                        onChanged: (v) => setState(() => _holdToPress = v),
+                    const SizedBox(height: 24),
+                    TextField(
+                      controller: _labelController,
+                      decoration: InputDecoration(
+                        labelText: tr('Rótulo'),
+                        border: const OutlineInputBorder(),
                       ),
-                      if (_holdToPress)
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      initialValue: '${_columnSpan}x$_rowSpan',
+                      decoration: InputDecoration(
+                        labelText: tr('Tamanho na grade'),
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: '1x1', child: Text('1 × 1')),
+                        DropdownMenuItem(value: '2x1', child: Text('2 × 1')),
+                        DropdownMenuItem(value: '1x2', child: Text('1 × 2')),
+                        DropdownMenuItem(value: '2x2', child: Text('2 × 2')),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        final span = value.split('x');
+                        setState(() {
+                          _columnSpan = int.parse(span[0]);
+                          _rowSpan = int.parse(span[1]);
+                        });
+                      },
+                    ),
+                    if (_canShowPositionControls) ...[
+                      const SizedBox(height: 16),
+                      _buildPositionSection(),
+                    ],
+                    const SizedBox(height: 16),
+                    if (!_isMixerSlider) ...[
+                      _picker(
+                        tr('Ação'),
+                        _tap,
+                        (a) => setState(() => _tap = a),
+                      ),
+                      if (_tap?.type == 'hotkey') ...[
+                        const SizedBox(height: 8),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           dense: true,
-                          title: Text(tr('Repetir tecla enquanto segura')),
-                          value: _holdRepeat,
-                          onChanged: (v) => setState(() => _holdRepeat = v),
+                          title: Text(tr('Manter pressionado enquanto segura')),
+                          subtitle: Text(tr('Ideal para push-to-talk e jogos')),
+                          value: _holdToPress,
+                          onChanged: (v) => setState(() => _holdToPress = v),
                         ),
+                        if (_holdToPress)
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: Text(tr('Repetir tecla enquanto segura')),
+                            value: _holdRepeat,
+                            onChanged: (v) => setState(() => _holdRepeat = v),
+                          ),
+                      ],
+                      const SizedBox(height: 16),
+                      _buildGestures(),
+                      const SizedBox(height: 12),
+                      TwoStateSection(
+                        value: _twoState,
+                        statefulAction: _isStatefulAction,
+                        actionPicker: _picker,
+                        onChanged: (v) => setState(() => _twoState = v),
+                      ),
+                      const SizedBox(height: 12),
                     ],
-                    const SizedBox(height: 16),
-                    _buildGestures(),
-                    const SizedBox(height: 12),
-                    TwoStateSection(
-                      value: _twoState,
-                      statefulAction: _isStatefulAction,
-                      actionPicker: _picker,
-                      onChanged: (v) => setState(() => _twoState = v),
+                    InfoSection(
+                      type: _infoType,
+                      params: _infoParams,
+                      savedType: widget.button.dynamicType,
+                      remote: _remote,
+                      onChanged: (type, params) => setState(() {
+                        _infoType = type;
+                        _infoParams = params;
+                        if (type == 'mixer_slider' &&
+                            _columnSpan == 1 &&
+                            _rowSpan == 1) {
+                          _columnSpan = 2;
+                        }
+                      }),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 32),
+                    ..._buildLook(),
+                    const SizedBox(height: 24),
                   ],
-                  InfoSection(
-                    type: _infoType,
-                    params: _infoParams,
-                    savedType: widget.button.dynamicType,
-                    remote: _remote,
-                    onChanged: (type, params) => setState(() {
-                      _infoType = type;
-                      _infoParams = params;
-                      if (type == 'mixer_slider' && _columnSpan == 1 && _rowSpan == 1) {
-                        _columnSpan = 2;
-                      }
-                    }),
-                  ),
-                  const SizedBox(height: 32),
-                  ..._buildLook(),
-                  const SizedBox(height: 24),
-                ],
-              ),
+                ),
               ),
             ),
           ),
@@ -510,8 +538,10 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
         subtitle: Text(
           used
               ? [
-                  if (_longPress != null) tr('Longo: {action}', {'action': title(_longPress!)}),
-                  if (_doubleTap != null) tr('Duplo: {action}', {'action': title(_doubleTap!)}),
+                  if (_longPress != null)
+                    tr('Longo: {action}', {'action': title(_longPress!)}),
+                  if (_doubleTap != null)
+                    tr('Duplo: {action}', {'action': title(_doubleTap!)}),
                 ].join(' · ')
               : tr('Opcional'),
           style: const TextStyle(fontSize: 12),
@@ -520,16 +550,31 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
         children: [
           Text(
             _remote
-                ? tr('Com um toque longo definido, segure o botão para executá-lo. Para '
-                    'editar o botão depois, use o lápis (modo de edição) na barra do deck.')
-                : tr('Com um toque longo definido, segurar o botão no celular executa a '
-                    'ação; o celular edita pelo modo de edição (lápis na barra do deck).'),
-            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ? tr(
+                    'Com um toque longo definido, segure o botão para executá-lo. Para '
+                    'editar o botão depois, use o lápis (modo de edição) na barra do deck.',
+                  )
+                : tr(
+                    'Com um toque longo definido, segurar o botão no celular executa a '
+                    'ação; o celular edita pelo modo de edição (lápis na barra do deck).',
+                  ),
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 12),
-          _picker(tr('Toque longo'), _longPress, (a) => setState(() => _longPress = a)),
+          _picker(
+            tr('Toque longo'),
+            _longPress,
+            (a) => setState(() => _longPress = a),
+          ),
           const SizedBox(height: 20),
-          _picker(tr('Toque duplo'), _doubleTap, (a) => setState(() => _doubleTap = a)),
+          _picker(
+            tr('Toque duplo'),
+            _doubleTap,
+            (a) => setState(() => _doubleTap = a),
+          ),
         ],
       ),
     );
@@ -552,7 +597,10 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
       ),
       const SizedBox(height: 8),
       if (_iconBase64 != null) ...[
-        ImagePreview(base64: _iconBase64!, onRemove: () => setState(() => _iconBase64 = null)),
+        ImagePreview(
+          base64: _iconBase64!,
+          onRemove: () => setState(() => _iconBase64 = null),
+        ),
         const SizedBox(height: 8),
       ],
       IconGrid(
@@ -567,7 +615,10 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
       const SizedBox(height: 8),
       ColorRow(selected: _color, onSelect: (c) => setState(() => _color = c)),
       const SizedBox(height: 8),
-      HexColorField(color: _color, onChanged: (c) => setState(() => _color = c)),
+      HexColorField(
+        color: _color,
+        onChanged: (c) => setState(() => _color = c),
+      ),
       const SizedBox(height: 16),
       Text(tr('Rótulo'), style: bold),
       SwitchListTile(
@@ -594,7 +645,10 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
         ),
         DropdownButtonFormField<String>(
           initialValue: _align,
-          decoration: InputDecoration(labelText: tr('Alinhamento horizontal'), border: const OutlineInputBorder()),
+          decoration: InputDecoration(
+            labelText: tr('Alinhamento horizontal'),
+            border: const OutlineInputBorder(),
+          ),
           items: [
             DropdownMenuItem(value: 'left', child: Text(tr('Esquerda'))),
             DropdownMenuItem(value: 'center', child: Text(tr('Centro'))),
@@ -605,7 +659,10 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
           initialValue: _valign,
-          decoration: InputDecoration(labelText: tr('Alinhamento vertical'), border: const OutlineInputBorder()),
+          decoration: InputDecoration(
+            labelText: tr('Alinhamento vertical'),
+            border: const OutlineInputBorder(),
+          ),
           items: [
             DropdownMenuItem(value: 'top', child: Text(tr('Topo'))),
             DropdownMenuItem(value: 'center', child: Text(tr('Centro'))),
@@ -620,10 +677,26 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
       Wrap(
         spacing: 8,
         children: [
-          ChoiceChip(label: Text(tr('Tema')), selected: _radius < 0, onSelected: (_) => setState(() => _radius = -1)),
-          ChoiceChip(label: Text(tr('Quadrado')), selected: _radius == 0, onSelected: (_) => setState(() => _radius = 0)),
-          ChoiceChip(label: Text(tr('Arredondado')), selected: _radius == 16, onSelected: (_) => setState(() => _radius = 16)),
-          ChoiceChip(label: Text(tr('Pílula')), selected: _radius == 40, onSelected: (_) => setState(() => _radius = 40)),
+          ChoiceChip(
+            label: Text(tr('Tema')),
+            selected: _radius < 0,
+            onSelected: (_) => setState(() => _radius = -1),
+          ),
+          ChoiceChip(
+            label: Text(tr('Quadrado')),
+            selected: _radius == 0,
+            onSelected: (_) => setState(() => _radius = 0),
+          ),
+          ChoiceChip(
+            label: Text(tr('Arredondado')),
+            selected: _radius == 16,
+            onSelected: (_) => setState(() => _radius = 16),
+          ),
+          ChoiceChip(
+            label: Text(tr('Pílula')),
+            selected: _radius == 40,
+            onSelected: (_) => setState(() => _radius = 40),
+          ),
         ],
       ),
       Text(tr('Espessura da borda: {n}', {'n': _border.round()})),
@@ -636,11 +709,18 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
         semanticFormatterCallback: (val) => '${val.round()} px',
         onChanged: (value) => setState(() => _border = value),
       ),
-      if (_border > 0) HexColorField(color: _borderColor, onChanged: (c) => setState(() => _borderColor = c)),
+      if (_border > 0)
+        HexColorField(
+          color: _borderColor,
+          onChanged: (c) => setState(() => _borderColor = c),
+        ),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
         initialValue: _haptic,
-        decoration: InputDecoration(labelText: tr('Vibração ao tocar'), border: const OutlineInputBorder()),
+        decoration: InputDecoration(
+          labelText: tr('Vibração ao tocar'),
+          border: const OutlineInputBorder(),
+        ),
         items: [
           DropdownMenuItem(value: '', child: Text(tr('Padrão do app'))),
           DropdownMenuItem(value: 'off', child: Text(tr('Desligada'))),
@@ -653,19 +733,22 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
       // Cor de "ativo": ações que refletem estado e botões de dois estados.
       if (_showsActive) ...[
         const SizedBox(height: 20),
-        Text(
-          switch (_tap?.type) {
-            'discord' => tr('Cor quando ativo (mutado/ensurdecido)'),
-            'timer' => tr('Cor quando a contagem termina'),
-            'windows' => tr('Cor quando o dispositivo é o padrão'),
-            _ => tr('Cor quando ativo'),
-          },
-          style: bold,
+        Text(switch (_tap?.type) {
+          'discord' => tr('Cor quando ativo (mutado/ensurdecido)'),
+          'timer' => tr('Cor quando a contagem termina'),
+          'windows' => tr('Cor quando o dispositivo é o padrão'),
+          _ => tr('Cor quando ativo'),
+        }, style: bold),
+        const SizedBox(height: 8),
+        ColorRow(
+          selected: _activeColor,
+          onSelect: (c) => setState(() => _activeColor = c),
         ),
         const SizedBox(height: 8),
-        ColorRow(selected: _activeColor, onSelect: (c) => setState(() => _activeColor = c)),
-        const SizedBox(height: 8),
-        HexColorField(color: _activeColor, onChanged: (c) => setState(() => _activeColor = c)),
+        HexColorField(
+          color: _activeColor,
+          onChanged: (c) => setState(() => _activeColor = c),
+        ),
         const SizedBox(height: 12),
         ActivePreview(
           color: _color,
@@ -685,7 +768,9 @@ class ButtonPropertyPanelState extends State<ButtonPropertyPanel> {
           if (widget.button.id.isNotEmpty)
             TextButton(
               onPressed: _delete,
-              style: TextButton.styleFrom(foregroundColor: CommandColors.of(context).danger),
+              style: TextButton.styleFrom(
+                foregroundColor: CommandColors.of(context).danger,
+              ),
               child: Text(tr('Limpar botão')),
             ),
           const Spacer(),
