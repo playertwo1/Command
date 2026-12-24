@@ -1,14 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Command.Controllers;
 using Command.Hubs;
+using Command.Lib;
 using Command.Models;
 using Command.Services;
 using Microsoft.AspNetCore.Http;
@@ -387,6 +391,317 @@ namespace Command.Tests
                 new SharePushRequest(Kind: "file", RootId: "outbound", RelativePath: "evil.exe"));
             var blockedBadReq = Assert.IsType<BadRequestObjectResult>(blockedExt);
             Assert.Contains("BLOCKED_EXTENSION", blockedBadReq.Value!.ToString());
+        }
+
+        [Fact]
+        public async Task PushBatch_ThreeValidFiles_EmitsSingleFileBatchEvent_WithPerFileSingleUseTokens()
+        {
+            var paths = new List<string>();
+            var contents = new List<byte[]>();
+            for (int i = 1; i <= 3; i++)
+            {
+                var p = Path.Combine(_filesDir, $"photo_{i}.jpg");
+                var bytes = Encoding.UTF8.GetBytes($"JPEG-content-{i}");
+                await File.WriteAllBytesAsync(p, bytes);
+                paths.Add(p);
+                contents.Add(bytes);
+            }
+
+            var (hubContext, emitted) = CreateMockHubContext();
+            var sharePush = new SharePushService(_transferService, NullLogger<SharePushService>.Instance, hubContext.Object);
+            var controller = CreateController(sharePush, IPAddress.Loopback);
+
+            var action = await controller.CreateSharePushBatch(new SharePushBatchRequest(FilePaths: paths));
+            var ok = Assert.IsType<OkObjectResult>(action);
+            var batchResult = Assert.IsType<SharePushBatchResult>(ok.Value);
+
+            Assert.True(batchResult.Success);
+            Assert.Empty(batchResult.Errors);
+            Assert.NotNull(batchResult.Payload);
+            Assert.Equal("file_batch", batchResult.Payload!.Kind);
+            Assert.NotNull(batchResult.Payload.Files);
+            Assert.Equal(3, batchResult.Payload.Files!.Count);
+            Assert.Equal(contents.Sum(c => (long)c.Length), batchResult.Payload.SizeBytes);
+            Assert.Single(emitted);
+            Assert.Equal("ReceiveSharePush", emitted[0].Method);
+
+            for (int i = 0; i < 3; i++)
+            {
+                var item = batchResult.Payload.Files[i];
+                Assert.Equal($"photo_{i + 1}.jpg", item.FileName);
+                Assert.Equal(ComputeSha256(contents[i]), item.Sha256);
+
+                var dl = await controller.DownloadPushedFile(item.Token);
+                var fileResult = Assert.IsType<FileStreamResult>(dl);
+                await fileResult.FileStream.DisposeAsync();
+
+                // Single-use token is revoked after first download
+                Assert.IsType<NotFoundObjectResult>(await controller.DownloadPushedFile(item.Token));
+            }
+
+            // Once all tokens in the batch are consumed, pending entry is cleared
+            Assert.Empty(sharePush.GetPendingPushesForDevice("phone-1"));
+        }
+
+        [Fact]
+        public async Task PushBatch_SingleValidFile_EmitsBackwardCompatibleFileKind()
+        {
+            var filePath = Path.Combine(_filesDir, "single.pdf");
+            await File.WriteAllTextAsync(filePath, "single file content");
+
+            var (hubContext, emitted) = CreateMockHubContext();
+            var sharePush = new SharePushService(_transferService, NullLogger<SharePushService>.Instance, hubContext.Object);
+            var controller = CreateController(sharePush, IPAddress.Loopback);
+
+            var action = await controller.CreateSharePushBatch(new SharePushBatchRequest(FilePaths: new[] { filePath }));
+            var ok = Assert.IsType<OkObjectResult>(action);
+            var result = Assert.IsType<SharePushBatchResult>(ok.Value);
+
+            Assert.True(result.Success);
+            Assert.NotNull(result.Payload);
+            Assert.Equal("file", result.Payload!.Kind);
+            Assert.Equal("single.pdf", result.Payload.FileName);
+            Assert.Null(result.Payload.Files);
+            Assert.Single(emitted);
+        }
+
+        [Fact]
+        public async Task PushBatch_MixedValidAndInvalidItems_PushesValidFilesAndReportsPerFileErrors()
+        {
+            var valid1 = Path.Combine(_filesDir, "doc1.txt");
+            var valid2 = Path.Combine(_filesDir, "doc2.txt");
+            var blocked = Path.Combine(_filesDir, "script.bat");
+            var folder = Path.Combine(_filesDir, "subfolder");
+            await File.WriteAllTextAsync(valid1, "hello 1");
+            await File.WriteAllTextAsync(valid2, "hello 2");
+            await File.WriteAllTextAsync(blocked, "echo blocked");
+            Directory.CreateDirectory(folder);
+
+            var (hubContext, emitted) = CreateMockHubContext();
+            var sharePush = new SharePushService(_transferService, NullLogger<SharePushService>.Instance, hubContext.Object);
+            var controller = CreateController(sharePush, IPAddress.Loopback);
+
+            var action = await controller.CreateSharePushBatch(new SharePushBatchRequest(
+                FilePaths: new[] { valid1, blocked, folder, valid2 }));
+            var ok = Assert.IsType<OkObjectResult>(action);
+            var result = Assert.IsType<SharePushBatchResult>(ok.Value);
+
+            Assert.True(result.Success);
+            Assert.Equal("file_batch", result.Payload!.Kind);
+            Assert.Equal(2, result.Payload.Files!.Count);
+            Assert.Equal(2, result.Errors.Count);
+            Assert.Contains(result.Errors, e => e.FilePath == blocked && e.ErrorCode == "BLOCKED_EXTENSION");
+            Assert.Contains(result.Errors, e => e.FilePath == folder && e.ErrorCode == "INVALID_PATH");
+            Assert.Single(emitted);
+        }
+
+        [Fact]
+        public async Task PushBatch_ExceedingMaxBatchFiles_IsRejectedWithBatchLimitExceeded()
+        {
+            var tooMany = Enumerable.Range(1, SharePushService.MaxBatchFiles + 1)
+                .Select(i => Path.Combine(_filesDir, $"f{i}.txt"))
+                .ToList();
+
+            var sharePush = new SharePushService(_transferService, NullLogger<SharePushService>.Instance);
+            var controller = CreateController(sharePush, IPAddress.Loopback);
+
+            var action = await controller.CreateSharePushBatch(new SharePushBatchRequest(FilePaths: tooMany));
+            var badReq = Assert.IsType<BadRequestObjectResult>(action);
+            Assert.Contains("BATCH_LIMIT_EXCEEDED", badReq.Value!.ToString());
+        }
+
+        [Fact]
+        public async Task CreateSharePushBatch_RejectsNonLoopbackCallers()
+        {
+            var sharePush = new SharePushService(_transferService, NullLogger<SharePushService>.Instance);
+            var remoteController = CreateController(sharePush, IPAddress.Parse("192.168.1.99"));
+
+            var result = await remoteController.CreateSharePushBatch(
+                new SharePushBatchRequest(FilePaths: new[] { Path.Combine(_filesDir, "a.txt") }));
+            var forbidden = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status403Forbidden, forbidden.StatusCode);
+        }
+
+        [Fact]
+        public async Task DeckHub_OnConnectedAsync_ReplaysFileBatchOnce_AndClearsOnAcknowledge()
+        {
+            var f1 = Path.Combine(_filesDir, "b1.txt");
+            var f2 = Path.Combine(_filesDir, "b2.txt");
+            await File.WriteAllTextAsync(f1, "batch one");
+            await File.WriteAllTextAsync(f2, "batch two");
+
+            var sharePush = new SharePushService(_transferService, NullLogger<SharePushService>.Instance);
+            var pushed = await sharePush.PushFilesAsync(new[] { f1, f2 }, targetDeviceId: "pixel-9");
+            Assert.True(pushed.Success);
+            Assert.Equal("file_batch", pushed.Payload!.Kind);
+
+            var replayed = new List<SharePushPayloadDto>();
+            var callerProxy = new Mock<ISingleClientProxy>();
+            callerProxy
+                .Setup(c => c.SendCoreAsync("ReceiveSharePush", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
+                .Callback<string, object?[], CancellationToken>((_, args, _) =>
+                {
+                    if (args.Length > 0 && args[0] is SharePushPayloadDto dto)
+                        replayed.Add(dto);
+                })
+                .Returns(Task.CompletedTask);
+
+            var clients = new Mock<IHubCallerClients>();
+            clients.Setup(c => c.Caller).Returns(callerProxy.Object);
+            var groups = new Mock<IGroupManager>();
+            groups.Setup(g => g.AddToGroupAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+
+            var services = new Mock<IServiceProvider>();
+            services.Setup(s => s.GetService(typeof(ISharePushService))).Returns(sharePush);
+
+            var hubContext = new Mock<HubCallerContext>();
+            hubContext.Setup(c => c.ConnectionId).Returns("conn-batch-1");
+            hubContext.Setup(c => c.User).Returns(new ClaimsPrincipal(new ClaimsIdentity(new[]
+            {
+                new Claim("device_id", "pixel-9")
+            }, "PairedDevice")));
+            hubContext.Setup(c => c.Items).Returns(new Dictionary<object, object?>());
+
+            var hub = new DeckHub(services.Object, NullLogger<DeckHub>.Instance)
+            {
+                Clients = clients.Object,
+                Groups = groups.Object,
+                Context = hubContext.Object
+            };
+
+            await hub.OnConnectedAsync();
+            Assert.Single(replayed);
+            Assert.Equal("file_batch", replayed[0].Kind);
+            Assert.Equal(2, replayed[0].Files!.Count);
+
+            Assert.True(await hub.AcknowledgeSharePush(pushed.Payload.PushId));
+            replayed.Clear();
+
+            await hub.OnConnectedAsync();
+            Assert.Empty(replayed);
+        }
+
+        private sealed class FakeSendToShortcutStore : ISendToShortcutStore
+        {
+            public Dictionary<string, (string Target, string Args)> Links { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+            public bool Exists(string shortcutPath) => Links.ContainsKey(shortcutPath);
+
+            public string? ReadTargetPath(string shortcutPath) =>
+                Links.TryGetValue(shortcutPath, out var entry) ? entry.Target : null;
+
+            public void CreateOrUpdate(
+                string shortcutPath,
+                string targetPath,
+                string arguments,
+                string workingDirectory,
+                string description,
+                string iconLocation)
+            {
+                Links[shortcutPath] = (targetPath, arguments);
+            }
+
+            public void Delete(string shortcutPath) => Links.Remove(shortcutPath);
+        }
+
+        [Fact]
+        public void SendToShortcutManager_CreatesChecksAndRemovesOnlyIfOurs()
+        {
+            var store = new FakeSendToShortcutStore();
+            var shortcutPath = Path.Combine(_testBaseDir, "SendTo", "Command.lnk");
+            var ourExe = Path.Combine(_testBaseDir, "AppA", "Command.exe");
+            var otherExe = Path.Combine(_testBaseDir, "AppB", "Command.exe");
+
+            Assert.False(SendToShortcutManager.IsEnabled(shortcutPath, ourExe, store));
+
+            Assert.True(SendToShortcutManager.SetEnabled(true, shortcutPath, ourExe, store));
+            Assert.True(SendToShortcutManager.IsEnabled(shortcutPath, ourExe, store));
+            Assert.Equal(SendToShortcutManager.SendFilesArgument, store.Links[shortcutPath].Args);
+
+            // Different installation must NOT remove our shortcut
+            SendToShortcutManager.RemoveIfOurs(shortcutPath, otherExe, store);
+            Assert.True(store.Exists(shortcutPath));
+
+            // Our installation removes it cleanly
+            SendToShortcutManager.RemoveIfOurs(shortcutPath, ourExe, store);
+            Assert.False(store.Exists(shortcutPath));
+        }
+
+        private sealed class StubHttpMessageHandler : HttpMessageHandler
+        {
+            private readonly Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _handler;
+
+            public StubHttpMessageHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler)
+            {
+                _handler = handler;
+            }
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                _handler(request, cancellationToken);
+        }
+
+        [Fact]
+        public async Task SendFilesCliHandler_PostsBatchToLoopbackWithApiKey_AndHandlesUnreachableServer()
+        {
+            HttpRequestMessage? capturedReq = null;
+            string? capturedBody = null;
+
+            using var okHandler = new StubHttpMessageHandler(async (req, ct) =>
+            {
+                capturedReq = req;
+                capturedBody = await req.Content!.ReadAsStringAsync(ct);
+                var payload = new SharePushBatchResult
+                {
+                    Success = true,
+                    Payload = new SharePushPayloadDto
+                    {
+                        PushId = "p-cli-1",
+                        Kind = "file_batch",
+                        Files = new List<SharePushFileItemDto>
+                        {
+                            new() { FileName = "a.jpg", SizeBytes = 10, Sha256 = "aa", Token = "t1" },
+                            new() { FileName = "b.jpg", SizeBytes = 20, Sha256 = "bb", Token = "t2" },
+                        }
+                    }
+                };
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+                };
+            });
+
+            using var okClient = new HttpClient(okHandler);
+            var notifications = new List<(string Message, bool IsError)>();
+            int exitCode = await SendFilesCliHandler.RunAsync(
+                new[] { "--send-files", @"C:\Photos\a.jpg", @"C:\Photos\b.jpg" },
+                okClient,
+                () => "test-local-api-key",
+                (msg, isErr) => notifications.Add((msg, isErr)));
+
+            Assert.Equal(0, exitCode);
+            Assert.NotNull(capturedReq);
+            Assert.Equal(HttpMethod.Post, capturedReq!.Method);
+            Assert.Equal("/api/transfers/push/batch", capturedReq.RequestUri!.AbsolutePath);
+            Assert.Equal("127.0.0.1", capturedReq.RequestUri.Host);
+            Assert.Equal("test-local-api-key", capturedReq.Headers.GetValues("X-API-KEY").Single());
+            Assert.Contains("a.jpg", capturedBody!);
+            Assert.Contains("b.jpg", capturedBody!);
+            Assert.Empty(notifications);
+
+            // Unreachable server reports clear prompt and exits non-zero
+            using var failHandler = new StubHttpMessageHandler((_, _) => throw new HttpRequestException("Connection refused"));
+            using var failClient = new HttpClient(failHandler);
+            int failCode = await SendFilesCliHandler.RunAsync(
+                new[] { "--send-files", @"C:\Photos\a.jpg" },
+                failClient,
+                () => "test-local-api-key",
+                (msg, isErr) => notifications.Add((msg, isErr)));
+
+            Assert.Equal(1, failCode);
+            Assert.Single(notifications);
+            Assert.True(notifications[0].IsError);
+            Assert.Contains("Command", notifications[0].Message);
         }
     }
 }

@@ -111,6 +111,64 @@ namespace Command.Controllers
         }
 
         /// <summary>
+        /// Envia um lote de arquivos locais do PC para o celular pareado via SignalR.
+        /// Emite payload padrão 'file' quando apenas 1 arquivo válido é enviado, ou 'file_batch' para múltiplos.
+        /// Restrito exclusivamente a chamadores autenticados via loopback (próprio PC).
+        /// </summary>
+        [HttpPost("push/batch")]
+        public async Task<IActionResult> CreateSharePushBatch([FromBody] SharePushBatchRequest? request)
+        {
+            if (!IsLoopbackCaller())
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    code = "LOOPBACK_REQUIRED",
+                    message = "O envio PC-para-celular só pode ser iniciado localmente neste PC."
+                });
+            }
+
+            if (_sharePushService is null)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+                {
+                    code = "SHARE_PUSH_UNAVAILABLE",
+                    message = "Serviço de envio para o celular indisponível."
+                });
+            }
+
+            if (request is null)
+            {
+                return BadRequest(new { code = "INVALID_REQUEST", message = "Corpo da requisição ausente." });
+            }
+
+            var result = await _sharePushService.PushFilesAsync(
+                request.FilePaths ?? Array.Empty<string>(),
+                request.DeviceId,
+                HttpContext.RequestAborted);
+
+            if (!result.Success)
+            {
+                var errorBody = new
+                {
+                    code = result.ErrorCode,
+                    message = result.ErrorMessage,
+                    errors = result.Errors
+                };
+
+                return result.ErrorCode switch
+                {
+                    "FILE_NOT_FOUND" => NotFound(errorBody),
+                    "ACCESS_DENIED" => StatusCode(StatusCodes.Status403Forbidden, errorBody),
+                    "FILE_TOO_LARGE" => StatusCode(StatusCodes.Status413PayloadTooLarge, errorBody),
+                    _ => BadRequest(errorBody)
+                };
+            }
+
+            Program.FrmPrincipal?.NotifyExternalSharePushBatch(result);
+            return Ok(result);
+        }
+
+        /// <summary>
         /// Baixa um arquivo enviado via share push usando token assinado de uso único e curta duração.
         /// </summary>
         [HttpGet("push/{token}")]

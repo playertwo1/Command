@@ -19,6 +19,7 @@ namespace Command
         private const string WebUrl = "http://localhost:4787/";
 
         private ToolStripMenuItem _autoStartItem = null!;
+        private ToolStripMenuItem _sendToItem = null!;
         private ToolStripMenuItem _firewallItem = null!;
         private ToolStripMenuItem _updateItem = null!;
         private ToolStripMenuItem _endRemoteControlItem = null!;
@@ -227,6 +228,9 @@ namespace Command
             SetAutoStart(true);
             _autoStartItem.Checked = true;
 
+            if (Lib.SendToShortcutManager.SetEnabled(true))
+                _sendToItem.Checked = true;
+
             PromptLegacyMigrationIfAvailable(showWhenNoData: false);
 
             if (!Lib.FirewallSetup.RulesExist())
@@ -386,7 +390,7 @@ namespace Command
                 f.ShowDialog();
             };
 
-            var sendFileItem = new ToolStripMenuItem(L.Ui("Enviar arquivo para o celular…"));
+            var sendFileItem = new ToolStripMenuItem(L.Ui("Enviar arquivos para o celular…"));
             sendFileItem.Click += (_, _) => _ = SendFileToPhoneAsync();
 
             var sendUrlItem = new ToolStripMenuItem(L.Ui("Enviar URL da área de transferência"));
@@ -418,6 +422,13 @@ namespace Command
                 Checked = IsAutoStartEnabled(),
             };
             _autoStartItem.Click += (_, _) => SetAutoStart(_autoStartItem.Checked);
+
+            _sendToItem = new ToolStripMenuItem(L.Ui("Adicionar ao menu \"Enviar para\" do Windows"))
+            {
+                CheckOnClick = true,
+                Checked = Lib.SendToShortcutManager.IsEnabled(),
+            };
+            _sendToItem.Click += (_, _) => SetSendToShortcut(_sendToItem.Checked);
 
             _firewallItem = new ToolStripMenuItem(L.Ui("Liberar no firewall (rede local)"))
             {
@@ -468,6 +479,7 @@ namespace Command
             menu.Items.Add(_endRemoteControlItem);
             menu.Items.Add(_pauseNotificationsItem);
             menu.Items.Add(_autoStartItem);
+            menu.Items.Add(_sendToItem);
             menu.Items.Add(_firewallItem);
             menu.Items.Add(diagnosticsItem);
             menu.Items.Add(logsItem);
@@ -486,12 +498,12 @@ namespace Command
         {
             using var dialog = new OpenFileDialog
             {
-                Title = L.Ui("Enviar arquivo para o celular"),
+                Title = L.Ui("Enviar arquivos para o celular"),
                 CheckFileExists = true,
-                Multiselect = false,
+                Multiselect = true,
             };
 
-            if (dialog.ShowDialog() != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.FileName))
+            if (dialog.ShowDialog() != DialogResult.OK || dialog.FileNames.Length == 0)
                 return;
 
             var sharePush = Program.HostServices?.GetService(typeof(Services.ISharePushService)) as Services.ISharePushService;
@@ -504,27 +516,78 @@ namespace Command
 
             try
             {
-                var result = await sharePush.PushFileAsync(dialog.FileName);
-                if (result.Success && result.Payload is not null)
-                {
-                    ntiTray.ShowBalloonTip(4000, "Command",
-                        L.Ui("Arquivo \"{file}\" enviado para o celular.", ("file", result.Payload.FileName)),
-                        ToolTipIcon.Info);
-                }
-                else
-                {
-                    ntiTray.ShowBalloonTip(5000, "Command",
-                        result.ErrorMessage, ToolTipIcon.Warning);
-                }
+                var result = await sharePush.PushFilesAsync(dialog.FileNames);
+                ShowBatchPushBalloon(result);
             }
 #pragma warning disable CA1031 // WinForms tray UI boundary
             catch (Exception ex)
             {
-                Lib.Log.Warning($"Falha ao enviar arquivo para o celular: {ex.Message}");
+                Lib.Log.Warning($"Falha ao enviar arquivo(s) para o celular: {ex.Message}");
                 ntiTray.ShowBalloonTip(5000, "Command",
-                    L.Ui("Não foi possível enviar o arquivo para o celular."), ToolTipIcon.Error);
+                    L.Ui("Não foi possível enviar os arquivos para o celular."), ToolTipIcon.Error);
             }
 #pragma warning restore CA1031
+        }
+
+        internal void NotifyExternalSharePushBatch(Models.SharePushBatchResult result)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try
+            {
+                BeginInvoke(() => ShowBatchPushBalloon(result));
+            }
+#pragma warning disable CA1031 // Best-effort WinForms tray marshal; form may be disposing
+            catch (Exception ex)
+            {
+                Lib.Log.Debug(ex, "Tray: falha ao exibir balão de confirmação de envio em lote");
+            }
+#pragma warning restore CA1031
+        }
+
+        private void ShowBatchPushBalloon(Models.SharePushBatchResult result)
+        {
+            if (IsDisposed) return;
+
+            if (result.Success && result.Payload is not null)
+            {
+                string message;
+                if (string.Equals(result.Payload.Kind, "file_batch", StringComparison.OrdinalIgnoreCase))
+                {
+                    int sentCount = result.Payload.Files?.Count ?? 0;
+                    message = result.Errors.Count > 0
+                        ? L.Ui("{sent} arquivos enviados para o celular ({failed} ignorado(s)).",
+                            ("sent", sentCount), ("failed", result.Errors.Count))
+                        : L.Ui("{count} arquivos enviados para o celular.", ("count", sentCount));
+                }
+                else
+                {
+                    message = result.Errors.Count > 0
+                        ? L.Ui("Arquivo \"{file}\" enviado para o celular ({failed} ignorado(s)).",
+                            ("file", result.Payload.FileName), ("failed", result.Errors.Count))
+                        : L.Ui("Arquivo \"{file}\" enviado para o celular.", ("file", result.Payload.FileName));
+                }
+
+                ntiTray.ShowBalloonTip(4000, "Command", message,
+                    result.Errors.Count > 0 ? ToolTipIcon.Warning : ToolTipIcon.Info);
+            }
+            else
+            {
+                ntiTray.ShowBalloonTip(5000, "Command",
+                    string.IsNullOrWhiteSpace(result.ErrorMessage)
+                        ? L.Ui("Não foi possível enviar os arquivos para o celular.")
+                        : result.ErrorMessage,
+                    ToolTipIcon.Warning);
+            }
+        }
+
+        private void SetSendToShortcut(bool enable)
+        {
+            if (!Lib.SendToShortcutManager.SetEnabled(enable))
+            {
+                _sendToItem.Checked = Lib.SendToShortcutManager.IsEnabled();
+                ntiTray.ShowBalloonTip(4000, "Command",
+                    L.Ui("Não foi possível atualizar o atalho no menu \"Enviar para\"."), ToolTipIcon.Warning);
+            }
         }
 
         private async System.Threading.Tasks.Task SendClipboardUrlToPhoneAsync()

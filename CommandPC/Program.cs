@@ -32,7 +32,11 @@ namespace Command
             // copia instalada (zip, dotnet run) nao faz nada.
             Velopack.VelopackApp.Build()
                 .OnFirstRun(_ => FirstRunAfterInstall = true)
-                .OnBeforeUninstallFastCallback(_ => frmPrincipal.RemoveAutoStartIfOurs())
+                .OnBeforeUninstallFastCallback(_ =>
+                {
+                    frmPrincipal.RemoveAutoStartIfOurs();
+                    Lib.SendToShortcutManager.RemoveIfOurs();
+                })
                 .Run();
 
             frmPrincipal.MigrateAutoStartToCommandExe();
@@ -64,6 +68,12 @@ namespace Command
             // Útil para autostart silencioso, execução sem desktop ou depuração.
             // Ctrl+C encerra graciosamente via ConsoleLifetime do host.
             // Diagnóstico/headless de pareamento: imprime a URI e salva o QR em PNG, depois sai.
+            if (Lib.SendFilesCliHandler.IsSendFilesInvocation(args))
+            {
+                Environment.ExitCode = Lib.SendFilesCliHandler.RunAsync(args).GetAwaiter().GetResult();
+                return;
+            }
+
             if (args.Contains("--print-pairing"))
             {
                 var uri = Lib.PairingInfo.BuildUri();
