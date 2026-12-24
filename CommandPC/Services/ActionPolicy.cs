@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Text.Json;
+using Command.Lib;
 using Command.Lib.Input;
 using Command.Models;
+using Microsoft.AspNetCore.Http;
 
 namespace Command.Services
 {
@@ -31,12 +33,36 @@ namespace Command.Services
 
         private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
+        /// <summary>
+        /// True se a requisicao chegou pela porta dedicada da ponte USB (adb reverse em 127.0.0.1:4789).
+        /// Trafego USB chega por loopback mas pertence a um dispositivo remoto pareado.
+        /// </summary>
+        public static bool IsUsbBridgeRequest(HttpContext? context)
+        {
+            if (context == null) return false;
+            return context.Connection?.LocalPort == PairingInfo.UsbControlPort
+                || context.Request?.Host.Port == PairingInfo.UsbControlPort;
+        }
+
         /// <summary>Requisicao vinda da propria maquina (loopback).</summary>
         public static bool IsLocal(IPAddress? ip)
         {
             if (ip == null) return false;
             if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
             return IPAddress.IsLoopback(ip);
+        }
+
+        /// <summary>
+        /// True somente para o configurador local no proprio PC.
+        /// Rejeita sempre requisicoes vindas da porta USB (4789) ou autenticadas como
+        /// dispositivo pareado (claim <c>device_id</c>), mesmo quando chegam em loopback.
+        /// </summary>
+        public static bool IsLocal(HttpContext? context)
+        {
+            if (context == null) return false;
+            if (IsUsbBridgeRequest(context)) return false;
+            if (context.User?.FindFirst("device_id") != null) return false;
+            return IsLocal(context.Connection?.RemoteIpAddress);
         }
 
         /// <summary>A acao executa codigo no PC? Multi-acao herda dos passos.</summary>
