@@ -187,10 +187,8 @@ class _TriggersPageState extends State<TriggersPage> {
 
     final saved = await showDialog<DeckTrigger>(
       context: context,
-      builder: (ctx) => _TriggerEditorDialog(
-        existing: existing,
-        allButtons: allButtons,
-      ),
+      builder: (ctx) =>
+          _TriggerEditorDialog(existing: existing, allButtons: allButtons),
     );
 
     if (saved == null || !mounted) return;
@@ -374,9 +372,7 @@ class _TriggerEditorDialogState extends State<_TriggerEditorDialog> {
     final existing = widget.existing;
     final allButtons = widget.allButtons;
     return AlertDialog(
-      title: Text(
-        existing == null ? tr('Novo gatilho') : tr('Editar gatilho'),
-      ),
+      title: Text(existing == null ? tr('Novo gatilho') : tr('Editar gatilho')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -500,7 +496,8 @@ class _TriggerEditorDialogState extends State<_TriggerEditorDialog> {
                 eventType: _eventType,
                 buttonId: _buttonId,
                 profileId: match.profile.id,
-                targetApp: (_eventType == 'app_start' || _eventType == 'app_exit')
+                targetApp:
+                    (_eventType == 'app_start' || _eventType == 'app_exit')
                     ? _appCtrl.text.trim()
                     : null,
                 scheduleTime: _eventType == 'schedule'

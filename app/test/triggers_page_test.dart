@@ -17,11 +17,9 @@ class _FakeHttpAdapter implements HttpClientAdapter {
     message: 'Executado com sucesso.',
   );
 
-  _FakeHttpAdapter({
-    List<DeckTrigger>? triggers,
-    List<DeckProfile>? profiles,
-  }) : triggers = List<DeckTrigger>.from(triggers ?? const []),
-       profiles = List<DeckProfile>.from(profiles ?? const []);
+  _FakeHttpAdapter({List<DeckTrigger>? triggers, List<DeckProfile>? profiles})
+    : triggers = List<DeckTrigger>.from(triggers ?? const []),
+      profiles = List<DeckProfile>.from(profiles ?? const []);
 
   @override
   Future<ResponseBody> fetch(
@@ -232,39 +230,40 @@ void main() {
       expect(adapter.triggers.last.buttonId, 'btn-1');
     });
 
-    testWidgets('ConfigSettingsSections opens TriggersPage from settings tile', (
-      tester,
-    ) async {
-      final adapter = _FakeHttpAdapter(profiles: _sampleProfiles());
-      final client = _createClient(adapter);
+    testWidgets(
+      'ConfigSettingsSections opens TriggersPage from settings tile',
+      (tester) async {
+        final adapter = _FakeHttpAdapter(profiles: _sampleProfiles());
+        final client = _createClient(adapter);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData.dark(),
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ConfigSettingsSections(
-                onOpenEncryptedBackup: () {},
-                onOpenLocalBackups: () {},
-                autoOpenSharedUrls: false,
-                onAutoOpenSharedUrlsChanged: (_) {},
-                client: client,
-                guardService: null,
-                currentDeviceId: 'dev-1',
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ConfigSettingsSections(
+                  onOpenEncryptedBackup: () {},
+                  onOpenLocalBackups: () {},
+                  autoOpenSharedUrls: false,
+                  onAutoOpenSharedUrlsChanged: (_) {},
+                  client: client,
+                  guardService: null,
+                  currentDeviceId: 'dev-1',
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final tile = find.byKey(const Key('config_triggers_tile'));
-      expect(tile, findsOneWidget);
-      await tester.ensureVisible(tile);
-      await tester.tap(tile);
-      await tester.pumpAndSettle();
+        final tile = find.byKey(const Key('config_triggers_tile'));
+        expect(tile, findsOneWidget);
+        await tester.ensureVisible(tile);
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
 
-      expect(find.byType(TriggersPage), findsOneWidget);
-    });
+        expect(find.byType(TriggersPage), findsOneWidget);
+      },
+    );
   });
 }
